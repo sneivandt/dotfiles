@@ -29,6 +29,22 @@ class ProfileAndEnvTests(ShellConfigTestCase):
                 for suffix in (".local/bin", ".bin", "src/go/bin", ".cargo/bin"):
                     self.assertEqual(paths.count(str(self.home / suffix)), 1)
 
+    def test_path_prepend_drops_empty_path_entries(self):
+        self.install_profile()
+        spaced = str(self.home / "my tools")
+        for shell in ("bash", "zsh"):
+            with self.subTest(shell=shell):
+                result = self.run_shell(
+                    f'PATH=":/usr/bin::{spaced}:"\n'
+                    '. "$HOME/.config/shell/path.sh"\n'
+                    'printf "%s\\n" "$PATH"\n',
+                    shell=shell,
+                )
+                paths = result.stdout.rstrip("\n").split(":")
+                self.assertNotIn("", paths)
+                self.assertIn("/usr/bin", paths)
+                self.assertIn(spaced, paths)
+
     def test_installed_bash_login_keeps_the_users_previously_selected_profile(self):
         profile = self.write(
             self.home / ".profile",
@@ -338,7 +354,7 @@ class ProfileAndEnvTests(ShellConfigTestCase):
                 )
                 self.assertEqual(
                     result.stdout.rstrip("\n").split(":"),
-                    user_paths + [part for part in inherited if part not in user_paths],
+                    user_paths + [part for part in inherited if part and part not in user_paths],
                 )
 
     def test_profile_preserves_explicit_editor_and_visual_choices(self):

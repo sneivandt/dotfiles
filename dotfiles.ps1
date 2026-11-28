@@ -103,11 +103,33 @@ function Get-TargetAssetName
 $BinaryName = Get-BinaryName
 $Binary = Join-Path $BinDir $BinaryName
 
+function Format-LegacyNativeArgument([AllowEmptyString()][string]$Argument)
+{
+    if ($Argument.Length -eq 0) {
+        return '""'
+    }
+    $escaped = [regex]::Replace($Argument, '(\\*)"', '$1$1\"')
+    if ($escaped -match '[ \t]') {
+        $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
+    }
+    return $escaped
+}
+
 function Invoke-DotfilesCli([string]$Path, [object[]]$Arguments)
 {
     # PowerShell's legacy mode can discard quotes and empty arguments.
     if (Test-Path Variable:PSNativeCommandArgumentPassing) {
         Set-Variable -Name PSNativeCommandArgumentPassing -Value Standard -Scope Local
+        & $Path @Arguments
+        return
+    }
+    $command = Get-Command -Name $Path -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($command -and $command.CommandType -eq 'Application') {
+        $escapedArguments = @(foreach ($argument in $Arguments) {
+            Format-LegacyNativeArgument ([string]$argument)
+        })
+        & $Path @escapedArguments
+        return
     }
     & $Path @Arguments
 }
@@ -178,6 +200,7 @@ function Invoke-GitHubRequest
     {
         $requestParams.Headers = $Headers
     }
+    # ConnectionTimeoutSeconds requires PowerShell 7.4+; TimeoutSec still bounds older runtimes.
     $webCmd = Get-Command Invoke-WebRequest -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($webCmd -and $webCmd.Parameters.ContainsKey('ConnectionTimeoutSeconds'))
     {

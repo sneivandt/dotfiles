@@ -12,5 +12,6 @@
 permissions = [
   { mode = "700", path = "gnupg" },
   { mode = "600", path = "gnupg/gpg-agent.conf" },
+  { mode = "700", path = "ssh" },
   { mode = "600", path = "ssh/config" },
 ]

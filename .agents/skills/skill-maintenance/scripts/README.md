@@ -1,7 +1,9 @@
 # Skill metadata validator
 
 [check-skills.py](check-skills.py) validates repository-local skills under
-`.agents/skills/*/SKILL.md` only (not APM plugin skills under `symlinks/apm/`).
+`.agents/skills/*/SKILL.md` only (not APM plugin skills under `symlinks/apm/`),
+and verifies that skill names referenced in
+[routing-cases.md](../routing-cases.md) match existing repository skills.
 The native checker and Linux docs stage run it alongside
 [test-check-skills.py](test-check-skills.py).
 

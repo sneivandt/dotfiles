@@ -387,8 +387,14 @@ run_workflow_lint_guards() {
     if [ ! -s "$CHECK_STAGE_DIR/.workflow-inputs" ]; then
       return 0
     fi
+    shellcheck_bin=$(command -v shellcheck 2>/dev/null || true)
+    if [ -z "$shellcheck_bin" ]; then
+      printf '%sSkipping actionlint shellcheck integration: shellcheck not installed.%s\n' "$DIM" "$NC"
+    fi
     printf "Running actionlint...\n"
     if ! (cd "$CHECK_ROOT" && xargs -0 sh -c '
+      shellcheck_bin=$1
+      shift
       for file do
         case "$file" in
           -*) file="./$file" ;;
@@ -396,11 +402,14 @@ run_workflow_lint_guards() {
         set -- "$@" "$file"
         shift
       done
-      exec actionlint "$@"
-    ' sh < "$CHECK_STAGE_DIR/.workflow-inputs"); then
+      if [ -n "$shellcheck_bin" ]; then
+        exec actionlint -shellcheck "$shellcheck_bin" -pyflakes= "$@"
+      fi
+      exec actionlint -shellcheck= -pyflakes= "$@"
+    ' sh "$shellcheck_bin" < "$CHECK_STAGE_DIR/.workflow-inputs"); then
       abort_with_hint \
         "actionlint reported GitHub Actions workflow issues." \
-        "actionlint .github/workflows/*.yml"
+        "python3 -B .github/workflows/scripts/check_lint.py workflows"
     fi
   else
     printf '%sSkipping actionlint: actionlint not installed.%s\n' "$DIM" "$NC"

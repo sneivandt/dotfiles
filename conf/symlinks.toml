@@ -103,7 +103,6 @@ symlinks = [
   "config/wallpaper",
   "config/xdg-desktop-portal/hyprland-portals.conf",
   "config/quickshell",
-  "local/bin/code-insiders",
   "local/share/icons/Tokyo-Night",
 ]
 
@@ -118,6 +117,7 @@ symlinks = [
   "config/shell/aliases-desktop.sh",
   "config/shell/code-insiders.sh",
   "config/shell/profile-desktop.sh",
+  "local/bin/code-insiders",
   "local/share/applications/code-insiders-url-handler.desktop",
   "local/share/applications/code-insiders.desktop",
   "local/share/applications/GitHub Copilot.desktop",

@@ -356,6 +356,54 @@ Item {
             debounce.stop();
         }
 
+        function test_network_monitor_restart_backs_off_caps_and_resets_on_recovery() {
+            const network = make(networkComponent);
+            const query = process(network, "networkStatusProcess");
+            const monitor = process(network, "networkMonitorProcess");
+            const restart = findChild(network, "networkMonitorRestart");
+            const poll = findChild(network, "networkPollTimer");
+            const debounce = findChild(network, "networkMonitorDebounce");
+            verify(restart !== null && poll !== null && debounce !== null);
+
+            query.finish(0, JSON.stringify({ ok: true, state: { connected: true, connectionName: "Wired", connectionType: "ethernet" } }));
+            compare(network.available, true);
+
+            const expectedBackoff = [5000, 10000, 20000, 40000, 60000];
+            for (let i = 0; i < expectedBackoff.length; i++) {
+                monitor.finish(1);
+                compare(restart.running, true);
+                compare(restart.interval, expectedBackoff[i]);
+                compare(poll.running, true);
+                restart.stop();
+                restart.triggered();
+                compare(monitor.running, true);
+            }
+
+            // Reaching the retry cap stops further monitor restarts while keeping fallback polling active.
+            monitor.finish(1);
+            compare(restart.running, false);
+            compare(poll.running, true);
+
+            // Transitioning unavailable -> available restarts the monitor with reset backoff.
+            poll.triggered();
+            query.finish(1, JSON.stringify({ ok: false, error: "NetworkManager unavailable" }));
+            compare(network.available, false);
+            poll.triggered();
+            query.finish(0, JSON.stringify({ ok: true, state: { connected: true, connectionName: "Wired", connectionType: "ethernet" } }));
+            compare(network.available, true);
+            compare(monitor.running, true);
+
+            // A subsequent exit starts at the base backoff again.
+            monitor.finish(1);
+            compare(restart.running, true);
+            compare(restart.interval, 5000);
+            restart.stop();
+            restart.triggered();
+            monitor.stdout.read("eth0: connected");
+            compare(poll.running, false);
+            debounce.stop();
+        }
+
         function test_network_unavailable_polls_until_recovery_with_running_monitor() {
             const network = make(networkComponent);
             const query = process(network, "networkStatusProcess");

@@ -756,6 +756,86 @@ class StagedGuardTests(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             self.assertEqual(log_file.read_text(encoding="utf-8"), "")
 
+    def test_staged_workflow_guard_forwards_shellcheck_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as fixture_str:
+            fixture = Path(fixture_str)
+            mock_bin = fixture / "mock-bin"
+            repo = fixture / "repo"
+            (repo / ".github" / "workflows").mkdir(parents=True)
+
+            log_file = fixture / "actionlint.log"
+            write_executable(
+                mock_bin / "actionlint",
+                "#!/bin/sh\n"
+                "set -eu\n"
+                'printf "%s\\n" "$@" > "$HOOK_ACTIONLINT_LOG"\n',
+            )
+            shellcheck_mock = mock_bin / "shellcheck"
+            write_executable(shellcheck_mock, "#!/bin/sh\nexit 0\n")
+
+            env = init_fixture_repository(repo)
+            env["HOOK_ACTIONLINT_LOG"] = str(log_file)
+            workflow = repo / ".github" / "workflows" / "sample.yml"
+            workflow.write_text("name: Sample\non: push\njobs: {}\n", encoding="utf-8")
+            self.assertEqual(
+                run(
+                    ["git", "add", "--", ".github/workflows/sample.yml"],
+                    cwd=repo,
+                    env=env,
+                ).returncode,
+                0,
+            )
+
+            check_guards = str(REPO_ROOT / "hooks" / "check-ci-guards.sh")
+            env_with_sc = dict(env)
+            env_with_sc["PATH"] = f"{mock_bin}{os.pathsep}{env.get('PATH', '')}"
+            res = run(["sh", check_guards], cwd=repo, env=env_with_sc)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertEqual(
+                log_file.read_text(encoding="utf-8").splitlines(),
+                ["-shellcheck", str(shellcheck_mock), "-pyflakes=", ".github/workflows/sample.yml"],
+            )
+
+            # Without shellcheck on PATH, actionlint still runs with -shellcheck= disabled.
+            no_sc_bin = fixture / "no-sc-bin"
+            no_sc_bin.mkdir()
+            write_executable(
+                no_sc_bin / "actionlint",
+                "#!/bin/sh\n"
+                "set -eu\n"
+                'printf "%s\\n" "$@" > "$HOOK_ACTIONLINT_LOG"\n',
+            )
+            for tool in (
+                "git",
+                "python3",
+                "xargs",
+                "sh",
+                "mktemp",
+                "rm",
+                "tr",
+                "dirname",
+                "mkdir",
+                "cp",
+                "cat",
+                "sed",
+                "grep",
+                "env",
+                "basename",
+            ):
+                resolved = shutil.which(tool)
+                if resolved:
+                    (no_sc_bin / tool).symlink_to(resolved)
+            env_no_sc = dict(env)
+            env_no_sc["PATH"] = str(no_sc_bin)
+            log_file.write_text("", encoding="utf-8")
+            res = run(["sh", check_guards], cwd=repo, env=env_no_sc)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("Skipping actionlint shellcheck integration", res.stdout + res.stderr)
+            self.assertEqual(
+                log_file.read_text(encoding="utf-8").splitlines(),
+                ["-shellcheck=", "-pyflakes=", ".github/workflows/sample.yml"],
+            )
+
     def test_staged_analyzer_and_contract_scripts_override_worktree(self) -> None:
         with tempfile.TemporaryDirectory() as fixture_str:
             fixture = Path(fixture_str)
@@ -1252,6 +1332,13 @@ class StagedGuardTests(unittest.TestCase):
                 mock_bin / "actionlint",
                 "#!/bin/sh\n"
                 'printf "actionlint:%s\\n" "$*" >> "$GUARD_LOG"\n'
+                'while [ "$#" -gt 0 ]; do\n'
+                '  case "$1" in\n'
+                "    -shellcheck) shift 2 ;;\n"
+                "    -shellcheck=*|-pyflakes=*) shift ;;\n"
+                "    *) break ;;\n"
+                "  esac\n"
+                "done\n"
                 "for file do\n"
                 '  grep -q "valid-workflow" "$file" || exit 1\n'
                 "done\n",
@@ -1343,7 +1430,8 @@ class StagedGuardTests(unittest.TestCase):
             )
             logged = guard_log.read_text(encoding="utf-8")
             self.assertIn("symlinks/local/bin/code-insiders", logged)
-            self.assertIn("actionlint:.github/workflows/sample.yml", logged)
+            self.assertIn("actionlint:", logged)
+            self.assertIn(".github/workflows/sample.yml", logged)
 
             # Staged broken doc link fails even when working tree is fixed.
             (repo / "README.md").write_text("# Doc\n[broken](missing.md)\n", encoding="utf-8")

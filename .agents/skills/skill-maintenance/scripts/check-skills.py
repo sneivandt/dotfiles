@@ -10,6 +10,7 @@ import re
 import sys
 
 NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
+BACKTICK_TOKEN = re.compile(r"`([^`]+)`")
 RESERVED = {"true", "false", "yes", "no", "on", "off", "null"}
 
 
@@ -83,6 +84,47 @@ def check(root):
         if name in names:
             failures.append(f"{label}: duplicate skill name {name!r}; also in {names[name]}")
         names[name] = label
+    failures.extend(check_routing_cases(root, names))
+    return failures
+
+
+def check_routing_cases(root, names):
+    routing_path = root / ".agents/skills/skill-maintenance/routing-cases.md"
+    if not routing_path.is_file():
+        return []
+    label = str(routing_path.relative_to(root))
+    failures = []
+    for line_number, raw_line in enumerate(
+        routing_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        line = raw_line.strip()
+        if not line.startswith("|") or not line.endswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        if cells[0] == "Request" or all(set(cell) <= {"-", ":"} for cell in cells):
+            continue
+        primary_tokens = BACKTICK_TOKEN.findall(cells[1])
+        if not primary_tokens:
+            failures.append(
+                f"{label}:{line_number}: primary skill column must name a skill in backticks"
+            )
+            continue
+        for token in primary_tokens:
+            if token not in names:
+                failures.append(f"{label}:{line_number}: unknown primary skill {token!r}")
+        if len(cells) >= 3:
+            for token in BACKTICK_TOKEN.findall(cells[2]):
+                if (
+                    "-" in token
+                    and NAME.fullmatch(token)
+                    and token not in RESERVED
+                    and token not in names
+                ):
+                    failures.append(
+                        f"{label}:{line_number}: unknown companion or boundary skill {token!r}"
+                    )
     return failures
 
 

@@ -111,6 +111,19 @@ class CommittedTests(unittest.TestCase):
                 CHECKER.check_committed(self.root, "missing-fixture-ref", self.env)
             run.assert_not_called()
 
+    def test_non_doc_committed_range_skips_restore_and_reports_not_applicable(self):
+        (self.root / "conf").mkdir()
+        (self.root / "conf/packages.toml").write_text("[linux]\npackages = []\n", encoding="utf-8")
+        self.commit()
+        with patch.object(CHECKER, "run") as run, patch("builtins.print") as mock_print:
+            CHECKER.check_committed(self.root, self.base, self.env)
+            run.assert_not_called()
+            printed = "\n".join(
+                " ".join(str(arg) for arg in call.args) for call in mock_print.call_args_list
+            )
+            self.assertIn("No documentation changes", printed)
+            self.assertNotIn("Committed documentation checks passed", printed)
+
     def test_snapshot_uses_committed_checker_and_leaves_worktree_untouched(self):
         docs = self.root / "docs"
         docs.mkdir()

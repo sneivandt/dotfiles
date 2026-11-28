@@ -69,6 +69,45 @@ class MetadataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assertIn("no skill entry points", check(Path(directory))[0])
 
+    def test_routing_cases_validate_referenced_skill_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("skill-maintenance", "example-skill"):
+                path = root / ".agents/skills" / name / "SKILL.md"
+                path.parent.mkdir(parents=True)
+                path.write_text(VALID.replace("example-skill", name), encoding="utf-8")
+            routing = root / ".agents/skills/skill-maintenance/routing-cases.md"
+            routing.write_text(
+                "# Routing\n\n"
+                "| Request | Primary skill | Boundary or companion |\n"
+                "|---|---|---|\n"
+                "| Valid case | `example-skill` | Add `skill-maintenance` for `pages.yml` |\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(check(root), [])
+
+            routing.write_text(
+                "| Request | Primary skill | Boundary or companion |\n"
+                "|---|---|---|\n"
+                "| Unknown primary | `missing-skill` | `example-skill` |\n"
+                "| Unknown companion | `example-skill` | Avoid `stale-skill` |\n"
+                "| Unquoted primary | example-skill | None |\n",
+                encoding="utf-8",
+            )
+            errors = check(root)
+            self.assertTrue(
+                any("unknown primary skill 'missing-skill'" in e for e in errors),
+                errors,
+            )
+            self.assertTrue(
+                any("unknown companion or boundary skill 'stale-skill'" in e for e in errors),
+                errors,
+            )
+            self.assertTrue(
+                any("primary skill column must name a skill in backticks" in e for e in errors),
+                errors,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

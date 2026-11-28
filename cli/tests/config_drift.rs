@@ -322,10 +322,10 @@ fn hypr_vscode_launcher_resolves_managed_code_insiders_shim() {
         "managed user bin is not configured on PATH"
     );
     assert!(
-        symlinks.get("arch-desktop").is_some_and(|sources| sources
+        symlinks.get("linux-desktop").is_some_and(|sources| sources
             .iter()
             .any(|source| source == "local/bin/code-insiders")),
-        "Arch desktop does not install the code-insiders shim"
+        "Linux desktop does not install the code-insiders shim"
     );
 }
 

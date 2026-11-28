@@ -383,6 +383,33 @@ function Test-NativeExitCode {
         }
         if (-not $PSNativeCommandUseErrorActionPreference) { throw 'Wrapper changed the caller native error preference' }
 
+        # Verify PowerShell 5.1 fallback quoting rules directly via the wrapper's helper AST.
+        $tokens = $null
+        $parseErrors = $null
+        $wrapperAst = [System.Management.Automation.Language.Parser]::ParseFile($wrapper, [ref]$tokens, [ref]$parseErrors)
+        if ($parseErrors.Count -gt 0) { throw "Wrapper parse failed: $($parseErrors[0].Message)" }
+        $formatFnAst = $wrapperAst.Find(
+            { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Format-LegacyNativeArgument' },
+            $true
+        )
+        if (-not $formatFnAst) { throw 'Format-LegacyNativeArgument helper missing from dotfiles.ps1' }
+        . ([scriptblock]::Create($formatFnAst.Extent.Text))
+        $legacyCases = @(
+            @{ Input = ''; Expected = '""' }
+            @{ Input = 'plain'; Expected = 'plain' }
+            @{ Input = 'hello world'; Expected = 'hello world' }
+            @{ Input = 'C:\path with spaces\'; Expected = 'C:\path with spaces\\' }
+            @{ Input = 'say "hi"'; Expected = 'say \"hi\"' }
+            @{ Input = 'a\"b'; Expected = 'a\\\"b' }
+            @{ Input = 'C:\no-spaces\'; Expected = 'C:\no-spaces\' }
+        )
+        foreach ($case in $legacyCases) {
+            $actual = Format-LegacyNativeArgument $case.Input
+            if ($actual -cne $case.Expected) {
+                throw "Format-LegacyNativeArgument('$($case.Input)') returned '$actual', expected '$($case.Expected)'"
+            }
+        }
+
         if (Test-Path Variable:PSNativeCommandArgumentPassing) {
             $originalArgumentPreference = $PSNativeCommandArgumentPassing
             $PSNativeCommandArgumentPassing = 'Legacy'

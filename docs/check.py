@@ -67,6 +67,14 @@ def check_committed(root, base, env):
     ]
     if not paths:
         raise RuntimeError("The committed range is empty; no documentation checks ran")
+    doc_paths = [path for path in paths if documentation_path(path)]
+    if not doc_paths:
+        print(
+            f"No documentation changes in {base_sha}..{head}; "
+            "committed documentation checks not applicable.",
+            flush=True,
+        )
+        return
     unsupported = [path for path in paths if not documentation_path(path)]
     if unsupported:
         print(

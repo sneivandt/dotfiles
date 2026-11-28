@@ -334,10 +334,12 @@ class Runner:
             if not self.have("npm.cmd"):
                 self.console.note("npm.cmd not installed; skipping")
                 return "skip"
-            return self.run_cmd(
-                [sys.executable, "-B", str(self.repo_root / "docs/check.py")],
-                cwd=self.repo_root,
-            )
+            if not self.have("cargo"):
+                self.console.note("cargo not installed; running links and site checks only")
+                return self.run_cmd(
+                    [sys.executable, "-B", str(self.repo_root / "docs/check.py")],
+                    cwd=self.repo_root,
+                )
         if self.have("cargo") and not self.check_pinned_toolchain():
             return "FAIL"
         return self.run_cmd(

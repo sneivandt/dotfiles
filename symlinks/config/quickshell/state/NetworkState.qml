@@ -38,6 +38,10 @@ Scope {
     property bool _hasMenuSnapshot: false
     property bool _actionActive: false
     property bool _monitorFallbackPolling: false
+    readonly property int _monitorBaseBackoffMs: 5000
+    readonly property int _monitorMaxBackoffMs: 60000
+    readonly property int _monitorMaxRestarts: 5
+    property int _monitorRestartFailures: 0
     readonly property string helperPath: decodeURIComponent(Qt.resolvedUrl("../helpers/network_helper.py").toString().replace(/^file:\/\//, ""))
 
     signal credentialsRequested(var accessPoint)
@@ -174,6 +178,7 @@ Scope {
             if (!root._statusActive)
                 return;
             root._statusActive = false;
+            const wasAvailable = root.available;
             const result = root.readResult(statusOutput.text);
             if (code === 0 && result.ok) {
                 const state = result.state;
@@ -193,6 +198,11 @@ Scope {
                 }
                 root.available = true;
                 root.statusError = "";
+                if (!wasAvailable && !monitorProcess.running && !monitorRestart.running
+                        && root._monitorRestartFailures >= root._monitorMaxRestarts) {
+                    root._monitorRestartFailures = 0;
+                    monitorProcess.running = true;
+                }
             } else {
                 root.available = false;
                 root.statusError = result.error || "NetworkManager status is unavailable.";
@@ -272,15 +282,26 @@ Scope {
                 monitorRestart.stop();
             } else {
                 root._monitorFallbackPolling = true;
-                monitorRestart.restart();
+                if (root._monitorRestartFailures < root._monitorMaxRestarts) {
+                    monitorRestart.interval = Math.min(
+                        root._monitorBaseBackoffMs * Math.pow(2, root._monitorRestartFailures),
+                        root._monitorMaxBackoffMs
+                    );
+                    root._monitorRestartFailures += 1;
+                    monitorRestart.restart();
+                } else {
+                    monitorRestart.stop();
+                }
             }
         }
 
         stdout: SplitParser {
             id: monitorOutput
             onRead: {
-                if (monitorProcess.running)
+                if (monitorProcess.running) {
                     root._monitorFallbackPolling = false;
+                    root._monitorRestartFailures = 0;
+                }
                 monitorDebounce.restart();
             }
         }

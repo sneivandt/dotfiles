@@ -6,8 +6,8 @@
   --vp-c-brand-soft: rgba(61, 89, 161, 0.14);
   --vp-home-hero-name-color: transparent;
   --vp-home-hero-name-background: #1a1b26;
-  --vp-home-hero-image-background-image: linear-gradient(-45deg, rgba(61, 89, 161, 0.28) 50%, rgba(0, 113, 151, 0.24) 50%);
-  --vp-home-hero-image-filter: blur(56px);
+  --vp-home-hero-image-background-image: linear-gradient(-45deg, rgba(61, 89, 161, 0.16) 50%, rgba(0, 113, 151, 0.14) 50%);
+  --vp-home-hero-image-filter: blur(44px);
 }
 
 .dark {
@@ -18,7 +18,7 @@
   --vp-button-brand-hover-bg: #4a6cc9;
   --vp-button-brand-active-bg: #2f4988;
   --vp-home-hero-name-background: #e2e8ff;
-  --vp-home-hero-image-background-image: linear-gradient(-45deg, rgba(122, 162, 247, 0.35) 50%, rgba(125, 207, 255, 0.28) 50%);
+  --vp-home-hero-image-background-image: linear-gradient(-45deg, rgba(122, 162, 247, 0.28) 50%, rgba(125, 207, 255, 0.22) 50%);
 }
 
 .VPNavBarTitle .logo {
@@ -58,6 +58,23 @@
   white-space: nowrap;
 }
 
+.VPHome .VPHero .tagline {
+  text-wrap: balance;
+}
+
+.VPHome .VPHero .action .VPButton.alt {
+  border-color: var(--vp-c-divider);
+}
+
+.VPHome .VPHero .action .VPButton.alt:hover {
+  border-color: var(--vp-c-text-3);
+}
+
+.VPContent .VPHome .VPHero .image-bg {
+  width: 168px;
+  height: 168px;
+}
+
 .VPHome .VPHero .image-src {
   max-width: 176px;
   max-height: 176px;
@@ -86,6 +103,11 @@
     margin-bottom: 8px;
   }
 
+  .VPContent .VPHome .VPHero .image-bg {
+    width: 196px;
+    height: 196px;
+  }
+
   .VPHome .VPHero .image-src {
     max-width: 220px;
     max-height: 220px;
@@ -109,8 +131,8 @@
   }
 
   .VPContent .VPHome .VPHero .image-bg {
-    width: 260px;
-    height: 260px;
+    width: 210px;
+    height: 210px;
   }
 
   .VPHome .VPHero .image-src {
@@ -134,11 +156,11 @@
 }
 
 .Layout .VPContent .VPHome {
-  margin-bottom: 32px;
+  margin-bottom: 0;
 }
 
 .VPContent .VPHome .VPHero {
-  padding-bottom: 40px;
+  padding-bottom: 36px;
 }
 
 .VPContent .VPHome .VPHero .container {
@@ -147,7 +169,7 @@
 
 @media (min-width: 640px) {
   .VPContent .VPHome .VPHero {
-    padding-bottom: 48px;
+    padding-bottom: 40px;
   }
 }
 
@@ -155,14 +177,20 @@
   padding-top: 0;
 }
 
-.VPHome .home-about {
+.VPHome .home-about,
+.VPHome .home-explore {
   max-width: var(--home-max-width);
   margin-inline: auto;
-  padding-top: 36px;
+  padding-top: 32px;
   border-top: 1px solid var(--vp-c-divider);
 }
 
-.VPHome .home-about h2 {
+.VPHome .home-explore {
+  margin-top: 36px;
+}
+
+.VPHome .home-about h2,
+.VPHome .home-explore h2 {
   margin: 0 0 16px;
   padding: 0;
   border-top: none;
@@ -171,15 +199,89 @@
   letter-spacing: -0.02em;
 }
 
+.VPHome .home-about .header-anchor,
+.VPHome .home-explore .header-anchor {
+  display: none;
+}
+
 .VPHome .home-about p {
+  max-width: 68ch;
   margin: 0 0 14px;
-  color: var(--vp-c-text-2);
+  color: var(--vp-c-text-1);
   font-size: 16px;
   line-height: 1.7;
 }
 
 .VPHome .home-about p:last-child {
   margin-bottom: 0;
+}
+
+.VPHome .home-explore ul {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 640px) {
+  .VPHome .home-explore ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.VPHome .home-explore li {
+  position: relative;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+  line-height: 1.55;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.VPHome .home-explore li + li {
+  margin-top: 0;
+}
+
+.VPHome .home-explore li:hover,
+.VPHome .home-explore li:focus-within {
+  border-color: var(--vp-c-brand-1);
+}
+
+.VPHome .home-explore li > a {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--vp-c-text-1);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.VPHome .home-explore li > a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.VPHome .home-explore li > a:hover,
+.VPHome .home-explore li > a:focus-visible {
+  color: var(--vp-c-brand-1);
+}
+
+.VPHome .home-explore li > a:focus-visible {
+  outline: none;
+}
+
+.VPHome .home-explore li > a:focus-visible::after {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
 }
 
 .vp-doc .mermaid {
@@ -220,8 +322,8 @@
 
 .site-footer--home {
   width: min(var(--home-max-width), calc(100% - 48px));
-  margin: 24px auto 0;
-  padding: 20px 0 40px;
+  margin: 36px auto 0;
+  padding: 20px 0 36px;
 }
 
 @media (min-width: 640px) {

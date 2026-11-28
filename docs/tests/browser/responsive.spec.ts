@@ -127,15 +127,22 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const homeAbout = page.locator('.home-about');
   await expect(homeAbout.getByRole('heading', { name: 'About this project' })).toBeVisible();
   await expect(homeAbout.locator('p').first()).not.toBeEmpty();
-  await expect(homeAbout.getByRole('link', { name: 'Getting started' })).toHaveAttribute('href', '/getting-started');
+  await expect(homeAbout.locator('p a')).toHaveCount(0);
+  const homeExplore = page.locator('.home-explore');
+  await expect(homeExplore.getByRole('heading', { name: "What's inside" })).toBeVisible();
+  await expect(homeExplore.locator('li > a')).toHaveCount(6);
+  await expect(homeExplore.getByRole('link', { name: 'Task reference', exact: true })).toHaveAttribute('href', '/task-reference');
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
-  const [heroBox, aboutBox, footerBox] = await Promise.all([
+  const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
     page.locator('.VPHome .VPHero .container').boundingBox(),
     homeAbout.boundingBox(),
+    homeExplore.boundingBox(),
     page.locator('.site-footer--home').boundingBox(),
   ]);
   expect(Math.abs(heroBox!.x - aboutBox!.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.width - aboutBox!.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(heroBox!.x - exploreBox!.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(heroBox!.width - exploreBox!.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.x - footerBox!.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.width - footerBox!.width)).toBeLessThanOrEqual(1);
   const footer = page.locator('.site-footer');

@@ -409,7 +409,7 @@ for (const theme of ['light', 'dark'] as const) {
     for (const route of ['/', '/getting-started', '/package-management', '/private-overlays']) {
       await page.goto(route);
       const selector = route === '/'
-        ? '.VPHero .tagline, .VPHero .actions .VPButton, main p, main p a, main li a, .site-footer, .site-footer a'
+        ? '.VPHero .tagline, .VPHero .actions .VPButton, main p, main p a, main li, main li a, .site-footer, .site-footer a'
         : 'main p, main p a, main li a, main .custom-block-title, .site-footer, .site-footer a';
       const measurements = await page.locator(selector).evaluateAll((elements) => {
         type Color = [number, number, number, number];

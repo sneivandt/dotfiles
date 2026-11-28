@@ -46,7 +46,7 @@ for (const theme of ['light', 'dark'] as const) {
       if (/hydration/i.test(message.text())) errors.push(message.text());
     });
     const appearance = () => page.evaluate(() => {
-      const selectors = ['.VPNavBar', '.VPNavBar .title', '#local-search button', '.VPDocAsideOutline'];
+      const selectors = ['.VPNavBar', '.VPNavBar .title', '#doc-search button', '.VPDocAsideOutline'];
       return selectors.map((selector) => {
         const element = document.querySelector(selector)!;
         const rect = element.getBoundingClientRect();
@@ -58,7 +58,7 @@ for (const theme of ['light', 'dark'] as const) {
     try {
       await page.goto('/getting-started', { waitUntil: 'commit' });
       await expect(page.locator('.VPNavBar')).toHaveClass(/has-sidebar/);
-      await expect(page.locator('#local-search button')).toBeVisible();
+      await expect(page.locator('#doc-search button')).toBeVisible();
       await page.evaluate(async () => { await document.fonts.ready; });
       const outline = page.locator('.VPDocAsideOutline .outline-link');
       const headings = await outline.allTextContents();
@@ -71,9 +71,9 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(outline).toHaveText(headings);
       expect(errors).toEqual([]);
       await openSearch(page);
-      await expect(page.locator('.VPLocalSearchBox')).toBeVisible();
+      await expect(page.locator('.PagefindSearchBox')).toBeVisible();
       await page.keyboard.press('Escape');
-      await expect(page.locator('.VPLocalSearchBox')).toHaveCount(0);
+      await expect(page.locator('.PagefindSearchBox')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeFocused();
     } finally {
       start();
@@ -304,8 +304,8 @@ test('configuration basics follows profiles in Guides, including search destinat
 
   await page.goto('/cli-reference');
   await openSearch(page);
-  await page.locator('#localsearch-input').fill('Configuration basics');
-  const result = page.locator('.VPLocalSearchBox a[href*="/configuration-basics"]').first();
+  await page.locator('#pagefind-search-input').fill('Configuration basics');
+  const result = page.locator('.PagefindSearchBox a[href*="/configuration-basics"]').first();
   await expect(result).toBeVisible({ timeout: 30_000 });
   await result.click();
   await expect(page).toHaveURL(/\/configuration-basics(?:#.*)?$/);

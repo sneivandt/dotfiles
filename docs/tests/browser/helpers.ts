@@ -42,7 +42,7 @@ export async function openSearch(page: Page) {
   // These search tests exercise the hydrated control; startup layout is tested separately.
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
-  await expect(page.locator('#localsearch-input')).toBeVisible();
+  await expect(page.locator('#pagefind-search-input')).toBeVisible();
 }
 
 export async function guideRoutes(page: Page) {

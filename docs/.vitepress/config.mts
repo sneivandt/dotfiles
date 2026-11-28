@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, type DefaultTheme, type HeadConfig } from 'vitepress';
 import { slug } from 'github-slugger';
+import { buildPagefindIndex, collectSearchPages, pagefindDevMiddleware } from './search-index.mts';
 import { themeStartup } from './theme-startup.mts';
 
 const domain = readFileSync(new URL('../public/CNAME', import.meta.url), 'utf8').trim();
@@ -80,7 +81,7 @@ export default defineConfig({
   rewrites: Object.fromEntries(Object.entries(pageSources).map(([name, source]) => [source, `${name}.md`])),
   outDir: 'dist',
   vite: {
-    plugins: [themeStartup()],
+    plugins: [themeStartup(), pagefindDevMiddleware(resolve(import.meta.dirname, '../dist'))],
     publicDir: resolve(import.meta.dirname, '../public'),
     // esbuild 0.28 cannot lower destructuring for Safari 14.0's implementation.
     build: { target: ['es2020', 'chrome87', 'edge88', 'firefox78', 'safari14.1'] },
@@ -102,6 +103,7 @@ export default defineConfig({
   async buildEnd(site) {
     writeFileSync(resolve(site.outDir, 'sitemap-index.xml'),
       `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${origin}/sitemap.xml</loc></sitemap></sitemapindex>`);
+    await buildPagefindIndex(site.outDir, collectSearchPages(site.srcDir, pageSources));
   },
   transformPageData(page) {
     if (page.relativePath === 'index.md') page.title = 'Dotfiles by Stuart Neivandt | Arch Linux & Windows Rust CLI';
@@ -246,28 +248,6 @@ export default defineConfig({
       '/': guide,
     },
     outline: { level: [2, 3], label: 'On this page' },
-    search: {
-      provider: 'local',
-      options: {
-        _render(source, env, md) {
-          const html = md.render(source, env);
-          if (env.frontmatter?.search === false) return '';
-          const description = env.frontmatter?.description;
-          if (typeof description !== 'string' || !description.trim()) {
-            throw new Error(`${env.relativePath}: search requires a nonempty page description`);
-          }
-          // Index the page summary in its introduction, not in every section.
-          const summary = `<p>${md.utils.escapeHtml(description)}</p>`;
-          if (/<h1\b[^>]*>[\s\S]*?<\/h1>/i.test(html)) {
-            return html.replace(/<h1\b[^>]*>[\s\S]*?<\/h1>/i, (heading) => `${heading}\n${summary}`);
-          }
-          const title = typeof env.frontmatter?.title === 'string' && env.frontmatter.title.trim()
-            ? `<h1>${md.utils.escapeHtml(env.frontmatter.title)}</h1>\n`
-            : '';
-          return `${title}${summary}\n${html}`;
-        },
-      },
-    },
     socialLinks: [{ icon: 'github', link: 'https://github.com/sneivandt/dotfiles' }],
     editLink: {
       pattern: ({ filePath }) => `https://github.com/sneivandt/dotfiles/edit/main/docs/content/${filePath}`,

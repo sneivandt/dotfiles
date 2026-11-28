@@ -320,8 +320,8 @@ test('the page contents group troubleshooting symptoms', async ({ page }) => {
 test('search opens the relevant section of the published guide', async ({ page }) => {
   await page.goto('/');
   await openSearch(page);
-  await page.locator('#localsearch-input').fill('symlinks');
-  const result = page.locator('.VPLocalSearchBox a[href*="/home-symlinks"]').first();
+  await page.locator('#pagefind-search-input').fill('symlinks');
+  const result = page.locator('.PagefindSearchBox a[href*="/home-symlinks"]').first();
   await expect(result).toBeVisible();
   await result.click();
   await expect(page).toHaveURL(/\/home-symlinks(?:#.*)?$/);
@@ -330,30 +330,39 @@ test('search opens the relevant section of the published guide', async ({ page }
   await expect(page.locator('.VPSidebar a')).toHaveText(referenceTitles);
 });
 
-test('topic discovery uses reader terminology and page descriptions', async ({ page }) => {
+test('topic discovery uses reader terminology, page descriptions, and section filters', async ({ page }) => {
+  await page.goto('/getting-started');
   for (const [query, route, title] of [
     ['tab completion', 'shell-completions', 'Shell completions'],
     ['Copilot JSON', 'agent-settings', 'Agent settings'],
     ['HKEY_CURRENT_USER', 'user-registry-settings', 'User registry settings'],
     ['retire desktop', 'profiles-and-categories', 'Profiles and categories'],
+    ['dry-run', 'commands-and-usage', 'Commands and usage'],
+    ['private overlay', 'private-overlays', 'Private overlays'],
   ]) {
-    await page.goto('/getting-started');
     await openSearch(page);
-    await page.locator('#localsearch-input').fill(query);
-    const result = page.locator(`.VPLocalSearchBox .result[href*="/${route}"]`).first();
+    await page.locator('#pagefind-search-input').fill(query);
+    const result = page.locator(`.PagefindSearchBox .result[href*="/${route}"]`).first();
     await expect(result, query).toBeVisible();
-    const topResults = await page.locator('.VPLocalSearchBox .result').evaluateAll(
+    const topGroups = await page.locator('.PagefindSearchBox .pf-group-title').evaluateAll(
       (links) => links.slice(0, 5).map((link) => link.getAttribute('href')),
     );
-    expect(topResults.some((href) => href?.includes(`/${route}`)), query).toBe(true);
+    expect(topGroups.some((href) => href?.includes(`/${route}`)), query).toBe(true);
     await result.click();
     await expect(page).toHaveURL(new RegExp(`/${route}(?:#.*)?$`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
   }
+
   await openSearch(page);
-  await page.locator('#localsearch-input').fill('Page not found');
-  await expect(page.locator('.VPLocalSearchBox')).toBeVisible();
-  await expect(page.locator('.VPLocalSearchBox .result[href*="/404"]')).toHaveCount(0);
+  await page.locator('#pagefind-search-input').fill('dry-run');
+  await expect(page.locator('.PagefindSearchBox .pf-group').first()).toBeVisible();
+  await page.locator('.PagefindSearchBox .pf-filter-pill', { hasText: 'Development' }).click();
+  await expect(page.locator('.PagefindSearchBox .pf-section-badge').first()).toHaveText('Development');
+  await page.locator('.PagefindSearchBox .pf-filter-pill', { hasText: 'All' }).click();
+
+  await page.locator('#pagefind-search-input').fill('Page not found');
+  await expect(page.locator('.PagefindSearchBox')).toBeVisible();
+  await expect(page.locator('.PagefindSearchBox .result[href*="/404"]')).toHaveCount(0);
 });
 
 test('keyboard skip navigation and search dismissal preserve visible focus', async ({ page }) => {
@@ -384,21 +393,21 @@ test('keyboard skip navigation and search dismissal preserve visible focus', asy
   expect(focusAppearance.outline).not.toBe('none');
   expect(focusAppearance.width).toBeGreaterThanOrEqual(1);
   await page.keyboard.press('Enter');
-  await expect(page.locator('#localsearch-input')).toBeFocused();
+  await expect(page.locator('#pagefind-search-input')).toBeFocused();
   await page.keyboard.type('symlinks');
-  await expect(page.locator('.VPLocalSearchBox .result').first()).toBeVisible();
+  await expect(page.locator('.PagefindSearchBox .result').first()).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.VPLocalSearchBox')).toHaveCount(0);
+  await expect(page.locator('.PagefindSearchBox')).toHaveCount(0);
   await expect(search).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#localsearch-input')).toBeFocused();
+  await expect(page.locator('#pagefind-search-input')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(search).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   const shortcutOrigin = page.locator('.VPNavBarTitle a');
   await expect(shortcutOrigin).toBeFocused();
   await page.keyboard.press('Control+k');
-  await expect(page.locator('#localsearch-input')).toBeFocused();
+  await expect(page.locator('#pagefind-search-input')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(shortcutOrigin).toBeFocused();
 });

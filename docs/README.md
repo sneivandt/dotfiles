@@ -187,10 +187,9 @@ JavaScript starts. Heading collection matches the site's level-two/three outline
 The guarded transforms fail if upstream components change; review and remove
 them when upgrading to a version that renders these values during SSR itself.
 
-The theme layout restores the previous keyboard focus after Escape closes
-local search. VitePress 1.6's focus trap saves the already-focused modal input,
-which disappears on dismissal. Keep the keyboard regression when upgrading;
-remove this workaround when upstream restores the opener itself.
+The custom search modal in [.vitepress/theme/PagefindSearch.vue](.vitepress/theme/PagefindSearch.vue)
+traps focus while open and restores focus to the triggering element on Escape.
+Keep the keyboard regression when updating the search component.
 
 Vite and esbuild are direct, pinned development dependencies with npm overrides
 so Dependabot can update them even while stable VitePress requires older
@@ -211,7 +210,9 @@ change.
 | Change | Source |
 |---|---|
 | Guide prose | [content/](content/) |
-| Navigation, search, metadata, and output | [.vitepress/config.mts](.vitepress/config.mts) |
+| Navigation, metadata, and build hooks | [.vitepress/config.mts](.vitepress/config.mts) |
+| Pagefind search indexing | [.vitepress/search-index.mts](.vitepress/search-index.mts) |
+| Search trigger and modal UI | [.vitepress/theme/PagefindSearch.vue](.vitepress/theme/PagefindSearch.vue) |
 | Theme registration | [.vitepress/theme/index.ts](.vitepress/theme/index.ts) |
 | Diagram rendering | [.vitepress/theme/MermaidDiagram.vue](.vitepress/theme/MermaidDiagram.vue) |
 | Brand accent, header/hero wordmark, and diagram containment | [.vitepress/theme/style.css](.vitepress/theme/style.css) |
@@ -262,13 +263,18 @@ Page boundaries follow reader tasks rather than length.
 The active header link follows the page, including direct links from another
 section and search results. Search covers all three sections.
 
-Local search indexes each page's description once in its introduction using
-VitePress's native `_render` hook, with HTML escaping and the existing
-`search: false` opt-out. It does not add visible duplicate paragraphs or
-repeat the summary in every section. Section headings and body content remain
-in the index, and results retain their native heading links. Frontmatter
-descriptions also feed HTML and Open Graph summaries; title, canonical, sitemap,
-and robots metadata continue to identify the public page. Write metadata using
+Local search is powered by Pagefind, built in VitePress's `buildEnd` hook via
+[.vitepress/search-index.mts](.vitepress/search-index.mts) into `dist/pagefind/`
+and served through [.vitepress/theme/PagefindSearch.vue](.vitepress/theme/PagefindSearch.vue).
+Indexing prepares cleaned in-memory HTML copies of each page (leaving published
+HTML unchanged), injects each page's escaped frontmatter description once in its
+introduction, tags section filters (`Guides`, `Reference`, `Development`),
+weights reader guides above development docs, and respects the `search: false`
+opt-out (including `404.md`). Section headings and body content remain in the
+index, and results group by page with highlighted excerpts and heading anchors.
+Frontmatter descriptions also feed HTML and Open Graph summaries; title,
+canonical, sitemap, and robots metadata continue to identify the public page.
+Write metadata using
 [Help readers find the topic](content/development/writing-documentation.md#help-readers-find-the-topic),
 and test representative reader queries rather than adding keyword meta tags.
 
@@ -279,8 +285,9 @@ The Guides header link opens Getting started, which owns
 the setup walkthrough. Guides have a heading outline through level three, source
 edit links, and previous/next navigation within the current section.
 
-Use the default theme's typography, surfaces, navigation, callouts, code blocks,
-and local search, with Tokyo Night brand accent colors in
+Use the default theme's typography, surfaces, navigation, callouts, and code
+blocks (with Pagefind search styled to match VitePress's native palette), with
+Tokyo Night brand accent colors in
 [.vitepress/theme/style.css](.vitepress/theme/style.css), the hero heading
 wordmark mask in [.vitepress/theme/wordmark.svg](.vitepress/theme/wordmark.svg),
 and theme-matched header wordmark assets in

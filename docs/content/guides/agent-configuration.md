@@ -5,9 +5,12 @@ description: How this dotfiles setup separates Copilot and Codex preferences, re
 
 # Agent configuration
 
-To change how GitHub Copilot or OpenAI Codex behaves, start with the source
-that owns the change. Setting a model does not require redeploying skills,
-and guidance for one checkout does not require changing your home directory.
+This setup separates GitHub Copilot and OpenAI Codex configuration into three
+independent layers: harness preferences declared in `conf/agent-settings.toml`,
+reusable cross-project skills and plugins deployed through Microsoft APM, and
+repository-local instructions kept inside each checkout. Setting a model does
+not require redeploying skills, and guidance for one project does not touch
+your home directory.
 
 ## Choose what to change
 

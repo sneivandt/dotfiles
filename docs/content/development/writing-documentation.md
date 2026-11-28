@@ -5,13 +5,37 @@ description: Choose a guide's scope, verify procedures and examples, write searc
 
 # Writing documentation
 
-Start with the question that brought someone to the page. A first-time user
-needs to know what a preview will do; someone looking up `--only` needs its
-scope and syntax. Answer that question first. Give enough context to act and
-a way to tell whether it worked.
+Start with the reader and the question that brought them to the page. A curious
+visitor browsing guides wants to understand what this setup includes and what a
+preview will do; someone looking up `--only` needs exact syntax and scope; a
+maintainer or coding agent changing the CLI needs invariants and verification
+steps. Answer that question first, with enough context to act and a way to tell
+whether it worked.
 
 For previews of the site itself, build checks, and publication, use the
 [site maintenance README](https://github.com/sneivandt/dotfiles/blob/main/docs/README.md).
+
+## Target audiences
+
+Each documentation section serves a distinct primary reader, which shapes its
+opening, level of context, and tone:
+
+- **Guides:** A curious external reader exploring this personal setup,
+  borrowing ideas or configuration, or cautiously trying or forking it
+  (future-self is secondary). Open with what the area covers and why it is
+  arranged that way, link real tracked files to inspect or borrow, explain
+  concepts before repo-specific mechanics, keep safety and backup guidance
+  beside runnable commands, and omit historical migration notes for old
+  personal checkouts.
+- **Reference:** Anyone operating, scripting, or inspecting the CLI (the
+  author, an external user, or a coding agent). Stay audience-neutral,
+  lookup-first, and exact: flags, selectors, schemas, precedence, conflict and
+  removal rules, non-goals, and source links, with no tutorial preamble or
+  personal narration.
+- **Development:** Repository maintainers (the author returning later and
+  coding agents). Write concise engineering runbooks covering architecture,
+  invariants, change checklists, isolated testing, debugging, and CI or release
+  mechanics rather than generic open-source onboarding.
 
 ## Choose the owning page
 

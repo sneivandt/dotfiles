@@ -5,10 +5,17 @@ description: Understand the Hyprland session, Quickshell bar, desktop services, 
 
 # Arch desktop
 
-On Arch Linux, choose `desktop` in [Getting started](getting-started.md) to
-install the Hyprland Wayland session and Quickshell bar. If the profile is
-already applied, log in on `tty1` to start the desktop, or go straight to the
-[shortcuts](#everyday-shortcuts) or [customization files](#where-to-customize).
+The `desktop` profile builds a Wayland workstation on Arch Linux around
+Hyprland (configured in Lua) and a custom Quickshell bar with popups for
+workspaces, network, media, volume, markets, calendar, and power controls.
+Sessions launch through UWSM on `tty1`, background daemons run as systemd user
+services instead of `exec-once` commands, and Tokyo Night styling carries
+across GTK, Qt/Kvantum, Mako notifications, Fuzzel, Hyprlock, and Thunar.
+
+Choose `desktop` in [Getting started](getting-started.md) to install it, or
+browse the [everyday shortcuts](#everyday-shortcuts),
+[customization files](#where-to-customize), and
+[session layout](#session-and-services) directly.
 
 ## Start the desktop
 
@@ -23,16 +30,6 @@ and `uwsm` is installed. If a previous session is still stopping, the profile
 waits up to 15 seconds, then checks again. If Hyprland starts but the bar
 doesn't, [inspect the Quickshell service](#diagnose-a-desktop-problem) rather
 than adding another autostart command.
-
-<details>
-<summary>Upgrading from an older checkout that activated graphical-session.target early</summary>
-
-If an older update already activated `graphical-session.target` without a
-compositor, applying the fix will not stop it automatically. Save your work
-and start a fresh login after rebooting rather than stopping session targets
-under running applications.
-
-</details>
 
 ## Everyday shortcuts
 
@@ -226,19 +223,11 @@ flowchart TB
 Long-running desktop daemons run as systemd user services rather than Hyprland
 `exec-once` lines: Quickshell, Hypridle, Hyprpaper, Mako, Gammastep, the
 keyring, and the polkit authentication agent. On the system side, dotfiles
-enables NetworkManager and disables the standalone network tray applet. Audio
-is handled by PipeWire and WirePlumber.
-
-<details>
-<summary>Migrating an existing installation off dhcpcd.service</summary>
-
-The default service config leaves `dhcpcd.service` untouched so a failed
-NetworkManager startup can't cut off your network. Perform the cutover from a
-local session: after updating, verify `nmcli device status` shows `connected`
-for your interface and confirm connectivity, then run
-`sudo systemctl disable --now dhcpcd.service` and recheck connectivity.
-
-</details>
+enables NetworkManager, disables the standalone network tray applet, and
+deliberately leaves `dhcpcd.service` untouched so a failed NetworkManager
+startup cannot cut off network access (if your machine uses `dhcpcd`, confirm
+`nmcli device status` is connected before disabling `dhcpcd.service` manually).
+Audio is handled by PipeWire and WirePlumber.
 
 Unit declarations live in
 [conf/systemd-units.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml),
@@ -268,6 +257,5 @@ journal logs for private paths or details before sharing them.
 See [Service changes are not visible](troubleshooting.md#service-changes-are-not-visible)
 for inactive units and keyring issues, or read
 [Windows and WSL](windows-and-wsl.md) if you also run dotfiles on Windows.
-Contributors can exercise desktop helpers and UI logic in isolation with the
-[desktop shell tests](../development/testing.md#desktop-shell) without
-restarting their session.
+To exercise desktop helpers and UI logic in isolation without restarting a
+session, see the [desktop shell tests](../development/testing.md#desktop-shell).

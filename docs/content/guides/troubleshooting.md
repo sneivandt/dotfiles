@@ -135,27 +135,6 @@ reported reset time instead of retrying in a loop, or authenticate with
 `gh auth login`. For Linux credentials stored only in a desktop keyring, see
 [Build provenance verification](security-and-trust.md#build-provenance-verification).
 
-<details>
-<summary>Legacy updater recovery</summary>
-
-These steps apply only to older installed binaries:
-
-- **Interrupted update with leftover backup:** Older updaters did not record an
-  in-progress marker. If the main binary is missing while its backup starts,
-  the wrapper runs the backup in place. Once no update is running, rename
-  `bin/.dotfiles-old.exe` back to `bin/dotfiles.exe` on Windows, or
-  `bin/.dotfiles.old` to `bin/dotfiles` on Linux.
-- **Unrecognized `vYYYY.MM.DD-N` release names:** Keep a copy of the binary and
-  re-bootstrap with the checkout's wrapper once no run is active. Never bypass
-  verification to force an upgrade.
-- **Hidden desktop-keyring dialog (including under WSL):** Supply credentials
-  through the [supported sources](security-and-trust.md#build-provenance-verification),
-  use a [source build](../development/contributing.md#source-builds), or
-  temporarily skip release checks using
-  [lifecycle controls](commands-and-usage.md#control-what-advances).
-
-</details>
-
 ### Cargo build fails
 
 Check the [build prerequisites](../development/contributing.md) and read the

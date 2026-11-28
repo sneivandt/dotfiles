@@ -5,10 +5,17 @@ description: Install dotfiles on Arch Linux, Windows, or WSL, choose a release o
 
 # Getting started
 
-Start with an existing Linux or Windows installation. You'll make a permanent
-copy of this repository (a *checkout*), review the settings it would apply,
-and preview the changes before deciding whether to use them. The checkout
-holds your configuration; its wrapper downloads the CLI, so you don't need Rust.
+This repository is a personal setup, not a general-purpose dotfiles manager. If
+you are just exploring, you can browse or borrow individual configs directly
+from [symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/) and
+[conf/](https://github.com/sneivandt/dotfiles/tree/main/conf/) without
+installing anything.
+
+If you want to try the setup on your own Linux or Windows machine, make a
+permanent copy of this repository (a *checkout*), review the defaults it would
+apply, and preview the changes before deciding whether to run it. The checkout
+holds your configuration; its wrapper downloads the verified CLI, so you don't
+need Rust.
 
 Arch Linux and Windows can install packages as part of setup. On other Linux
 distributions, install the applications you want with your distribution's

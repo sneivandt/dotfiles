@@ -94,7 +94,7 @@ applied script. Test every mode in an isolated fixture before enabling it on a r
 machine; a regular preview invokes the script directly and is not a sandbox.
 [Private overlays](../guides/private-overlays.md) covers the selection and trust
 boundary, and [Writing tests](../development/writing-tests.md#confine-every-writable-path)
-describes the isolation expected for contributor tests.
+describes the isolation expected for repository tests.
 
 Keep the original overlay, script, and profile available until removal finishes, and
 keep private values out of script output since it can appear in the console and run log.

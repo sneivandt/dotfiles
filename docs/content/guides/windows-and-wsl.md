@@ -5,11 +5,16 @@ description: Prepare Windows, handle elevation and symlink requirements, and und
 
 # Windows and WSL
 
-Run setup from **unelevated PowerShell in your normal Windows account**. That
-keeps home links and current-user registry settings in the intended account.
-For Windows Subsystem for Linux (WSL), first [choose the side to configure](#wsl):
-Windows owns the WSL 2 VM settings, but each distribution owns its own Linux
-startup and PATH settings.
+On Windows, this setup installs declared WinGet packages, enables Developer
+Mode so your normal account can create file symlinks, applies current-user
+(`HKCU`) registry preferences, and links a shared PowerShell profile, Windows
+Terminal settings, and `.wslconfig`. Inside Windows Subsystem for Linux (WSL),
+each Linux distribution manages its own shell, editor, and `/etc/wsl.conf`
+configuration separately (see [WSL](#wsl)).
+
+When applying on Windows, run setup from **unelevated PowerShell in your normal
+Windows account** so home links and current-user registry settings target the
+intended account.
 
 ## Requirements
 
@@ -157,16 +162,6 @@ Before applying, record or export the current values you may want back.
 Dotfiles does not back them up or restore them on `remove`. Changes cover
 console behavior, regional formatting, Explorer, search, and window defaults.
 Some take effect only after an application restart or a new login.
-
-<details>
-<summary>Legacy ForegroundLockTimeout note</summary>
-
-Older checkouts set `ForegroundLockTimeout` to `0` under
-`HKCU\Control Panel\Desktop` to let apps take focus. Current updates leave that
-value alone; inspect or reset it in Registry Editor if you applied an older
-checkout.
-
-</details>
 
 ## PATH and wrapper
 

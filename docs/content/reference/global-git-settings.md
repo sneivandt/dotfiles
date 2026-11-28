@@ -8,7 +8,7 @@ description: Apply declared global Git configuration and resolve private overlay
 Git settings have system, user, and repository scopes. This task manages
 selected user-wide values, so a change can affect repositories other than
 dotfiles. It is separate from linking the shared Git configuration and from
-installing this repository's contributor hooks.
+installing this repository's Git hooks.
 
 | Task detail | Value |
 |---|---|

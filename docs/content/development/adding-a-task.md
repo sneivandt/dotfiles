@@ -6,9 +6,9 @@ description: Take a desired-state feature from domain ownership and configuratio
 # Adding a task
 
 A task is a selectable unit of work (not necessarily a single command or file).
-Introduce a new task when users need to select, inspect, or schedule a distinct
-area of machine setup; adding another package, preference, or service to an
-existing TOML file rarely needs a new task.
+Introduce a new task when a distinct area of machine setup needs its own
+selector, schedule, or inspection boundary; adding another package, preference,
+or service to an existing TOML file rarely needs a new task.
 
 This walkthrough traces the existing File permissions task end to end as a
 concrete template. Keep [Architecture](architecture.md) open for engine

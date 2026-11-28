@@ -5,12 +5,14 @@ description: Find configuration files and understand categories, paths, loading,
 
 # Configuration basics
 
-To change **what dotfiles manages**, edit a declaration in `conf/`. To change
-**what an application reads** from a linked file, edit its source in
-[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/).
-For example, `conf/symlinks.toml` tells dotfiles where to put your Git config.
-The Git defaults themselves live in `symlinks/config/git/config`. Once the
-link exists, Git sees edits to that source without another update.
+This setup splits **what gets managed** from **what applications read**: TOML
+declarations under `conf/` select packages, links, settings, and services,
+while the application files themselves live as plain tracked files under
+[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/). For
+example, `conf/symlinks.toml` tells dotfiles where to place your Git config,
+while the Git defaults themselves live in `symlinks/config/git/config`. Once
+linked, Git sees edits to that tracked source immediately without another
+update.
 
 ```mermaid
 flowchart TB
@@ -66,8 +68,8 @@ you want to replace, then preview again. Resolve failed checks and understand
 any skips before applying. Other changes have their own [task selectors](../reference/task-reference.md).
 
 If dotfiles is not installed yet, start with
-[Getting started](getting-started.md). Contributors changing the Rust loader or
-configuration schemas should also run
+[Getting started](getting-started.md). If you are modifying the Rust loader or
+configuration schemas, also run
 [CLI validation](../development/testing.md#cli-validation).
 
 ## Category sections
@@ -159,8 +161,8 @@ symlink-source checks, and local APM package validation. Its
 `config-diagnostics` task treats warnings as failures so configuration problems
 are caught early.
 
-For contributors, the Rust `config_drift` test suite verifies relationships
-between real declarations and tracked files across category combinations. See
+The repository's Rust `config_drift` test suite verifies relationships between
+real declarations and tracked files across category combinations. See
 [Choosing coverage](../development/testing.md#choosing-coverage) for what to
 run after editing configuration or schemas.
 

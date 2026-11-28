@@ -5,11 +5,12 @@ description: Keep private or machine-specific configuration outside the public r
 
 # Private overlays
 
-Use an overlay when a setting belongs on your machine but not in the shared
-checkout. It's a separate directory or private repository. Dotfiles reads
-both: the overlay can add a setting or replace a matching declaration without
-changing the public files. It doesn't patch the contents of an application
-file line by line.
+This repository stays public by keeping personal Git identities, work tools,
+and machine-specific overrides in a separate *overlay* directory or private
+repository. Dotfiles reads both trees together: the overlay can add entries or
+replace matching declarations without modifying the public checkout, making it
+easy to adapt this setup to your own machine. Replacements apply per
+declaration rather than patching application files line by line.
 
 ## Create an overlay
 

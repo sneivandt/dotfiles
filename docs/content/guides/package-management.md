@@ -5,11 +5,14 @@ description: Choose packages, preview installation, and manage upgrades and remo
 
 # Package management
 
-Add a package to your profile to have dotfiles install it when missing. To
-**upgrade** software already installed, use [Paru on Arch Linux](#arch-linux)
-or [WinGet on Windows](#windows). To **uninstall** it, [remove the declaration
-and uninstall the package](#remove-a-package). None of these steps configures
-the application or updates the dotfiles CLI.
+Software in this setup is declared per platform in `conf/packages.toml`:
+official Arch packages install through `pacman`, AUR and custom binary-release
+recipes install through Paru, and Windows applications install through WinGet.
+Dotfiles ensures declared packages are present when missing, while keeping
+routine **upgrades** manual via [Paru on Arch Linux](#arch-linux) or
+[WinGet on Windows](#windows) and **uninstalls** explicit via
+[removing the declaration and uninstalling the package](#remove-a-package).
+None of these steps configures the application or updates the dotfiles CLI.
 
 ## Choose packages
 

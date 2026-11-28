@@ -15,6 +15,28 @@ owns prose, example, findability, and task-page conventions; use
 [docs-publishing](../docs-publishing/SKILL.md) for site organization or
 publishing.
 
+## Section audiences
+
+Match framing, depth, and voice to the owning section:
+
+- **Guides (`docs/content/guides/`):** Primarily a **curious external reader**
+  exploring how this personal setup works, borrowing ideas or configs, or
+  cautiously trying or forking it (the author/future-self is secondary). Open
+  with what the area does and why it is structured that way, link real tracked
+  files readers can inspect or adapt, keep safety/review/backup steps concrete
+  next to commands, and avoid assuming an existing install or leaving personal
+  historical migration notes in the main flow.
+- **Reference (`docs/content/reference/`):** An **audience-neutral behavioral
+  contract** for anyone operating, scripting, or inspecting the CLI (author,
+  adopter, or coding agent). Stay lookup-first and exact: flags, selectors,
+  schemas, precedence, conflict/removal rules, non-goals, and source links,
+  without tutorial preamble or personal narration.
+- **Development (`docs/content/development/`):** **Repository maintainers
+  (future-self and coding agents)**, written in plain human prose (never
+  linking `.agents/skills/`). Focus on architecture, invariants, change
+  checklists, isolated testing, debugging, and CI/release runbooks rather than
+  generic open-source onboarding.
+
 ## Repo-specific rules
 
 - Never link to `.agents/skills/` from human documentation (checked by

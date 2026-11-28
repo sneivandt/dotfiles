@@ -5,12 +5,14 @@ description: Customize Git, shell prompts and completion, Vim, Neovim, and VS Co
 
 # Application settings
 
-To change a linked application setting, edit its source under
-[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/) in
-your checkout. The home link exposes the edit immediately; the application
-may still need to reload or restart. You don't need to run `dotfiles update`
-for an edit to an already-linked file. To install the application itself, see
-[Package management](package-management.md).
+Shells, Git, Vim, Neovim, tmux, Alacritty, and VS Code are configured as plain
+tracked files under
+[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/). You can
+browse or borrow any file directly from the repository; on a managed machine,
+each file is live-linked into your home directory so editing the tracked source
+exposes changes immediately (though an application may still need to reload or
+restart), without running `dotfiles update` again. To install the applications
+themselves, see [Package management](package-management.md).
 
 ## Find a common change
 
@@ -125,7 +127,7 @@ The shared Git config points `init.templateDir` at
 Whenever you initialize or clone a repository, Git copies those hook
 entrypoints while their helper scripts resolve from the managed directory at
 runtime. These personal templates are separate from this repository's
-[contributor hooks](../development/contributing.md#git-hooks). Existing clones
+[repository hooks](../development/contributing.md#git-hooks). Existing clones
 only pick up new template entrypoints if you install them explicitly without
 overwriting repository-specific hooks.
 

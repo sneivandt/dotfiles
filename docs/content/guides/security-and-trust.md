@@ -127,8 +127,8 @@ looks harmless. By default, command diagnostics keep stdout and stderr for
 failed commands plus stderr for successful ones (and callers can opt in to full
 stdout), and domain or overlay messages can include private paths and output.
 
-Because there is no universal secret scrubber, contributors touching logged
-output must follow the
+Because there is no universal secret scrubber, changes to logged output follow
+the
 [logging and redaction contracts](../development/architecture.md#error-handling-and-observability).
 
 On Unix, new log directories are created with mode `0700`, and new log files
@@ -155,16 +155,14 @@ Releases use scoped permissions, checksums, and build attestations that must be
 verifiable before publication completes. Even so, these controls don't defend
 against every compromised maintainer, dependency, or workflow.
 
-## Safe contribution practices
+## Repository security practices
 
-Review new executable content, external sources, privilege requests, and logged
-fields carefully. Keep workflow permissions minimal and pin external GitHub
-Actions to full commit SHAs. Preserve error reporting, idempotency, and preview
-tests without misrepresenting them as sandboxing or rollback.
-
-Always use synthetic secrets and isolated test fixtures rather than excerpts
-from a private overlay. See [Contributing](../development/contributing.md) and
-[Testing](../development/testing.md) for the full contributor workflow.
+The repository keeps workflow permissions minimal, pins external GitHub Actions
+to full commit SHAs, and tests error reporting, idempotency, and previews using
+synthetic secrets and isolated fixtures rather than private overlay excerpts.
+See [Contributing](../development/contributing.md) and
+[Testing](../development/testing.md) for the maintainer checklists and
+verification setup.
 
 ## Reporting a vulnerability
 

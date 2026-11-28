@@ -19,7 +19,10 @@ and [docs-writing](../docs-writing/SKILL.md) own topic ownership and prose.
 
 - **Pages & routes**: Keep guide URLs flat with matching title, filename, and
   route; update incoming links on moves and never add rename-compatibility
-  routes. Keep the 404 page excluded from search indexing.
+  routes. Keep the 404 page excluded from search indexing. Place new pages by
+  section audience ([docs-writing](../docs-writing/SKILL.md#section-audiences)):
+  curious external visitors in `guides/`, lookup contracts in `reference/`, and
+  maintainer/agent runbooks in `development/`.
 - **Theme, layout, & assets**: Prefer native VitePress controls and theme
   persistence. Verify *content* fits at phone width (shorten labels or
   reorganize rather than shrinking text). Keep `docs/public/assets/` (including

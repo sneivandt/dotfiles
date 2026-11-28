@@ -5,11 +5,12 @@ description: Preview and apply configuration, select tasks, interpret results, a
 
 # Commands and usage
 
-Once your machine is set up, `dotfiles` is your day-to-day entrypoint for
-previewing, applying, validating, and inspecting configuration. If you haven't
-installed the launcher yet, start with [Getting started](getting-started.md),
-or invoke the checkout's `./dotfiles.sh` on Linux or `.\dotfiles.ps1` on
-Windows directly.
+`dotfiles` is the Rust CLI that reconciles this repository's declarative
+configuration in `conf/`, previews planned changes, validates tracked files,
+explains managed home links, and records run logs. Once a machine is set up, it
+is the day-to-day entrypoint; before installing the launcher, follow
+[Getting started](getting-started.md) or invoke the checkout's `./dotfiles.sh`
+on Linux or `.\dotfiles.ps1` on Windows directly.
 
 ## Everyday commands
 

@@ -19,7 +19,7 @@ links in your active configuration, not an individual file.
 | Refresh or prepare custom Arch package recipes | [Custom package versions](custom-package-versions.md), [Custom package repository](custom-package-repository.md) |
 | Configure services or administrator-owned files | [Systemd units](systemd-units.md), [System configuration files](system-configuration-files.md) |
 | Change Windows preferences or allow file links | [User registry settings](user-registry-settings.md), [Windows Developer Mode](windows-developer-mode.md) |
-| Change Git defaults or install contributor hooks | [Global Git settings](global-git-settings.md), [Git hooks](git-hooks.md) |
+| Change Git defaults or install repository hooks | [Global Git settings](global-git-settings.md), [Git hooks](git-hooks.md) |
 | Set agent preferences or deploy reusable content | [Agent settings](agent-settings.md), [Agent packages](agent-packages.md) |
 | Make dotfiles available in a shell or set the Linux login shell | [Dotfiles launcher](dotfiles-launcher.md), [Shell PATH](shell-path.md), [Shell completions](shell-completions.md), [Login shell](login-shell.md) |
 | Sync the dotfiles checkout or run private setup scripts | [Dotfiles repository](dotfiles-repository.md), [Overlay scripts](overlay-scripts.md) |

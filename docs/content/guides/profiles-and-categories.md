@@ -5,9 +5,11 @@ description: Choose base or desktop profiles, resolve platform categories and sa
 
 # Profiles and categories
 
-Choose a profile for the kind of machine you're setting up. You choose its
-role, not its operating system: dotfiles detects the platform and combines it
-with the role to select entries from `conf/`.
+One repository serves both minimal terminal environments (such as WSL or
+servers) and a full Arch Linux workstation without maintaining separate
+branches. You choose a *profile* for the machine's role (`base` or `desktop`),
+and dotfiles combines that role with automatically detected platform tags to
+select matching entries from `conf/`.
 
 ## Built-in role profiles
 

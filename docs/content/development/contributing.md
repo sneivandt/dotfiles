@@ -5,10 +5,11 @@ description: Find the right place for a change, set up the pinned toolchain, and
 
 # Contributing
 
-If you just want to add a package or tweak an editor preference, jump straight
-to the [owning files](#2-find-the-owning-files); you usually don't need to
-touch or compile the Rust CLI at all. When you are changing what the CLI
-itself does, pick the guide that matches your next step:
+This section is the maintainer runbook for changing the repository, whether by
+hand or with a coding agent. For routine package or application preference
+edits, jump straight to the [owning files](#2-find-the-owning-files); you
+usually do not need to touch or compile the Rust CLI. When changing what the
+CLI itself does, pick the guide that matches your next step:
 
 | What do you need to do? | Guide |
 |---|---|

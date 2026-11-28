@@ -88,6 +88,15 @@ def check(root):
     return failures
 
 
+def _is_unknown_skill_ref(token, names):
+    return (
+        "-" in token
+        and token not in RESERVED
+        and token not in names
+        and bool(NAME.fullmatch(token))
+    )
+
+
 def check_routing_cases(root, names):
     routing_path = root / ".agents/skills/skill-maintenance/routing-cases.md"
     if not routing_path.is_file():
@@ -111,20 +120,17 @@ def check_routing_cases(root, names):
                 f"{label}:{line_number}: primary skill column must name a skill in backticks"
             )
             continue
-        for token in primary_tokens:
-            if token not in names:
-                failures.append(f"{label}:{line_number}: unknown primary skill {token!r}")
+        failures.extend(
+            f"{label}:{line_number}: unknown primary skill {token!r}"
+            for token in primary_tokens
+            if token not in names
+        )
         if len(cells) >= 3:
-            for token in BACKTICK_TOKEN.findall(cells[2]):
-                if (
-                    "-" in token
-                    and NAME.fullmatch(token)
-                    and token not in RESERVED
-                    and token not in names
-                ):
-                    failures.append(
-                        f"{label}:{line_number}: unknown companion or boundary skill {token!r}"
-                    )
+            failures.extend(
+                f"{label}:{line_number}: unknown companion or boundary skill {token!r}"
+                for token in BACKTICK_TOKEN.findall(cells[2])
+                if _is_unknown_skill_ref(token, names)
+            )
     return failures
 
 

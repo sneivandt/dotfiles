@@ -766,9 +766,7 @@ class StagedGuardTests(unittest.TestCase):
             log_file = fixture / "actionlint.log"
             write_executable(
                 mock_bin / "actionlint",
-                "#!/bin/sh\n"
-                "set -eu\n"
-                'printf "%s\\n" "$@" > "$HOOK_ACTIONLINT_LOG"\n',
+                '#!/bin/sh\nset -eu\nprintf "%s\\n" "$@" > "$HOOK_ACTIONLINT_LOG"\n',
             )
             shellcheck_mock = mock_bin / "shellcheck"
             write_executable(shellcheck_mock, "#!/bin/sh\nexit 0\n")
@@ -801,9 +799,7 @@ class StagedGuardTests(unittest.TestCase):
             no_sc_bin.mkdir()
             write_executable(
                 no_sc_bin / "actionlint",
-                "#!/bin/sh\n"
-                "set -eu\n"
-                'printf "%s\\n" "$@" > "$HOOK_ACTIONLINT_LOG"\n',
+                '#!/bin/sh\nset -eu\nprintf "%s\\n" "$@" > "$HOOK_ACTIONLINT_LOG"\n',
             )
             for tool in (
                 "git",

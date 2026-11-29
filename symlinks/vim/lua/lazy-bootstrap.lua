@@ -27,7 +27,7 @@ if not manager_ready(lazypath) then
   -- Pin to a specific commit for security and reproducibility.
   -- Keep this revision aligned with lazy.nvim in lazy-lock.json;
   -- lazy-lock.json is intentionally updated manually rather than by
-  -- automated freshness checks (see architecture.md#design-decisions).
+  -- automated freshness checks (see design-decisions.md).
   local lazy_commit = "306a05526ada86a7b30af95c5cc81ffba93fef97"
 
   if vim.fn.executable("git") ~= 1 then

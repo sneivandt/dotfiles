@@ -202,7 +202,7 @@ jobs:
         with:
           # Non-Dependabot CI tool pins (Qt, Arch image digest, APM, and
           # standalone installers) are intentionally maintained inline where
-          # used; see docs/content/development/architecture.md#design-decisions.
+          # used; see docs/content/development/design-decisions.md.
           version: '6.10.3'
           arch: linux_gcc_64
       - name: Test QML with inert Quickshell mocks
@@ -319,7 +319,7 @@ jobs:
         with:
           setup-only: 'true'
           # Maintained inline (kept aligned with test-apm-windows); see
-          # docs/content/development/architecture.md#design-decisions.
+          # docs/content/development/design-decisions.md.
           apm-version: '0.37.0'
       - name: Verify public agent package deployment
         if: needs.classify-changes.outputs.run_apm == 'true'
@@ -687,7 +687,7 @@ jobs:
       # microsoft/apm-action does not support Windows (win32); install the
       # matching upstream release archive directly with SHA-256 verification.
       # Maintained inline (kept aligned with validate-config); see
-      # docs/content/development/architecture.md#design-decisions.
+      # docs/content/development/design-decisions.md.
       - name: Set up APM
         shell: pwsh
         run: .github/workflows/scripts/windows/Install-Apm.ps1 -Version 0.37.0

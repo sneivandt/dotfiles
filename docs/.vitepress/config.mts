@@ -67,7 +67,7 @@ const reference = [
   ]),
 ];
 const contribute = [
-  group('Overview', ['contributing', 'architecture']),
+  group('Overview', ['contributing', 'design-decisions', 'architecture']),
   group('Implementation', ['adding-a-task', 'custom-package-recipes', 'writing-documentation']),
   group('Testing and debugging', ['testing', 'writing-tests', 'debugging', 'mutation-testing']),
   group('Verification and releases', ['pre-push-verification', 'ci-and-releases']),

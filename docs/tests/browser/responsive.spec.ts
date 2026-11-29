@@ -225,7 +225,7 @@ test('header sections replace the sidebar, including direct links and search des
   for (const [label, entry, titles] of [
     ['Reference', '/cli-reference', referenceTitles],
     ['Development', '/contributing', [
-      'Contributing', 'Architecture',
+      'Contributing', 'Design decisions', 'Architecture',
       'Adding a task', 'Custom package recipes', 'Writing documentation',
       'Testing', 'Writing tests', 'Debugging', 'Mutation testing',
       'Pre-push verification', 'CI and releases',

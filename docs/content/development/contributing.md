@@ -14,6 +14,7 @@ CLI itself does, pick the guide that matches your next step:
 | What do you need to do? | Guide |
 |---|---|
 | Build and run the CLI from source | [Development setup](#development-setup) |
+| Check project direction and trade-offs | [Design decisions](design-decisions.md) |
 | Understand execution boundaries | [Architecture](architecture.md) |
 | Implement a new kind of managed state | [Adding a task](adding-a-task.md) |
 | Maintain custom Arch PKGBUILD recipes | [Custom package recipes](custom-package-recipes.md) |
@@ -301,5 +302,7 @@ verification, and task-page structure, and the
 [site maintenance README](https://github.com/sneivandt/dotfiles/blob/main/docs/README.md)
 for local preview, build checks, and publishing.
 
-Next, read [Architecture](architecture.md) to see how the CLI layers, task
-graph, resources, and operations fit together.
+Next, read [Design decisions](design-decisions.md) to understand the project's
+deliberate trade-offs and guardrails, then continue to
+[Architecture](architecture.md) to see how the CLI layers, task graph,
+resources, and operations fit together.

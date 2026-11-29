@@ -114,8 +114,9 @@ test('maintenance procedures link to task references and contributor guides', as
   await assertNoPageOverflow(page);
 });
 
-test('developer guides cover custom recipes, debugging, and documentation', async ({ page }) => {
+test('developer guides cover design decisions, custom recipes, debugging, and documentation', async ({ page }) => {
   for (const [title, route, anchor] of [
+    ['Design decisions', 'design-decisions', 'scope-and-ownership'],
     ['Custom package recipes', 'custom-package-recipes', 'release-descriptor-schema'],
     ['Debugging', 'debugging', 'reproduce-the-behavior-in-a-test'],
     ['Writing documentation', 'writing-documentation', 'task-reference-pages'],
@@ -353,6 +354,7 @@ test('topic discovery uses reader terminology, page descriptions, and section fi
     ['retire desktop', 'profiles-and-categories', 'Profiles and categories'],
     ['dry-run', 'commands-and-usage', 'Commands and usage'],
     ['private overlay', 'private-overlays', 'Private overlays'],
+    ['manual pinning', 'design-decisions', 'Design decisions'],
   ]) {
     await openSearch(page);
     await page.locator('#pagefind-search-input').fill(query);

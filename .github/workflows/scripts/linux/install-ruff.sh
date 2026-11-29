@@ -2,7 +2,7 @@
 set -eu
 
 # Intentionally maintained directly here rather than in a central version
-# manifest or staleness check; see architecture.md#design-decisions.
+# manifest or staleness check; see docs/content/development/design-decisions.md.
 version=0.17.6
 target=x86_64-unknown-linux-gnu
 archive="ruff-${target}.tar.gz"

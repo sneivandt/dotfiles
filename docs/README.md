@@ -248,10 +248,11 @@ own sidebar and previous/next sequence:
   explains task selection, scheduling, and removal scope; the individual pages
   cover each domain's behavior and declarations. Each task group is ordered by
   page title; the overview also offers a question-based lookup table.
-- Development: Overview covers contributor workflow and architecture;
-  Implementation covers adding a task, debugging, and writing documentation;
-  Testing and releases covers running checks, writing tests, mutation testing,
-  and CI and releases.
+- Development: Overview covers contributor workflow, design decisions, and
+  architecture; Implementation covers adding a task, custom package recipes,
+  and writing documentation; Testing and debugging covers running checks,
+  writing tests, debugging, and mutation testing; Verification and releases
+  covers pre-push verification and CI and releases.
 
 Guide and Development groups start expanded with native collapse controls.
 Reference has two collapsible groups, Update tasks and Validation tasks, rather

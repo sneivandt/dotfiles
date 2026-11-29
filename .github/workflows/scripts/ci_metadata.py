@@ -129,7 +129,7 @@ LINTERS = {
     },
     "powershell": {
         "name": "PSScriptAnalyzer",
-        # Version pin is intentionally maintained inline; see architecture.md#design-decisions.
+        # Version pin is intentionally maintained inline; see design-decisions.md.
         "setup": 'pwsh -NoProfile -Command "Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Force -Scope CurrentUser"',
         "check": "powershell",
     },

@@ -5,7 +5,7 @@ Start with the files that own the requested behavior; application configuration
 changes usually do not need engine changes.
 
 Before proposing a change in behavior, check the
-[design decisions](docs/content/development/architecture.md#design-decisions).
+[design decisions](docs/content/development/design-decisions.md).
 If you recommend revisiting one, explain what problem the current choice causes
 and what would be lost by changing it.
 

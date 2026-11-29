@@ -50,6 +50,7 @@ a distinct workflow or audience, not just because a page is getting long.
 | What is the exact flag or output format? | [CLI reference](../reference/cli-reference.md) |
 | How do categories, paths, and overlays combine? | [Configuration basics](../guides/configuration-basics.md) |
 | What does one task manage, and how is it declared? | Its [task reference page](../reference/task-reference.md) |
+| Why is a behavior or boundary designed this way, or what should not change? | [Design decisions](design-decisions.md) |
 | Which checks should I run for a patch? | [Testing](testing.md) |
 | How do I construct a regression? | [Writing tests](writing-tests.md) |
 | How do I run focused mutations safely? | [Mutation testing](mutation-testing.md) |

@@ -2,7 +2,7 @@
 set -eu
 
 # Intentionally maintained directly here rather than in a central version
-# manifest or staleness check; see architecture.md#design-decisions.
+# manifest or staleness check; see docs/content/development/design-decisions.md.
 version=v1.2.0
 sha256=d68da17fca0697d9e2fb04201f3884abd259fa558b3a449bccaed47f1390defc
 url="https://github.com/lunarmodules/luacheck/releases/download/${version}/luacheck"

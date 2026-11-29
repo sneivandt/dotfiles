@@ -4,5 +4,5 @@ dependencies:
   apm:
     # System administration
     # Intentionally tracks #main rather than a commit SHA; see
-    # docs/content/development/architecture.md#design-decisions.
+    # docs/content/development/design-decisions.md.
     - github/awesome-copilot/skills/arch-linux-triage#main

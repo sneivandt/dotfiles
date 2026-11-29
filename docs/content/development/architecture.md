@@ -12,19 +12,12 @@ update its slice of state. Running the same command again leaves already-correct
 state untouched.
 
 This guide explains where code belongs and why the engine enforces its
-boundaries. For everyday commands, see [Commands and usage](../guides/commands-and-usage.md);
-for configuration schemas, see [Configuration basics](../guides/configuration-basics.md).
-When you're ready to implement a feature, move on to
+boundaries. For the project's guiding trade-offs and non-goals, see
+[Design decisions](design-decisions.md); for everyday commands, see
+[Commands and usage](../guides/commands-and-usage.md); for configuration
+schemas, see [Configuration basics](../guides/configuration-basics.md). When
+you're ready to implement a feature, move on to
 [Adding a task](adding-a-task.md) and [Writing tests](writing-tests.md).
-
-## Design decisions
-
-- [One update syncs the checkout and applies the machine's configuration](../guides/commands-and-usage.md#update).
-- [Home symlinks expose edits immediately, without another update](../reference/home-symlinks.md).
-- [These dotfiles are for one person's machines, not every possible setup](../index.md).
-- [Changing profiles selects future work without undoing earlier updates](../guides/profiles-and-categories.md#changing-profiles-or-categories).
-- [Selecting a single task does not automatically add its dependencies](../guides/commands-and-usage.md#select-tasks).
-- External tool and skill references stay manually maintained rather than over-pinned: remote APM skill refs in [arch.yml](https://github.com/sneivandt/dotfiles/blob/main/symlinks/apm/config/arch.yml) intentionally track floating branches instead of commit SHAs, non-Dependabot CI tool pins (such as the APM version, Arch container digest, Qt version, and standalone installer scripts) live directly where used rather than in a centralized version manifest or automated staleness check, and [lazy-lock.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lazy-lock.json) is updated manually rather than by scheduled freshness checks.
 
 ## System view
 

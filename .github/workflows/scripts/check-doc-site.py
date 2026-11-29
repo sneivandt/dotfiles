@@ -26,6 +26,7 @@ HEADING_ORDER = (
 NO_SKILL_READING_GUIDES = frozenset(
     {
         "contributing",
+        "design-decisions",
         "adding-a-task",
         "application-settings",
         "custom-package-recipes",

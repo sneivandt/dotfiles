@@ -300,9 +300,10 @@ be removed once no Neovim process is using that data path.
 </details>
 
 Run `:TSInstallConfigured` to install missing Tree-sitter parsers, wait for the
-background install to finish, and reopen the file. Regular startup does not
-download parsers, though `:TSUpdate` refreshes installed parsers during plugin
-updates.
+background install to finish, and reopen the file. Files whose parser is not
+installed yet (or cannot start) fall back silently to Neovim's built-in syntax
+and indentation. Regular startup does not download parsers, though `:TSUpdate`
+refreshes installed parsers during plugin updates.
 
 Use `:Lazy` to inspect plugin status and errors, `:Lazy update` to bump
 revisions, and `:Lazy sync` to install missing plugins and prune unused ones.

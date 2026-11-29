@@ -65,6 +65,91 @@ for _, ft in ipairs({ "qml", "qmljs", "ps1", "dockerfile", "diff", "gitcommit" }
   assert(ts_patterns[ft], "Tree-sitter FileType autocmd must match " .. ft)
 end
 
+-- Verify Tree-sitter falls back silently when parsers/queries are missing or fail.
+local notifications = {}
+local start_calls = {}
+local saved_notify = vim.notify
+local saved_ts_add = vim.treesitter.language.add
+local saved_ts_query_get = vim.treesitter.query.get
+local saved_ts_start = vim.treesitter.start
+
+local ts_ok, ts_err = pcall(function()
+  vim.notify = function(msg, level)
+    notifications[#notifications + 1] = { msg = msg, level = level }
+  end
+
+  local function open_ft(ft, indentexpr)
+    vim.cmd("enew")
+    local buf = vim.api.nvim_get_current_buf()
+    vim.bo[buf].indentexpr = indentexpr or ""
+    vim.bo[buf].filetype = ft
+    return buf
+  end
+
+  -- Missing parser must skip silently without notifying or changing indentexpr.
+  vim.treesitter.language.add = function(lang)
+    return nil, 'No parser for language "' .. lang .. '"'
+  end
+  vim.treesitter.query.get = function()
+    error("query.get must not run when parser is unavailable")
+  end
+  vim.treesitter.start = function(buf, lang)
+    start_calls[#start_calls + 1] = { buf = buf, lang = lang }
+  end
+  local ps1_missing = open_ft("ps1", "ExistingIndent()")
+  assert(#notifications == 0, "Missing parser must not emit notifications")
+  assert(#start_calls == 0, "Missing parser must not call vim.treesitter.start")
+  assert(vim.bo[ps1_missing].indentexpr == "ExistingIndent()",
+    "Missing parser must preserve existing indentexpr")
+
+  -- Missing highlights query must not start highlighting or override indentexpr.
+  vim.treesitter.language.add = function() return true end
+  vim.treesitter.query.get = function(_, query_name)
+    return query_name == "indents" and {} or nil
+  end
+  local no_hl_buf = open_ft("dockerfile", "ExistingIndent()")
+  assert(#notifications == 0, "Missing highlights query must not notify")
+  assert(#start_calls == 0, "Missing highlights query must not start Tree-sitter")
+  assert(vim.bo[no_hl_buf].indentexpr == "ExistingIndent()",
+    "Missing highlights query must preserve indentexpr")
+
+  -- Start error must skip silently without notifying or overriding indentexpr.
+  vim.treesitter.query.get = function() return {} end
+  vim.treesitter.start = function() error("fixture parser start error") end
+  local err_buf = open_ft("ps1", "ExistingIndent()")
+  assert(#notifications == 0, "Failed vim.treesitter.start must not emit notifications")
+  assert(vim.bo[err_buf].indentexpr == "ExistingIndent()",
+    "Failed vim.treesitter.start must preserve indentexpr")
+
+  -- Available parser + highlights without indents must start highlighting but keep indentexpr.
+  vim.treesitter.query.get = function(_, query_name)
+    return query_name == "highlights" and {} or nil
+  end
+  vim.treesitter.start = function(buf, lang)
+    start_calls[#start_calls + 1] = { buf = buf, lang = lang }
+  end
+  local dockerfile_buf = open_ft("dockerfile", "ExistingIndent()")
+  assert(#notifications == 0, "Successful start must not emit notifications")
+  assert(#start_calls == 1 and start_calls[1].buf == dockerfile_buf and start_calls[1].lang == "dockerfile",
+    "Available parser must start Tree-sitter with resolved language")
+  assert(vim.bo[dockerfile_buf].indentexpr == "ExistingIndent()",
+    "Language without indents query must preserve existing indentexpr")
+
+  -- Available parser + highlights + indents must enable both highlighting and indentexpr.
+  vim.treesitter.query.get = function() return {} end
+  local ps1_ready = open_ft("ps1", "ExistingIndent()")
+  assert(#notifications == 0, "Successful start with indents must not emit notifications")
+  assert(#start_calls == 2 and start_calls[2].buf == ps1_ready and start_calls[2].lang == "powershell",
+    "ps1 filetype must resolve to powershell parser")
+  assert(vim.bo[ps1_ready].indentexpr == "v:lua.require'nvim-treesitter'.indentexpr()",
+    "Language with indents query must enable Tree-sitter indentexpr")
+end)
+vim.notify = saved_notify
+vim.treesitter.language.add = saved_ts_add
+vim.treesitter.query.get = saved_ts_query_get
+vim.treesitter.start = saved_ts_start
+assert(ts_ok, "Tree-sitter fallback checks failed: " .. tostring(ts_err))
+
 -- Exercise native Neovim 0.11+ LSP setup without launching external servers.
 if vim.fn.has("nvim-0.11") == 1 then
   local lsp = dofile(vim.env.DIR .. "/symlinks/vim/lua/lsp.lua")

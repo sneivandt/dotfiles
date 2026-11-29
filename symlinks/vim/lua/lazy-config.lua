@@ -148,6 +148,7 @@ local plugins = {
         "qmljs", "powershell", "dockerfile", "diff", "gitcommit",
       }
       if vim.treesitter and vim.treesitter.language and vim.treesitter.language.register then
+        vim.treesitter.language.register("bash", "sh")
         vim.treesitter.language.register("qmljs", "qml")
         vim.treesitter.language.register("powershell", "ps1")
       end
@@ -165,16 +166,35 @@ local plugins = {
           "qml", "qmljs", "ps1", "dockerfile", "diff", "gitcommit",
         },
         callback = function(args)
-          local started, message = pcall(vim.treesitter.start, args.buf)
-          if not started then
-            vim.notify(
-              "Tree-sitter failed for " .. vim.bo[args.buf].filetype .. ": " .. message
-                .. ". Run :TSInstallConfigured if parsers are missing.",
-              vim.log.levels.WARN
-            )
+          if not vim.api.nvim_buf_is_valid(args.buf) or not vim.treesitter then
             return
           end
-          vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+          local lang = vim.treesitter.language and vim.treesitter.language.get_lang
+            and vim.treesitter.language.get_lang(vim.bo[args.buf].filetype)
+          if not lang then
+            return
+          end
+          if vim.treesitter.language.add then
+            local parser_ok, loaded = pcall(vim.treesitter.language.add, lang)
+            if not parser_ok or not loaded then
+              return
+            end
+          end
+          if vim.treesitter.query and vim.treesitter.query.get then
+            local hl_ok, highlights = pcall(vim.treesitter.query.get, lang, "highlights")
+            if not hl_ok or not highlights then
+              return
+            end
+          end
+          if not pcall(vim.treesitter.start, args.buf, lang) then
+            return
+          end
+          if vim.treesitter.query and vim.treesitter.query.get then
+            local indent_ok, indents = pcall(vim.treesitter.query.get, lang, "indents")
+            if indent_ok and indents then
+              vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+            end
+          end
         end,
       })
     end,

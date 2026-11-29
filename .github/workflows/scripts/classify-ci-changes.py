@@ -226,7 +226,12 @@ DISPATCH_RULES: tuple[PathRule, ...] = (
         flags=("roundtrip_linux", "roundtrip_windows"),
     ),
     PathRule(
-        exact=frozenset({"tests/integration/test-arch-acceptance.sh"}),
+        exact=frozenset(
+            {
+                "tests/integration/test-arch-acceptance.sh",
+                "tests/integration/test_arch_packages.py",
+            }
+        ),
         flags=("roundtrip_linux",),
     ),
     PathRule(

@@ -1,6 +1,7 @@
 """Pre-push planning, coordinator, and local check regression tests."""
 
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -161,6 +162,15 @@ class PrePushPlanTests(unittest.TestCase):
             )
             self.assertEqual(strict_env.returncode, 1)
             self.assertIn("skipped in strict mode", strict_env.stderr)
+
+    def test_qmllint_stage_is_included_in_linux_lint_group(self):
+        spec = importlib.util.spec_from_file_location(
+            "dotfiles_check_runner", REPO_ROOT / "tests/check.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertIn("qmllint", module.LINUX_DEFAULT_STAGES)
+        self.assertIn("qmllint", module.LINUX_LINT_STAGES)
 
 
 class PrePushCoordinatorTests(unittest.TestCase):

@@ -66,12 +66,12 @@ falls back to full coverage so earlier changes don't slip through untested.
 | `cli/deny.toml` or formatting policy | Dependency-policy or formatting check respectively |
 | `conf/` | Validation, drift, and profile/round-trip checks; `system-files.toml` and `chmod.toml` also select Rust checks, `systemd-units.toml` selects lock-script checks, and package/Git/symlink manifests select applications |
 | `system/` | Linux Rust checks, configuration validation/drift, and profile/round-trip checks |
-| `packages/` recipes | Linux build/Rust checks, config validation/drift, and ShellCheck |
+| `packages/` recipes | Linux build/Rust checks, config validation/drift, ShellCheck, and Arch container recipe acceptance (plus APM checks for `packages/apm/`) |
 | Managed application files | Configuration checks and the affected application/script fixtures; Rust-tested files (Git templates, the VS Code wrapper, and the first-login systemd unit) also select Rust checks |
-| Quickshell | Linux Python fixtures, `qmllint`, and offscreen QML/session checks |
+| Quickshell | Linux Python fixtures, `qmllint` (against mocks and real installed Quickshell), and offscreen QML/session checks |
 | Wrappers | The affected platform's build and wrapper integration |
 | Hooks | Hook and staged-input fixtures; hook-only edits do not request CLI builds |
-| Shell, Zsh, PowerShell, Python, Lua, or structured (`*.json`, `*.toml`, `*.yml`, `*.yaml`) files | The matching linter (`ShellCheck`, `Zsh syntax`, `PSScriptAnalyzer`, `Ruff`, `Luacheck`, or `Structured files`) in addition to other selected work |
+| Shell, Zsh, PowerShell, Python, Lua, or structured (`*.json`, `*.toml`, `*.yml`, `*.yaml`, `*.xml`, `fonts.conf`, `nuget.config`) files | The matching linter (`ShellCheck`, `Zsh syntax`, `PSScriptAnalyzer`, `Ruff`, `Luacheck`, or `Structured files`) in addition to other selected work |
 | CI workflow/shared orchestration, manual dispatch, or unknown inputs | Conservative full CI |
 | Release workflow/selection | Publication eligibility without unrelated CI compilation |
 
@@ -95,18 +95,20 @@ Each row runs only when the classifier selects that job:
 | Public APM packages | Pack checks, local skill redeployment, frozen install, and audit in a disposable home | Pack checks, local skill redeployment, frozen install, and audit in a disposable home |
 | Update/remove round-trip | Yes | Yes |
 | Wrappers | POSIX | PowerShell |
-| Application integration | Git, Zsh, Vim, Neovim | Git |
+| Application integration | Git, Bash, Zsh, Vim, Neovim | Git |
 | PowerShell prompt fixtures | Yes | Yes |
 | Desktop helper script fixtures | Hyprland and Quickshell Python suites | No (Linux-only desktop scripts) |
-| Quickshell | Offscreen QML tests and startup under headless Sway | No |
+| Quickshell | Offscreen QML lint/tests, real-Quickshell `qmllint`, and startup under headless Sway | No |
 | Arch package, system-file, and offline systemd acceptance | Disposable Arch container | No |
 | Full commit-hook suite | Yes | No |
 | Coverage reports | Yes | Yes |
 
 Keep the limits in mind: the Arch container tests package installs, a
 system-file merge, denied elevation, offline user-unit drop-ins, redirected
-directory rejection, and repeat runs, while Quickshell startup runs under
-headless Sway rather than native Hyprland. There is no Git-for-Windows full
+directory rejection, repeat runs, and offline `packages/` recipe checks
+(`release.json` and `PKGBUILD` contracts, `namcap`, and synthetic-archive
+packaging), while Quickshell startup runs under headless Sway rather than
+native Hyprland. There is no Git-for-Windows full
 hook suite, profile previews skip VS Code, profile `check` omits external APM
 validation, and the Windows app-integration job skips APM (covered by
 its own Windows APM job), packages, and VS Code. Coverage uploads are

@@ -150,6 +150,7 @@ and both sides of renames):
 | Shell, hook, or package recipe paths (`packages/*/PKGBUILD`, `packages/*/*.install`) | Available ShellCheck on affected inputs | None |
 | PowerShell (`*.ps1`, `*.psm1`, `*.psd1`) paths | Available PSScriptAnalyzer on affected inputs | None |
 | Python (`*.py`, `symlinks/local/bin/code-insiders`) or Lua (`*.lua`) paths | Available Ruff (lint + format check) and Luacheck on affected inputs | None |
+| Quickshell QML/JS (`symlinks/config/quickshell/**/*.{qml,js}`, `tests/desktop/quickshell/qml/tst_*.qml`) | Available Qt 6 `qmllint` on affected inputs | None |
 | Structured (`*.json`, `*.toml`, `*.yml`, `*.yaml`, `*.xml`, `fonts.conf`, `nuget.config`) paths | Zero-dependency JSON/JSONC, TOML, YAML, and XML validation | None |
 | Wrappers or their tests | Wrapper parity contract (`tests/wrapper/test_parity.py`) | Linux wrapper tests |
 | GitHub Actions workflows or CI policy scripts | Available `actionlint`, CI workflow contract checks, and release publishing invariants | None |

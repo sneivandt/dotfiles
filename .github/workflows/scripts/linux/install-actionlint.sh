@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+# Intentionally maintained directly here rather than in a central version
+# manifest or staleness check; see architecture.md#design-decisions.
 version=1.7.12
 archive="actionlint_${version}_linux_amd64.tar.gz"
 sha256=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8

@@ -5,7 +5,7 @@ test -e /.dockerenv
 test "$(id -u)" = 0
 test -e /etc/arch-release
 
-pacman -Syu --noconfirm --needed sway swaylock quickshell qt6-wayland mesa dbus python hyprland hyprlock \
+pacman -Syu --noconfirm --needed sway swaylock quickshell qt6-declarative qt6-wayland mesa dbus python hyprland hyprlock \
   systemd gammastep glib2 hypridle hyprpaper mako nm-connection-editor xfconf \
   fuzzel alacritty lazygit btop
 # Unprivileged containers cannot execute binaries carrying file capabilities

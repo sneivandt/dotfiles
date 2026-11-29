@@ -354,6 +354,49 @@ run_lua_guards() {
   fi
 }
 
+has_qt6_qmllint() {
+  if [ -n "${QT_ROOT_DIR:-}" ] && [ -x "$QT_ROOT_DIR/bin/qmllint" ]; then
+    return 0
+  fi
+  if [ -x /usr/lib/qt6/bin/qmllint ]; then
+    return 0
+  fi
+  if command -v qmllint6 >/dev/null 2>&1; then
+    return 0
+  fi
+  if command -v qmllint >/dev/null 2>&1; then
+    candidate=$(command -v qmllint)
+    if "$candidate" --help 2>&1 | grep -q -- --ignore-settings; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+run_qml_guards() {
+  if has_qt6_qmllint; then
+    prepare_staged_tree
+    staged_linter_inputs qml "$CHECK_STAGE_DIR/.qml-inputs"
+    if [ ! -s "$CHECK_STAGE_DIR/.qml-inputs" ]; then
+      return 0
+    fi
+    analyzer=$(resolve_repo_file "tests/desktop/quickshell/test-desktop-qml.sh") || return 0
+    printf "Running qmllint...\n"
+    if ! (cd "$CHECK_ROOT" && xargs -0 sh -c '
+      analyzer=$1
+      root=$2
+      shift 2
+      exec sh "$analyzer" --lint-only --root "$root" -- "$@"
+    ' sh "$analyzer" "$CHECK_ROOT" < "$CHECK_STAGE_DIR/.qml-inputs"); then
+      abort_with_hint \
+        "qmllint reported QML/JS lint issues." \
+        "sh tests/desktop/quickshell/test-desktop-qml.sh --lint-only"
+    fi
+  else
+    printf '%sSkipping qmllint: Qt 6 qmllint not installed.%s\n' "$DIM" "$NC"
+  fi
+}
+
 run_structured_guards() {
   prepare_staged_tree
   checker=$(resolve_repo_file ".github/workflows/scripts/check-structured-files.py") || return 0
@@ -568,6 +611,10 @@ fi
 
 if has_staged_linter lua; then
   run_lua_guards
+fi
+
+if has_staged_linter qml; then
+  run_qml_guards
 fi
 
 if has_staged_linter structured; then

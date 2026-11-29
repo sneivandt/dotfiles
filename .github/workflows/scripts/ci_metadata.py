@@ -129,6 +129,7 @@ LINTERS = {
     },
     "powershell": {
         "name": "PSScriptAnalyzer",
+        # Version pin is intentionally maintained inline; see architecture.md#design-decisions.
         "setup": 'pwsh -NoProfile -Command "Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Force -Scope CurrentUser"',
         "check": "powershell",
     },
@@ -240,6 +241,12 @@ def structured_file(path: str) -> bool:
     return path.endswith(STRUCTURED_EXTENSIONS) or path in STRUCTURED_EXACT
 
 
+def qml_file(path: str) -> bool:
+    if path.startswith("symlinks/config/quickshell/"):
+        return path.endswith((".qml", ".js"))
+    return path.startswith("tests/desktop/quickshell/qml/tst_") and path.endswith(".qml")
+
+
 def workflow_file(path: str) -> bool:
     parts = path.split("/")
     return (
@@ -256,6 +263,7 @@ LINTER_MATCHERS = {
     "powershell": powershell_script,
     "python": python_script,
     "lua": lua_script,
+    "qml": qml_file,
     "structured": structured_file,
     "workflows": workflow_file,
 }

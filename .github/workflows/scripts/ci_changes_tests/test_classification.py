@@ -252,6 +252,10 @@ class ClassificationTests(unittest.TestCase):
                 "tests/integration/test-arch-acceptance.sh",
                 {"roundtrip_linux", "build_linux", "lint"},
             ),
+            (
+                "tests/integration/test_arch_packages.py",
+                {"roundtrip_linux", "build_linux", "lint"},
+            ),
             ("tests/desktop/quickshell/test-desktop-session.sh", {"desktop_qml", "lint"}),
             (
                 "tests/integration/test_install_uninstall.py",

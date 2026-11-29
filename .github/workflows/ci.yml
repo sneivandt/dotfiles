@@ -200,11 +200,16 @@ jobs:
       - name: Install Qt Quick Test
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
-          version: '6.8.3'
+          # Non-Dependabot CI tool pins (Qt, Arch image digest, APM, and
+          # standalone installers) are intentionally maintained inline where
+          # used; see docs/content/development/architecture.md#design-decisions.
+          version: '6.10.3'
           arch: linux_gcc_64
       - name: Test QML with inert Quickshell mocks
         run: sh tests/desktop/quickshell/test-desktop-qml.sh
       - name: Start Quickshell in a disposable Wayland session
+        # Arch container digest is intentionally maintained inline here and in
+        # test-install-uninstall (verified by check-ci-contract.py).
         run: >-
           docker run --rm --init --volume "$GITHUB_WORKSPACE:/workspace:ro"
           archlinux@sha256:767de6eaa40dcfeda5263a48737ea03a782caabdf3a403b6e6a203c7fd333681
@@ -313,6 +318,8 @@ jobs:
         uses: microsoft/apm-action@64544310be26812256300543071bfbaa8bc93aad # v1.12.0
         with:
           setup-only: 'true'
+          # Maintained inline (kept aligned with test-apm-windows); see
+          # docs/content/development/architecture.md#design-decisions.
           apm-version: '0.37.0'
       - name: Verify public agent package deployment
         if: needs.classify-changes.outputs.run_apm == 'true'
@@ -679,6 +686,8 @@ jobs:
           path: bin/
       # microsoft/apm-action does not support Windows (win32); install the
       # matching upstream release archive directly with SHA-256 verification.
+      # Maintained inline (kept aligned with validate-config); see
+      # docs/content/development/architecture.md#design-decisions.
       - name: Set up APM
         shell: pwsh
         run: .github/workflows/scripts/windows/Install-Apm.ps1 -Version 0.37.0

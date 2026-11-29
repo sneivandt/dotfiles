@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import resource
 import select
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,199 @@ _TINY_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4"
     "nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
 )
+
+# Tightly scoped allowlist for known upstream Quickshell .qmltypes / qmldir
+# packaging gaps in Arch's quickshell package so real API/property/import drift
+# still fails qmllint cleanly.
+_QUICKSHELL_UPSTREAM_METATYPE_GAPS: tuple[tuple[str | None, str, re.Pattern[str]], ...] = (
+    # Quickshell/Hyprland/qmldir re-exports internal submodules without `auto`.
+    (
+        None,
+        "import",
+        re.compile(r'^Warnings occurred while importing module "Quickshell\.Hyprland":$'),
+    ),
+    (
+        None,
+        "import",
+        re.compile(r"^Failed to import Quickshell\.Hyprland\."),
+    ),
+    (
+        "components/ShellPopup.qml",
+        "import",
+        re.compile(r"^HyprlandFocusGrab was not found\."),
+    ),
+    # Quickshell._Window/quickshell-window.qmltypes emits opaque stubs for
+    # PopupAnchor and Margins that shadow quickshell-core.qmltypes.
+    (
+        "components/ShellPopup.qml",
+        "missing-property",
+        re.compile(r'^Could not find property "(?:window|adjustment|gravity)"\.$'),
+    ),
+    (
+        "overlays/Osd.qml",
+        "missing-property",
+        re.compile(r'^Could not find property "bottom"\.$'),
+    ),
+    (
+        "overlays/ReloadNotice.qml",
+        "missing-property",
+        re.compile(r'^Could not find property "(?:top|right)"\.$'),
+    ),
+    # Quickshell.Services.Pipewire exposes UntypedObjectModel as an opaque stub.
+    (
+        "state/AudioState.qml",
+        "missing-property",
+        re.compile(r'^Member "values" not found on type "UntypedObjectModel"$'),
+    ),
+)
+
+_REAL_QUICKSHELL_QMLLINT_CATEGORIES = (
+    "--only-explicit-categories",
+    "--syntax=error",
+    "--import=error",
+    "--unresolved-type=error",
+    "--missing-type=error",
+    "--missing-property=error",
+    "--duplicate-property-binding=error",
+    "--duplicated-name=error",
+    "--duplicate-import=error",
+    "--alias-cycle=error",
+    "--inheritance-cycle=error",
+    "--invalid-lint-directive=error",
+    "--assignment-in-condition=error",
+    "--unintentional-empty-block=error",
+    "--unreachable-code=error",
+    "--var-used-before-declaration=error",
+    "--eval=error",
+    "--with=error",
+    "--read-only-property=error",
+    "--deprecated=error",
+    "--incompatible-type=error",
+    "--non-list-property=error",
+    "--required=error",
+    "--prefixed-import-type=error",
+    "--signal-handler-parameters=error",
+    "--unresolved-alias=error",
+    "--unused-imports=error",
+    "--access-singleton-via-object=error",
+    "--top-level-component=error",
+    "--use-proper-function=error",
+    "--Quick.layout-positioning=error",
+    "--Quick.attached-property-type=error",
+    "--Quick.anchor-combinations=error",
+    "--Quick.controls-native-customize=error",
+    "--Quick.unexpected-var-type=error",
+    "--Quick.property-changes-parsed=error",
+)
+
+
+def _find_qt6_qmllint() -> str:
+    qt_root = os.environ.get("QT_ROOT_DIR")
+    candidates: list[str] = []
+    if qt_root:
+        candidates.append(str(Path(qt_root) / "bin/qmllint"))
+    candidates.append("/usr/lib/qt6/bin/qmllint")
+    for name in ("qmllint6", "qmllint"):
+        resolved = shutil.which(name)
+        if resolved:
+            candidates.append(resolved)
+    for candidate in candidates:
+        if not (Path(candidate).is_file() and os.access(candidate, os.X_OK)):
+            continue
+        probe = subprocess.run(
+            [candidate, "--help"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        if "--only-explicit-categories" in probe.stdout:
+            return candidate
+    raise RuntimeError("Qt 6.9+ qmllint not found (expected /usr/lib/qt6/bin/qmllint)")
+
+
+def _is_known_quickshell_metatype_gap(rel_path: str, warning_id: str, message: str) -> bool:
+    return any(
+        expected_id == warning_id
+        and (expected_path is None or expected_path == rel_path)
+        and pattern.search(message)
+        for expected_path, expected_id, pattern in _QUICKSHELL_UPSTREAM_METATYPE_GAPS
+    )
+
+
+def check_quickshell_qmllint(
+    env,
+    *,
+    quickshell_dir: Path | None = None,
+    qml_import_dir: Path | None = None,
+) -> None:
+    """Lint tracked Quickshell QML/JS directly against installed Quickshell modules."""
+    import_dir = qml_import_dir or Path("/usr/lib/qt6/qml")
+    if not (import_dir / "Quickshell").is_dir():
+        raise RuntimeError(
+            f"Installed Quickshell QML modules not found under {import_dir / 'Quickshell'}"
+        )
+    linter = _find_qt6_qmllint()
+    target_dir = quickshell_dir or (SOURCE / "symlinks/config/quickshell")
+    files = sorted(
+        path
+        for path in target_dir.rglob("*")
+        if path.is_file() and path.suffix in {".qml", ".js"}
+    )
+    if not files:
+        raise RuntimeError(f"No QML/JS files found under {target_dir}")
+    result = subprocess.run(
+        [
+            linter,
+            "--json",
+            "-",
+            "-I",
+            str(import_dir),
+            "-I",
+            str(target_dir),
+            *_REAL_QUICKSHELL_QMLLINT_CATEGORIES,
+            *(str(path) for path in files),
+        ],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    try:
+        report = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(
+            f"Real-Quickshell qmllint produced invalid JSON (exit {result.returncode}): "
+            f"{error}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        ) from error
+    reported_files = report.get("files")
+    if not isinstance(reported_files, list) or len(reported_files) != len(files):
+        reported_count = len(reported_files) if isinstance(reported_files, list) else "invalid"
+        raise RuntimeError(
+            f"Real-Quickshell qmllint reported {reported_count} files, expected {len(files)}\n"
+            f"stderr:\n{result.stderr}"
+        )
+    unexpected: list[str] = []
+    for entry in reported_files:
+        filename = Path(entry["filename"]).resolve()
+        try:
+            rel_path = filename.relative_to(target_dir.resolve()).as_posix()
+        except ValueError:
+            rel_path = entry["filename"]
+        for warning in entry.get("warnings", []):
+            warning_id = str(warning.get("id", ""))
+            message = str(warning.get("message", ""))
+            if _is_known_quickshell_metatype_gap(rel_path, warning_id, message):
+                continue
+            line = warning.get("line", "?")
+            column = warning.get("column", "?")
+            unexpected.append(f"{rel_path}:{line}:{column}: [{warning_id}] {message}")
+    if unexpected:
+        details = "\n".join(unexpected)
+        raise RuntimeError(f"Real-Quickshell qmllint failed:\n{details}")
 
 
 def _load_workflow_yaml():
@@ -307,6 +501,7 @@ def main():
         )
         check_hypr_configuration(env)
         check_desktop_app_configurations(env)
+        check_quickshell_qmllint(env)
         if args.configs_only:
             print("Desktop and TUI configuration checks passed")
             return

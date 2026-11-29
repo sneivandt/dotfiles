@@ -94,6 +94,11 @@ def check_structured(root: Path) -> int:
     return _run([sys.executable, "-B", str(script), "--root", str(root)], cwd=root)
 
 
+def check_qml(root: Path) -> int:
+    script = _resolve_script(root, "tests/desktop/quickshell/test-desktop-qml.sh")
+    return _run(["sh", str(script), "--lint-only", "--root", str(root)], cwd=root)
+
+
 def check_workflows(root: Path) -> int:
     workflows = sorted(str(path) for path in (root / ".github/workflows").glob("*.yml"))
     if not workflows:
@@ -116,6 +121,7 @@ CHECKS = {
     "powershell": check_powershell,
     "python": check_python,
     "lua": check_lua,
+    "qml": check_qml,
     "structured": check_structured,
     "workflows": check_workflows,
 }

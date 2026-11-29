@@ -3,4 +3,6 @@ version: 1.0.0
 dependencies:
   apm:
     # System administration
+    # Intentionally tracks #main rather than a commit SHA; see
+    # docs/content/development/architecture.md#design-decisions.
     - github/awesome-copilot/skills/arch-linux-triage#main

@@ -131,6 +131,7 @@ host-safe isolated test suite for the current platform):
 | `powershell` | PSScriptAnalyzer at Warning/Error severity |
 | `python` | Ruff linting and formatting (`ruff format --check`) across repository Python scripts and tests |
 | `lua` | Luacheck linting across Hyprland and Neovim Lua files (Linux only) |
+| `qmllint` | Qt 6 `qmllint` across tracked Quickshell QML/JS files and QML test files (Linux only) |
 | `structured` | Zero-dependency JSON/JSONC, TOML, YAML, and XML validation (`check-structured-files.py`) |
 | `audit` / `deny` | Dependency advisories and dependency policy |
 | `hook-inputs` / `hooks` | Staged-input guards, Git maintenance/template fixtures, and full commit-hook suite in a disposable repo (Linux only) |
@@ -208,10 +209,10 @@ cargo run --locked --profile ci -- check --root .. --profile desktop --verbose
 ```
 
 Pass `--overlay /path/to/private-dotfiles` to validate an overlay alongside the
-main repo (keeping its output private until sanitized). Script linters
-(ShellCheck, PSScriptAnalyzer, Ruff, Luacheck, and structured-file checks) run
-through `tests/check.py --lint`, the pre-commit hook, and CI rather than
-`dotfiles check`.
+main repo (keeping its output private until sanitized). Script and config
+linters (ShellCheck, PSScriptAnalyzer, Ruff, Luacheck, Qt 6 `qmllint`, and
+structured-file checks) run through `tests/check.py --lint`, the pre-commit
+hook, and CI rather than `dotfiles check`.
 
 To reproduce Linux CI's APM deployment check with APM 0.37.0 on `PATH`:
 
@@ -233,7 +234,8 @@ overwriting it.
 | PSScriptAnalyzer (`powershell` stage) | PowerShell 7 (`pwsh`) and the PSScriptAnalyzer module |
 | Python (`python` stage) | `ruff` |
 | Lua (`lua` stage) | `luacheck` |
-| QML (`qml` stage) | Qt 6.8+ `qmltestrunner` and `qmllint` |
+| QML lint (`qmllint` stage) | Qt 6 `qmllint` (Qt 6.9+ enables strict explicit-category mode) |
+| QML tests (`qml` stage) | Qt 6 `qmltestrunner` and `qmllint` |
 
 Missing `apm` causes the CLI's APM check to skip (turning into a failure under
 `--fail-on-skip` or `CI`). Script linting for PowerShell requires
@@ -284,10 +286,12 @@ files.
 
 ### Desktop shell
 
-QML checks require Qt 6.8+ (`qmllint` and `qmltestrunner`) and replace
-Quickshell components with test doubles so your live desktop stays untouched:
+QML checks require Qt 6 (`qmllint` and `qmltestrunner`; Qt 6.9+ runs strict
+explicit-category `qmllint` rules) and replace Quickshell components with test
+doubles so your live desktop stays untouched:
 
 ```sh
+python3 -B tests/check.py --strict qmllint
 python3 -B tests/check.py --strict qml
 ```
 
@@ -302,8 +306,9 @@ Pass `--strict` (or set `DOTFILES_CHECK_STRICT=1`) to fail if any `unittest`
 case skips. Offscreen suites verify logic and layout rather than live
 rendering, focus, or networking.
 
-CI also launches the real Quickshell config under headless software-rendered
-Sway in a disposable Arch container to verify bar space reservation, workspace
+CI also runs `qmllint` against the real installed Quickshell QML modules and
+launches the real Quickshell config under headless software-rendered Sway in a
+disposable Arch container to verify bar space reservation, workspace
 switching, output hotplug/resize/disable, and Swaylock session locking.
 Passing `--native-hyprland` requires a disposable GPU-capable runner for nested
 Hyprland and Hyprlock (failing loudly if unavailable). Neither container mode

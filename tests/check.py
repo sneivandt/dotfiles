@@ -39,6 +39,7 @@ LINUX_DEFAULT_STAGES = (
     "powershell",
     "python",
     "lua",
+    "qmllint",
     "structured",
     "audit",
     "deny",
@@ -75,6 +76,7 @@ LINUX_LINT_STAGES = (
     "powershell",
     "python",
     "lua",
+    "qmllint",
     "structured",
     "audit",
     "deny",
@@ -481,6 +483,38 @@ class Runner:
     def stage_lua(self) -> str:
         return self._run_lint("lua", required_tools=("luacheck",))
 
+    def has_qt6_qmllint(self) -> bool:
+        qt_root = os.environ.get("QT_ROOT_DIR")
+        if qt_root:
+            candidate = Path(qt_root) / "bin/qmllint"
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return True
+        qt6_path = Path("/usr/lib/qt6/bin/qmllint")
+        if qt6_path.is_file() and os.access(qt6_path, os.X_OK):
+            return True
+        if self.have("qmllint6"):
+            return True
+        resolved = shutil.which("qmllint")
+        if resolved is None:
+            return False
+        try:
+            probe = subprocess.run(
+                [resolved, "--help"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                check=False,
+            )
+        except OSError:
+            return False
+        return "--ignore-settings" in probe.stdout
+
+    def stage_qmllint(self) -> str:
+        if not self.has_qt6_qmllint():
+            self.console.note("Qt 6 qmllint not installed; skipping")
+            return "skip"
+        return self._run_lint("qml")
+
     def stage_structured(self) -> str:
         return self._run_lint("structured")
 
@@ -704,6 +738,7 @@ class Runner:
             "powershell": self.stage_powershell,
             "python": self.stage_python,
             "lua": self.stage_lua,
+            "qmllint": self.stage_qmllint,
             "structured": self.stage_structured,
             "audit": self.stage_audit,
             "deny": self.stage_deny,

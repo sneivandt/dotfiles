@@ -756,6 +756,93 @@ class StagedGuardTests(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             self.assertEqual(log_file.read_text(encoding="utf-8"), "")
 
+    def test_staged_qml_guards(self) -> None:
+        with tempfile.TemporaryDirectory() as fixture_str:
+            fixture = Path(fixture_str)
+            qt_root = fixture / "qt-root"
+            mock_bin = fixture / "mock-bin"
+            repo = fixture / "repo"
+            (repo / "cli").mkdir(parents=True)
+            (repo / "symlinks" / "config" / "quickshell" / "bar").mkdir(parents=True)
+            (repo / "tests" / "desktop" / "quickshell" / "qml").mkdir(parents=True)
+            (repo / "cli" / "Cargo.toml").write_text(
+                '[package]\nname = "fixture"\n', encoding="utf-8"
+            )
+
+            log_file = fixture / "qmllint.log"
+            write_executable(mock_bin / "cargo", "#!/bin/sh\nexit 0\n")
+            write_executable(
+                qt_root / "bin" / "qmllint",
+                "#!/bin/sh\n"
+                "set -eu\n"
+                'if [ "${1:-}" = --help ]; then\n'
+                '  printf "%s\\n" "--ignore-settings --only-explicit-categories"\n'
+                "  exit 0\n"
+                "fi\n"
+                "mode=test\n"
+                'while [ "$#" -gt 0 ]; do\n'
+                '  case "$1" in\n'
+                "    -I) shift 2 ;;\n"
+                "    --read-only-property=error) mode=production; shift ;;\n"
+                "    -*) shift ;;\n"
+                "    *) break ;;\n"
+                "  esac\n"
+                "done\n"
+                "for file do\n"
+                '  [ "$(cat "$file")" = valid-staged ]\n'
+                '  printf "%s:%s\\n" "$mode" "$(basename "$file")" >> "$HOOK_QMLLINT_LOG"\n'
+                "done\n",
+            )
+
+            env = init_fixture_repository(repo)
+            env["PATH"] = f"{mock_bin}{os.pathsep}{env.get('PATH', '')}"
+            env["QT_ROOT_DIR"] = str(qt_root)
+            env["HOOK_QMLLINT_LOG"] = str(log_file)
+
+            prod_file = repo / "symlinks" / "config" / "quickshell" / "bar" / "Bar.qml"
+            test_file = repo / "tests" / "desktop" / "quickshell" / "qml" / "tst_Bar.qml"
+            prod_file.write_text("valid-staged\n", encoding="utf-8")
+            test_file.write_text("valid-staged\n", encoding="utf-8")
+            self.assertEqual(
+                run(
+                    [
+                        "git",
+                        "add",
+                        "--",
+                        "cli/Cargo.toml",
+                        "symlinks/config/quickshell/bar/Bar.qml",
+                        "tests/desktop/quickshell/qml/tst_Bar.qml",
+                    ],
+                    cwd=repo,
+                    env=env,
+                ).returncode,
+                0,
+            )
+            prod_file.write_text("invalid-unstaged\n", encoding="utf-8")
+            test_file.write_text("invalid-unstaged\n", encoding="utf-8")
+
+            check_guards = str(REPO_ROOT / "hooks" / "check-ci-guards.sh")
+            res = run(["sh", check_guards], cwd=repo, env=env)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertEqual(
+                log_file.read_text(encoding="utf-8").splitlines(),
+                ["production:Bar.qml", "test:tst_Bar.qml"],
+            )
+
+            prod_file.write_text("invalid-staged\n", encoding="utf-8")
+            self.assertEqual(
+                run(
+                    ["git", "add", "--", "symlinks/config/quickshell/bar/Bar.qml"],
+                    cwd=repo,
+                    env=env,
+                ).returncode,
+                0,
+            )
+            prod_file.write_text("valid-staged\n", encoding="utf-8")
+            res = run(["sh", check_guards], cwd=repo, env=env)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("qmllint reported QML/JS lint issues", res.stdout + res.stderr)
+
     def test_staged_workflow_guard_forwards_shellcheck_flag(self) -> None:
         with tempfile.TemporaryDirectory() as fixture_str:
             fixture = Path(fixture_str)

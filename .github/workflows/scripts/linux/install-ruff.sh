@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+# Intentionally maintained directly here rather than in a central version
+# manifest or staleness check; see architecture.md#design-decisions.
 version=0.17.6
 target=x86_64-unknown-linux-gnu
 archive="ruff-${target}.tar.gz"

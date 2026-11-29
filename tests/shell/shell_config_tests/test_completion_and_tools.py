@@ -285,6 +285,7 @@ class CompletionAndToolsTests(ShellConfigTestCase):
                 self.assertIn("preview fixture content", result.stdout)
 
     def test_clipboard_aliases_choose_available_session_backend(self):
+        self.install_clipboard_helper()
         binary_dir = self.fixture / "bin"
         clipboard = self.fixture / "clipboard"
         calls = self.fixture / "clipboard-calls"
@@ -296,51 +297,67 @@ class CompletionAndToolsTests(ShellConfigTestCase):
             "with open(os.environ['CLIPBOARD_CALLS'], 'a') as log:\n"
             "    log.write(json.dumps([name, *sys.argv[1:]]) + '\\n')\n"
             "clipboard = Path(os.environ['CLIPBOARD'])\n"
-            "if name == 'wl-paste' or '-out' in sys.argv:\n"
+            "if name == 'wl-paste' or '-out' in sys.argv or 'Get-Clipboard' in sys.argv[-1]:\n"
             "    sys.stdout.buffer.write(clipboard.read_bytes())\n"
             "else:\n"
             "    clipboard.write_bytes(sys.stdin.buffer.read())\n"
         )
+        binary_dir.mkdir()
+        (binary_dir / "sh").symlink_to("/bin/sh")
+        windows = self.write(
+            self.fixture / "Windows tools/powershell.exe", backend, executable=True
+        )
+        self.write(
+            binary_dir / "wslpath",
+            '#!/bin/sh\n[ "$1" = -u ] && printf "%s\\n" "$FIXTURE_POWERSHELL"\n',
+            executable=True,
+        )
         self.env.update(
-            PATH=str(binary_dir) + ":/usr/bin:/bin",
+            PATH=str(binary_dir),
             CLIPBOARD=str(clipboard),
             CLIPBOARD_CALLS=str(calls),
-            CLIPBOARD_BIN=str(binary_dir),
+            FIXTURE_POWERSHELL=str(windows),
         )
+        text = "first line\nsecond line café"
         for shell in ("bash", "zsh"):
-            for wayland, tools, expected in (
-                (True, ("wl-copy", "wl-paste", "xclip"), "wl-copy"),
-                (True, ("wl-copy", "wl-paste"), "wl-copy"),
-                (False, ("wl-copy", "wl-paste", "xclip"), "xclip"),
-                (True, ("wl-copy", "xclip"), "xclip"),
+            for wayland, x11, copy_tool, paste_tool in (
+                (True, True, "wl-copy", "wl-paste"),
+                (False, True, "xclip", "xclip"),
+                (False, False, "powershell.exe", "powershell.exe"),
             ):
-                with self.subTest(shell=shell, wayland=wayland, tools=tools):
+                with self.subTest(shell=shell, wayland=wayland, x11=x11):
                     for name in ("wl-copy", "wl-paste", "xclip"):
-                        binary = binary_dir / name
-                        if name in tools:
-                            self.write(binary, backend, executable=True)
-                        else:
-                            binary.unlink(missing_ok=True)
+                        self.write(binary_dir / name, backend, executable=True)
                     calls.unlink(missing_ok=True)
                     self.env["WAYLAND_DISPLAY"] = "wayland-fixture" if wayland else ""
-                    # Hide host tools while keeping the fixture capabilities real.
-                    result = self.run_shell(
-                        ("shopt -s expand_aliases\n" if shell == "bash" else "") + "command() {\n"
-                        '  if [ "$1" = -v ]; then\n'
-                        '    case "$2" in wl-copy|wl-paste|xclip) [ -x "$CLIPBOARD_BIN/$2" ]; return $?;; esac\n'
-                        "  fi\n"
-                        '  builtin command "$@"\n'
-                        "}\n"
-                        '. "$ROOT/symlinks/config/shell/aliases.sh"\n'
-                        "eval 'printf %s \"clipboard without trailing newline\" | pbcopy'\n"
-                        "eval pbpaste\n",
-                        shell=shell,
+                    self.env["DISPLAY"] = ":fixture" if x11 else ""
+                    result = subprocess.run(
+                        [
+                            shutil.which(shell),
+                            "-dfc" if shell == "zsh" else "-c",
+                            ("shopt -s expand_aliases\n" if shell == "bash" else "")
+                            + '. "$ROOT/symlinks/config/shell/aliases.sh"\n'
+                            + "eval pbcopy && eval pbpaste\n",
+                        ],
+                        env=self.env,
+                        input=text.encode(),
+                        capture_output=True,
+                        timeout=10,
                     )
-                    self.assertEqual(result.stdout, "clipboard without trailing newline")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, text.encode())
                     invocations = [json.loads(line) for line in calls.read_text().splitlines()]
-                    self.assertEqual(invocations[0][0], expected)
-                    if expected == "wl-copy":
+                    self.assertEqual([call[0] for call in invocations], [copy_tool, paste_tool])
+                    if copy_tool == "wl-copy":
                         self.assertEqual(invocations[1], ["wl-paste", "--no-newline"])
+                    elif copy_tool == "powershell.exe":
+                        self.assertIn("Set-Clipboard", invocations[0][-1])
+                        self.assertIn("Get-Clipboard -Raw", invocations[1][-1])
+
+    def install_clipboard_helper(self):
+        directory = self.home / ".config/shell"
+        directory.mkdir(parents=True)
+        (directory / "clipboard.sh").symlink_to(ROOT / "symlinks/config/shell/clipboard.sh")
 
     def test_global_git_ignore_keeps_log_fixtures_visible(self):
         subprocess.run(["git", "init", "-q", str(self.fixture)], env=self.env, check=True)
@@ -515,57 +532,55 @@ class CompletionAndToolsTests(ShellConfigTestCase):
                     bindings[parts[3]] = line
             self.assertCountEqual(bindings, keys)
 
+            self.install_clipboard_helper()
             binary_dir = self.fixture / "bin"
             binary_dir.mkdir()
             (binary_dir / "cat").symlink_to(shutil.which("cat"))
+            (binary_dir / "sh").symlink_to("/bin/sh")
             clipboard = self.fixture / "clipboard"
             calls = self.fixture / "clipboard-calls"
             self.env.update(
                 PATH=str(binary_dir), CLIPBOARD=str(clipboard), CLIPBOARD_CALLS=str(calls)
             )
-            for wayland, tools, expected in (
-                (True, ("wl-copy", "xclip"), "wl-copy"),
-                (False, ("wl-copy", "xclip"), "xclip"),
-                (True, ("xclip",), "xclip"),
-                (False, ("wl-copy",), None),
+            for name in ("wl-copy", "xclip", "powershell.exe"):
+                self.write(
+                    binary_dir / name,
+                    f'#!/bin/sh\nprintf "%s\\n" "{name}" > "$CLIPBOARD_CALLS"\n'
+                    'cat > "$CLIPBOARD"\n',
+                    executable=True,
+                )
+            for wayland, x11, wsl, expected in (
+                (True, True, True, "wl-copy"),
+                (False, True, True, "xclip"),
+                (False, False, True, "powershell.exe"),
+                (False, False, False, None),
             ):
                 self.env["WAYLAND_DISPLAY"] = "wayland-fixture" if wayland else ""
-                for name in ("wl-copy", "xclip"):
-                    binary = binary_dir / name
-                    if name in tools:
-                        self.write(
-                            binary,
-                            f'#!/bin/sh\nprintf "%s\\n" "{name}" "$@" > "$CLIPBOARD_CALLS"\n'
-                            'cat > "$CLIPBOARD"\n',
-                            executable=True,
-                        )
-                    else:
-                        binary.unlink(missing_ok=True)
+                self.env["DISPLAY"] = ":fixture" if x11 else ""
+                self.env["WSL_DISTRO_NAME"] = "Fixture" if wsl else ""
                 for key, invocation in bindings.items():
-                    with self.subTest(key=key, wayland=wayland, tools=tools):
+                    with self.subTest(key=key, wayland=wayland, x11=x11, wsl=wsl):
                         clipboard.unlink(missing_ok=True)
                         calls.unlink(missing_ok=True)
                         # Decode tmux's quoting with Bash, including escaped dollar signs.
                         script = 'bind-key() { shift 6; /bin/sh -c "$1"; }\n' + invocation
-                        subprocess.run(
+                        selection = "first line\nsecond line café".encode()
+                        result = subprocess.run(
                             ["/bin/bash", "--noprofile", "--norc", "-c", script],
-                            input=b"selection without trailing newline",
+                            input=selection,
                             env=self.env,
-                            check=True,
                             capture_output=True,
                             timeout=10,
                         )
                         if expected is None:
+                            self.assertEqual(result.returncode, 1)
+                            self.assertIn(b"No clipboard backend available.", result.stderr)
                             self.assertFalse(calls.exists())
                             self.assertFalse(clipboard.exists())
                         else:
-                            arguments = (
-                                ["-selection", "clipboard", "-in"] if expected == "xclip" else []
-                            )
-                            self.assertEqual(calls.read_text().splitlines(), [expected, *arguments])
-                            self.assertEqual(
-                                clipboard.read_bytes(), b"selection without trailing newline"
-                            )
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            self.assertEqual(calls.read_text().strip(), expected)
+                            self.assertEqual(clipboard.read_bytes(), selection)
         finally:
             subprocess.run(
                 [shutil.which("tmux"), "-S", str(self.fixture / "tmux.sock"), "kill-server"],

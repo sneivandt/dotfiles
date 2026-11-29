@@ -2,60 +2,7 @@
 import { useData, useRouter } from 'vitepress';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-type SectionFilter = 'All' | 'Guides' | 'Reference' | 'Development';
-
-interface PagefindSubResult {
-  title: string;
-  url: string;
-  excerpt: string;
-}
-
-interface PagefindResultData {
-  url: string;
-  excerpt: string;
-  meta: {
-    title?: string;
-    section?: string;
-    description?: string;
-  };
-  sub_results?: PagefindSubResult[];
-}
-
-interface PagefindRawResult {
-  id: string;
-  score: number;
-  data: () => Promise<PagefindResultData>;
-}
-
-interface PagefindSearchResponse {
-  results: PagefindRawResult[];
-  filters: Record<string, Record<string, number>>;
-  totalFilters: Record<string, Record<string, number>>;
-}
-
-interface PagefindApi {
-  init?: () => Promise<void>;
-  options?: (opts: Record<string, unknown>) => Promise<void>;
-  search: (
-    query: string,
-    options?: { filters?: Record<string, string | string[]> },
-  ) => Promise<PagefindSearchResponse>;
-  preload?: (query: string) => Promise<void>;
-}
-
-interface DisplaySubResult {
-  url: string;
-  title: string;
-  excerpt: string;
-  isPageRoot: boolean;
-}
-
-interface DisplayGroup {
-  url: string;
-  title: string;
-  section: string;
-  items: DisplaySubResult[];
-}
+import { SECTIONS, usePagefindSearch } from './pagefind-search.mts';
 
 interface FlatOption {
   url: string;
@@ -63,35 +10,14 @@ interface FlatOption {
   itemIndex: number;
 }
 
-const SECTIONS: readonly SectionFilter[] = ['All', 'Guides', 'Reference', 'Development'];
-
-const QUERY_STOPWORDS = new Set([
-  'a', 'an', 'the', 'how', 'to', 'do', 'does', 'did', 'i', 'we', 'you', 'my',
-  'can', 'what', 'which', 'where', 'when', 'why', 'is', 'are', 'be', 'in',
-  'on', 'of', 'for', 'with', 'from', 'at', 'by', 'about', 'it', 'this', 'that',
-]);
-
-function normalizeSearchQuery(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.includes('"')) return trimmed;
-  const tokens = trimmed.split(/\s+/);
-  const meaningful = tokens.filter(
-    (token) => token.startsWith('-') || !QUERY_STOPWORDS.has(token.toLowerCase()),
-  );
-  return meaningful.length > 0 ? meaningful.join(' ') : trimmed;
-}
-
 const { site } = useData();
 const router = useRouter();
 
 const isOpen = ref(false);
-const query = ref('');
-const activeSection = ref<SectionFilter>('All');
-const groups = ref<DisplayGroup[]>([]);
-const sectionCounts = ref<Record<string, number>>({});
-const totalMatches = ref(0);
-const isSearching = ref(false);
-const loadError = ref('');
+const {
+  query, activeSection, groups, sectionCounts, totalMatches, isSearching, loadError,
+  preload, scheduleSearch, resetSearch,
+} = usePagefindSearch(() => site.value.base);
 const selectedIndex = ref(-1);
 
 const triggerRef = ref<HTMLButtonElement>();
@@ -99,10 +25,7 @@ const modalRef = ref<HTMLElement>();
 const inputRef = ref<HTMLInputElement>();
 const resultsRef = ref<HTMLElement>();
 
-let pagefindPromise: Promise<PagefindApi> | null = null;
 let lastOutsideFocus: HTMLElement | null = null;
-let debounceTimer: ReturnType<typeof setTimeout> | undefined;
-let searchSeq = 0;
 
 const flatOptions = computed<FlatOption[]>(() => {
   const options: FlatOption[] = [];
@@ -122,144 +45,9 @@ function optionIndexOf(groupIndex: number, itemIndex: number): number {
   return index + itemIndex;
 }
 
-async function loadPagefind(): Promise<PagefindApi> {
-  if (!pagefindPromise) {
-    const base = site.value.base.endsWith('/') ? site.value.base : `${site.value.base}/`;
-    const url = `${base}pagefind/pagefind.js`;
-    pagefindPromise = (import(/* @vite-ignore */ url) as Promise<PagefindApi>)
-      .then(async (api) => {
-        if (api.options) {
-          await api.options({
-            ranking: {
-              termFrequency: 0.7,
-              pageLength: 0.25,
-              termSaturation: 1.2,
-              termSimilarity: 4.0,
-            },
-          });
-        }
-        if (api.init) await api.init();
-        return api;
-      })
-      .catch((error) => {
-        pagefindPromise = null;
-        throw error;
-      });
-  }
-  return pagefindPromise;
-}
-
-function normalizeUrl(rawUrl: string): string {
-  const [pathPart, hashPart] = rawUrl.split('#');
-  let cleanPath = pathPart.replace(/\/index\.html$/, '/').replace(/\.html$/, '');
-  if (!cleanPath.startsWith('/')) cleanPath = `/${cleanPath}`;
-  if (cleanPath.length > 1 && cleanPath.endsWith('/')) cleanPath = cleanPath.slice(0, -1);
-  return hashPart ? `${cleanPath}#${hashPart}` : cleanPath;
-}
-
-function buildDisplayGroup(data: PagefindResultData): DisplayGroup {
-  const pageUrl = normalizeUrl(data.url);
-  const pageTitle = (data.meta.title ?? '').trim() || pageUrl;
-  const section = (data.meta.section ?? '').trim();
-  const subResults = data.sub_results ?? [];
-
-  const items: DisplaySubResult[] = [];
-  const seenUrls = new Set<string>();
-
-  for (const sub of subResults) {
-    if (items.length >= 3) break;
-    const subUrl = normalizeUrl(sub.url);
-    if (seenUrls.has(subUrl)) continue;
-    seenUrls.add(subUrl);
-    const subTitle = sub.title.trim();
-    const isPageRoot = !subUrl.includes('#') || subTitle.toLowerCase() === pageTitle.toLowerCase();
-    items.push({
-      url: subUrl,
-      title: isPageRoot ? pageTitle : subTitle,
-      excerpt: sub.excerpt,
-      isPageRoot,
-    });
-  }
-
-  if (items.length === 0) {
-    items.push({
-      url: pageUrl,
-      title: pageTitle,
-      excerpt: data.excerpt || data.meta.description || '',
-      isPageRoot: true,
-    });
-  }
-
-  return { url: pageUrl, title: pageTitle, section, items };
-}
-
-async function runSearch() {
-  const currentSeq = ++searchSeq;
-  const trimmed = query.value.trim();
-
-  if (!trimmed) {
-    groups.value = [];
-    sectionCounts.value = {};
-    totalMatches.value = 0;
-    selectedIndex.value = -1;
-    isSearching.value = false;
-    loadError.value = '';
-    return;
-  }
-
-  isSearching.value = true;
-  loadError.value = '';
-
-  try {
-    const api = await loadPagefind();
-    if (currentSeq !== searchSeq) return;
-
-    const effectiveQuery = normalizeSearchQuery(trimmed);
-    const unfiltered = await api.search(effectiveQuery);
-    if (currentSeq !== searchSeq) return;
-
-    sectionCounts.value = {
-      All: unfiltered.results.length,
-      ...(unfiltered.filters.section ?? {}),
-    };
-
-    const activeResponse = activeSection.value === 'All'
-      ? unfiltered
-      : await api.search(effectiveQuery, { filters: { section: activeSection.value } });
-    if (currentSeq !== searchSeq) return;
-
-    totalMatches.value = activeResponse.results.length;
-    const loaded = await Promise.all(activeResponse.results.slice(0, 12).map((r) => r.data()));
-    if (currentSeq !== searchSeq) return;
-
-    groups.value = loaded.map(buildDisplayGroup);
-    selectedIndex.value = flatOptions.value.length > 0 ? 0 : -1;
-  } catch (error) {
-    if (currentSeq !== searchSeq) return;
-    groups.value = [];
-    totalMatches.value = 0;
-    selectedIndex.value = -1;
-    loadError.value = 'Search index is unavailable. Run the docs build to generate it.';
-    console.error(error);
-  } finally {
-    if (currentSeq === searchSeq) isSearching.value = false;
-  }
-}
-
-function scheduleSearch(immediate = false) {
-  if (debounceTimer !== undefined) clearTimeout(debounceTimer);
-  if (immediate || !query.value.trim()) {
-    void runSearch();
-    return;
-  }
-  debounceTimer = setTimeout(() => {
-    debounceTimer = undefined;
-    void runSearch();
-  }, 110);
-}
-
-watch(query, () => scheduleSearch(false));
-watch(activeSection, () => scheduleSearch(true));
+watch(groups, () => {
+  selectedIndex.value = flatOptions.value.length > 0 ? 0 : -1;
+});
 
 function openModal(opener?: HTMLElement | null) {
   if (isOpen.value) return;
@@ -267,7 +55,7 @@ function openModal(opener?: HTMLElement | null) {
   lastOutsideFocus = active && active !== document.body ? active : (triggerRef.value ?? null);
   isOpen.value = true;
   document.documentElement.classList.add('pagefind-modal-open');
-  void loadPagefind().catch(() => {});
+  void preload().catch(() => {});
   void nextTick(() => {
     inputRef.value?.focus();
     inputRef.value?.select();
@@ -289,23 +77,12 @@ function closeModal(restoreFocus = true) {
 
 function navigateTo(url: string) {
   closeModal(false);
-  if (debounceTimer !== undefined) {
-    clearTimeout(debounceTimer);
-    debounceTimer = undefined;
-  }
-  searchSeq++;
-  query.value = '';
-  activeSection.value = 'All';
-  groups.value = [];
-  sectionCounts.value = {};
-  totalMatches.value = 0;
-  selectedIndex.value = -1;
+  resetSearch();
   void router.go(url);
 }
 
 function resetQuery() {
-  query.value = '';
-  activeSection.value = 'All';
+  resetSearch();
   void nextTick(() => inputRef.value?.focus());
 }
 
@@ -410,7 +187,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  if (debounceTimer !== undefined) clearTimeout(debounceTimer);
   window.removeEventListener('keydown', onGlobalKeyDown, true);
   document.documentElement.classList.remove('pagefind-modal-open');
 });

@@ -263,6 +263,19 @@ find `cmd.exe` under `C:\Windows` even without Windows PATH imports. For a
 different installation, set `WSL_CMD_EXE` to the Linux path of `cmd.exe` or
 `WINHOME` to the absolute Linux path of your Windows user profile.
 
+### Copy and paste with Windows apps
+
+In Bash or Zsh, pipe text to `pbcopy` (or `clip`) and use `pbpaste` to read
+it back. Tmux copy mode uses the same clipboard helper. It tries Wayland
+first, then X11 when the corresponding display and tool are available. In
+WSL it can fall back to Windows PowerShell through WSL interop, including
+when Windows PATH imports are disabled.
+
+```sh
+printf 'First line\nSecond line\n' | pbcopy
+pbpaste
+```
+
 ## Remove
 
 Preview removal using the original profile and overlay while the checkout's

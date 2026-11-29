@@ -158,9 +158,7 @@ def check_quickshell_qmllint(
     linter = _find_qt6_qmllint()
     target_dir = quickshell_dir or (SOURCE / "symlinks/config/quickshell")
     files = sorted(
-        path
-        for path in target_dir.rglob("*")
-        if path.is_file() and path.suffix in {".qml", ".js"}
+        path for path in target_dir.rglob("*") if path.is_file() and path.suffix in {".qml", ".js"}
     )
     if not files:
         raise RuntimeError(f"No QML/JS files found under {target_dir}")
@@ -177,8 +175,7 @@ def check_quickshell_qmllint(
             *(str(path) for path in files),
         ],
         env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
         check=False,
         timeout=60,

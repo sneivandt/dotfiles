@@ -14,7 +14,6 @@ import re
 import shutil
 import stat
 import subprocess
-import sys
 import tarfile
 import tempfile
 
@@ -75,8 +74,7 @@ def _run(
         command,
         cwd=cwd,
         env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
         check=False,
     )
@@ -227,7 +225,21 @@ def _check_contract(pkg_dir: Path, work_dir: Path) -> dict[str, list[str]]:
 def _check_namcap(pkg_dir: Path, work_dir: Path) -> None:
     recipe_name = pkg_dir.name
     _write_version_sh(work_dir)
-    result = _run(["namcap", "PKGBUILD"], cwd=work_dir)
+    # namcap parses PKGBUILDs under restricted bash (`bash -r`), which forbids
+    # paths containing `/` in `source ./version.sh`. Inline the generated
+    # version.sh contents into a disposable PKGBUILD copy for namcap only.
+    pkgbuild_text = (work_dir / "PKGBUILD").read_text(encoding="utf-8")
+    version_text = (work_dir / "version.sh").read_text(encoding="utf-8")
+    source_line = "source ./version.sh"
+    if pkgbuild_text.count(source_line) != 1:
+        raise AssertionError(f"{recipe_name}: expected one '{source_line}' line in PKGBUILD")
+    namcap_dir = work_dir.parent / f"{work_dir.name}-namcap"
+    shutil.copytree(work_dir, namcap_dir)
+    (namcap_dir / "PKGBUILD").write_text(
+        pkgbuild_text.replace(source_line, version_text.rstrip("\n"), 1),
+        encoding="utf-8",
+    )
+    result = _run(["namcap", "PKGBUILD"], cwd=namcap_dir)
     if result.returncode != 0:
         raise AssertionError(
             f"{recipe_name}: namcap exited {result.returncode}\n"

@@ -67,7 +67,7 @@ and what would be lost by changing it.
   for risky safety/dry-run/elevation changes). Explain what ran locally and what
   is deferred to CI; never treat deferred or skipped checks as local passes.
 - Before full validation or a large Rust build in a worktree, check the
-  [validation cache](docs/content/development/testing.md#validation-cache).
+  [validation cache](docs/content/development/pre-push-verification.md#validation-cache).
   Get explicit authorization before deleting a worktree, toolchain, or saved
   agent artifact.
 - A request to push includes monitoring the exact commit's aggregate CI to

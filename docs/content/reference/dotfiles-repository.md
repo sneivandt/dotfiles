@@ -28,9 +28,9 @@ or diverged history leaves it unmet instead of resetting or rebasing your branch
 branch-query errors fail the task.
 
 Apply uses Git 2.41 or later to fetch each upstream and fast-forward to the fetched
-commit. If the local branch or commit changes while Dotfiles is preparing tasks, review
+commit. If the local branch or commit changes while dotfiles is preparing tasks, review
 the checkout and retry. Any local file that would be overwritten blocks the merge,
-including files Git normally ignores. When a checkout advances, Dotfiles performs a
+including files Git normally ignores. When a checkout advances, dotfiles performs a
 guarded [configuration
 restart](../development/architecture.md#repository-updates-are-a-restart-boundary) before
 later tasks run, keeping the parent run lock intact. Updating two repositories is not a
@@ -69,7 +69,7 @@ git remote -v
 An upstream is the remote branch Git tracks for your local branch, and a fast-forward
 moves the local branch straight to a descendant commit without creating a merge commit.
 Git's [pull reference](https://git-scm.com/docs/git-pull) covers upstreams and
-integration strategies; Dotfiles deliberately leaves merge or rebase recovery to you.
+integration strategies; dotfiles deliberately leaves merge or rebase recovery to you.
 
 ## Preview and apply
 
@@ -86,7 +86,7 @@ changes to live linked configuration as well as tracked files.
 
 ### Recover from an interrupted merge
 
-Before starting a merge, Dotfiles writes a recovery marker inside that worktree's
+Before starting a merge, dotfiles writes a recovery marker inside that worktree's
 Git directory and clears it only after verifying the new `HEAD` and index.
 If the merge fails, is cancelled, or the process exits unexpectedly, `update` and `remove`
 refuse to proceed while the main checkout or selected overlay is marked. That check runs
@@ -107,7 +107,7 @@ the wrapper. When in doubt, use Git alone:
 `git rev-parse --git-path dotfiles-merge-in-progress` locates the
 marker in the affected worktree without executing any checkout script.
 
-1. Confirm that the interrupted Dotfiles and Git processes have exited. In the
+1. Confirm that the interrupted dotfiles and Git processes have exited. In the
    affected checkout, run `git status --short --ignored`, `git diff`, and
    `git diff --cached`. The marker normally records the before and intended
    commit IDs; remember that a clean tracked status does not rule out a partial
@@ -124,7 +124,7 @@ marker in the affected worktree without executing any checkout script.
    index itself, and leave both files alone if ownership is uncertain. Recheck
    status and both diffs after repairing.
 4. Once you are satisfied with the checkout and index, remove **only** the recovery
-   marker at the exact path reported by Dotfiles and retry the original update.
+   marker at the exact path reported by dotfiles and retry the original update.
    Removing the marker acknowledges your review; it does not repair files.
 
 ## Removal

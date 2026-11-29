@@ -91,7 +91,7 @@ Each row runs only when the classifier selects that job:
 | Check | Linux | Windows |
 |---|---|---|
 | Rust build, Clippy, tests | Native | Native |
-| Profile previews and config checks | Both roles | Both roles |
+| Profile previews and config checks | Both profiles | Both profiles |
 | Public APM packages | Pack checks, local skill redeployment, frozen install, and audit in a disposable home | Pack checks, local skill redeployment, frozen install, and audit in a disposable home |
 | Update/remove round-trip | Yes | Yes |
 | Wrappers | POSIX | PowerShell |

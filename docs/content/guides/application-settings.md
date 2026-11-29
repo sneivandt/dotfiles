@@ -1,6 +1,6 @@
 ---
 title: Application settings
-description: Customize Git, shell prompts and completion, Vim, Neovim, and VS Code through tracked sources, and back up or restore existing application settings.
+description: Customize Git, shell prompts and completion, Vim, Neovim, and VS Code through tracked symlink sources.
 ---
 
 # Application settings
@@ -40,45 +40,13 @@ dotfiles update --only symlinks --dry-run
 ```
 
 If the destination holds a file, directory, or unrelated link, dotfiles
-reports a conflict. Back it up, move only that destination aside, and preview
-again. Apply without `--dry-run` once the plan shows the link you intended.
-For a private identity or a different source on one machine, see
+reports a conflict. [Back it up](getting-started.md#back-up-and-restore-a-file),
+move only that destination aside, and preview again. Apply without `--dry-run`
+once the plan shows the link you intended. For a private identity or a
+different source on one machine, see
 [Replace an application file](private-overlays.md#replace-an-application-file).
 An overlay selects a whole source, not individual lines, and changing the
 declaration alone does not retarget an installed link.
-
-### Back up and restore a file
-
-Before applying dotfiles for the first time, back up any existing file at a
-path you plan to manage. On Linux, for example, back up `~/.config/git/config`
-if it exists and is readable:
-
-```sh
-backup_dir=$(mktemp -d "$HOME/dotfiles-backup.XXXXXX") &&
-cp -pL "$HOME/.config/git/config" "$backup_dir/config" &&
-cmp "$HOME/.config/git/config" "$backup_dir/config" &&
-printf 'Backup: %s\n' "$backup_dir/config"
-```
-
-Continue only if the command prints the backup path. Passing `-L` copies the
-contents even if the source is a symlink. To restore that exact link later,
-record its target with `readlink` as well. Back up
-any other targeted files separately, including files included by your Git
-config. On Windows, copy the resolved file contents to a separate backup folder
-and record any original symlink target.
-
-To restore the original later:
-
-1. Stop selecting the link in `conf/symlinks.toml` and any contributing
-   overlay. `dotfiles remove` would copy the **current managed contents**, not
-   recover the original.
-2. Check where the installed link points and move the link itself aside.
-   **Do not copy a backup onto an active symlink**: that overwrites the
-   tracked file. Copy the saved contents to the now-vacant path, or recreate
-   the original symlink after checking its recorded target still exists.
-3. In the repository where the identity matters, run
-   `git config --show-origin --get user.name`. Check the value *and* the
-   file it came from before discarding your backup.
 
 ## Git
 
@@ -345,6 +313,4 @@ intended, and verify startup with the isolated
 instead of your live home directory.
 
 To configure AI coding agents next, continue to
-[Agent configuration](agent-configuration.md), or jump to
-[Private overlays](private-overlays.md) to keep personal overrides outside the
-public repository.
+[Agent configuration](agent-configuration.md).

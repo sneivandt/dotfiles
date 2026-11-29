@@ -136,5 +136,7 @@ companion preservation or error-path test that guards against unsafe shortcuts
 Then run the broader local checks from
 [Choosing coverage](testing.md#choosing-coverage), keeping in mind that native
 process, registry, symlink, and permission paths still require validation on
-their target OS. When your fix changes user-facing behavior or flags, check
-[Writing documentation](writing-documentation.md) to keep the guides in sync.
+their target OS. To verify that a bug fix catches subtle regressions, continue
+to [Mutation testing](mutation-testing.md), and check
+[Writing documentation](writing-documentation.md) when user-facing behavior or
+flags change.

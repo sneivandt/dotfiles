@@ -14,7 +14,7 @@ it does not manage file ownership or Windows access-control lists.
 |---|---|
 | Selector | `file-permissions` |
 | Commands | `update` |
-| Availability | Platform supports Unix modes |
+| Availability | Supported Unix modes and configured paths |
 | [Requires success](task-reference.md#scheduling-model) | [Home symlinks](home-symlinks.md) |
 | [Runs after](task-reference.md#scheduling-model) | None |
 | Implementation | [files/chmod.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/files/chmod.rs) |
@@ -32,8 +32,7 @@ in the checkout.
 Edit [conf/chmod.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/chmod.toml).
 
 The Linux default sets `~/.gnupg` to `700`, `~/.gnupg/gpg-agent.conf` to `600`,
-`~/.ssh` to `700`, and `~/.ssh/config` to `600`. If an earlier update changed
-permissions under `~/.config/zsh`, restore those files' intended modes manually.
+`~/.ssh` to `700`, and `~/.ssh/config` to `600`.
 
 To restrict an existing SSH directory and its configuration, extend the category's
 `permissions` array:
@@ -73,7 +72,7 @@ Missing targets are skipped rather than created. Permission convergence follows 
 When a directory lacks owner read or traversal access, apply temporarily grants
 both to inspect its contents. Directory modes are applied after their descendants
 so restrictive modes like `000` do not block recursive updates. If inspection fails,
-hits a hard-linked file, or uncovers conflicting declarations, Dotfiles restores the
+hits a hard-linked file, or uncovers conflicting declarations, dotfiles restores the
 original directory modes without changing file permissions. An apply error also
 restores temporary access, though it does not roll back permission changes completed
 before that error.
@@ -111,6 +110,6 @@ any missing target still needs its content created separately.
 
 ## Removal
 
-Permission changes remain after `dotfiles remove` because Dotfiles does not record
+Permission changes remain after `dotfiles remove` because dotfiles does not record
 previous modes. Restore permissions deliberately from your own records rather than
 expecting a declaration removal to undo an earlier change.

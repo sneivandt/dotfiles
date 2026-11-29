@@ -1,6 +1,6 @@
 ---
 title: VS Code extensions
-description: Declare VS Code extension IDs, install missing extensions for the selected profile, and diagnose unavailable tools or failed installations.
+description: Declare Visual Studio Code (VS Code) extension IDs, install missing extensions for the selected profile, and handle unavailable launchers or chroot deferral.
 ---
 
 # VS Code extensions
@@ -33,13 +33,13 @@ and leaves unverified work unconfirmed. After any failure or cancellation, rerun
 same task so it queries a fresh list and installs only what is still missing.
 
 CLI discovery prefers `code-insiders` over `code` on Linux, and `code-insiders.cmd`
-over `code.cmd` on Windows. On Linux, a Dotfiles Insiders shim whose underlying editor
+over `code.cmd` on Windows. On Linux, a dotfiles Insiders shim whose underlying editor
 was removed is skipped. All configured extensions install into the chosen CLI even if
 stable VS Code is currently open; there is no editor-selection setting in this file.
 
 Because an Arch chroot has no graphical user session, deferring installs requires the
 selected configuration to both symlink `dotfiles-first-login.service` and declare that
-user service enabled. During apply, Dotfiles verifies the unit is installed and enabled
+user service enabled. During apply, dotfiles verifies the unit is installed and enabled
 before queuing the extension list, profile, and overlay for first graphical login. If
 deferral fails, rerun this task after logging in.
 
@@ -48,7 +48,7 @@ deferral fails, rerun this task after logging in.
 Edit
 [conf/vscode-extensions.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/vscode-extensions.toml).
 
-```toml
+```toml title="conf/vscode-extensions.toml (excerpt)"
 [desktop]
 extensions = ["rust-lang.rust-analyzer", "tamasfe.even-better-toml"]
 ```

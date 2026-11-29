@@ -1,6 +1,6 @@
 ---
 title: Global Git settings
-description: Apply declared global Git configuration and resolve private overlay overrides.
+description: Manage global Git configuration values in .gitconfig from conf/git-config.toml while preserving user-managed settings and private overlay overrides.
 ---
 
 # Global Git settings

@@ -30,11 +30,11 @@ On Linux, an existing working `~/.profile` symlink is followed and its target fi
 updated atomically with preserved permissions. Dangling links, non-regular files, and
 files with multiple hard links are refused until you resolve them.
 
-On Linux, Dotfiles manages `# Added by dotfiles` blocks in `~/.profile`:
+On Linux, dotfiles manages `# Added by dotfiles` blocks in `~/.profile`:
 
 - An empty profile gets a single `# Added by dotfiles` block; place your own commands
   **after** it.
-- On the next update, Dotfiles adds a trailing block so a command that resets `PATH`
+- On the next update, dotfiles adds a trailing block so a command that resets `PATH`
   cannot hide the launcher. Both blocks add `~/.local/bin` only if it is missing.
 - When both blocks exist, keep shell commands between them; blank lines and comments
   can sit outside.

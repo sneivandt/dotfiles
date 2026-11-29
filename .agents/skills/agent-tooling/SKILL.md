@@ -10,7 +10,9 @@ description: >
 # Agent Tooling
 
 See [Agent configuration](../../../docs/content/guides/agent-configuration.md)
-for sources, fragment merging, targets, and preview limits.
+for sources, targets, and preview limits, and
+[Agent packages](../../../docs/content/reference/agent-packages.md) for exact
+fragment merge rules and detected Copilot App and Cowork contracts.
 
 ## Non-obvious invariants
 

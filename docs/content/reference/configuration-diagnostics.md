@@ -1,6 +1,6 @@
 ---
 title: Configuration diagnostics
-description: Report all configuration diagnostics, including warnings that make the check unsuccessful.
+description: Report semantic conf/ TOML configuration diagnostics during dotfiles check, failing on both error- and warning-severity findings.
 ---
 
 # Configuration diagnostics

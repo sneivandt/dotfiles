@@ -54,7 +54,7 @@ level = "warn"
 ```
 
 Applying this example manages `logging.level` while keeping unrelated keys intact.
-The application and key are illustrative rather than files Dotfiles requires every
+The application and key are illustrative rather than files dotfiles requires every
 machine to have; substitute the real application's format and keys.
 
 `source` and `merge` are required. Sources live under the declaring repository's
@@ -78,7 +78,7 @@ INI fragments cannot assign conflicting values to the same key in one section
 (identical repeated assignments are permitted). Keys and section names must be
 non-empty, section headers need matching non-nested brackets, and bare flags such as
 `Color` are valid inside a section. If an installed INI file has a malformed section
-header, repair that line before retrying because Dotfiles cannot tell which section
+header, repair that line before retrying because dotfiles cannot tell which section
 owns the lines after it.
 
 The Arch `paccache` timer uses a dedicated `create-only` drop-in and environment file.
@@ -106,7 +106,7 @@ Retry the task, then
 PAM merges require an existing service file containing a stack of the same type as each
 fragment rule. Unrecognized facilities or control names in fragments are rejected, and
 existing rules keep their position. When several rules in a stack share a module path,
-Dotfiles leaves all of them untouched if one matches the fragment, and otherwise stops
+dotfiles leaves all of them untouched if one matches the fragment, and otherwise stops
 so you can decide which rule should change. It also refuses to append rules to a stack
 with a numeric jump (such as `success=1`) until you review the installed stack.
 

@@ -1,6 +1,6 @@
 ---
 title: Package management
-description: Choose packages, preview installation, and manage upgrades and removal on Arch Linux and Windows.
+description: Declare, preview, install, upgrade, and remove packages with pacman, Paru, the Arch User Repository (AUR), custom Arch recipes, and WinGet.
 ---
 
 # Package management

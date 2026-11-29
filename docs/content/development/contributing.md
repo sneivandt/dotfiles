@@ -16,10 +16,12 @@ CLI itself does, pick the guide that matches your next step:
 | Build and run the CLI from source | [Development setup](#development-setup) |
 | Understand execution boundaries | [Architecture](architecture.md) |
 | Implement a new kind of managed state | [Adding a task](adding-a-task.md) |
-| Trace an unexpected result to its cause | [Debugging](debugging.md) |
+| Maintain custom Arch PKGBUILD recipes | [Custom package recipes](custom-package-recipes.md) |
+| Explain a feature or maintain its reference | [Writing documentation](writing-documentation.md) |
 | Choose and run existing checks | [Testing](testing.md) |
 | Design a regression and its fixtures | [Writing tests](writing-tests.md) |
-| Explain a feature or maintain its reference | [Writing documentation](writing-documentation.md) |
+| Trace an unexpected result to its cause | [Debugging](debugging.md) |
+| Run pre-push verification and hook checks | [Pre-push verification](pre-push-verification.md) |
 | Understand CI and publication | [CI and releases](ci-and-releases.md) |
 
 ## Contribution workflow
@@ -53,7 +55,7 @@ and system files.
 | Task membership or cross-domain dependencies | [app/catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs) |
 | How one kind of state is applied | Its module under [domains/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/domains/) |
 | Process, filesystem, or output mechanics | [infra/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/infra/) |
-| Custom Arch package recipes | [packages/](https://github.com/sneivandt/dotfiles/tree/main/packages/), [Custom package versions](../reference/custom-package-versions.md), and [Custom package repository](../reference/custom-package-repository.md) |
+| Custom Arch package recipes | [packages/](https://github.com/sneivandt/dotfiles/tree/main/packages/) and [Custom package recipes](custom-package-recipes.md) |
 | Documentation content or site | [Documentation](#documentation), with website sources in the [site maintenance README](https://github.com/sneivandt/dotfiles/blob/main/docs/README.md) |
 | Hooks or automation | [Git hooks](#git-hooks) and [CI and releases](ci-and-releases.md) |
 
@@ -84,7 +86,7 @@ check `git diff --cached`, since the [commit hooks](#git-hooks) inspect the
 staged index rather than your working tree.
 
 Make sure your local checks cover the
-[committed inputs](testing.md#before-pushing) rather than unstaged edits. You
+[committed inputs](pre-push-verification.md) rather than unstaged edits. You
 can reuse passing results when none of their inputs changed; the pre-push
 coordinator is an optional conservative helper rather than a mandatory second
 gate. Fix any local failures and note anything deferred to CI. Keep commit
@@ -261,8 +263,8 @@ checks matching what you staged:
 Hooks never stage fixes or stash edits for you, so fixing a working-tree file
 without restaging it will still fail on the index. Missing tools are skipped
 rather than treated as passes. See
-[Staged hook checks](testing.md#staged-hook-checks) for optional full guards
-and scanner maintenance.
+[Staged hook checks](pre-push-verification.md#staged-hook-checks) for optional
+full guards and scanner maintenance.
 
 ### Installation and removal
 

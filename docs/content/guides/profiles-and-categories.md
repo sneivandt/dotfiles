@@ -7,11 +7,11 @@ description: Choose base or desktop profiles, resolve platform categories and sa
 
 One repository serves both minimal terminal environments (such as WSL or
 servers) and a full Arch Linux workstation without maintaining separate
-branches. You choose a *profile* for the machine's role (`base` or `desktop`),
-and dotfiles combines that role with automatically detected platform tags to
-select matching entries from `conf/`.
+branches. You choose a *profile* (`base` or `desktop`) to match what the
+machine does, and dotfiles combines that profile with automatically detected
+platform tags to select matching entries from `conf/`.
 
-## Built-in role profiles
+## Built-in profiles
 
 - Use `base` for core shell tools and terminal configuration.
 - Use `desktop` for everything in `base` plus workstation applications and graphical settings.
@@ -52,7 +52,7 @@ same machine.
 ```mermaid
 flowchart TB
     accTitle: How profiles select configuration
-    accDescr: The desktop role and Arch Linux host combine to activate base, desktop, linux, and arch. All matching configuration sections contribute.
+    accDescr: The desktop profile and Arch Linux host combine to activate base, desktop, linux, and arch. All matching configuration sections contribute.
     machine["desktop profile<br/>on Arch Linux"] --> categories["base + desktop<br/>linux + arch"]
     categories --> sections["Use every matching section"]
 ```
@@ -83,8 +83,8 @@ one replacing the rest. When editing a config file, add to the existing section
 instead of declaring a duplicate table header.
 
 Not every TOML file uses category sections: `conf/registry.toml`, for instance,
-uses named settings groups that apply on every Windows run regardless of role.
-See [Category sections](configuration-basics.md#category-sections) for
+uses named settings groups that apply on every Windows run regardless of
+profile. See [Category sections](configuration-basics.md#category-sections) for
 file-specific rules and overlay merging.
 
 Choosing `desktop` on Ubuntu selects shared Linux application settings, but
@@ -107,8 +107,8 @@ Dotfiles resolves the active profile in this order:
 3. The repository-local Git setting `dotfiles.profile`.
 4. An interactive prompt, when the command supports one.
 
-Passing `--profile` overrides the role for that single run without updating the
-saved default. Answering an interactive prompt saves the chosen profile once
+Passing `--profile` overrides the profile for that single run without updating
+the saved default. Answering an interactive prompt saves the chosen profile once
 configuration loads cleanly, even during `check` or `--dry-run`.
 
 To inspect or change the saved default directly from your checkout:
@@ -121,7 +121,7 @@ git config --local dotfiles.profile base
 The first command exits nonzero with no output if no default is saved yet. The
 second writes to local Git config rather than a tracked file. Because linked
 worktrees share repository-local Git config, use `--profile` whenever a
-specific worktree needs a different role for one run.
+specific worktree needs a different profile for one run.
 
 ### When there is no prompt
 
@@ -137,12 +137,12 @@ selection error.
 A profile controls what dotfiles manages going forward, not what it deletes.
 **Switching from `desktop` to `base` does not uninstall desktop
 configuration.** Existing desktop packages, services, links, and settings stay
-in place so you can decide what to keep. Removing a declaration from TOML
-behaves the same way: it stops future management without undoing past runs.
+in place so you can decide what to keep (see
+[Removing configuration](configuration-basics.md#removing-configuration)).
 
-### Preview a different role
+### Preview a different profile
 
-You can test another role without changing your saved default:
+You can test another profile without changing your saved default:
 
 ```bash
 dotfiles list --profile desktop
@@ -152,7 +152,7 @@ dotfiles update --profile desktop --dry-run
 ### Retire desktop configuration
 
 Keep the original overlay and checkout in place. Handle any cleanup you want
-before changing the saved role:
+before changing the saved profile:
 
 1. While `desktop` is still active, set unwanted services to `enabled = false`,
    preview the `systemd` task, and apply the change before removing their
@@ -183,7 +183,7 @@ before changing the saved role:
 Custom profiles and category tags cannot be invented in TOML: an unrecognized
 section header fails validation. Use the built-in categories together with a
 [private overlay](private-overlays.md) for machine-specific additions; adding a
-new built-in role requires changing the CLI itself.
+new built-in profile requires changing the CLI itself.
 
-See [Configuration basics](configuration-basics.md) to find the file for a
-particular setting.
+Next, read [Private overlays](private-overlays.md) to keep personal, work, or
+machine-specific configuration outside the public repository.

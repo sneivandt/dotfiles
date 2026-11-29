@@ -1,6 +1,6 @@
 ---
 title: Overlay scripts
-description: Declare private setup and removal scripts, understand their selectors, and implement the task protocol.
+description: Declare private overlay setup and removal scripts in conf/scripts.toml, understand script selectors, and implement the check, preview, apply, and remove protocol.
 ---
 
 # Overlay scripts

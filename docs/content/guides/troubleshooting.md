@@ -109,30 +109,24 @@ it first.
 
 ### CLI does not self-update
 
-If no update appeared, first check which binary ran. Only `update` and
-`remove` check for a release, and only from a release binary in the selected
-checkout's `bin/`. Its publisher is embedded; changing `origin` or
-`DOTFILES_RELEASE_REPO` won't retarget it. `DOTFILES_SKIP_SELF_UPDATE=1`
-disables the check, `--dry-run` only reports an available update, and cached
-metadata can be reused for ten minutes.
+Only `update` and `remove` check for a release, and only from a release binary
+in the selected checkout's `bin/`. Its publisher is embedded (changing `origin`
+or `DOTFILES_RELEASE_REPO` does not retarget it), `DOTFILES_SKIP_SELF_UPDATE=1`
+disables checks, `--dry-run` only reports available updates, and metadata is
+cached for ten minutes. See
+[CLI self-update](../reference/cli-reference.md#cli-self-update) for the exact
+rules.
 
-A release lookup failure lets the current CLI continue. A download or
-verification failure stops the run: read that error before retrying.
+A release lookup failure lets the current CLI continue; a download or
+verification failure stops the run. If self-update was interrupted, wait for
+any active run to finish, then run the checkout wrapper with `--version` so it
+can recover a working binary offline (if neither starts, keep both files and
+inspect `bin/`).
 
-If self-update was interrupted, wait for any active update to finish, then run
-the checkout wrapper with `--version`. When it finds a pending update, it
-keeps a working installed binary or restores a working backup if the installed
-one won't start. That recovery needs no network. If neither starts, keep both
-files and inspect the reported `bin/` directory rather than deleting it.
-
-For GitHub API authentication, release discovery tries nonempty `GH_TOKEN`,
-then `GITHUB_TOKEN`, then an unattended saved `gh` login. An expired explicit
-token overrides a working saved login, so fix or unset it; denied credentials
-are never silently retried anonymously.
-
-Unauthenticated requests share a tighter IP-based rate limit. Wait for any
-reported reset time instead of retrying in a loop, or authenticate with
-`gh auth login`. For Linux credentials stored only in a desktop keyring, see
+Release discovery checks `GH_TOKEN`, then `GITHUB_TOKEN`, then an unattended
+saved `gh` login. Fix or unset an expired explicit token (denied credentials
+never fall back anonymously), or wait out IP rate limits / run `gh auth login`.
+For Linux desktop keyring credentials, see
 [Build provenance verification](security-and-trust.md#build-provenance-verification).
 
 ### Cargo build fails

@@ -13,14 +13,14 @@ HEADING_ORDER = (
     ("task-reference", "catalog-overview", "scheduling-model"),
     ("configuration-basics", "files", "making-a-configuration-change"),
     ("contributing", "2-find-the-owning-files", "development-setup"),
-    ("testing", "before-pushing", "specialized-checks"),
+    ("testing", "fast-local-sequence", "specialized-checks"),
     ("agent-configuration", "deployment-targets", "validate-preview-and-apply"),
     ("agent-configuration", "what-a-preview-can-show", "configuration-fragments"),
     ("package-management", "logs-and-troubleshooting", "custom-arch-packages"),
     ("contributing", "contribution-workflow", "git-hooks"),
     ("commands-and-usage", "update-lifecycle", "select-tasks"),
     ("commands-and-usage", "control-what-advances", "move-a-checkout"),
-    ("testing", "baseline-and-prerequisites", "local-npm-tls-failures"),
+    ("pre-push-verification", "baseline-and-prerequisites", "local-npm-tls-failures"),
 )
 
 NO_SKILL_READING_GUIDES = frozenset(
@@ -28,6 +28,8 @@ NO_SKILL_READING_GUIDES = frozenset(
         "contributing",
         "adding-a-task",
         "application-settings",
+        "custom-package-recipes",
+        "pre-push-verification",
         "testing",
         "writing-documentation",
     }

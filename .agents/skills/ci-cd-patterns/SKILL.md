@@ -37,7 +37,7 @@ for commands and coverage matrix.
 - Keep `mutation.yml` visibly failed on survivor/shard errors, retaining
   reports and never advancing the nightly baseline on failure or manual replay.
 - For a confirmed local npm TLS failure only, use the pre-push
-  [unavailable-coverage receipt](../../../docs/content/development/testing.md#local-npm-tls-failures)
+  [unavailable-coverage receipt](../../../docs/content/development/pre-push-verification.md#local-npm-tls-failures)
   for the exact commit, run all other selected checks, report docs as
   unavailable (not passed), and verify the exact commit's CI docs job passes.
 

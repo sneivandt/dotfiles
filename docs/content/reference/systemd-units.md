@@ -31,7 +31,7 @@ launcher installation whenever both tasks are selected.
 This task requires `systemctl`, is skipped in CI, and in WSL requires systemd to
 already be running or degraded. An offline WSL manager skips the task, while a failed
 status query reports an error rather than assuming systemd is offline. System units may
-require `sudo`. Without a running user manager, Dotfiles creates per-user enablement
+require `sudo`. Without a running user manager, dotfiles creates per-user enablement
 links for the next login; during Arch chroot provisioning, it also prepares system-unit
 links for the next boot without querying, reloading, or starting a manager inside the
 chroot.
@@ -65,10 +65,10 @@ A plain string declares an enabled user unit. A table requires `name`, with
 `true`. Include a supported suffix
 (`.service`, `.timer`, `.socket`, `.target`, `.path`, `.mount`, `.automount`, or
 `.swap`) and use the canonical unit name; if the live manager reports an alias,
-Dotfiles asks you to declare the backing unit.
+dotfiles asks you to declare the backing unit.
 
 `graphical = true` is an optional setting for user units (default `false`). Outside an
-active `graphical-session.target`, Dotfiles only enables graphical units and skips
+active `graphical-session.target`, dotfiles only enables graphical units and skips
 checking or repairing their running state or Thunar preferences, letting their install
 links start them when the graphical session begins. Inside an active graphical session,
 normal runtime convergence applies. A failed session-state query stops the task rather
@@ -89,8 +89,8 @@ With a live manager:
   administrator enabled a user unit globally for all users, a per-user disable cannot
   prevent it from starting at next login; coordinate with the administrator first.
   A temporary mask also hides whether a unit will start once the mask expires, so
-  Dotfiles cannot confirm permanent disablement until the mask expires or is lifted.
-- When a locally installed user unit already has enablement links, Dotfiles reconciles
+  dotfiles cannot confirm permanent disablement until the mask expires or is lifted.
+- When a locally installed user unit already has enablement links, dotfiles reconciles
   changed `WantedBy` and `RequiredBy` targets using the same directive support as
   offline enablement; other units use native `systemctl` enablement.
 - Dotfiles reloads the system manager when it reports a stale definition for a
@@ -104,14 +104,14 @@ Two managed user services carry extra runtime checks:
 
 - **First-login service (`dotfiles-first-login.service`):** Once the deferred VS Code
   extensions marker is gone, an enabled unit can stay idle. When the marker exists (as
-  a regular file, not a symlink), Dotfiles queues the idle service; it waits for the
+  a regular file, not a symlink), dotfiles queues the idle service; it waits for the
   current update to release its run locks, installs the deferred extensions, and then
   takes the queue-directory lock on `~/.local/state/dotfiles/` (the same `flock` the
   producer holds while writing the marker) to compare and remove the marker. Newer
   selections remain queued and interrupted runs can retry from the marker. If the queue
   is busy, the service leaves it alone and retries after five minutes; if an update
   reports a busy queue, rerun once the other operation completes.
-- **Thunar settings service:** After the managed service has run, Dotfiles checks its
+- **Thunar settings service:** After the managed service has run, dotfiles checks its
   managed preferences and reruns the service if any value differs. Both the check and
   the service run the installed helper, including any overlay replacement.
 
@@ -123,7 +123,7 @@ not refresh access times on regular files inside them. To stop managing a servic
 also stop it running, apply an explicit `enabled = false` declaration first; removing
 the entry alone does not disable it.
 
-Without a live user manager, Dotfiles prepares per-user enablement links for the next
+Without a live user manager, dotfiles prepares per-user enablement links for the next
 login instead of starting services. If manager access is denied or its state cannot be
 determined, the task stops rather than editing links offline. Offline enablement
 follows these rules:
@@ -133,7 +133,7 @@ follows these rules:
   enablement links keep working after managed home links are materialized as local
   copies during removal.
 - Unit-specific drop-ins for `WantedBy` and `RequiredBy` are honored: when targets
-  change, Dotfiles adds the requested links and removes obsolete ones.
+  change, dotfiles adds the requested links and removes obsolete ones.
 - Templates, other install relationships, and install directives inside shared drop-ins
   require a live user manager and are reported instead of partially enabled.
 - Conflicting declarations for the same scope and unit are rejected.

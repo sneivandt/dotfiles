@@ -9,9 +9,11 @@ description: >
 
 # Arch Package Recipes
 
-See [Custom package versions](../../../docs/content/reference/custom-package-versions.md)
+See [Custom package recipes](../../../docs/content/development/custom-package-recipes.md)
+for the maintainer workflow and
+[Custom package versions](../../../docs/content/reference/custom-package-versions.md)
 and [Custom package repository](../../../docs/content/reference/custom-package-repository.md)
-for release descriptors, snapshots, and generated Paru config; implementation
+for runtime release descriptors, snapshots, and generated Paru config; implementation
 lives in [arch_recipes.rs](../../../cli/src/domains/packages/arch_recipes.rs) and
 [snapshots.rs](../../../cli/src/domains/packages/arch_recipes/snapshots.rs).
 

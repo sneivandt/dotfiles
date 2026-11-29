@@ -24,7 +24,7 @@ checkout and saved profile. Before installing the launcher, substitute
 | `remove` | Detach a limited set of integrations (not a full restore to machine defaults) |
 | `check` | Validate configuration and repository files |
 | `list` | Discover task selectors or inspect a dependency graph |
-| `explain` | Inspect the declaration and planned actions for a [managed home symlink](../guides/commands-and-usage.md#inspect-a-home-path) |
+| `explain` | Inspect the declaration and planned actions for a [managed home symlink](#explain) |
 | `log` | Read saved run logs |
 | `help` | Show general usage, or pass a command name for its flags |
 
@@ -197,6 +197,37 @@ instead of hiding them, and internal tasks cannot be selected directly.
 saves selections. Passing a linked Git worktree via `--overlay` still requires
 confirmation; without an interactive terminal or under CI, that selection
 is declined.
+
+## Explain
+
+```bash
+dotfiles explain .bashrc
+dotfiles explain ~/.config/git/config
+```
+
+`explain <path>` inspects which active symlink declaration owns a home path
+and what `update` and `remove` would do for it. Absolute paths are checked as
+given; `~`-prefixed and relative paths resolve against the detected home
+directory. It accepts `--profile`, `--root`, `--overlay`, and `--color`.
+
+Before printing, `explain` validates all active symlink targets for collisions
+(a collision elsewhere still fails the command even if the requested path
+matched) and fails if no active symlink manages the path. Output rows are:
+
+| Field | Meaning |
+|---|---|
+| `Profile` | Active profile name |
+| `Active overlay` | Included when an overlay is active |
+| `Declaration` | Owning `conf/symlinks.toml` path and `[section]` |
+| `Source` | Tracked source file or directory |
+| `Target` | Declared home link destination |
+| `Resolved target` / `Target blocked` | Verified target path, or why target resolution is blocked |
+| `Update` | Planned update action, or `blocked (...)` when custom `XDG_CONFIG_HOME` blocks installation |
+| `Remove` | Planned removal action (`replace link with an independent copy`, `leave target as it is`, or `blocked (...)`) |
+
+When invoked on an existing CLI binary, `explain` is read-only: it starts no
+tasks, acquires no run locks, writes no run log, and neither prompts for nor
+persists profile or overlay selections.
 
 ## Logs
 

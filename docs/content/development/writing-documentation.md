@@ -53,7 +53,9 @@ a distinct workflow or audience, not just because a page is getting long.
 | Which checks should I run for a patch? | [Testing](testing.md) |
 | How do I construct a regression? | [Writing tests](writing-tests.md) |
 | How do I run focused mutations safely? | [Mutation testing](mutation-testing.md) |
-| How are custom Arch recipes discovered and prepared? | [Custom package versions](../reference/custom-package-versions.md) and [Custom package repository](../reference/custom-package-repository.md) |
+| How do I verify a committed patch or run full commit hooks? | [Pre-push verification](pre-push-verification.md) |
+| How do I add or test a custom Arch package recipe? | [Custom package recipes](custom-package-recipes.md) |
+| How are custom Arch recipes discovered and prepared at runtime? | [Custom package versions](../reference/custom-package-versions.md) and [Custom package repository](../reference/custom-package-repository.md) |
 
 A guide walks the reader through a job; a reference answers a lookup. Give the
 full explanation one home and link to it from the other. Repeat a consequence
@@ -120,6 +122,11 @@ elevation, or script execution) right next to the command, and never include
 private overlay content, credentials, or raw machine logs.
 
 ## Task reference pages
+
+Keep a dedicated 1:1 reference page for each built-in task, even when the task
+itself is small, so every selector has a stable, scannable contract. Group task
+pages by domain in the Reference sidebar rather than in one long alphabetical
+list.
 
 Start by explaining the domain and what the task manages in plain terms,
 clarifying key distinctions up front (such as symlink vs. copy, enabling vs.
@@ -216,9 +223,11 @@ Pick verification steps from
 [Documentation site checks](testing.md#documentation-site). Pure prose edits
 often only need link and metadata checks, while layout, syntax, navigation, or
 search changes benefit from inspecting the built site at desktop and narrow
-widths. Read the page once as a direct link and once as the next step from a
-neighboring guide. A direct visitor shouldn't miss a prerequisite, and a
-reader following the sequence shouldn't get the same introduction twice.
+widths in both dark and light themes, checking diagram and callout contrast
+alongside assets such as `terminal-screenshot.svg`. Read the page once as a
+direct link and once as the next step from a neighboring guide. A direct
+visitor shouldn't miss a prerequisite, and a reader following the sequence
+shouldn't get the same introduction twice.
 
 Keep key lookup headings at levels two and three so they appear in the page
 outline. Place rare recovery paths after the main procedure, and start a fresh

@@ -1,6 +1,6 @@
 ---
 title: Windows and WSL
-description: Prepare Windows, handle elevation and symlink requirements, and understand Windows-side and Linux-side WSL configuration.
+description: Prepare Windows, handle elevation and symlink requirements, and manage Windows and Windows Subsystem for Linux (WSL) configuration.
 ---
 
 # Windows and WSL
@@ -26,7 +26,7 @@ prerequisites are only needed for a [source build](../development/contributing.m
 ## Bootstrap
 
 Clone to a permanent path: home links and the launcher will refer back to it.
-Review `conf/` and [back up existing home configuration](application-settings.md#back-up-and-restore-a-file)
+Review `conf/` and [back up existing home configuration](getting-started.md#back-up-and-restore-a-file)
 before moving any conflicting files, directories, or links. For a fork, see
 [Using a fork](getting-started.md#using-a-fork). The examples use the release
 binary; pass `--build` right after `.\dotfiles.ps1` to compile locally instead.

@@ -388,6 +388,37 @@ its byte count. `OutputLog::Omit` suppresses streams from both logs and checked
 errors. Neither scrubs values logged separately by callers; see
 [Secrets](../guides/security-and-trust.md#secrets).
 
+## Desktop shell and Hyprland
+
+The Arch desktop layer lives in tracked configuration trees rather than the
+Rust engine, linked into `~/.config/` by `symlinks` and managed as user
+services by `systemd`:
+
+- **Hyprland session ([symlinks/config/hypr/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/hypr/)):**
+  Uses a Lua configuration entry point (`hyprland.lua` loading `conf/*.lua`)
+  instead of native `.conf` syntax, paired with `hypridle.conf`,
+  `hyprlock.conf`, and small POSIX shell helpers under `scripts/`. UWSM owns
+  session identity variables, while long-running desktop daemons live under
+  [symlinks/config/systemd/user/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/systemd/user/)
+  bound to the graphical session target rather than duplicated in Hyprland
+  autostart.
+- **Quickshell UI ([symlinks/config/quickshell/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/quickshell/)):**
+  Rooted at `shell.qml`, which owns shared state modules (`state/`) so bars
+  (`bar/`) and popups (`menus/`, built on `components/ShellPopup.qml`) reuse
+  shared pollers and load expensive details on demand. Overlays (`overlays/`)
+  render OSD and reload notices, `lib/` holds shared JS logic (theme, battery,
+  active media player tracking), and `helpers/` provides Python JSON helpers
+  (`network_helper.py`, `stocks.py`) that pass secrets only via stdin and never
+  through argv or logs.
+
+Isolated regression suites live under
+[tests/desktop/hypr/](https://github.com/sneivandt/dotfiles/tree/main/tests/desktop/hypr/)
+and
+[tests/desktop/quickshell/](https://github.com/sneivandt/dotfiles/tree/main/tests/desktop/quickshell/)
+(Qt `qmllint` and `qmltestrunner` against component test doubles, mocked Python
+helpers, and a headless Sway container in CI; see
+[Desktop shell](testing.md#desktop-shell)).
+
 ## Extending the system
 
 Pick the smallest abstraction that fits your change:

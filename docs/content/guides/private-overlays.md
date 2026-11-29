@@ -91,7 +91,7 @@ Get-Item -LiteralPath "$HOME/.config/git/config" |
 
 Confirm it is the old link you intend to replace. Back up its resolved contents
 and recorded target using the
-[backup procedure](application-settings.md#back-up-and-restore-a-file), then
+[backup procedure](getting-started.md#back-up-and-restore-a-file), then
 move the symlink itself aside rather than the file it points to (and preserve
 ordinary files or unrelated links instead of assuming they are managed). Re-run
 the preview until it plans the overlay link cleanly, then drop `--dry-run` to
@@ -126,7 +126,7 @@ dotfiles update --overlay ../dotfiles-private --dry-run
 Use `list` to inspect tasks without saving the selection. Check the resolved
 overlay and profile in the update preview header.
 
-Missing optional config files in an overlay simply contribute nothing. If an
+Missing optional config files in an overlay contribute nothing. If an
 overlay file or its `conf/` directory is a broken symlink, however, loading
 stops with an error rather than silently falling back to the main checkout. Fix
 the broken target or remove the stale link before retrying.
@@ -189,7 +189,7 @@ relative to the overlay) rather than merging two symlink files line by line.
 Each repository is validated on its own before replacements are merged.
 
 APM YAML fragments follow their own filename-based
-[fragment merge rules](agent-configuration.md#configuration-fragments) rather
+[fragment merge rules](../reference/agent-packages.md#fragment-merge-rules) rather
 than TOML overlay precedence.
 
 ### Conflicting desired state
@@ -244,4 +244,6 @@ Unset `DOTFILES_OVERLAY` as well if it is set, since the environment variable
 overrides the saved Git value.
 
 If the wrong overlay is still selected, see
-[Overlay is ignored](troubleshooting.md#overlay-is-ignored).
+[Overlay is ignored](troubleshooting.md#overlay-is-ignored). Next, explore
+[Package management](package-management.md) to see how packages, AUR entries,
+and custom Arch recipes are declared and maintained.

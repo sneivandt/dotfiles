@@ -102,12 +102,12 @@ turn a parent/child conflict into a valid pair. Target comparison normalizes sep
 and `.` components, ignores case on Windows, and rejects targets that alias their own
 source through existing directory links.
 
-If an existing parent link redirects a destination outside home, Dotfiles reports the
+If an existing parent link redirects a destination outside home, dotfiles reports the
 resolved path and skips the entry. Set `allow_external_target = true` on the table entry
 only when you intend to manage that location, keeping `target` relative to home; the
 opt-in applies to both installation and removal.
 
-Even with that opt-in, Dotfiles never places a home entry inside the public or overlay
+Even with that opt-in, dotfiles never places a home entry inside the public or overlay
 `symlinks/` tree. If a parent directory is still linked into an old layout,
 move that link aside and create a real home directory before retrying rather than
 deleting the directory the link points to.
@@ -179,7 +179,7 @@ Copy and safety behavior:
   would relocate a relative link pointing outside the copied tree.
 - Ownership is rechecked right before replacement, so a link retargeted after
   inspection is preserved. If another process replaces a target during removal,
-  keep the new entry and review the recovery path Dotfiles prints.
+  keep the new entry and review the recovery path dotfiles prints.
 - On Linux, copies are staged privately, preserve sparse-file holes when the
   source filesystem reports those extents, and copy source permissions, `user.*`
   extended attributes, and ACLs (`system.posix_acl_*` and `system.nfs4_acl`)

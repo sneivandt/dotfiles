@@ -63,7 +63,7 @@ string `"14"` do not.
 
 Configuration diagnostics check registry paths and DWORD ranges on every platform, and
 Windows previews and updates reject invalid paths or values before processing any
-entries. If an existing value cannot be read, Dotfiles leaves it untouched and reports
+entries. If an existing value cannot be read, dotfiles leaves it untouched and reports
 a failure while still applying other readable settings; once access is restored, retry
 the update to recheck current values.
 
@@ -90,5 +90,5 @@ scope.
 ## Removal
 
 Registry values stay in place after their declarations are removed or `dotfiles remove`
-runs, because Dotfiles does not record prior values. Restore settings manually from
+runs, because dotfiles does not record prior values. Restore settings manually from
 your notes or Windows configuration tools.

@@ -1,6 +1,6 @@
 ---
 title: Commands and usage
-description: Preview and apply configuration, select tasks, interpret results, and inspect failed runs.
+description: Preview changes with dry-run, apply configuration, select tasks, explain home symlinks, interpret results, and inspect failed runs.
 ---
 
 # Commands and usage
@@ -175,7 +175,7 @@ dotfiles update --profile base --non-interactive --fail-on-skip
 This command **applies** configuration; add `--dry-run` to preview instead.
 Redirected stdin and JSON Lines output also disable prompts automatically, and
 any `CI` environment variable (even `CI=false`) disables prompts while enabling
-`--fail-on-skip`. Tasks that simply do not apply to the current platform or
+`--fail-on-skip`. Tasks that do not apply to the current platform or
 configuration never count as failures.
 
 Don't overlap `update`, `remove`, or `check` runs that share a checkout, Git
@@ -202,9 +202,9 @@ status: one task can change many files or packages.
 Long-running steps show elapsed time on the live spinner and on completed task
 rows once they reach 2 seconds. Use `--verbose` for unchanged tasks, decisions,
 and every task duration, `--no-symbols` for text labels, or `--color
-auto|always|never` to override terminal color detection (in `auto` mode, a
-nonempty `NO_COLOR` disables ANSI styling and a nonempty `CLICOLOR_FORCE` other
-than `0` forces it). In `--quiet` mode, warnings, incomplete task rows,
+auto|always|never` to override terminal color detection (see
+[Command options](../reference/cli-reference.md#command-options) for `NO_COLOR`
+and `CLICOLOR_FORCE` rules). In `--quiet` mode, warnings, incomplete task rows,
 explanatory failure details, and the recovery hint print to stderr.
 
 The summary counts tasks, not individual actions. **Unchanged** means the task
@@ -241,9 +241,10 @@ dotfiles check
 ```
 
 The `config-diagnostics` task fails on every configuration diagnostic,
-including warnings. If `apm` is missing, `apm-plugins` skips unless you pass
-`--fail-on-skip` or run under `CI`. Note that `--only` cannot bypass syntax or
-schema errors in configuration files loaded at startup.
+including warnings. If `apm` is missing, `apm-plugins` skips; passing
+`--fail-on-skip` or running under `CI` turns that skip into a command failure.
+Note that `--only` cannot bypass syntax or schema errors in configuration files
+loaded at startup.
 
 See [Testing](../development/testing.md#cli-validation) for scoped validation
 commands and analyzer prerequisites.
@@ -268,18 +269,17 @@ for filters, raw JSONL records, retention rules, and storage paths.
 ## Inspect a home path
 
 Use `dotfiles explain <path>` to see which declaration owns a home symlink and
-what `update` and `remove` would do for it. Pass either a path relative to your
-home directory or an absolute path:
+what `update` and `remove` would do for it. Pass a path relative to your home
+directory (or an absolute path; `~/.bashrc` works on Linux):
 
 ```bash
 dotfiles explain .bashrc
 ```
 
-On Linux, `~/.bashrc` works too. Make sure you use the same profile and overlay
-you use for updates. Using an existing CLI binary, `explain` is read-only: it
-starts no tasks and writes no run log. If a custom `XDG_CONFIG_HOME` blocks
-symlink installation, `explain` reports that under **Update** while still
-showing what **Remove** would do at the declared home path.
+Use the same profile and overlay you use for updates. Using an existing CLI
+binary, `explain` is read-only: it starts no tasks and writes no run log. See
+[Explain](../reference/cli-reference.md#explain) for path resolution, collision
+checks, and output fields.
 
 ## Remove integrations
 
@@ -303,9 +303,8 @@ explicitly.
 Home-link removals print as `copy <home path> from <source>`. **Remove is not
 a rollback:** the copies contain the checkout's current contents, not whatever
 existed before you installed dotfiles. Ordinary files, unrelated links, and
-missing targets are untouched (pass `--restore-missing` with `--only symlinks`
-if you also want copies created at missing targets). Keep the checkout intact
-until removal succeeds; see
+missing targets are untouched (pass `--restore-missing` to also create copies
+at missing symlink targets). Keep the checkout intact until removal succeeds; see
 [Home symlinks removal](../reference/home-symlinks.md#removal) for metadata,
 permission, and nested-link rules.
 
@@ -386,7 +385,7 @@ Neither graceful cancellation nor force quit rolls back changes that already
 finished. A force quit can also leave external installers running in the
 background, so check them before retrying.
 
-Next, see [Profiles and categories](profiles-and-categories.md) to understand
-how roles and operating systems decide what runs, or consult the
+Next, see [Configuration basics](configuration-basics.md) to learn how `conf/`
+declarations map to tracked files, or consult the
 [CLI reference](../reference/cli-reference.md) for the complete list of flags,
 environment variables, and exit codes.

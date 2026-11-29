@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   assertNoPageOverflow,
   openSearch,
+  referenceTaskGroups,
   referenceTitles,
   taskDocuments,
   updateTaskTitles,
@@ -13,25 +14,30 @@ test('removed pages render the 404 heading', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible();
 });
 
-test('the first reading path leads from setup through usage to configuration', async ({ page }) => {
-  for (const [route, next] of [
-    ['getting-started', 'Commands and usage'],
-    ['commands-and-usage', 'Profiles and categories'],
-    ['profiles-and-categories', 'Configuration basics'],
-    ['configuration-basics', 'Package management'],
-  ]) {
-    await page.goto(`/${route}`);
-    await expect(page.locator('.VPDocFooter .next')).toContainText(next);
-  }
+test('the first reading path leads from setup through usage to configuration and overlays', async ({ page }) => {
   await page.goto('/getting-started');
   await expect(page.locator('main pre').filter({ hasText: 'PLANNED Home symlinks' }))
     .toContainText('SKIPPED VS Code extensions');
+  for (const [nextLabel, nextRoute] of [
+    ['Commands and usage', '/commands-and-usage'],
+    ['Configuration basics', '/configuration-basics'],
+    ['Profiles and categories', '/profiles-and-categories'],
+    ['Private overlays', '/private-overlays'],
+    ['Package management', '/package-management'],
+  ]) {
+    const next = page.locator('.VPDocFooter .next');
+    await expect(next).toContainText(nextLabel);
+    await next.click();
+    await expect(page).toHaveURL(nextRoute);
+  }
 });
 
-test('task lookup starts with reader questions and task groups use title order', async ({ page }) => {
+test('task lookup starts with reader questions and every task has a dedicated reference page', async ({ page }) => {
   expect(updateTaskTitles.length + validationTaskTitles.length).toBe(taskDocuments.length);
-  expect(updateTaskTitles).toEqual([...updateTaskTitles].sort((a, b) => a.localeCompare(b, 'en')));
-  expect(validationTaskTitles).toEqual([...validationTaskTitles].sort((a, b) => a.localeCompare(b, 'en')));
+  const groupedTaskTitles = referenceTaskGroups.flatMap(([, titles]) => [...titles]);
+  expect([...groupedTaskTitles].sort((a, b) => a.localeCompare(b, 'en'))).toEqual(
+    [...updateTaskTitles, ...validationTaskTitles].sort((a, b) => a.localeCompare(b, 'en')),
+  );
   await page.goto('/task-reference');
   const lookup = page.locator('main table').first();
   await expect(lookup).toContainText('What do you want to do?');
@@ -39,11 +45,19 @@ test('task lookup starts with reader questions and task groups use title order',
   await expect(page).toHaveURL('/user-registry-settings');
 });
 
-test('testing lookup exposes prerequisites and keeps general setup outside the TLS exception', async ({ page }) => {
+test('testing and pre-push lookup expose prerequisites and keep general setup outside the TLS exception', async ({ page }) => {
   await page.goto('/testing');
+  for (const anchor of ['analyzer-prerequisites', 'ci-selection-fixtures']) {
+    await expect(page.locator(`main h3#${anchor}`)).toHaveCount(1);
+    await expect(page.locator(`.VPDocAsideOutline a[href="#${anchor}"]`)).toHaveCount(1);
+  }
+  await expect(page.locator('main')).toContainText('PowerShell 7 (pwsh)');
+  await expect(page.locator('main')).toContainText('Windows PowerShell cannot substitute for it');
+
+  await page.goto('/pre-push-verification');
   for (const anchor of [
-    'baseline-and-prerequisites', 'local-npm-tls-failures', 'analyzer-prerequisites',
-    'sensitive-pattern-scanning', 'full-commit-hook-suite', 'ci-selection-fixtures',
+    'baseline-and-prerequisites', 'local-npm-tls-failures',
+    'sensitive-pattern-scanning', 'full-commit-hook-suite',
   ]) {
     await expect(page.locator(`main h3#${anchor}`)).toHaveCount(1);
     await expect(page.locator(`.VPDocAsideOutline a[href="#${anchor}"]`)).toHaveCount(1);
@@ -57,8 +71,6 @@ test('testing lookup exposes prerequisites and keeps general setup outside the T
   });
   expect(general).toContain('Refresh origin/main before planning.');
   expect(general).toContain('Provide the tools required by the printed plan');
-  await expect(page.locator('main')).toContainText('PowerShell 7 (pwsh)');
-  await expect(page.locator('main')).toContainText('Windows PowerShell cannot substitute for it');
 });
 
 test('development guides connect implementation and isolated test authoring', async ({ page }) => {
@@ -76,9 +88,9 @@ test('development guides connect implementation and isolated test authoring', as
   await expect(page.locator('main #a-complete-isolated-task-regression')).toHaveCount(1);
   await expect(page.locator('main #integration-test-suites')).toHaveCount(1);
   await expect(page.locator('main #dry-run-testing')).toHaveCount(1);
-  await expect(page.locator('.VPDocFooter .next')).toContainText('Mutation testing');
+  await expect(page.locator('.VPDocFooter .next')).toContainText('Debugging');
   await page.goto('/testing');
-  for (const anchor of ['choosing-coverage', 'fast-local-sequence', 'before-pushing', 'focused-mutation-testing']) {
+  for (const anchor of ['choosing-coverage', 'fast-local-sequence', 'specialized-checks', 'focused-mutation-testing']) {
     await expect(page.locator(`main h2#${anchor}`)).toHaveCount(1);
   }
   await expect(page.locator('main #integration-test-suites, main #dry-run-testing')).toHaveCount(0);
@@ -102,8 +114,9 @@ test('maintenance procedures link to task references and contributor guides', as
   await assertNoPageOverflow(page);
 });
 
-test('developer guides cover debugging and documentation', async ({ page }) => {
+test('developer guides cover custom recipes, debugging, and documentation', async ({ page }) => {
   for (const [title, route, anchor] of [
+    ['Custom package recipes', 'custom-package-recipes', 'release-descriptor-schema'],
     ['Debugging', 'debugging', 'reproduce-the-behavior-in-a-test'],
     ['Writing documentation', 'writing-documentation', 'task-reference-pages'],
   ]) {
@@ -231,6 +244,7 @@ test('guides link to the owning command and application references', async ({ pa
   await expect(page.locator('#using-a-fork')).toBeVisible();
 
   await page.goto('/cli-reference');
+  await expect(page.locator('#explain')).toBeAttached();
   await expect(page.locator('#log-locations')).toBeAttached();
   await expect(page.locator('#execution-output-for-scripts')).toBeAttached();
 

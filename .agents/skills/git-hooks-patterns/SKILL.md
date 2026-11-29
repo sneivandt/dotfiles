@@ -35,6 +35,7 @@ description: >
 
 ## Verification
 
-See [Wrapper and hook tests](../../../docs/content/development/testing.md#wrapper-and-hook-tests).
+See [Staged hook checks](../../../docs/content/development/pre-push-verification.md#staged-hook-checks)
+and [Wrapper and hook tests](../../../docs/content/development/testing.md#wrapper-and-hook-tests).
 `test_git_hooks.py` runs commits in its own disposable temp repository without
 touching the caller's checkout. Use `ci-cd-patterns` when changing CI parity scope.

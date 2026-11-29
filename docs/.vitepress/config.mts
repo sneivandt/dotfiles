@@ -35,32 +35,42 @@ const group = (text: string, pages: string[]): DefaultTheme.SidebarItem => ({
 });
 
 const guide = [
-  group('Introduction', ['getting-started', 'commands-and-usage', 'profiles-and-categories', 'configuration-basics']),
-  group('Customization', ['package-management', 'application-settings', 'agent-configuration', 'private-overlays']),
+  group('Start here', ['getting-started', 'commands-and-usage', 'configuration-basics', 'profiles-and-categories', 'private-overlays']),
+  group('Managed areas', ['package-management', 'application-settings', 'agent-configuration']),
   group('Platforms', ['arch-desktop', 'windows-and-wsl']),
-  group('Safety and troubleshooting', ['security-and-trust', 'troubleshooting']),
+  group('Safety and recovery', ['security-and-trust', 'troubleshooting']),
 ];
 const reference = [
   page('cli-reference'),
   page('task-reference'),
-  group('Update tasks', [
-    'agent-packages', 'agent-settings', 'aur-packages',
-    'custom-package-repository', 'custom-package-versions',
-    'dotfiles-launcher', 'dotfiles-repository', 'file-permissions', 'git-hooks',
-    'global-git-settings', 'home-symlinks', 'login-shell', 'overlay-scripts',
-    'paru-package-manager', 'shell-completions', 'shell-path',
-    'system-configuration-files', 'system-packages', 'systemd-units',
-    'user-registry-settings', 'vs-code-extensions', 'windows-developer-mode',
+  group('Repository, shell, and CLI', [
+    'dotfiles-repository', 'dotfiles-launcher', 'shell-path',
+    'shell-completions', 'login-shell',
   ]),
-  group('Validation tasks', [
-    'apm-plugin-checks', 'configuration-diagnostics',
-    'required-configuration-files', 'symlink-sources',
+  group('Files and Git', [
+    'home-symlinks', 'file-permissions', 'global-git-settings', 'git-hooks',
+  ]),
+  group('Packages and editors', [
+    'system-packages', 'paru-package-manager', 'aur-packages',
+    'custom-package-versions', 'custom-package-repository', 'vs-code-extensions',
+  ]),
+  group('System and Windows', [
+    'system-configuration-files', 'systemd-units',
+    'user-registry-settings', 'windows-developer-mode',
+  ]),
+  group('Agents and overlays', [
+    'agent-settings', 'agent-packages', 'overlay-scripts',
+  ]),
+  group('Validation', [
+    'required-configuration-files', 'configuration-diagnostics',
+    'symlink-sources', 'apm-plugin-checks',
   ]),
 ];
 const contribute = [
   group('Overview', ['contributing', 'architecture']),
-  group('Implementation', ['adding-a-task', 'debugging', 'writing-documentation']),
-  group('Testing and releases', ['testing', 'writing-tests', 'mutation-testing', 'ci-and-releases']),
+  group('Implementation', ['adding-a-task', 'custom-package-recipes', 'writing-documentation']),
+  group('Testing and debugging', ['testing', 'writing-tests', 'debugging', 'mutation-testing']),
+  group('Verification and releases', ['pre-push-verification', 'ci-and-releases']),
 ];
 const sectionPages = (items: DefaultTheme.SidebarItem[]): string[] =>
   items.flatMap((item) => [

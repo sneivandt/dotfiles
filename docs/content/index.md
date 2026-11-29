@@ -17,8 +17,8 @@ hero:
       text: Commands
       link: /commands-and-usage
     - theme: alt
-      text: GitHub
-      link: https://github.com/sneivandt/dotfiles
+      text: Tasks
+      link: /task-reference
 ---
 
 <section class="home-about">
@@ -50,7 +50,7 @@ would change before applying anything.
 - [Application settings](guides/application-settings.md)
   Shells, Git, Vim, Neovim, and VS Code configured from tracked symlinks.
 - [Arch desktop](guides/arch-desktop.md)
-  Hyprland session, Quickshell bar and menus, desktop services, and screen locking.
+  Hyprland session, Quickshell bar and menus, systemd services, Linux `/etc` system files, and screen locking.
 - [Windows and WSL](guides/windows-and-wsl.md)
   Windows setup, Developer Mode symlinks, registry preferences, and WSL configuration.
 - [Package management](guides/package-management.md)

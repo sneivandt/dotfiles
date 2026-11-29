@@ -114,7 +114,7 @@ Never place credentials, private keys, tokens, connection strings, or private
 machine/overlay details in tracked files, examples, test fixtures, or public
 uploads.
 
-The [pre-commit scanner](../development/testing.md#sensitive-pattern-scanning)
+The [pre-commit scanner](../development/pre-push-verification.md#sensitive-pattern-scanning)
 checks newly staged lines against known patterns. A match blocks the commit
 and is redacted **in the report**; you still need to remove it from the staged
 content. A passing scan does not clear the history, binaries, or unrecognized

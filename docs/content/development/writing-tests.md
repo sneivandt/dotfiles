@@ -278,4 +278,5 @@ mutant). Replay the original source range even for a test-only fix; see
 Finally, keep simulated platform checks distinct from native runtime coverage:
 cross-compilation never tests Windows registry, elevation, or symlinks, and
 Unix permission or non-UTF-8 filename tests need a native Unix filesystem (see
-[Platform coverage parity](testing.md#platform-coverage-parity)).
+[Platform coverage parity](testing.md#platform-coverage-parity)). When a test
+or command behaves unexpectedly, continue to [Debugging](debugging.md).

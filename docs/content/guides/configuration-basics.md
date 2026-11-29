@@ -22,8 +22,11 @@ flowchart TB
     home -->|points to| source["symlinks/config/git/config"]
 ```
 
-For administrator-owned files under `/etc`, dotfiles merges fragments from
-[system/](https://github.com/sneivandt/dotfiles/tree/main/system/) instead.
+For administrator-owned Linux files under `/etc`, dotfiles merges fragments from
+[system/](https://github.com/sneivandt/dotfiles/tree/main/system/) via
+[conf/system-files.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/system-files.toml)
+and manages systemd services via
+[conf/systemd-units.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml).
 To find a particular application's settings, use [Application settings](application-settings.md).
 
 ## Files
@@ -169,8 +172,6 @@ run after editing configuration or schemas.
 ## Application preferences
 
 The files above control what dotfiles installs and links; they do not define
-each application's own settings syntax. Next, explore
-[Package management](package-management.md) to manage installed software, or
-jump to [Application settings](application-settings.md) and
-[Arch desktop](arch-desktop.md) to customize shell, Git, editor, and desktop
-behavior.
+each application's own settings syntax. Next, read
+[Profiles and categories](profiles-and-categories.md) to see how profiles and
+platform tags select matching sections across machines.

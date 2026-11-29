@@ -1,6 +1,6 @@
 ---
 title: System packages
-description: Declare and install missing Arch Linux pacman packages or Windows winget IDs, preview provider actions, and understand upgrade and removal behavior.
+description: Declare and install missing Arch Linux pacman packages or Windows WinGet IDs, preview provider actions, and understand upgrade and removal behavior.
 ---
 
 # System packages

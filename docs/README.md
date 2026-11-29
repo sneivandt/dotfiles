@@ -137,7 +137,7 @@ and untracked work. Use `--base <ref>` with `--committed` for another comparison
 This also works for mixed patches, but validates only their documentation.
 It is optional when focused checks cover the affected behavior.
 One successful platform is enough. For mixed patches, the coordinated
-[implementation checker](content/development/testing.md#implementation-and-mixed-patches)
+[implementation checker](content/development/pre-push-verification.md#implementation-and-mixed-patches)
 can run documentation itself, once on the native platform, alongside the
 selected implementation checks. If you already ran the committed docs checker,
 reuse that exact commit's result with
@@ -147,7 +147,7 @@ instead of repeating site checks in WSL.
 
 If a local npm TLS failure prevents restoring the committed dependencies,
 use the coordinator's
-[explicit unavailable-coverage receipt](content/development/testing.md#local-npm-tls-failures).
+[explicit unavailable-coverage receipt](content/development/pre-push-verification.md#local-npm-tls-failures).
 That records the gap without blocking a push or claiming documentation passed;
 all other selected checks and the exact commit's CI documentation job remain required.
 
@@ -363,7 +363,7 @@ on `main`, choose **Re-run failed jobs** in the publishing run. This reuses
 the uploaded Pages artifact. If it has expired, choose **Re-run all jobs**
 to package the verified CI site again while the `docs-site` artifact is available.
 
-Before pushing, use the [committed-patch checker](content/development/testing.md#before-pushing).
+Before pushing, use the [committed-patch checker](content/development/pre-push-verification.md).
 After pushing, follow CI and **Publish documentation** for the exact commit.
 
 ## Diagnose publishing and indexing

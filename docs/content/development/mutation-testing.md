@@ -1,6 +1,6 @@
 ---
 title: Mutation testing
-description: Check whether tests detect incorrect Rust behavior using a committed source range.
+description: Run focused local cargo-mutants mutation testing against a committed source range, replay nightly survivors, and clean up generated artifacts.
 ---
 
 # Mutation testing
@@ -36,7 +36,7 @@ same `ORIGINAL_BASE_SHA` even if you only edited tests.
 
 For a local change not yet in CI, commit your source and tests and use the
 base SHA from `pre-push.py --plan` (see
-[Implementation and mixed patches](testing.md#implementation-and-mixed-patches)).
+[Implementation and mixed patches](pre-push-verification.md#implementation-and-mixed-patches)).
 
 Start from a clean working tree so any leftover edit from an interrupted
 in-place run is easy to spot with `git diff`. If you need to reproduce an older
@@ -89,5 +89,7 @@ git diff
 rm -rf cli/mutants.diff cli/mutation-plan.json cli/mutants.out cli/mutants.out.old
 ```
 
-For how scheduled runs accumulate diffs, shard work, and exclude native code,
-continue to [CI and releases](ci-and-releases.md#scheduled-mutation-testing).
+Before pushing the cleaned-up branch, continue to
+[Pre-push verification](pre-push-verification.md), or read
+[CI and releases](ci-and-releases.md#scheduled-mutation-testing) for how
+scheduled runs accumulate diffs, shard work, and exclude native code.

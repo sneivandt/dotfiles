@@ -40,7 +40,7 @@ installed through [System packages](system-packages.md) before running this
 task. Verify the result in a new login session rather than checking `$SHELL` in
 the current terminal. The
 [chsh manual](https://man.archlinux.org/man/chsh.1.en) documents the underlying
-account change and its permission rules; Dotfiles may use `usermod` instead as
+account change and its permission rules; dotfiles may use `usermod` instead as
 noted above.
 
 ## Preview and apply

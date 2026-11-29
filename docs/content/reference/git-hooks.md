@@ -15,7 +15,7 @@ manage the personal Git templates described in
 |---|---|
 | Selector | `git-hooks` |
 | Commands | `update`, `remove` |
-| Availability | Repository hook sources |
+| Availability | Git checkout with hook sources |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Dotfiles repository](dotfiles-repository.md) during update |
 | Implementation | [git/hooks.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/git/hooks.rs) |
@@ -31,7 +31,7 @@ execute permission with `chmod +x hooks/pre-commit`, or point a repository-local
 
 Foreign or locally modified hooks are preserved and reported as conflicts, even when
 their filenames match managed hooks. Back them up and move them aside before installing
-a replacement; Dotfiles never merges hooks. [Contributing](../development/contributing.md#git-hooks)
+a replacement; dotfiles never merges hooks. [Contributing](../development/contributing.md#git-hooks)
 describes what each installed hook checks.
 
 ## Configuration

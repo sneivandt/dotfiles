@@ -217,5 +217,6 @@ Select targeted and cross-platform checks from
 [Choosing coverage](testing.md#choosing-coverage), and consider
 [focused mutation testing](testing.md#focused-mutation-testing) before pushing
 when safety or failure-propagation assertions need extra confidence. If
-something behaves unexpectedly while wiring your task, move on to
-[Debugging](debugging.md).
+something behaves unexpectedly while wiring your task, see
+[Debugging](debugging.md); if you are maintaining custom Arch PKGBUILD recipes,
+continue to [Custom package recipes](custom-package-recipes.md).

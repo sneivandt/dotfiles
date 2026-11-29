@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Install dotfiles on Arch Linux, Windows, or WSL, choose a release or source build, back up existing configuration, and preview the first setup.
+description: Install dotfiles on Arch Linux, Windows, or Windows Subsystem for Linux (WSL), choose a release or source build, back up existing configuration, and preview setup.
 ---
 
 # Getting started
@@ -137,9 +137,9 @@ but selecting Home symlinks still covers every active link, not just Git.
 ::: warning Back up existing configuration first
 Dotfiles leaves conflicting files, directories, and unrelated links in place.
 If you want a managed link at one of those paths, inspect the existing entry,
-[back it up](application-settings.md#back-up-and-restore-a-file), and move it
-aside. Keep backups outside managed paths and cleanup directories. Repeat the
-preview and confirm the planned destination and source before applying.
+[back it up](#back-up-and-restore-a-file), and move it aside. Keep backups
+outside managed paths and cleanup directories. Repeat the preview and confirm
+the planned destination and source before applying.
 :::
 
 ### 4. Apply what you reviewed
@@ -191,6 +191,39 @@ edited the link list, verify the integrations you enabled instead.
 If setup stopped partway through, [recover from the failed run](troubleshooting.md#recover-from-a-partial-update).
 `dotfiles check` validates declarations and tracked sources; it doesn't verify
 the installed links, packages, or services.
+
+## Back up and restore a file
+
+Before applying dotfiles for the first time, back up any existing file at a
+path you plan to manage. On Linux, for example, back up `~/.config/git/config`
+if it exists and is readable:
+
+```sh
+backup_dir=$(mktemp -d "$HOME/dotfiles-backup.XXXXXX") &&
+cp -pL "$HOME/.config/git/config" "$backup_dir/config" &&
+cmp "$HOME/.config/git/config" "$backup_dir/config" &&
+printf 'Backup: %s\n' "$backup_dir/config"
+```
+
+Continue only if the command prints the backup path. Passing `-L` copies the
+contents even if the source is a symlink. To restore that exact link later,
+record its target with `readlink` as well. Back up any other targeted files
+separately, including files included by your Git config. On Windows, copy the
+resolved file contents to a separate backup folder and record any original
+symlink target.
+
+To restore the original later:
+
+1. Stop selecting the link in `conf/symlinks.toml` and any contributing
+   overlay. `dotfiles remove` would copy the **current managed contents**, not
+   recover the original.
+2. Check where the installed link points and move the link itself aside.
+   **Do not copy a backup onto an active symlink**: that overwrites the
+   tracked file. Copy the saved contents to the now-vacant path, or recreate
+   the original symlink after checking its recorded target still exists.
+3. In the repository where the identity matters, run
+   `git config --show-origin --get user.name`. Check the value *and* the
+   file it came from before discarding your backup.
 
 ## Using a fork
 

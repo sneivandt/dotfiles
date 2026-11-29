@@ -42,7 +42,7 @@ serves as a format reference. Adding a recipe includes it in discovery and prepa
 add an `aur = true` entry in `conf/packages.toml` separately to request installation.
 
 The [PKGBUILD manual](https://man.archlinux.org/man/PKGBUILD.5.en) defines
-Arch's package version, release, source, and checksum fields, and Dotfiles layers
+Arch's package version, release, source, and checksum fields, and dotfiles layers
 its own release descriptor and generated pin file on top.
 Edit the tracked descriptor or recipe to change discovery or packaging;
 avoid maintaining generated pins by hand.

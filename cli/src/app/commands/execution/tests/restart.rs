@@ -261,3 +261,46 @@ fn prepared_phase_resolves_conditional_waits_again_for_each_run() {
         assert_eq!(*trace.lock().unwrap(), expected);
     }
 }
+
+#[test]
+fn restart_boundary_holds_preparing_tasks_only_for_parallel_continuations() {
+    for (parallel, has_remaining, should_restart, expected_next) in [
+        (true, true, false, Some("Preparing tasks")),
+        (true, true, true, Some("Preparing tasks")),
+        (false, true, false, None),
+        (true, false, false, None),
+    ] {
+        let fixture = ExecutionFixture::with_parallel(parallel);
+        let boundary = fixture.task("boundary", 1);
+        let remaining = fixture.task("remaining", 2).depends_on(&[1]);
+        let tasks: Vec<&dyn Task> = if has_remaining {
+            vec![&boundary, &remaining]
+        } else {
+            vec![&boundary]
+        };
+        let seen_in_decide = std::cell::RefCell::new((None, None));
+        fixture
+            .run_with_restart(
+                &tasks,
+                boundary.task_id(),
+                || {
+                    *seen_in_decide.borrow_mut() = fixture.log.phase_status_labels();
+                    should_restart
+                },
+                || {
+                    assert!(should_restart, "unexpected restart");
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            seen_in_decide.borrow().1.as_deref(),
+            expected_next,
+            "parallel={parallel}, has_remaining={has_remaining}, should_restart={should_restart}"
+        );
+        assert_eq!(
+            fixture.log.phase_status_labels(),
+            (None, None),
+            "phase status must be clean after execute_with_restart"
+        );
+    }
+}

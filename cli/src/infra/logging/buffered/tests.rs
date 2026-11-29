@@ -806,3 +806,57 @@ fn typed_actions_preserve_subjects_and_continuations_when_aligned() {
         }
     }
 }
+
+#[test]
+fn silent_flush_redraws_in_place_and_failed_flush_clears_stdout_before_stderr() {
+    let (mut log, _tmp, _guard) = isolated_logger();
+    log.set_verbose(false);
+    log.set_symbols(false);
+    log.progress_terminal = true;
+    log.add_task_total(2);
+    let log = Arc::new(log);
+
+    log.notify_task_start("task-a");
+    log.notify_task_start("task-b");
+    let before_silent = log.console.lock().captured.len();
+
+    let silent = BufferedLog::new(Arc::clone(&log));
+    silent.record_task(task_entry(
+        "task-a",
+        TaskStatus::Ok,
+        ActionCounts::default(),
+    ));
+    silent.flush_and_complete("task-a", "task-a");
+
+    let silent_writes = log.console.lock().captured[before_silent..].to_vec();
+    assert_eq!(
+        silent_writes.len(),
+        1,
+        "a silent completion must overwrite the footer in place instead of clearing to blank first: {silent_writes:?}"
+    );
+    assert!(
+        silent_writes[0].1.starts_with("\r\x1b[K")
+            && silent_writes[0].1.contains("1 left · task-b"),
+        "unexpected silent redraw: {silent_writes:?}"
+    );
+
+    let before_warn = log.console.lock().captured.len();
+    let warned = BufferedLog::new(Arc::clone(&log));
+    warned.record_task(task_entry(
+        "task-b",
+        TaskStatus::Ok,
+        ActionCounts::default(),
+    ));
+    warned.warn("retried fetch");
+    warned.flush_and_complete("task-b", "task-b");
+
+    let warn_writes = log.console.lock().captured[before_warn..].to_vec();
+    assert!(
+        warn_writes.len() >= 2
+            && !warn_writes[0].0
+            && warn_writes[0].1.contains("\r\x1b[K")
+            && warn_writes[1].0
+            && warn_writes[1].1.contains("warn  task-b: retried fetch"),
+        "stderr warning must clear stdout progress before writing to stderr: {warn_writes:?}"
+    );
+}

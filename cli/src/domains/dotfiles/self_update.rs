@@ -117,41 +117,46 @@ fn update_check_failure_message(error: &anyhow::Error) -> String {
 }
 
 /// Check whether an update is available by comparing the local cache and
-/// the latest GitHub release.
+/// Target metadata for a self-update version check.
+struct UpdateTarget<'a> {
+    root: &'a std::path::Path,
+    raw_version: &'a str,
+    repository: &'a str,
+    dry_run: bool,
+}
+
+/// Check for a newer release, deferring the status line and token lookup until
+/// a network query is actually required.
 ///
 /// Only triggers an update when the latest release is strictly newer than the
 /// running version (date-based tag comparison), preventing silent downgrades.
-fn check_for_update(
-    root: &std::path::Path,
+fn check_for_update_with_status(
+    target: &UpdateTarget<'_>,
     client: &dyn github::HttpClient,
-    github_token: Option<&str>,
-    dry_run: bool,
-) -> UpdateCheck {
-    let raw_version =
-        option_env!("DOTFILES_VERSION").unwrap_or(concat!("dev-", env!("CARGO_PKG_VERSION")));
-    check_for_update_with_current(root, client, raw_version, github_token, dry_run, REPO)
-}
-
-fn check_for_update_with_current(
-    root: &std::path::Path,
-    client: &dyn github::HttpClient,
-    raw_version: &str,
-    github_token: Option<&str>,
-    dry_run: bool,
-    repository: &str,
-) -> UpdateCheck {
-    let current = format!("v{}", raw_version.strip_prefix('v').unwrap_or(raw_version));
+    log: Option<&dyn Output>,
+    github_token: impl FnOnce() -> Option<String>,
+) -> (UpdateCheck, bool) {
+    let current = format!(
+        "v{}",
+        target
+            .raw_version
+            .strip_prefix('v')
+            .unwrap_or(target.raw_version)
+    );
     if !is_release_version(&current) {
         tracing::debug!("dev build ({current}), skipping update check");
-        return UpdateCheck::DevBuild;
+        return (UpdateCheck::DevBuild, false);
     }
-    if let Some(latest) = read_fresh_cache(root)
+    if let Some(latest) = read_fresh_cache(target.root)
         && is_release_version(&latest)
     {
-        return classify_update(&current, latest);
+        return (classify_update(&current, latest), false);
     }
-    let mut releases = Releases::new(root, client, github_token.map(str::to_owned));
-    let fetched = releases.latest(repository, |body| {
+    if let Some(log) = log {
+        log.status_line("Checking for CLI updates");
+    }
+    let mut releases = Releases::new(target.root, client, github_token());
+    let fetched = releases.latest(target.repository, |body| {
         let parsed: serde_json::Value = serde_json::from_str(body)?;
         let tag = parsed
             .get("tag_name")
@@ -160,7 +165,7 @@ fn check_for_update_with_current(
             .ok_or_else(|| anyhow::anyhow!("GitHub returned no valid release tag"))?;
         Ok(tag.to_owned())
     });
-    if !dry_run {
+    if !target.dry_run {
         releases.into_cache_writes().persist();
     }
     let latest = match fetched {
@@ -174,14 +179,32 @@ fn check_for_update_with_current(
                 "skipping self-update: {}",
                 update_check_failure_message(&error)
             );
-            return UpdateCheck::Offline;
+            return (UpdateCheck::Offline, log.is_some());
         }
     };
     let check = classify_update(&current, latest.clone());
-    if !dry_run && !matches!(check, UpdateCheck::UpdateAvailable { .. }) {
-        write_cache_best_effort(root, &latest);
+    if !target.dry_run && !matches!(check, UpdateCheck::UpdateAvailable { .. }) {
+        write_cache_best_effort(target.root, &latest);
     }
-    check
+    (check, log.is_some())
+}
+
+#[cfg(test)]
+fn check_for_update_with_current(
+    root: &std::path::Path,
+    client: &dyn github::HttpClient,
+    raw_version: &str,
+    github_token: Option<&str>,
+    dry_run: bool,
+    repository: &str,
+) -> UpdateCheck {
+    let target = UpdateTarget {
+        root,
+        raw_version,
+        repository,
+        dry_run,
+    };
+    check_for_update_with_status(&target, client, None, || github_token.map(str::to_owned)).0
 }
 
 /// Run `work` while a transient status line is shown, clearing it afterwards.
@@ -193,6 +216,43 @@ fn with_status<T>(log: &dyn Output, status: &str, work: impl FnOnce() -> T) -> T
     let result = work();
     log.clear_status_line();
     result
+}
+
+fn apply_pre_update(
+    target: &UpdateTarget<'_>,
+    client: &dyn github::HttpClient,
+    log: &dyn Output,
+    token_provider: impl FnOnce() -> Option<String>,
+    install: impl FnOnce(&str) -> Result<()>,
+) -> Result<Option<String>> {
+    let (check, showed_status) =
+        check_for_update_with_status(target, client, Some(log), token_provider);
+    match check {
+        UpdateCheck::Offline | UpdateCheck::DevBuild | UpdateCheck::AlreadyCurrent => {
+            if showed_status {
+                log.clear_status_line();
+            }
+            Ok(None)
+        }
+        UpdateCheck::UpdateAvailable { latest, current } => {
+            if target.dry_run {
+                if showed_status {
+                    log.clear_status_line();
+                }
+                log.info(format!("CLI update available: {current} \u{2192} {latest}"));
+                return Ok(None);
+            }
+            log.stage("CLI upgrade");
+            log.debug(format!("updating: {current} \u{2192} {latest}"));
+            with_status(log, &format!("Updating CLI to {latest}"), || {
+                install(&latest)
+            })?;
+
+            Ok(Some(format!(
+                "CLI upgraded \u{00b7} {current} \u{2192} {latest}"
+            )))
+        }
+    }
 }
 
 /// Run the self-update check before the task graph.
@@ -236,28 +296,20 @@ pub(crate) fn pre_update(
         return Ok(None);
     }
     let client = default_http_client();
-    let check = with_status(log, "Checking for CLI updates", || {
-        let token = github_token(&SystemEnv, &ProcessExecutor::system());
-        check_for_update(root, &client, token.as_deref(), dry_run)
-    });
-    match check {
-        UpdateCheck::Offline | UpdateCheck::DevBuild | UpdateCheck::AlreadyCurrent => Ok(None),
-        UpdateCheck::UpdateAvailable { latest, current } => {
-            if dry_run {
-                log.info(format!("CLI update available: {current} \u{2192} {latest}"));
-                return Ok(None);
-            }
-            log.stage("CLI upgrade");
-            log.debug(format!("updating: {current} \u{2192} {latest}"));
-            with_status(log, &format!("Updating CLI to {latest}"), || {
-                download_and_install(root, &latest, &client, &SystemEnv, skip_attestation)
-            })?;
-
-            Ok(Some(format!(
-                "CLI upgraded \u{00b7} {current} \u{2192} {latest}"
-            )))
-        }
-    }
+    let target = UpdateTarget {
+        root,
+        raw_version: option_env!("DOTFILES_VERSION")
+            .unwrap_or(concat!("dev-", env!("CARGO_PKG_VERSION"))),
+        repository: REPO,
+        dry_run,
+    };
+    apply_pre_update(
+        &target,
+        &client,
+        log,
+        || github_token(&SystemEnv, &ProcessExecutor::system()),
+        |latest| download_and_install(root, latest, &client, &SystemEnv, skip_attestation),
+    )
 }
 
 /// Path of the installed binary inside `root`.
@@ -569,6 +621,221 @@ mod tests {
         assert_eq!(
             message,
             "could not check GitHub releases: DNS lookup failed"
+        );
+    }
+
+    struct RecordingOutput {
+        events: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl RecordingOutput {
+        fn new() -> Self {
+            Self {
+                events: std::sync::Mutex::new(Vec::new()),
+            }
+        }
+
+        fn events(&self) -> Vec<String> {
+            self.events.lock().unwrap().clone()
+        }
+    }
+
+    impl Output for RecordingOutput {
+        fn emit(&self, kind: crate::infra::logging::MsgKind, msg: std::borrow::Cow<'_, str>) {
+            if matches!(kind, crate::infra::logging::MsgKind::Info) {
+                self.events.lock().unwrap().push(format!("info:{msg}"));
+            }
+        }
+
+        fn status_line(&self, msg: &str) {
+            self.events.lock().unwrap().push(format!("status:{msg}"));
+        }
+
+        fn clear_status_line(&self) {
+            self.events.lock().unwrap().push("clear".to_string());
+        }
+    }
+
+    fn run_pre_update_case(
+        root: &std::path::Path,
+        raw_version: &str,
+        dry_run: bool,
+        responses: Vec<Result<Vec<u8>>>,
+        allow_token: bool,
+        install: impl FnOnce(&str) -> Result<()>,
+    ) -> (Result<Option<String>>, Vec<String>, bool) {
+        let output = RecordingOutput::new();
+        let token_called = std::cell::Cell::new(false);
+        let target = UpdateTarget {
+            root,
+            raw_version,
+            repository: "example/dotfiles",
+            dry_run,
+        };
+        let result = apply_pre_update(
+            &target,
+            &MockHttpClient::new(responses),
+            &output,
+            || {
+                assert!(allow_token, "unexpected GitHub token lookup");
+                token_called.set(true);
+                None
+            },
+            install,
+        );
+        (result, output.events(), token_called.get())
+    }
+
+    #[test]
+    fn apply_pre_update_skips_status_and_token_for_dev_builds_and_fresh_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("bin")).unwrap();
+
+        let (dev_res, dev_events, _) =
+            run_pre_update_case(dir.path(), "dev-0.1.0", false, vec![], false, |_| {
+                panic!("dev build must not install")
+            });
+        assert_eq!(dev_res.unwrap(), None);
+        assert!(dev_events.is_empty());
+
+        write_cache(dir.path(), "v2026.07.25-1").unwrap();
+        let (curr_res, curr_events, _) =
+            run_pre_update_case(dir.path(), "v2026.07.25-1", false, vec![], false, |_| {
+                panic!("up-to-date cache hit must not install")
+            });
+        assert_eq!(curr_res.unwrap(), None);
+        assert!(curr_events.is_empty());
+
+        write_cache(dir.path(), "v9999.12.31-1").unwrap();
+        let (dry_res, dry_events, _) =
+            run_pre_update_case(dir.path(), "v2026.07.25-1", true, vec![], false, |_| {
+                panic!("dry run must not install")
+            });
+        assert_eq!(dry_res.unwrap(), None);
+        assert_eq!(
+            dry_events,
+            ["info:CLI update available: v2026.07.25-1 → v9999.12.31-1"]
+        );
+
+        let installed = std::cell::RefCell::new(None);
+        let (cached_res, cached_events, _) = run_pre_update_case(
+            dir.path(),
+            "v2026.07.25-1",
+            false,
+            vec![],
+            false,
+            |latest| {
+                *installed.borrow_mut() = Some(latest.to_string());
+                Ok(())
+            },
+        );
+        assert_eq!(
+            cached_res.unwrap().as_deref(),
+            Some("CLI upgraded · v2026.07.25-1 → v9999.12.31-1")
+        );
+        assert_eq!(installed.borrow().as_deref(), Some("v9999.12.31-1"));
+        assert_eq!(
+            cached_events,
+            ["status:Updating CLI to v9999.12.31-1", "clear"]
+        );
+    }
+
+    #[test]
+    fn apply_pre_update_transitions_in_place_on_network_update_and_clears_otherwise() {
+        let fresh_dir = || {
+            let dir = tempfile::tempdir().unwrap();
+            fs::create_dir_all(dir.path().join("bin")).unwrap();
+            dir
+        };
+
+        let current_dir = fresh_dir();
+        let (curr_res, curr_events, curr_token) = run_pre_update_case(
+            current_dir.path(),
+            "v2026.07.25-1",
+            false,
+            vec![Ok(br#"{"tag_name": "v2026.07.25-1"}"#.to_vec())],
+            true,
+            |_| panic!("current release must not install"),
+        );
+        assert_eq!(curr_res.unwrap(), None);
+        assert!(curr_token);
+        assert_eq!(curr_events, ["status:Checking for CLI updates", "clear"]);
+
+        let offline_dir = fresh_dir();
+        let (off_res, off_events, _) = run_pre_update_case(
+            offline_dir.path(),
+            "v2026.07.25-1",
+            false,
+            vec![Err(anyhow::anyhow!("offline"))],
+            true,
+            |_| panic!("offline check must not install"),
+        );
+        assert_eq!(off_res.unwrap(), None);
+        assert_eq!(off_events, ["status:Checking for CLI updates", "clear"]);
+
+        let dry_dir = fresh_dir();
+        let (dry_res, dry_events, _) = run_pre_update_case(
+            dry_dir.path(),
+            "v2026.07.25-1",
+            true,
+            vec![Ok(br#"{"tag_name": "v9999.12.31-1"}"#.to_vec())],
+            true,
+            |_| panic!("dry run must not install"),
+        );
+        assert_eq!(dry_res.unwrap(), None);
+        assert_eq!(
+            dry_events,
+            [
+                "status:Checking for CLI updates",
+                "clear",
+                "info:CLI update available: v2026.07.25-1 → v9999.12.31-1",
+            ]
+        );
+
+        let update_dir = fresh_dir();
+        let (upd_res, upd_events, _) = run_pre_update_case(
+            update_dir.path(),
+            "v2026.07.25-1",
+            false,
+            vec![Ok(br#"{"tag_name": "v9999.12.31-1"}"#.to_vec())],
+            true,
+            |_| Ok(()),
+        );
+        assert_eq!(
+            upd_res.unwrap().as_deref(),
+            Some("CLI upgraded · v2026.07.25-1 → v9999.12.31-1")
+        );
+        assert_eq!(
+            upd_events,
+            [
+                "status:Checking for CLI updates",
+                "status:Updating CLI to v9999.12.31-1",
+                "clear",
+            ]
+        );
+
+        let fail_dir = fresh_dir();
+        let (fail_res, fail_events, _) = run_pre_update_case(
+            fail_dir.path(),
+            "v2026.07.25-1",
+            false,
+            vec![Ok(br#"{"tag_name": "v9999.12.31-1"}"#.to_vec())],
+            true,
+            |_| Err(anyhow::anyhow!("download failed")),
+        );
+        assert!(
+            fail_res
+                .unwrap_err()
+                .to_string()
+                .contains("download failed")
+        );
+        assert_eq!(
+            fail_events,
+            [
+                "status:Checking for CLI updates",
+                "status:Updating CLI to v9999.12.31-1",
+                "clear",
+            ]
         );
     }
 }

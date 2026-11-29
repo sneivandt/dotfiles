@@ -271,3 +271,129 @@ fn check_graph(size: usize, has_edge: impl Fn(usize, usize) -> bool) {
         );
     }
 }
+
+struct StatusProbeTask {
+    id: u64,
+    name: &'static str,
+    visibility: crate::engine::TaskVisibility,
+    log: Arc<Logger>,
+    observed: Arc<Mutex<Vec<Option<String>>>>,
+    cancel_on_assess: bool,
+    deps: Vec<TaskId>,
+}
+
+impl StatusProbeTask {
+    fn new(
+        id: u64,
+        name: &'static str,
+        log: &Arc<Logger>,
+        observed: &Arc<Mutex<Vec<Option<String>>>>,
+    ) -> Self {
+        Self {
+            id,
+            name,
+            visibility: crate::engine::TaskVisibility::Visible,
+            log: Arc::clone(log),
+            observed: Arc::clone(observed),
+            cancel_on_assess: false,
+            deps: Vec::new(),
+        }
+    }
+}
+
+impl Task for StatusProbeTask {
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new(self.name).with_visibility(self.visibility)
+    }
+    fn task_id(&self) -> TaskId {
+        numeric_task_id(self.id)
+    }
+    fn dependencies(&self) -> &[TaskId] {
+        &self.deps
+    }
+    fn assess(
+        &self,
+        ctx: &Context,
+        _inputs: &mut crate::engine::AssessmentInputs<'_>,
+    ) -> TaskAssessment {
+        self.observed
+            .lock()
+            .unwrap()
+            .push(self.log.phase_status_labels().0);
+        if self.cancel_on_assess {
+            ctx.cancellation_token().cancel();
+        }
+        TaskAssessment::applicable()
+    }
+    fn run(&self, _ctx: &Context) -> Result<TaskResult> {
+        Ok(TaskResult::Ok)
+    }
+}
+
+#[test]
+fn prepared_phase_reports_visible_task_checks_and_clears_on_exit_conditions() {
+    let fixture = ExecutionFixture::with_parallel(true);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let visible = StatusProbeTask::new(1, "Packages", &fixture.log, &observed);
+    let mut internal = StatusProbeTask::new(2, "Internal step", &fixture.log, &observed);
+    internal.visibility = crate::engine::TaskVisibility::Internal;
+    PreparedPhase::prepare(
+        vec![&visible, &internal],
+        &fixture.ctx,
+        &fixture.log,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        *observed.lock().unwrap(),
+        vec![
+            Some("Checking Packages".into()),
+            Some("Checking Packages".into())
+        ],
+        "internal tasks must not overwrite the visible preparation label"
+    );
+    assert_eq!(
+        fixture.log.phase_status_labels().0.as_deref(),
+        Some("Checking Packages")
+    );
+
+    PreparedPhase::prepare(Vec::new(), &fixture.ctx, &fixture.log, None, None).unwrap();
+    assert_eq!(fixture.log.phase_status_labels().0, None);
+
+    let seq = ExecutionFixture::with_parallel(false);
+    let seq_task = StatusProbeTask::new(1, "Symlinks", &seq.log, &Arc::new(Mutex::new(Vec::new())));
+    PreparedPhase::prepare(vec![&seq_task], &seq.ctx, &seq.log, None, None).unwrap();
+    assert_eq!(seq.log.phase_status_labels().0, None);
+
+    let cancelled = ExecutionFixture::with_parallel(true);
+    let mut cancel_task = StatusProbeTask::new(
+        1,
+        "Packages",
+        &cancelled.log,
+        &Arc::new(Mutex::new(Vec::new())),
+    );
+    cancel_task.cancel_on_assess = true;
+    PreparedPhase::prepare(
+        vec![&cancel_task],
+        &cancelled.ctx,
+        &cancelled.log,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(cancelled.log.phase_status_labels().0, None);
+
+    let cyclic = ExecutionFixture::with_parallel(true);
+    cyclic.log.set_phase_status("Preparing tasks");
+    let sink = Arc::new(Mutex::new(Vec::new()));
+    let mut task_a = StatusProbeTask::new(1, "Task A", &cyclic.log, &sink);
+    task_a.deps = vec![numeric_task_id(2)];
+    let mut task_b = StatusProbeTask::new(2, "Task B", &cyclic.log, &sink);
+    task_b.deps = vec![numeric_task_id(1)];
+    assert!(
+        PreparedPhase::prepare(vec![&task_a, &task_b], &cyclic.ctx, &cyclic.log, None, None)
+            .is_err()
+    );
+    assert_eq!(cyclic.log.phase_status_labels().0, None);
+}

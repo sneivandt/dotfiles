@@ -46,6 +46,20 @@ pub(super) struct ActiveTask {
     pub(super) started: Instant,
 }
 
+/// A live in-graph preparation phase and the instant it started.
+#[derive(Debug, Clone)]
+pub(super) struct PhaseStatus {
+    pub(super) label: String,
+    pub(super) started: Instant,
+}
+
+/// Phase-level progress shown while preparing a task graph or bridging phases.
+#[derive(Debug, Default)]
+pub(super) struct PhaseProgress {
+    pub(super) current: Option<PhaseStatus>,
+    pub(super) next: Option<String>,
+}
+
 /// Structured logger with dry-run awareness and summary collection.
 ///
 /// All messages are always written to a persistent per-run log file in the
@@ -62,6 +76,8 @@ pub struct Logger {
     pub(super) flush_lock: Mutex<()>,
     /// Tasks currently executing in parallel, oldest first.
     pub(super) active_tasks: Mutex<Vec<ActiveTask>>,
+    /// Preparation progress shown before tasks begin or across phase boundaries.
+    pub(super) phase_progress: Mutex<PhaseProgress>,
     /// Number of tasks scheduled for this run, used as the progress denominator.
     pub(super) task_total: AtomicUsize,
     /// Animation frame, independent of task completion counts.
@@ -169,6 +185,7 @@ impl Logger {
             tasks: Mutex::new(Vec::new()),
             flush_lock: Mutex::new(()),
             active_tasks: Mutex::new(Vec::new()),
+            phase_progress: Mutex::new(PhaseProgress::default()),
             task_total: AtomicUsize::new(0),
             progress_frame: AtomicUsize::new(0),
             tasks_completed: AtomicUsize::new(0),
@@ -349,6 +366,15 @@ impl Logger {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// Acquire phase-progress state, recovering from poisoning.
+    pub(in crate::infra::logging) fn lock_phase_progress(
+        &self,
+    ) -> std::sync::MutexGuard<'_, PhaseProgress> {
+        self.phase_progress
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// Return a handle to the run log, if available.
     pub(in crate::infra::logging) fn run_log_handle(&self) -> Option<Arc<RunLog>> {
         self.run_log.clone()
@@ -392,6 +418,16 @@ impl Logger {
     #[cfg(test)]
     pub(crate) fn task_entries(&self) -> Vec<TaskEntry> {
         self.lock_tasks().clone()
+    }
+
+    /// Return the current and queued phase-progress labels (test-only).
+    #[cfg(test)]
+    pub(crate) fn phase_status_labels(&self) -> (Option<String>, Option<String>) {
+        let phase = self.lock_phase_progress();
+        (
+            phase.current.as_ref().map(|status| status.label.clone()),
+            phase.next.clone(),
+        )
     }
 
     /// Return the current value of `progress_rows` (test-only).

@@ -145,6 +145,7 @@ impl<'a> ElevationBroker<'a> {
             return summary;
         }
 
+        self.log.set_phase_status("Checking privileges");
         let names: Vec<&str> = elevating.iter().map(|task| task.name()).collect();
         let selectors: Vec<&str> = elevating.iter().map(|task| task.selector()).collect();
         let plan = arrange(self.ctx, self.log, &names, &selectors, self.profile);
@@ -169,6 +170,7 @@ impl<'a> ElevationBroker<'a> {
         else {
             return summary;
         };
+        self.log.clear_phase_status();
         let roots: HashMap<TaskId, &str> = elevating
             .iter()
             .map(|task| (task.task_id(), task.name()))

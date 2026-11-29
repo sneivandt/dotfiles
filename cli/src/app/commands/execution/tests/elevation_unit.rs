@@ -658,3 +658,52 @@ fn elevation_disposition_distinguishes_delegation_unavailability_and_failure() {
         }
     }
 }
+
+#[test]
+fn elevation_broker_sets_checking_privileges_and_clears_on_non_ready_plan() {
+    for (plan, expected_after) in [
+        (ElevationPlan::Ready, Some("Checking privileges")),
+        (
+            ElevationPlan::Unavailable {
+                reason: "unavailable",
+            },
+            None,
+        ),
+    ] {
+        let root = RecordingStubTask {
+            id: 1,
+            name: "System configuration files",
+            deps: Vec::new(),
+            executed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        let mut tasks: Vec<&dyn Task> = vec![&root];
+        let assessments = HashMap::from([(
+            root.task_id(),
+            TaskAssessment::applicable().with_elevation(true),
+        )]);
+        let graph = ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
+        let (ctx, log) = make_static_context("fixture-root".into(), None);
+        let observed = std::cell::RefCell::new(None);
+
+        ElevationBroker::new(&ctx, &log, None).prepare_with(
+            &mut tasks,
+            &assessments,
+            &graph,
+            |_, arrange_log, _, _, _| {
+                *observed.borrow_mut() = arrange_log.phase_status_labels().0;
+                plan
+            },
+        );
+
+        assert_eq!(
+            observed.borrow().as_deref(),
+            Some("Checking privileges"),
+            "{plan:?}"
+        );
+        assert_eq!(
+            log.phase_status_labels().0.as_deref(),
+            expected_after,
+            "{plan:?}"
+        );
+    }
+}

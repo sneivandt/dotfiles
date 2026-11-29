@@ -4,9 +4,40 @@ use std::time::{Duration, Instant};
 
 use unicode_width::{UnicodeWidthChar as _, UnicodeWidthStr as _};
 
-use super::{ActiveTask, Logger};
+use super::{ActiveTask, Logger, PhaseStatus};
 use crate::infra::logging::style::{StyleChoice, TextStyle};
 use crate::infra::logging::utils::{strip_ansi, terminal_columns};
+
+/// Keeps a fallback phase label across a prefix-to-remaining boundary.
+pub(crate) struct NextPhaseGuard<'a> {
+    log: &'a Logger,
+    active: bool,
+}
+
+impl NextPhaseGuard<'_> {
+    /// Release the fallback without erasing the visible row as the next phase begins.
+    pub(crate) fn handoff(mut self) {
+        self.active = false;
+        let _guard = self.log.lock_flush();
+        self.log.lock_phase_progress().next = None;
+    }
+}
+
+impl Drop for NextPhaseGuard<'_> {
+    fn drop(&mut self) {
+        if !self.active {
+            return;
+        }
+        let _guard = self.log.lock_flush();
+        let mut phase = self.log.lock_phase_progress();
+        phase.next = None;
+        phase.current = None;
+        drop(phase);
+        if self.log.lock_active_tasks().is_empty() {
+            self.log.clear_progress();
+        }
+    }
+}
 
 const PROGRESS_ELLIPSIS: &str = " …";
 /// Live progress rows show elapsed seconds once an operation has been running this long.
@@ -246,11 +277,81 @@ impl Logger {
         self.console.lock().active_status(&line);
     }
 
+    pub(in crate::infra::logging) fn draw_phase_status(&self, phase: &PhaseStatus) {
+        let line = self.phase_display_line(phase, self.is_verbose());
+        self.console.lock().active_status(&line);
+    }
+
+    /// Update the transient in-graph preparation status line.
+    pub(crate) fn set_phase_status(&self, label: &str) {
+        self.set_phase_status_with_progress(label, self.progress_terminal);
+    }
+
+    pub(in crate::infra::logging) fn set_phase_status_with_progress(
+        &self,
+        label: &str,
+        show_progress: bool,
+    ) {
+        let _guard = self.lock_flush();
+        let plain = strip_ansi(label);
+        let mut phase = self.lock_phase_progress();
+        let started = match &phase.current {
+            Some(existing) if existing.label == plain => existing.started,
+            _ => Instant::now(),
+        };
+        let status = PhaseStatus {
+            label: plain,
+            started,
+        };
+        phase.current = Some(status.clone());
+        drop(phase);
+        if show_progress && self.lock_active_tasks().is_empty() {
+            self.draw_phase_status(&status);
+        }
+    }
+
+    /// Clear the current preparation status, erasing the row if nothing else is active.
+    pub(crate) fn clear_phase_status(&self) {
+        let _guard = self.lock_flush();
+        self.lock_phase_progress().current = None;
+        if self.lock_active_tasks().is_empty() {
+            self.clear_progress();
+        }
+    }
+
+    /// Hold a phase label to show immediately if active tasks finish before the next phase starts.
+    #[must_use]
+    pub(crate) fn hold_next_phase_status(&self, label: &str) -> NextPhaseGuard<'_> {
+        let _guard = self.lock_flush();
+        self.lock_phase_progress().next = Some(strip_ansi(label));
+        NextPhaseGuard {
+            log: self,
+            active: true,
+        }
+    }
+
     fn active_display_line(&self, active: &[ActiveTask], verbose: bool) -> String {
         let names: Vec<String> = active.iter().map(|task| task.name.clone()).collect();
         let elapsed = active.first().map(|task| task.started.elapsed());
+        self.render_active_line(&names, elapsed, verbose)
+    }
+
+    fn phase_display_line(&self, phase: &PhaseStatus, verbose: bool) -> String {
+        self.render_active_line(
+            std::slice::from_ref(&phase.label),
+            Some(phase.started.elapsed()),
+            verbose,
+        )
+    }
+
+    fn render_active_line(
+        &self,
+        names: &[String],
+        elapsed: Option<Duration>,
+        verbose: bool,
+    ) -> String {
         active_display_line(
-            &names,
+            names,
             self.task_progress(),
             elapsed,
             ActiveLineOpts {
@@ -272,6 +373,7 @@ impl Logger {
     fn tick_progress(&self) {
         let _guard = self.lock_flush();
         let active = self.lock_active_tasks();
+        let phase = self.lock_phase_progress();
         let mut state = self.console.lock();
         if !state.active_progress && state.custom_progress.is_none() {
             return;
@@ -280,11 +382,14 @@ impl Logger {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Some((custom, started)) = state.custom_progress.clone() {
             state.replace_status(&self.custom_display_line(&custom, Some(started.elapsed())));
-        } else if active.is_empty() {
-            state.clear_progress();
-        } else {
+        } else if !active.is_empty() {
             let line = self.active_display_line(&active, state.verbose);
             state.active_status(&line);
+        } else if let Some(current) = &phase.current {
+            let line = self.phase_display_line(current, state.verbose);
+            state.active_status(&line);
+        } else {
+            state.clear_progress();
         }
     }
 
@@ -338,6 +443,10 @@ impl Logger {
 
     pub(in crate::infra::logging) fn clear_status(&self) {
         let _guard = self.lock_flush();
+        let mut phase = self.lock_phase_progress();
+        phase.current = None;
+        phase.next = None;
+        drop(phase);
         self.clear_progress();
     }
 }
@@ -955,5 +1064,157 @@ mod tests {
             super::transient_display_line_with_style("界界界", 4, StyleChoice::plain()),
             "界 …"
         );
+    }
+
+    #[test]
+    fn phase_status_renders_animates_preserves_elapsed_and_hands_off_to_tasks() {
+        use std::time::{Duration, Instant};
+
+        use crate::infra::logging::OutputExt as _;
+
+        let (log, _tmp, _guard) = isolated_logger();
+        log.add_task_total(2);
+
+        log.set_phase_status_with_progress("\x1b[32mChecking Packages\x1b[0m", false);
+        assert!(log.console.lock().captured.is_empty());
+        assert_eq!(
+            log.phase_status_labels(),
+            (Some("Checking Packages".into()), None)
+        );
+
+        log.set_phase_status_with_progress("\x1b[32mChecking Packages\x1b[0m", true);
+        assert_eq!(
+            log.console.lock().captured.last().unwrap().1,
+            "⠋ 2 left · Checking Packages"
+        );
+
+        log.tick_progress();
+        assert_eq!(
+            log.console.lock().captured.last().unwrap().1,
+            "\r\x1b[K⠙ 2 left · Checking Packages"
+        );
+
+        log.lock_phase_progress().current.as_mut().unwrap().started =
+            Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+        log.set_phase_status_with_progress("Checking Packages", true);
+        let same_label = log.console.lock().captured.last().unwrap().1.clone();
+        assert!(
+            same_label.contains("Checking Packages · "),
+            "same label must preserve elapsed timer: {same_label:?}"
+        );
+
+        log.set_phase_status_with_progress("Checking privileges", true);
+        let new_label = log.console.lock().captured.last().unwrap().1.clone();
+        assert!(
+            new_label.contains("Checking privileges") && !new_label.contains("5s"),
+            "changed label must reset elapsed timer: {new_label:?}"
+        );
+
+        // Durable output (like a sudo notice) suspends phase animation so prompts are never overwritten.
+        log.sudo_required("Administrator access required · System configuration files");
+        let after_notice = log.console.lock().captured.len();
+        log.tick_progress();
+        assert_eq!(log.console.lock().captured.len(), after_notice);
+
+        // Redraw phase status, then start a task: task start replaces in-place without clearing to blank.
+        log.set_phase_status_with_progress("Checking privileges", true);
+        let before_start = log.console.lock().captured.len();
+        log.notify_task_start_with_progress("Packages", true);
+        let after_start = log.console.lock().captured[before_start..].to_vec();
+        assert_eq!(after_start.len(), 1);
+        assert!(after_start[0].1.starts_with("\r\x1b[K"));
+        assert!(after_start[0].1.contains("2 left · Packages"));
+        assert_eq!(log.phase_status_labels().0, None);
+
+        // Phase status updates/clears while a task is active must not overwrite or erase active task progress.
+        let active_writes = log.console.lock().captured.len();
+        log.set_phase_status_with_progress("Checking Fonts", true);
+        assert_eq!(log.console.lock().captured.len(), active_writes);
+        log.clear_phase_status();
+        assert_eq!(log.phase_status_labels().0, None);
+        assert_eq!(log.console.lock().captured.len(), active_writes);
+        assert!(log.progress_rows_count() > 0);
+
+        // Once active tasks finish, clear_phase_status erases any idle phase row.
+        log.notify_task_done_with_progress("Packages", true);
+        log.set_phase_status_with_progress("Checking Fonts", true);
+        assert!(log.progress_rows_count() > 0);
+        log.clear_phase_status();
+        assert_eq!(log.phase_status_labels().0, None);
+        assert_eq!(log.progress_rows_count(), 0);
+    }
+
+    #[test]
+    fn next_phase_guard_bridges_task_completion_and_cleans_up_on_drop() {
+        let (log, _tmp, _guard) = isolated_logger();
+        log.add_task_total(2);
+
+        let guard = log.hold_next_phase_status("\x1b[36mPreparing tasks\x1b[0m");
+        assert_eq!(
+            log.phase_status_labels(),
+            (None, Some("Preparing tasks".into()))
+        );
+
+        log.notify_task_start_with_progress("Dotfiles repository", true);
+        let before_done = log.console.lock().captured.len();
+        log.notify_task_done_with_progress("Dotfiles repository", true);
+        let done_writes = log.console.lock().captured[before_done..].to_vec();
+        assert_eq!(
+            done_writes.len(),
+            1,
+            "completing the last prefix task must transition directly into the next phase without flashing blank: {done_writes:?}"
+        );
+        assert!(done_writes[0].1.contains("Preparing tasks"));
+        assert_eq!(
+            log.phase_status_labels(),
+            (
+                Some("Preparing tasks".into()),
+                Some("Preparing tasks".into())
+            )
+        );
+
+        // Phase status remains animated across the boundary until handed off.
+        log.tick_progress();
+        assert!(
+            log.console
+                .lock()
+                .captured
+                .last()
+                .unwrap()
+                .1
+                .contains("⠙ 2 left · Preparing tasks")
+        );
+
+        // Handoff clears `next` while keeping the visible `current` row on screen.
+        let before_handoff = log.console.lock().captured.len();
+        guard.handoff();
+        assert_eq!(
+            log.phase_status_labels(),
+            (Some("Preparing tasks".into()), None)
+        );
+        assert_eq!(log.console.lock().captured.len(), before_handoff);
+        assert!(log.progress_rows_count() > 0);
+
+        // Dropping without handoff clears `next`, `current`, and the visible row when idle.
+        let abort_guard = log.hold_next_phase_status("Preparing tasks");
+        drop(abort_guard);
+        assert_eq!(log.phase_status_labels(), (None, None));
+        assert_eq!(log.progress_rows_count(), 0);
+
+        // Dropping without handoff while a task is active preserves the active task row.
+        log.notify_task_start_with_progress("Packages", true);
+        let active_guard = log.hold_next_phase_status("Preparing tasks");
+        let writes_before_drop = log.console.lock().captured.len();
+        drop(active_guard);
+        assert_eq!(log.phase_status_labels(), (None, None));
+        assert_eq!(log.console.lock().captured.len(), writes_before_drop);
+        assert!(log.progress_rows_count() > 0);
+
+        // clear_status clears both current and queued phase state.
+        let _held = log.hold_next_phase_status("Preparing tasks");
+        log.set_phase_status_with_progress("Checking Fonts", false);
+        log.clear_status();
+        assert_eq!(log.phase_status_labels(), (None, None));
+        assert_eq!(log.progress_rows_count(), 0);
     }
 }

@@ -30,7 +30,7 @@ impl<'a> PreparedPhase<'a> {
         profile: Option<&str>,
     ) -> Result<(Self, ExecutionSummary)> {
         let task_count = tasks.len();
-        let declared = resolve_task_graph(&tasks, log)?;
+        let declared = resolve_task_graph(&tasks, log).inspect_err(|_| log.clear_phase_status())?;
         let has_provider =
             |id: &TaskId| declared.contains(id) || prior.is_some_and(|s| s.outcome(id).is_some());
         let mut inputs = crate::engine::AssessmentInputs::new(&has_provider);
@@ -38,6 +38,9 @@ impl<'a> PreparedPhase<'a> {
         for task in &tasks {
             if ctx.is_cancelled() {
                 break;
+            }
+            if task.visibility().is_visible() {
+                log.set_phase_status(&format!("Checking {}", task.name()));
             }
             assessments.insert(task.task_id(), task.assess(ctx, &mut inputs));
         }
@@ -50,6 +53,9 @@ impl<'a> PreparedPhase<'a> {
         if tasks.len() != task_count {
             graph = ResolvedTaskGraph::resolve_assessed(&tasks, &assessments)?;
             assessments.retain(|id, _| graph.contains(id));
+        }
+        if tasks.is_empty() || !ctx.parallel() || ctx.is_cancelled() {
+            log.clear_phase_status();
         }
         Ok((
             Self {

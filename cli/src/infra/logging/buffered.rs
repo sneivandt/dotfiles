@@ -62,9 +62,6 @@ impl BufferedLog {
         LogEntry::sort_actions(&mut entries);
         let show_progress = self.inner.progress_terminal;
         let _guard = self.inner.lock_flush();
-        if show_progress {
-            self.inner.clear_progress();
-        }
         self.inner.emit_recorded_task_result(task_id, &entries);
         self.inner.remove_active_task_locked(task_name);
         self.inner.mark_task_completed(task_id);

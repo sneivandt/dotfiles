@@ -235,7 +235,12 @@ impl ConsoleState {
         self.custom_progress = None;
         let clear = progress_clear_sequence(std::mem::take(&mut self.progress_rows));
         self.ends_with_blank_line = strip_ansi(line).trim().is_empty();
-        self.write(error, &format!("{clear}{line}\n"));
+        if error && !clear.is_empty() {
+            self.write(false, &clear);
+            self.write(true, &format!("{line}\n"));
+        } else {
+            self.write(error, &format!("{clear}{line}\n"));
+        }
     }
 
     pub(super) fn clear_progress(&mut self) {

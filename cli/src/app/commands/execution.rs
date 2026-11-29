@@ -137,6 +137,8 @@ impl<'a> RunCoordinator<'a> {
         let (prefix, remaining): (Vec<_>, Vec<_>) = tasks
             .into_iter()
             .partition(|task| boundary_closure.contains(&task.task_id()));
+        let mut next_phase = (self.ctx.parallel() && !remaining.is_empty())
+            .then(|| self.log.hold_next_phase_status("Preparing tasks"));
         let mut summary = run_task_graph(prefix, self.ctx, self.log, None, self.profile)?;
 
         if self.ctx.is_cancelled() || summary.was_interrupted() {
@@ -147,7 +149,12 @@ impl<'a> RunCoordinator<'a> {
             Some(crate::engine::TaskOutcome::Satisfied)
         );
         match (restart.decide)()? {
-            BoundaryAction::Continue => self.log.separate_after_transition(),
+            BoundaryAction::Continue => {
+                if let Some(guard) = next_phase.take() {
+                    guard.handoff();
+                }
+                self.log.separate_after_transition();
+            }
             BoundaryAction::Restart
                 if boundary_satisfied
                     && summary.failure_count() == 0

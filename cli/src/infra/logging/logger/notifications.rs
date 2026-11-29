@@ -23,6 +23,7 @@ impl Logger {
         show_progress: bool,
     ) {
         let _guard = self.lock_flush();
+        self.lock_phase_progress().current = None;
         self.lock_active_tasks().push(ActiveTask {
             name: name.to_string(),
             started: Instant::now(),
@@ -40,10 +41,24 @@ impl Logger {
         }
 
         let active = self.lock_active_tasks();
-        if active.is_empty() {
-            self.clear_progress();
-        } else {
+        if !active.is_empty() {
             self.draw_active_status(&active);
+            return;
+        }
+        drop(active);
+
+        let mut phase = self.lock_phase_progress();
+        if let Some(next_label) = phase.next.clone() {
+            let status = super::PhaseStatus {
+                label: next_label,
+                started: Instant::now(),
+            };
+            phase.current = Some(status.clone());
+            drop(phase);
+            self.draw_phase_status(&status);
+        } else {
+            drop(phase);
+            self.clear_progress();
         }
     }
 
@@ -51,9 +66,7 @@ impl Logger {
     pub(crate) fn emit_task_result_and_redraw(&self, task_id: &str) {
         let show_progress = self.progress_terminal;
         let _guard = self.lock_flush();
-        if show_progress {
-            self.clear_progress();
-        }
+        self.lock_phase_progress().current = None;
         self.emit_recorded_task_result(task_id, &[]);
         self.redraw_active_status_locked(show_progress);
     }
@@ -75,7 +88,6 @@ impl Logger {
     ) {
         let _guard = self.lock_flush();
         self.remove_active_task_locked(name);
-        self.clear_progress();
         self.redraw_active_status_locked(show_progress);
     }
 }

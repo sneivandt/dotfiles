@@ -43,3 +43,8 @@ if has('nvim-0.12')
   packadd nvim.undotree
   nnoremap <leader>u :Undotree<cr>
 endif
+
+" Native LSP configuration (activates only installed servers on PATH).
+if has('nvim-0.11')
+  lua require('lsp').setup()
+endif

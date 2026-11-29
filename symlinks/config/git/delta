@@ -9,10 +9,26 @@
   diffFilter = "if command -v delta >/dev/null 2>&1; then delta --color-only; else cat; fi"
 
 [delta]
+  dark = true
   navigate = true
   line-numbers = true
   side-by-side = false
-  syntax-theme = OneHalfDark
-  plus-style = "syntax #012800"
-  minus-style = "syntax #340001"
+  syntax-theme = ansi
+  minus-style = "syntax #37222c"
+  minus-non-emph-style = "syntax #37222c"
+  minus-emph-style = "syntax #713137"
+  minus-empty-line-marker-style = "syntax #37222c"
+  plus-style = "syntax #20303b"
+  plus-non-emph-style = "syntax #20303b"
+  plus-emph-style = "syntax #2c5a66"
+  plus-empty-line-marker-style = "syntax #20303b"
+  line-numbers-minus-style = "#b2555b"
+  line-numbers-plus-style = "#266d6a"
+  line-numbers-zero-style = "#565f89"
+  line-numbers-left-style = "#414868"
+  line-numbers-right-style = "#414868"
+  hunk-header-style = "file line-number syntax"
+  hunk-header-decoration-style = "#414868 box"
+  file-style = "#7aa2f7 bold"
+  file-decoration-style = "#414868 ul"
 

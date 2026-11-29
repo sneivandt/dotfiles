@@ -147,7 +147,7 @@
     "rust-analyzer.cargo.features": [],
     "rust-analyzer.cargo.targetDir": true,
     "rust-analyzer.check.allTargets": true,
-    "rust-analyzer.check.command": "check",
+    "rust-analyzer.check.command": "clippy",
     "rust-analyzer.inlayHints.closureReturnTypeHints.enable": "with_block",
     "rust-analyzer.inlayHints.lifetimeElisionHints.enable": "skip_trivial",
     "rust-analyzer.inlayHints.lifetimeElisionHints.useParameterNames": true,

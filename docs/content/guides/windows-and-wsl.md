@@ -208,8 +208,9 @@ shared tracked profile instead of maintaining a second copy.
 
 Edit the tracked
 [Microsoft.PowerShell_profile.ps1](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/powershell/Microsoft.PowerShell_profile.ps1),
-not the installed copy. It configures a path- and Git-aware prompt, command
-history, and predictive suggestions when PSReadLine supports them. If any
+not the installed copy. It configures a path- and Git-aware prompt (highlighting
+failed commands, detached refs, and commands lasting 5 seconds or longer),
+command history, and predictive suggestions when PSReadLine supports them. If any
 startup fragment errors, the profile warns and keeps loading the rest so you
 can fix the named fragment and reload. `dot` forwards its arguments to
 `dotfiles`. The profile sets `code` for VS Code Insiders and `ai` for Codex
@@ -223,19 +224,22 @@ itself is installed separately by the
 
 The `windows-desktop` category links
 [settings.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json)
-into Windows Terminal's packaged-app `LocalState` directory. It defaults to
-PowerShell 7 (`pwsh.exe`) and includes an Arch WSL profile; if either isn't
-installed on your machine, edit the tracked JSON before applying. Changes made
-in Windows Terminal's settings UI may write back through the symlink, so check
-`git diff` afterward.
+into Windows Terminal's packaged-app `LocalState` directory. It uses the Tokyo
+Night palette, 100,000-line scrollback history, and Shift+Home / Shift+End
+scroll bindings matching Alacritty. It defaults to PowerShell 7 (`pwsh.exe`) and
+includes an Arch WSL profile; if either isn't installed on your machine, edit
+the tracked JSON before applying. Changes made in Windows Terminal's settings UI
+may write back through the symlink, so check `git diff` afterward.
 
 ## WSL
 
-- **Networking for all WSL 2 distributions:** In the Windows checkout, use
-  PowerShell to [preview the symlinks task](#developer-mode-and-symlinks). It links
+- **Networking and VM hygiene for all WSL 2 distributions:** In the Windows
+  checkout, use PowerShell to
+  [preview the symlinks task](#developer-mode-and-symlinks). It links
   [.wslconfig](https://github.com/sneivandt/dotfiles/blob/main/symlinks/wslconfig)
-  into your Windows home to select NAT networking. It doesn't merge an
-  existing file. Preserve any settings you need before moving it aside.
+  into your Windows home to select NAT networking, gradual automatic memory
+  reclamation, and sparse VHDs. It doesn't merge an existing file. Preserve any
+  settings you need before moving it aside.
 - **Startup and PATH for one distribution:** In that distribution's checkout,
   preview with `./dotfiles.sh update --only system-files --dry-run`. Review
   **all** selected system files before applying without `--dry-run`, not just

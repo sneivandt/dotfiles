@@ -136,7 +136,12 @@ fi
 unset _fd_cmd
 
 if command -v fzf >/dev/null 2>&1; then
-  export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS---height 40% --layout=reverse --border}"
+  _fzf_default_opts="--height 40% --layout=reverse --border \
+--color=bg+:#283457,fg:#c0caf5,fg+:#c0caf5,hl:#7aa2f7,hl+:#7dcfff \
+--color=info:#7dcfff,prompt:#7aa2f7,pointer:#bb9af7,marker:#9ece6a \
+--color=spinner:#bb9af7,header:#e0af68,border:#414868,gutter:#1a1b26"
+  export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS-$_fzf_default_opts}"
+  unset _fzf_default_opts
 
   # Preview one directory level and cap the output for large directories.
   # FZF parses the quoted preview command from this options string itself.

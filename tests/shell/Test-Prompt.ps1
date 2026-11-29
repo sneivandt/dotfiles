@@ -247,9 +247,99 @@ foreach ($case in $cases)
                 throw 'A terminating Git error must still render the path and preserve LASTEXITCODE.'
             }
             Write-Output 'PASS: prompt still renders after a terminating Git error'
+
+            # Detached HEAD resolves exact tag before @<short-sha>.
+            function git
+            {
+                if ($args[0] -eq 'rev-parse' -and $args[1] -eq '--abbrev-ref')
+                {
+                    $global:LASTEXITCODE = 0
+                    return 'HEAD'
+                }
+                if ($args[0] -eq 'describe')
+                {
+                    $global:LASTEXITCODE = 0
+                    return 'v2.0.0'
+                }
+                $global:LASTEXITCODE = 1
+            }
+            $tagPrompt = [regex]::Replace((Prompt), '\x1b\[[0-?]*[ -/]*[@-~]', '')
+            if (-not $tagPrompt.Contains(' v2.0.0'))
+            {
+                throw "Detached HEAD tag must appear in prompt: $tagPrompt"
+            }
+            function git
+            {
+                if ($args[0] -eq 'rev-parse' -and $args[1] -eq '--abbrev-ref')
+                {
+                    $global:LASTEXITCODE = 0
+                    return 'HEAD'
+                }
+                if ($args[0] -eq 'describe')
+                {
+                    $global:LASTEXITCODE = 128
+                    return $null
+                }
+                if ($args[0] -eq 'rev-parse' -and $args[1] -eq '--short')
+                {
+                    $global:LASTEXITCODE = 0
+                    return 'abc1234'
+                }
+                $global:LASTEXITCODE = 1
+            }
+            $shaPrompt = [regex]::Replace((Prompt), '\x1b\[[0-?]*[ -/]*[@-~]', '')
+            if (-not $shaPrompt.Contains(' @abc1234'))
+            {
+                throw "Detached HEAD short SHA must appear in prompt: $shaPrompt"
+            }
+            Write-Output 'PASS: detached HEAD resolves exact tag or @short-sha'
+
+            # Exit status highlights the prompt sigil red after a failed command.
+            Set-Variable -Name GitExists -Value $false -Scope Global
+            $null = Get-Item -LiteralPath (Join-Path ([IO.Path]::GetTempPath()) ('missing-' + [Guid]::NewGuid())) -ErrorAction SilentlyContinue
+            $failPrompt = Prompt
+            $okPrompt = Prompt
+            if (-not $failPrompt.Contains("$([char]27)[38;2;247;118;142m"))
+            {
+                throw "Failed command must highlight prompt sigil red: $failPrompt"
+            }
+            if (-not (Test-PromptRoot) -and -not $okPrompt.Contains("$([char]27)[38;2;122;162;247m"))
+            {
+                throw "Successful command must render normal blue sigil: $okPrompt"
+            }
+            Write-Output 'PASS: prompt sigil reflects command failure and recovery'
+
+            # Commands lasting >= 5s show duration once, then clear on empty Enter.
+            Set-Variable -Name PromptLastHistoryId -Value $null -Scope Global
+            $historyEntry = [PSCustomObject]@{
+                Id = 9001
+                StartExecutionTime = [datetime]::UtcNow.AddSeconds(-65)
+                EndExecutionTime = [datetime]::UtcNow
+            }
+            $mockGetHistory = { $historyEntry }.GetNewClosure()
+            Set-Item -Path Function:\Get-History -Value $mockGetHistory
+            try
+            {
+                $durPrompt = [regex]::Replace((Prompt), '\x1b\[[0-?]*[ -/]*[@-~]', '')
+                $repeatPrompt = [regex]::Replace((Prompt), '\x1b\[[0-?]*[ -/]*[@-~]', '')
+            }
+            finally
+            {
+                Remove-Item -Path Function:\Get-History -ErrorAction SilentlyContinue
+            }
+            if (-not $durPrompt.Contains(' 1m5s'))
+            {
+                throw "Expected 1m5s duration in prompt: $durPrompt"
+            }
+            if ($repeatPrompt.Contains('1m5s'))
+            {
+                throw "Repeated prompt with same history Id must clear duration: $repeatPrompt"
+            }
+            Write-Output 'PASS: prompt formats >= 5s command duration and clears on repeat'
         }
         finally
         {
+            Remove-Variable -Name PromptLastHistoryId -Scope Global -ErrorAction SilentlyContinue
             # GitHub's pwsh wrapper exits with LASTEXITCODE after dot-sourcing.
             foreach ($entry in $originalVariables.GetEnumerator())
             {

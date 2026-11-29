@@ -1,2 +1,6 @@
 [wsl2]
 networkingMode=nat
+
+[experimental]
+autoMemoryReclaim=gradual
+sparseVhd=true

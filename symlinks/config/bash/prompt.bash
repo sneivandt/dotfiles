@@ -13,17 +13,50 @@ if [ "$(readlink -f "$(command -v bash)")" != "$(readlink -f "${SHELL:-}")" ]; t
 fi
 
 # Fast git prompt info
-# Kept deliberately in sync with prompt.zsh: branch name only. A per-prompt
-# `git status` is too expensive in large working trees.
+# Kept deliberately in sync with prompt.zsh: branch name (or detached ref) only.
+# A per-prompt `git status` is too expensive in large working trees.
 __bash_git_prompt()
 {
-  local branch
+  local branch sha
   # Redirect the group so Bash can exec Git directly in the substitution.
   { branch=$(git rev-parse --abbrev-ref HEAD); } 2>/dev/null || return
+  if [ "$branch" = "HEAD" ]; then
+    if ! { branch=$(git describe --tags --exact-match HEAD); } 2>/dev/null; then
+      { sha=$(git rev-parse --short HEAD); } 2>/dev/null || return
+      [ -n "$sha" ] || return
+      branch="@${sha}"
+    fi
+  fi
   if [ -n "$branch" ]; then
     printf " %s" "$branch"
   fi
 }
+
+_BASH_PROMPT_SIGIL_COLOR=""
+
+__bash_prompt_precmd()
+{
+  local status=$?
+  if [ "$status" -ne 0 ] || [ "${EUID:-0}" -eq 0 ]; then
+    _BASH_PROMPT_SIGIL_COLOR=$'\e[0;31m'
+  else
+    _BASH_PROMPT_SIGIL_COLOR=""
+  fi
+}
+
+# Run first in PROMPT_COMMAND so $? is captured before history hooks.
+case " ${PROMPT_COMMAND[*]:-} " in
+  *" __bash_prompt_precmd "*) ;;
+  *)
+    if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+      PROMPT_COMMAND=(__bash_prompt_precmd "${PROMPT_COMMAND[@]}")
+    elif [ -n "${PROMPT_COMMAND:-}" ]; then
+      PROMPT_COMMAND="__bash_prompt_precmd;${PROMPT_COMMAND}"
+    else
+      PROMPT_COMMAND=(__bash_prompt_precmd)
+    fi
+    ;;
+esac
 
 PS1=""
 
@@ -40,4 +73,4 @@ PS1+="\\[\\e[0;33m\\]\\w\\[\\e[0m\\]"
 PS1+="\$(__bash_git_prompt)"
 
 # prompt
-PS1+="\\n\\$ "
+PS1+="\\n\\[\${_BASH_PROMPT_SIGIL_COLOR}\\]\\$ \\[\\e[0m\\]"

@@ -136,6 +136,15 @@ shared aliases. Keep cross-shell behavior in `config/shell/` and shell-specific
 tweaks in the corresponding Bash or Zsh startup file. PowerShell has its own
 profile under [PowerShell configuration](windows-and-wsl.md#powershell-configuration).
 
+The Bash, Zsh, and PowerShell prompts stay minimal: they show host and nested
+shell context only when needed, resolve the current Git branch or detached ref
+(exact tag or `@<short-sha>`) without running `git status`, highlight the prompt
+sigil red after a failed command, and (in Zsh and PowerShell) append execution
+time for commands taking 5 seconds or longer. In tmux, `prefix + f` opens a
+fuzzy session/window switcher popup when `fzf` is installed (falling back to
+`choose-tree`), the session badge highlights while prefix is armed, and zoomed
+windows display `[Z]`.
+
 To preserve any login setup you had before installing dotfiles, the managed
 `~/.bash_profile` sources `~/.bash_login` first (falling back to `~/.profile`
 if `~/.bash_login` is absent or unreadable).
@@ -254,6 +263,7 @@ updates appear in `git diff`.
 | [vimrc](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/vimrc) | Shared behavior and mappings |
 | [init.vim](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/init.vim) | Neovim entry point |
 | [nvimrc](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/nvimrc) | Neovim mappings and terminal behavior |
+| [lsp.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lsp.lua) | Native Neovim 0.11+ LSP server setup and diagnostics |
 | [lazy-bootstrap.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lazy-bootstrap.lua) | Plugin-manager installation, recovery, and bootstrap pin |
 | [lazy-config.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lazy-config.lua) | Plugin declarations, configuration, and lazy.nvim options |
 | [lazy-lock.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lazy-lock.json) | Recorded plugin revisions |
@@ -298,8 +308,12 @@ Use `:Lazy` to inspect plugin status and errors, `:Lazy update` to bump
 revisions, and `:Lazy sync` to install missing plugins and prune unused ones.
 Review `git diff` afterward since updates can modify `lazy-lock.json`. Keep
 plugin-only configuration on the Neovim path so plain Vim continues to start
-cleanly on its own. Neovim 0.11+ enables fuzzy insert completion, and 0.12+
-adds proximity ranking plus `,u` for the built-in undo tree.
+cleanly on its own. Neovim 0.11+ enables fuzzy insert completion and registers
+native LSP configurations (`rust-analyzer` with Clippy, `gopls`,
+`lua-language-server`, `ruff`, `basedpyright`, and `qmlls`) for whichever
+language servers are already on `PATH`, adding `gd` (go to definition) and
+`,lf` (format) on attach alongside Neovim's built-in `gr*` mappings. Neovim
+0.12+ adds proximity ranking plus `,u` for the built-in undo tree.
 
 When a plugin errors out, check `:messages`, `:Lazy`, the failing Git command,
 and the plugin's locked revision rather than wiping the entire plugin tree. If

@@ -40,6 +40,14 @@
         {
             "id": "User.sendInput.CtrlBackspace",
             "keys": "ctrl+backspace"
+        },
+        {
+            "id": "Terminal.ScrollToTop",
+            "keys": "shift+home"
+        },
+        {
+            "id": "Terminal.ScrollToBottom",
+            "keys": "shift+end"
         }
     ],
     "launchMode": "maximized",
@@ -63,7 +71,7 @@
                 "face": "Cascadia Mono",
                 "size": 10
             },
-            "historySize": 9001,
+            "historySize": 100000,
             "opacity": 100,
             "padding": "0, 0, 0, 0",
             "snapOnInput": true,

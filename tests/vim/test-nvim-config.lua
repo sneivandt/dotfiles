@@ -49,15 +49,68 @@ assert(treesitter.build == ":TSUpdate", "Plugin updates must update installed pa
 treesitter.config()
 assert(installed == nil, "Startup must not install parsers")
 vim.cmd("TSInstallConfigured")
-assert(installed and #installed == 18, "Explicit setup must install the configured parsers")
+assert(installed and #installed == 23, "Explicit setup must install the configured parsers")
 assert(vim.tbl_contains(installed, "rust"), "Configured parsers must include Rust")
 assert(vim.tbl_contains(installed, "markdown_inline"), "Configured parsers must include Markdown injections")
+for _, parser in ipairs({ "qmljs", "powershell", "dockerfile", "diff", "gitcommit" }) do
+  assert(vim.tbl_contains(installed, parser), "Configured parsers must include " .. parser)
+end
 
 local ts_patterns = {}
 for _, autocmd in ipairs(vim.api.nvim_get_autocmds({ group = "TreesitterConfig", event = "FileType" })) do
   ts_patterns[autocmd.pattern] = true
 end
 assert(ts_patterns["help"], "Tree-sitter FileType autocmd must match Neovim's help filetype")
+for _, ft in ipairs({ "qml", "qmljs", "ps1", "dockerfile", "diff", "gitcommit" }) do
+  assert(ts_patterns[ft], "Tree-sitter FileType autocmd must match " .. ft)
+end
+
+-- Exercise native Neovim 0.11+ LSP setup without launching external servers.
+if vim.fn.has("nvim-0.11") == 1 then
+  local lsp = dofile(vim.env.DIR .. "/symlinks/vim/lua/lsp.lua")
+  local configured = {}
+  local enabled = {}
+  local saved_config = vim.lsp.config
+  local saved_enable = vim.lsp.enable
+  local saved_executable = vim.fn.executable
+  local saved_diag_config = vim.diagnostic.config
+  local diag_opts
+
+  vim.lsp.config = function(name, cfg) configured[name] = cfg end
+  vim.lsp.enable = function(name) enabled[name] = true end
+  vim.fn.executable = function(cmd)
+    return (cmd == "rust-analyzer" or cmd == "ruff") and 1 or 0
+  end
+  vim.diagnostic.config = function(opts) diag_opts = opts end
+
+  local ok, err = pcall(lsp.setup)
+  vim.lsp.config = saved_config
+  vim.lsp.enable = saved_enable
+  vim.fn.executable = saved_executable
+  vim.diagnostic.config = saved_diag_config
+  assert(ok, "lsp.setup() failed: " .. tostring(err))
+
+  for _, server in ipairs({ "rust_analyzer", "gopls", "lua_ls", "ruff", "basedpyright", "qmlls" }) do
+    assert(configured[server] ~= nil, "Missing LSP server config: " .. server)
+  end
+  assert(configured.rust_analyzer.settings["rust-analyzer"].check.command == "clippy",
+    "rust-analyzer must use clippy")
+  assert(enabled.rust_analyzer and enabled.ruff, "Available LSP executables must be enabled")
+  assert(not enabled.gopls and not enabled.lua_ls and not enabled.basedpyright and not enabled.qmlls,
+    "Missing LSP executables must not be enabled")
+  assert(diag_opts and diag_opts.severity_sort == true, "Diagnostics must sort by severity")
+  assert(diag_opts.signs.text[vim.diagnostic.severity.ERROR] == "E", "Diagnostic signs must use ASCII")
+
+  local lsp_autocmds = vim.api.nvim_get_autocmds({ group = "DotfilesLsp", event = "LspAttach" })
+  assert(#lsp_autocmds == 1, "LspAttach autocmd must be registered once")
+  vim.g.mapleader = ","
+  local buf = vim.api.nvim_get_current_buf()
+  lsp_autocmds[1].callback({ buf = buf })
+  local gd_map = vim.fn.maparg("gd", "n", false, true)
+  assert(gd_map.buffer == 1 and type(gd_map.callback) == "function", "LspAttach must bind gd")
+  local fmt_map = vim.fn.maparg(",lf", "n", false, true)
+  assert(fmt_map.buffer == 1 and type(fmt_map.callback) == "function", "LspAttach must bind ,lf")
+end
 
 local ibl_spec
 for _, spec in ipairs(specs) do

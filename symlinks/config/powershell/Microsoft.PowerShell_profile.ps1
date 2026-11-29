@@ -352,6 +352,7 @@ function Prompt
     param (
     )
 
+    $origLastSuccess = $?
     $origLastExitCode = $LASTEXITCODE
 
     $esc = [char]27
@@ -359,6 +360,7 @@ function Prompt
     $blue = "$esc[38;2;122;162;247m"
     $cyan = "$esc[38;2;125;207;255m"
     $foreground = "$esc[38;2;192;202;245m"
+    $magenta = "$esc[38;2;187;154;247m"
     $red = "$esc[38;2;247;118;142m"
     $yellow = "$esc[38;2;224;175;104m"
 
@@ -385,6 +387,22 @@ function Prompt
             {
                 $branchName = $null
             }
+            elseif ($branchName -ceq 'HEAD')
+            {
+                $branchName = git describe --tags --exact-match HEAD 2> $null
+                if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($branchName))
+                {
+                    $sha = git rev-parse --short HEAD 2> $null
+                    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($sha))
+                    {
+                        $branchName = "@$sha"
+                    }
+                    else
+                    {
+                        $branchName = $null
+                    }
+                }
+            }
         }
         catch
         {
@@ -401,9 +419,47 @@ function Prompt
         }
     }
 
+    $durationText = ""
+    $lastHistory = Get-History -Count 1 -ErrorAction SilentlyContinue
+    if ($null -ne $lastHistory -and $lastHistory.Id -ne $Global:PromptLastHistoryId)
+    {
+        $Global:PromptLastHistoryId = $lastHistory.Id
+        if ($null -ne $lastHistory.StartExecutionTime -and $null -ne $lastHistory.EndExecutionTime)
+        {
+            $elapsed = [int][Math]::Floor(($lastHistory.EndExecutionTime - $lastHistory.StartExecutionTime).TotalSeconds)
+            if ($elapsed -ge 5)
+            {
+                if ($elapsed -lt 60)
+                {
+                    $durationText = "${elapsed}s"
+                }
+                elseif ($elapsed -lt 3600)
+                {
+                    $mins = [int][Math]::Floor($elapsed / 60)
+                    $secs = $elapsed % 60
+                    $durationText = if ($secs -gt 0) { "${mins}m${secs}s" } else { "${mins}m" }
+                }
+                else
+                {
+                    $hours = [int][Math]::Floor($elapsed / 3600)
+                    $mins = [int][Math]::Floor(($elapsed % 3600) / 60)
+                    $durationText = if ($mins -gt 0) { "${hours}h${mins}m" } else { "${hours}h" }
+                }
+            }
+        }
+    }
+    if (-not [string]::IsNullOrEmpty($durationText))
+    {
+        $promptLine += " ${magenta}${durationText}${reset}"
+    }
+
     if (Test-PromptRoot)
     {
         $promptSuffix = "${red}# ${reset}"
+    }
+    elseif (-not $origLastSuccess)
+    {
+        $promptSuffix = "${red}$ ${reset}"
     }
     else
     {

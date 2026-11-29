@@ -272,6 +272,88 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
             self.assertLessEqual(int(depth), 2)
             self.assertEqual(arguments, "rev-parse --abbrev-ref HEAD")
 
+    def test_prompts_resolve_detached_head_and_reflect_status_and_duration(self):
+        # Detached HEAD: exact tag takes precedence over @<short-sha>.
+        result = self.run_shell(r"""
+            set -e
+            cd "$HOME"
+            git init -q --template= -b main repo
+            cd repo
+            print seed >tracked
+            git add tracked
+            git -c user.name=Fixture -c user.email=fixture@test.local commit -qm seed
+            sha=$(git rev-parse --short HEAD)
+            git checkout -q --detach HEAD
+            source "$ROOT/symlinks/config/zsh/prompt.zsh"
+            print -r -- "ZSH_SHA=$(git_prompt_info)"
+            git tag v1.2.3
+            print -r -- "ZSH_TAG=$(git_prompt_info)"
+            print -r -- "EXPECT_SHA=$sha"
+        """)
+        lines = dict(line.split("=", 1) for line in result.stdout.splitlines())
+        self.assertEqual(lines["ZSH_SHA"], f" %F{{white}}@{lines['EXPECT_SHA']}%f")
+        self.assertEqual(lines["ZSH_TAG"], " %F{white}v1.2.3%f")
+
+        bash_result = self.run_shell(
+            r"""
+            set -e
+            cd "$HOME/repo"
+            source "$ROOT/symlinks/config/bash/prompt.bash"
+            printf 'BASH_TAG=%s\n' "$(__bash_git_prompt)"
+            git tag -d v1.2.3 >/dev/null
+            printf 'BASH_SHA=%s\n' "$(__bash_git_prompt)"
+            false || __bash_prompt_precmd
+            printf 'FAIL_COLOR=%q\n' "$_BASH_PROMPT_SIGIL_COLOR"
+            true && __bash_prompt_precmd
+            printf 'OK_COLOR=%q\n' "$_BASH_PROMPT_SIGIL_COLOR"
+            """,
+            shell="bash",
+        )
+        bash_lines = dict(line.split("=", 1) for line in bash_result.stdout.splitlines())
+        self.assertEqual(bash_lines["BASH_TAG"], " v1.2.3")
+        self.assertEqual(bash_lines["BASH_SHA"], f" @{lines['EXPECT_SHA']}")
+        self.assertIn("31m", bash_lines["FAIL_COLOR"])
+        if os.geteuid() != 0:
+            self.assertEqual(bash_lines["OK_COLOR"], "''")
+
+        # Zsh exit-status sigil color and >= 5s command duration formatting.
+        zsh_status = self.run_shell(r"""
+            source "$ROOT/symlinks/config/zsh/prompt.zsh"
+            _ZSH_PROMPT_CMD_START=$(( ${EPOCHSECONDS:-$SECONDS} - 125 ))
+            _zsh_prompt_precmd
+            print -r -- "DUR_125=$_ZSH_PROMPT_DURATION"
+            _zsh_prompt_precmd
+            print -r -- "DUR_CLEAR=$_ZSH_PROMPT_DURATION"
+            _ZSH_PROMPT_CMD_START=$(( ${EPOCHSECONDS:-$SECONDS} - 3 ))
+            _zsh_prompt_precmd
+            print -r -- "DUR_SHORT=$_ZSH_PROMPT_DURATION"
+            fail_line=$(false || print -Pr -- "${PROMPT}" | tail -n 1)
+            ok_line=$(true && print -Pr -- "${PROMPT}" | tail -n 1)
+            print -r -- "FAIL_LINE=${fail_line}"
+            print -r -- "OK_LINE=${ok_line}"
+        """)
+        zsh_map = dict(line.split("=", 1) for line in zsh_status.stdout.splitlines())
+        self.assertEqual(zsh_map["DUR_125"], " %F{magenta}2m5s%f")
+        self.assertEqual(zsh_map["DUR_CLEAR"], "")
+        self.assertEqual(zsh_map["DUR_SHORT"], "")
+        self.assertIn("\x1b[31m", zsh_map["FAIL_LINE"])
+        if os.geteuid() != 0:
+            self.assertNotIn("\x1b[31m", zsh_map["OK_LINE"])
+
+        # Bashrc registers __bash_prompt_precmd ahead of __bash_history_append.
+        bash_dir = self.home / ".config/bash"
+        bash_dir.mkdir(parents=True, exist_ok=True)
+        (bash_dir / "prompt.bash").symlink_to(ROOT / "symlinks/config/bash/prompt.bash")
+        bash_order = self.run_shell(
+            '. "$ROOT/symlinks/bashrc"\nprintf "%s\\n" "${PROMPT_COMMAND[@]}"\n',
+            shell="bash",
+            interactive=True,
+        )
+        hooks = bash_order.stdout.splitlines()
+        self.assertIn("__bash_prompt_precmd", hooks)
+        self.assertIn("__bash_history_append", hooks)
+        self.assertLess(hooks.index("__bash_prompt_precmd"), hooks.index("__bash_history_append"))
+
     def test_sudo_widget_preserves_command_and_adjusts_cursor(self):
         for buffer in ("echo fixture", "sudo echo fixture"):
             for cursor in (0, 2, 5, 8, len(buffer)):

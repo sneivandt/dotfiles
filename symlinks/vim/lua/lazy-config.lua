@@ -145,7 +145,12 @@ local plugins = {
         "python", "javascript", "typescript", "lua", "vim", "vimdoc",
         "rust", "go", "c", "cpp", "java", "haskell", "bash",
         "json", "yaml", "toml", "markdown", "markdown_inline",
+        "qmljs", "powershell", "dockerfile", "diff", "gitcommit",
       }
+      if vim.treesitter and vim.treesitter.language and vim.treesitter.language.register then
+        vim.treesitter.language.register("qmljs", "qml")
+        vim.treesitter.language.register("powershell", "ps1")
+      end
       vim.api.nvim_create_user_command("TSInstallConfigured", function()
         treesitter.install(parsers)
       end, { desc = "Install configured Tree-sitter parsers" })
@@ -157,6 +162,7 @@ local plugins = {
           "python", "javascript", "typescript", "lua", "vim", "vimdoc", "help",
           "rust", "go", "c", "cpp", "java", "haskell", "sh",
           "json", "yaml", "toml", "markdown",
+          "qml", "qmljs", "ps1", "dockerfile", "diff", "gitcommit",
         },
         callback = function(args)
           local started, message = pcall(vim.treesitter.start, args.buf)

@@ -648,3 +648,95 @@ class CompletionAndToolsTests(ShellConfigTestCase):
                     [line.split()[-1] for line in result.stdout.splitlines()],
                     ["backward-word", "forward-word", "kill-word"],
                 )
+
+    def test_tmux_status_indicators_passthrough_and_fzf_switcher(self):
+        if shutil.which("tmux") is None:
+                self.skipTest("tmux is not available")
+        command = [
+                "tmux",
+                "-S",
+                str(self.fixture / "tmux.sock"),
+                "-f",
+                str(ROOT / "symlinks/config/tmux/tmux.conf"),
+        ]
+        try:
+                subprocess.run(
+                    [*command, "new-session", "-d", "-s", "alpha", "-n", "editor", "sleep 60"],
+                    env=self.env,
+                    check=True,
+                    capture_output=True,
+                    timeout=10,
+                )
+                passthrough = subprocess.run(
+                    [*command, "show-options", "-gv", "allow-passthrough"],
+                    env=self.env,
+                    check=True,
+                    text=True,
+                    capture_output=True,
+                    timeout=10,
+                ).stdout.strip()
+                self.assertEqual(passthrough, "on")
+
+                status_left = subprocess.run(
+                    [*command, "show-options", "-gv", "status-left"],
+                    env=self.env,
+                    check=True,
+                    text=True,
+                    capture_output=True,
+                    timeout=10,
+                ).stdout
+                self.assertIn("#{?client_prefix,#e0af68,#7aa2f7}", status_left)
+
+                win_current = subprocess.run(
+                    [*command, "show-options", "-gwv", "window-status-current-format"],
+                    env=self.env,
+                    check=True,
+                    text=True,
+                    capture_output=True,
+                    timeout=10,
+                ).stdout
+                self.assertIn("window_zoomed_flag", win_current)
+                self.assertIn("[Z]", win_current)
+
+                prefix_f = subprocess.run(
+                    [*command, "list-keys", "-T", "prefix", "f"],
+                    env=self.env,
+                    check=True,
+                    text=True,
+                    capture_output=True,
+                    timeout=10,
+                ).stdout
+                self.assertIn("display-popup", prefix_f)
+                self.assertIn("choose-tree -Zw", prefix_f)
+        finally:
+                subprocess.run(
+                    [*command, "kill-server"],
+                    env=self.env,
+                    capture_output=True,
+                    timeout=10,
+                )
+
+    def test_delta_and_fzf_default_opts_use_tokyo_night_styling(self):
+        result = self.run_shell(
+                'fzf() { :; }\n. "$ROOT/symlinks/config/shell/profile.sh"\n'
+                'printf "%s\\n" "$FZF_DEFAULT_OPTS"\n',
+                shell="bash",
+        )
+        self.assertIn("--color=", result.stdout)
+        self.assertIn("#7aa2f7", result.stdout)
+        if shutil.which("delta") is not None:
+                diff = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n+new\n"
+                delta_env = {
+                    **self.env,
+                    "GIT_CONFIG_GLOBAL": str(ROOT / "symlinks/config/git/delta"),
+                }
+                rendered = subprocess.run(
+                    ["delta", "--paging=never"],
+                    input=diff,
+                    env=delta_env,
+                    text=True,
+                    capture_output=True,
+                    timeout=10,
+                )
+                self.assertEqual(rendered.returncode, 0, rendered.stderr)
+                self.assertIn("new", rendered.stdout)

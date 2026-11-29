@@ -79,7 +79,7 @@ if vim.fn.has("nvim-0.11") == 1 then
   vim.lsp.config = function(name, cfg) configured[name] = cfg end
   vim.lsp.enable = function(name) enabled[name] = true end
   vim.fn.executable = function(cmd)
-    return (cmd == "rust-analyzer" or cmd == "ruff") and 1 or 0
+    return (cmd == "rust-analyzer" or cmd == "ruff" or cmd == "taplo") and 1 or 0
   end
   vim.diagnostic.config = function(opts) diag_opts = opts end
 
@@ -90,26 +90,117 @@ if vim.fn.has("nvim-0.11") == 1 then
   vim.diagnostic.config = saved_diag_config
   assert(ok, "lsp.setup() failed: " .. tostring(err))
 
-  for _, server in ipairs({ "rust_analyzer", "gopls", "lua_ls", "ruff", "basedpyright", "qmlls" }) do
+  for _, server in ipairs({
+    "rust_analyzer",
+    "gopls",
+    "lua_ls",
+    "ruff",
+    "basedpyright",
+    "qmlls",
+    "bashls",
+    "taplo",
+    "jsonls",
+    "yamlls",
+    "ts_ls",
+  }) do
     assert(configured[server] ~= nil, "Missing LSP server config: " .. server)
   end
   assert(configured.rust_analyzer.settings["rust-analyzer"].check.command == "clippy",
     "rust-analyzer must use clippy")
-  assert(enabled.rust_analyzer and enabled.ruff, "Available LSP executables must be enabled")
-  assert(not enabled.gopls and not enabled.lua_ls and not enabled.basedpyright and not enabled.qmlls,
-    "Missing LSP executables must not be enabled")
+  assert(configured.yamlls.settings.redhat.telemetry.enabled == false,
+    "yamlls must disable telemetry")
+  assert(enabled.rust_analyzer and enabled.ruff and enabled.taplo,
+    "Available LSP executables must be enabled")
+  for _, absent in ipairs({
+    "gopls",
+    "lua_ls",
+    "basedpyright",
+    "qmlls",
+    "bashls",
+    "jsonls",
+    "yamlls",
+    "ts_ls",
+  }) do
+    assert(not enabled[absent], "Missing LSP executable must not be enabled: " .. absent)
+  end
   assert(diag_opts and diag_opts.severity_sort == true, "Diagnostics must sort by severity")
   assert(diag_opts.signs.text[vim.diagnostic.severity.ERROR] == "E", "Diagnostic signs must use ASCII")
 
   local lsp_autocmds = vim.api.nvim_get_autocmds({ group = "DotfilesLsp", event = "LspAttach" })
   assert(#lsp_autocmds == 1, "LspAttach autocmd must be registered once")
   vim.g.mapleader = ","
+
+  -- Attach a client supporting completion and inlay hints on a fresh buffer.
+  vim.cmd("enew")
   local buf = vim.api.nvim_get_current_buf()
-  lsp_autocmds[1].callback({ buf = buf })
-  local gd_map = vim.fn.maparg("gd", "n", false, true)
-  assert(gd_map.buffer == 1 and type(gd_map.callback) == "function", "LspAttach must bind gd")
-  local fmt_map = vim.fn.maparg(",lf", "n", false, true)
-  assert(fmt_map.buffer == 1 and type(fmt_map.callback) == "function", "LspAttach must bind ,lf")
+  local completion_calls = {}
+  local inlay_state = false
+  local saved_get_client = vim.lsp.get_client_by_id
+  local saved_completion = vim.lsp.completion
+  local saved_inlay = vim.lsp.inlay_hint
+  local full_client = {
+    id = 42,
+    supports_method = function(_, method)
+      return method == "textDocument/completion" or method == "textDocument/inlayHint"
+    end,
+  }
+  local minimal_client = {
+    id = 43,
+    supports_method = function() return false end,
+  }
+  vim.lsp.get_client_by_id = function(id)
+    if id == 42 then return full_client end
+    if id == 43 then return minimal_client end
+    return nil
+  end
+  vim.lsp.completion = {
+    enable = function(enable, client_id, bufnr, opts)
+      completion_calls[#completion_calls + 1] = { enable, client_id, bufnr, opts }
+    end,
+    get = function() end,
+  }
+  vim.lsp.inlay_hint = {
+    is_enabled = function() return inlay_state end,
+    enable = function(enable) inlay_state = enable end,
+  }
+
+  local attach_ok, attach_err = pcall(function()
+    lsp_autocmds[1].callback({ buf = buf, data = { client_id = 42 } })
+    for _, lhs in ipairs({ "gd", ",lf", ",d", ",q", ",lh" }) do
+      local map = vim.fn.maparg(lhs, "n", false, true)
+      assert(map.buffer == 1 and type(map.callback) == "function",
+        "LspAttach must bind " .. lhs)
+    end
+    local cspace = vim.fn.maparg("<C-Space>", "i", false, true)
+    assert(cspace.buffer == 1 and type(cspace.callback) == "function",
+      "LspAttach must bind <C-Space> when completion is supported")
+    assert(#completion_calls == 1
+      and completion_calls[1][1] == true
+      and completion_calls[1][2] == 42
+      and completion_calls[1][3] == buf
+      and completion_calls[1][4].autotrigger == true,
+      "LspAttach must enable native LSP completion with autotrigger")
+
+    local lh_map = vim.fn.maparg(",lh", "n", false, true)
+    lh_map.callback()
+    assert(inlay_state == true, ",lh must enable inlay hints")
+    lh_map.callback()
+    assert(inlay_state == false, ",lh must toggle inlay hints off")
+
+    -- A client without completion or inlayHint support must not bind optional mappings.
+    vim.cmd("enew")
+    local minimal_buf = vim.api.nvim_get_current_buf()
+    lsp_autocmds[1].callback({ buf = minimal_buf, data = { client_id = 43 } })
+    assert(#completion_calls == 1, "Unsupported client must not enable completion")
+    assert(vim.fn.maparg(",lh", "n", false, true).buffer == nil,
+      "Unsupported client must not bind ,lh")
+    assert(vim.fn.maparg("<C-Space>", "i", false, true).buffer == nil,
+      "Unsupported client must not bind <C-Space>")
+  end)
+  vim.lsp.get_client_by_id = saved_get_client
+  vim.lsp.completion = saved_completion
+  vim.lsp.inlay_hint = saved_inlay
+  assert(attach_ok, "LspAttach checks failed: " .. tostring(attach_err))
 end
 
 local ibl_spec

@@ -45,6 +45,15 @@ call assert_equal(7, &l:foldlevel, 'Unrelated local folding preferences survive'
 call assert_equal(1, &g:list, 'Global whitespace remains unchanged')
 call assert_equal(4, &g:foldlevel, 'Global folding remains unchanged')
 
+" Four-space indentation overrides match .editorconfig for languages edited in this repo.
+for ft in ['rust', 'qml', 'qmljs', 'ps1', 'python']
+  enew
+  execute 'setfiletype ' . ft
+  call assert_equal(4, &l:shiftwidth, ft . ' uses 4-space shiftwidth')
+  call assert_equal(4, &l:tabstop, ft . ' uses 4-space tabstop')
+  call assert_equal(4, &l:softtabstop, ft . ' uses 4-space softtabstop')
+endfor
+
 " Fold labels count all lines and fit display columns rather than UTF-8 bytes.
 set encoding=utf-8
 enew

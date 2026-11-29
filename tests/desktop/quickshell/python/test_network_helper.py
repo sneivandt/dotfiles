@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 QUICKSHELL_DIR = Path(__file__).resolve().parents[4] / "symlinks/config/quickshell/helpers"
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(QUICKSHELL_DIR))
 
 import network_helper as network

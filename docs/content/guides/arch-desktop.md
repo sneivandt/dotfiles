@@ -134,10 +134,10 @@ dedicated launcher script whose failures appear in both its tooltip and log.
 
 ### Markets
 
-The Markets menu fetches quotes at startup and every five minutes, plus on
-demand via its refresh button. If a fetch fails for a symbol, the menu keeps
-the last good quote and timestamp and marks it stale instead of blanking out
-everything. Defaults live in
+The Markets menu fetches quotes when opened and refreshes every five minutes
+while it remains open, plus on demand via its refresh button. If a fetch fails
+for a symbol, the menu keeps the last good quote and timestamp and marks it
+stale instead of blanking out everything. Defaults live in
 [stocks.py](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/quickshell/helpers/stocks.py);
 override the tracked list locally in `~/.config/quickshell-stocks.json` (or the
 file named by `DOTFILES_STOCKS_CONFIG`) using a JSON array (or `{"quotes": [...]}`)

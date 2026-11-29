@@ -13,7 +13,10 @@ check(vim.fn.maparg("<C-e>", "n") == ":NvimTreeToggle<CR>", "Plugin mapping must
 check(vim.fn.maparg("<BS>", "n") == ":<C-U>TmuxNavigateLeft<CR>", "Neovim must override shared navigation")
 
 if vim.fn.has("nvim-0.11") == 1 then
-  check(vim.tbl_contains(vim.opt.completeopt:get(), "fuzzy"), "Fuzzy completion must be enabled")
+  local completeopt = vim.opt.completeopt:get()
+  check(vim.tbl_contains(completeopt, "menuone"), "menuone completion must be enabled")
+  check(vim.tbl_contains(completeopt, "noselect"), "noselect completion must be enabled")
+  check(vim.tbl_contains(completeopt, "fuzzy"), "Fuzzy completion must be enabled")
 end
 if vim.fn.has("nvim-0.12") == 1 then
   check(vim.tbl_contains(vim.opt.completeopt:get(), "nearest"), "Nearby completion must be enabled")

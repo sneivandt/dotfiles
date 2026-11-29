@@ -24,6 +24,9 @@ import sys
 
 import tomllib
 
+sys.dont_write_bytecode = True
+os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
+
 CARGO_PROFILE = "ci"
 
 LINUX_DEFAULT_STAGES = (
@@ -179,6 +182,7 @@ class Runner:
         env: dict[str, str] | None = None,
     ) -> str:
         run_env = (os.environ if env is None else env).copy()
+        run_env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
         if self.strict:
             run_env["DOTFILES_CHECK_STRICT"] = "1"
         try:

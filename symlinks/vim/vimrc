@@ -188,7 +188,13 @@ noremap <leader>w :set wrap!<cr>
 noremap <leader>r :%s/\<<c-r><c-w>\>/<c-r><c-w>/g<left><left>
 
 " Search for a string in the current directory
-noremap <leader>g :vimgrep //j ** <bar> cw<left><left><left><left><left><left><left><left><left><left>
+if executable('rg')
+  set grepprg=rg\ --vimgrep\ --smart-case\ --hidden\ --glob\ '!.git/*'
+  set grepformat=%f:%l:%c:%m,%f:%l:%m
+  noremap <leader>g :silent grep! '' <bar> cw<left><left><left><left><left><left>
+else
+  noremap <leader>g :vimgrep //j ** <bar> cw<left><left><left><left><left><left><left><left><left><left>
+endif
 
 " Jump to matching element
 nmap <tab> %
@@ -264,7 +270,7 @@ augroup END
 " Indentation overrides for 4-space languages
 augroup FiletypeIndent
   autocmd!
-  autocmd FileType c,cpp,haskell,java,python setlocal sw=4 ts=4 sts=4
+  autocmd FileType c,cpp,haskell,java,ps1,python,qml,qmljs,rust setlocal sw=4 ts=4 sts=4
 augroup END
 
 "}}}

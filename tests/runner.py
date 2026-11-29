@@ -16,6 +16,9 @@ import unittest
 if TYPE_CHECKING:
     from pathlib import Path
 
+sys.dont_write_bytecode = True
+os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
+
 
 def is_strict(explicit: bool | None = None) -> bool:
     """Return whether skipped tests should fail the run."""

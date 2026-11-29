@@ -60,6 +60,36 @@ function M.servers()
       filetypes = { "qml", "qmljs" },
       root_markers = { ".qmlls.ini", "shell.qml", ".git" },
     },
+    bashls = {
+      cmd = { "bash-language-server", "start" },
+      filetypes = { "bash", "sh" },
+      root_markers = { ".git" },
+    },
+    taplo = {
+      cmd = { "taplo", "lsp", "stdio" },
+      filetypes = { "toml" },
+      root_markers = { ".taplo.toml", "taplo.toml", ".git" },
+    },
+    jsonls = {
+      cmd = { "vscode-json-language-server", "--stdio" },
+      filetypes = { "json", "jsonc" },
+      root_markers = { ".git" },
+    },
+    yamlls = {
+      cmd = { "yaml-language-server", "--stdio" },
+      filetypes = { "yaml", "yaml.docker-compose", "yaml.gitlab" },
+      root_markers = { ".git" },
+      settings = {
+        redhat = {
+          telemetry = { enabled = false },
+        },
+      },
+    },
+    ts_ls = {
+      cmd = { "typescript-language-server", "--stdio" },
+      filetypes = { "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      root_markers = { "tsconfig.json", "jsconfig.json", "package.json", ".git" },
+    },
   }
 end
 
@@ -88,11 +118,32 @@ function M.setup()
   vim.api.nvim_create_autocmd("LspAttach", {
     group = group,
     callback = function(args)
-      local opts = { buffer = args.buf }
+      local buf = args.buf
+      local opts = { buffer = buf }
       vim.keymap.set("n", "gd", vim.lsp.buf.definition, opts)
       vim.keymap.set("n", "<leader>lf", function()
         vim.lsp.buf.format({ async = true })
       end, opts)
+      vim.keymap.set("n", "<leader>d", vim.diagnostic.open_float, opts)
+      vim.keymap.set("n", "<leader>q", vim.diagnostic.setloclist, opts)
+
+      local client_id = args.data and args.data.client_id
+      local client = client_id and vim.lsp.get_client_by_id(client_id)
+      if not client then
+        return
+      end
+
+      if vim.lsp.completion and client:supports_method("textDocument/completion", buf) then
+        vim.lsp.completion.enable(true, client.id, buf, { autotrigger = true })
+        vim.keymap.set("i", "<C-Space>", vim.lsp.completion.get, opts)
+      end
+
+      if vim.lsp.inlay_hint and client:supports_method("textDocument/inlayHint", buf) then
+        vim.keymap.set("n", "<leader>lh", function()
+          local enabled = vim.lsp.inlay_hint.is_enabled({ bufnr = buf })
+          vim.lsp.inlay_hint.enable(not enabled, { bufnr = buf })
+        end, opts)
+      end
     end,
   })
 

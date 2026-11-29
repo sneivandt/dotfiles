@@ -1,9 +1,9 @@
 " Neovim-specific configuration
 " This file is sourced after the main vimrc
 
-" Built-in completion: fuzzy candidates, with nearby matches first.
+" Built-in completion: show single matches without auto-inserting, fuzzy candidates, nearby first.
 if has('nvim-0.11')
-  set completeopt+=fuzzy
+  set completeopt+=menuone,noselect,fuzzy
 endif
 if has('nvim-0.12')
   set completeopt+=nearest

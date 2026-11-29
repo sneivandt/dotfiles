@@ -527,6 +527,66 @@ class VimConfigTests(unittest.TestCase):
     def test_neovim_filetype_options(self):
         self.check_filetype_options("nvim")
 
+    def check_grep_configuration(self, editor):
+        executable = shutil.which(editor)
+        if executable is None:
+            self.skipTest(f"{editor} is not available")
+        for with_rg in (True, False):
+            with (
+                self.subTest(with_rg=with_rg),
+                tempfile.TemporaryDirectory(prefix=".vim-grep-test-", dir=Path.cwd()) as directory,
+            ):
+                root = Path(directory)
+                fake_bin = root / "bin"
+                fake_bin.mkdir()
+                if with_rg:
+                    fake_rg = fake_bin / "rg"
+                    fake_rg.write_text("#!/bin/sh\nprintf 'sample.txt:1:5:hello target\\n'\n")
+                    fake_rg.chmod(0o755)
+                home = root / "home"
+                home.mkdir()
+                env = {
+                    "PATH": str(fake_bin),
+                    "LC_ALL": "C.UTF-8",
+                    "HOME": str(home),
+                    "TMPDIR": str(root),
+                    "DOTFILES_VIM_CONFIG": str(CONFIG / "vimrc"),
+                }
+                base = [executable, "-u", "NONE", "-i", "NONE", "-n", "--noplugin"]
+                base += ["--headless"] if editor == "nvim" else ["-N", "-es"]
+                if with_rg:
+                    # Include /bin so /bin/sh runs the fake rg; fake_bin precedes /bin.
+                    env["PATH"] = f"{fake_bin}{os.pathsep}/bin"
+                    checks = [
+                        "execute 'source ' . fnameescape($DOTFILES_VIM_CONFIG)",
+                        "if &grepprg !~# '^rg --vimgrep' | cquit | endif",
+                        "if maparg(',g', 'n') !~# '^:silent grep!' | cquit | endif",
+                        "silent grep! 'target'",
+                        "if len(getqflist()) != 1 || getqflist()[0].lnum != 1 "
+                        "|| getqflist()[0].col != 5 | cquit | endif",
+                    ]
+                else:
+                    checks = [
+                        "execute 'source ' . fnameescape($DOTFILES_VIM_CONFIG)",
+                        "if maparg(',g', 'n') !~# '^:vimgrep ' | cquit | endif",
+                    ]
+                args = [arg for cmd in checks for arg in ("-c", cmd)]
+                result = subprocess.run(
+                    base + args + ["-c", "qa!"],
+                    cwd=root,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_vim_grep_configuration(self):
+        self.check_grep_configuration("vim")
+
+    def test_neovim_grep_configuration(self):
+        self.check_grep_configuration("nvim")
+
     def test_neovim_startup_and_terminal_navigation(self):
         executable = shutil.which("nvim")
         if executable is None:

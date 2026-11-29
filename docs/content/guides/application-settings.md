@@ -308,12 +308,18 @@ Use `:Lazy` to inspect plugin status and errors, `:Lazy update` to bump
 revisions, and `:Lazy sync` to install missing plugins and prune unused ones.
 Review `git diff` afterward since updates can modify `lazy-lock.json`. Keep
 plugin-only configuration on the Neovim path so plain Vim continues to start
-cleanly on its own. Neovim 0.11+ enables fuzzy insert completion and registers
-native LSP configurations (`rust-analyzer` with Clippy, `gopls`,
-`lua-language-server`, `ruff`, `basedpyright`, and `qmlls`) for whichever
-language servers are already on `PATH`, adding `gd` (go to definition) and
-`,lf` (format) on attach alongside Neovim's built-in `gr*` mappings. Neovim
-0.12+ adds proximity ranking plus `,u` for the built-in undo tree.
+cleanly on its own. Neovim 0.11+ configures built-in completion
+(`menuone,noselect,fuzzy`) and registers native LSP configurations
+(`rust-analyzer` with Clippy, `gopls`, `lua-language-server`, `ruff`,
+`basedpyright`, `qmlls`, `bash-language-server`, `taplo`,
+`vscode-json-language-server`, `yaml-language-server`, and
+`typescript-language-server`) for whichever language servers are already on
+`PATH`. On attach, it binds `gd` (go to definition), `,lf` (format), `,d`
+(diagnostic float), and `,q` (buffer diagnostic list) alongside Neovim's
+built-in `gr*` mappings, enables native LSP completion (`Ctrl-Space` and
+auto-trigger) when supported, and binds `,lh` to toggle inlay hints when the
+server supports them. Neovim 0.12+ adds proximity ranking plus `,u` for the
+built-in undo tree.
 
 When a plugin errors out, check `:messages`, `:Lazy`, the failing Git command,
 and the plugin's locked revision rather than wiping the entire plugin tree. If

@@ -3,19 +3,35 @@ title: Arch desktop
 description: Understand the Hyprland session, Quickshell bar, desktop services, appearance, shortcuts, and screen locking.
 ---
 
+<script setup>
+import workspaceScreenshot from "../assets/arch-desktop-workspace.png";
+</script>
+
 # Arch desktop
 
 The `desktop` profile builds a Wayland workstation on Arch Linux around
 Hyprland (configured in Lua) and a custom Quickshell bar with popups for
 workspaces, network, media, volume, markets, calendar, and power controls.
-Sessions launch through UWSM on `tty1`, background daemons run as systemd user
-services instead of `exec-once` commands, and Tokyo Night styling carries
-across GTK, Qt/Kvantum, Mako notifications, Fuzzel, Hyprlock, and Thunar.
+Sessions launch through UWSM on `tty1`, and systemd user services run the
+background daemons. The desktop uses Tokyo Night colors for Hyprland,
+Quickshell, GTK apps such as Thunar, notifications, the launcher, and the
+lock screen. Qt Widgets apps use KvArcDark through Kvantum by default.
 
 Choose `desktop` in [Getting started](getting-started.md) to install it, or
 browse the [everyday shortcuts](#everyday-shortcuts),
 [customization files](#where-to-customize), and
 [session layout](#session-and-services) directly.
+
+<figure>
+  <a :href="workspaceScreenshot" aria-label="Open the full-size Hyprland workspace screenshot">
+    <img :src="workspaceScreenshot" alt="Three tiled windows beneath the Quickshell bar" width="1920" height="1080">
+  </a>
+  <figcaption>
+    <p>The docs, a Codex CLI demo conversation, and sample update output are
+    tiled on workspace 1. The dot beside the active workspace in the bar
+    marks workspace 2. Select the screenshot to view it full size.</p>
+  </figcaption>
+</figure>
 
 ## Start the desktop
 
@@ -102,7 +118,9 @@ separate DDC/CI setup unless their driver exposes a standard backlight device.
 
 Click a workspace on the left to switch to it. The controls on the right
 include network, media, volume, [Markets](#markets), battery status when
-available, and a calendar under the clock.
+available, and the clock. Click the clock to open the calendar.
+
+![Quickshell calendar open below the bar clock, showing the current month and highlighting the selected day.](../assets/arch-desktop-calendar.png)
 
 - **Network:** Open the menu to choose a saved network, enter a Wi-Fi
   password, or disconnect from Wi-Fi. Right-click for the connection editor,

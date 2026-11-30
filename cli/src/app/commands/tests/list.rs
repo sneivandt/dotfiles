@@ -42,7 +42,6 @@ fn discovery_filters_only_proven_inapplicability() {
             "vscode-extensions",
             "agent-settings",
             "symlinks",
-            "git",
             "symlink-sources",
         ] {
             assert!(
@@ -53,6 +52,7 @@ fn discovery_filters_only_proven_inapplicability() {
         for selector in [
             "agent-packages",
             "repository",
+            "git",
             "git-hooks",
             "launcher",
             "path",

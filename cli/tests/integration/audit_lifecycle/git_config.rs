@@ -1,5 +1,56 @@
 use super::*;
 
+#[cfg(unix)]
+#[test]
+fn global_git_update_creates_local_config_without_writing_through_xdg_symlink() {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    let repo = common::IntegrationTestContext::new();
+    let cli = LifecycleCli::new(repo.root_path());
+    let home = cli.home.path();
+    let local_config = home.join(".gitconfig");
+    let xdg = home.join(".config");
+    let xdg_config = xdg.join("git/config");
+    let shared_config = repo.root_path().join("shared.gitconfig");
+    let shared_contents = "[core]\n editor = vim\n";
+    std::fs::write(&shared_config, shared_contents).unwrap();
+    std::fs::create_dir_all(xdg.join("git")).unwrap();
+    symlink(&shared_config, &xdg_config).unwrap();
+
+    let update = || {
+        let mut command = cli.command(None, "update", "git");
+        command
+            .env_remove("GIT_CONFIG_GLOBAL")
+            .env("XDG_CONFIG_HOME", &xdg);
+        command
+    };
+    let preview = output(update().arg("--dry-run"), true);
+    assert!(
+        preview.contains("create") && preview.contains(".gitconfig"),
+        "{preview}"
+    );
+    assert!(!local_config.exists());
+
+    output(&mut update(), true);
+    let metadata = local_config.symlink_metadata().unwrap();
+    assert!(metadata.is_file());
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+    assert_eq!(std::fs::read(&local_config).unwrap(), b"");
+
+    let personal_contents = "[core]\n editor = nano\n";
+    std::fs::write(&local_config, personal_contents).unwrap();
+    output(&mut update(), true);
+    assert_eq!(
+        std::fs::read_to_string(&local_config).unwrap(),
+        personal_contents
+    );
+    assert_eq!(std::fs::read_link(&xdg_config).unwrap(), shared_config);
+    assert_eq!(
+        std::fs::read_to_string(&shared_config).unwrap(),
+        shared_contents
+    );
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn rewriting_global_git_config_preserves_linux_access_metadata() {

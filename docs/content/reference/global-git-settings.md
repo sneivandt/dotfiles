@@ -14,17 +14,19 @@ installing this repository's Git hooks.
 |---|---|
 | Selector | `git` |
 | Commands | `update` |
-| Availability | Configured values |
+| Availability | All platforms |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | None |
 | Implementation | [git/git_config.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/git/git_config.rs) |
 
 ## What it does
 
-Applies values from `conf/git-config.toml` to **global** Git configuration (set
-`GIT_CONFIG_GLOBAL` to target a different file). By default it writes to the user's
-`.gitconfig` rather than the shared `~/.config/git/config` linked from the checkout,
-updating repeated occurrences of managed keys without touching unrelated entries.
+Creates a regular `~/.gitconfig` when it is missing and applies values from
+`conf/git-config.toml` there. This gives tools such as GitHub CLI a machine-local
+file for settings they add, including HTTPS credential helpers. The shared
+`~/.config/git/config` remains linked from the checkout. Set `GIT_CONFIG_GLOBAL`
+to apply configured values to a different file.
+The task updates repeated occurrences of managed keys and preserves unrelated entries.
 Profile and overlay selections stay in repository-local configuration.
 
 Each update publishes the selected settings together, so if staging one setting fails,
@@ -35,8 +37,9 @@ creating new config files as owner-only. Dotfiles honors Git's `.lock` file: if 
 process holds it, wait for it to finish and retry, and investigate any stale lock before
 removing it.
 
-When no active Git settings are declared, the task reports not applicable and leaves
-the global config untouched.
+When no active Git settings are declared, the task creates an empty
+`~/.gitconfig` if needed. With `GIT_CONFIG_GLOBAL` set, an empty settings list
+leaves the selected file untouched.
 
 ## Configuration
 
@@ -74,7 +77,7 @@ multivalue settings, and supported keys.
 
 ## Preview and apply
 
-Preview the global keys that need changing:
+Preview file creation and the global keys that need changing:
 
 ```sh
 dotfiles update --only git --dry-run

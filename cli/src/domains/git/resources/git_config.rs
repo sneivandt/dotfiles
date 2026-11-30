@@ -298,6 +298,14 @@ impl GitConfigPlan {
         &self.changed
     }
 
+    pub(crate) const fn creates_file(&self) -> bool {
+        self.before.is_none()
+    }
+
+    pub(crate) const fn has_changes(&self) -> bool {
+        self.creates_file() || !self.changed.is_empty()
+    }
+
     fn ensure_current(&self, configured: &Path) -> Result<()> {
         anyhow::ensure!(
             resolve_config(configured)? == self.path
@@ -308,7 +316,7 @@ impl GitConfigPlan {
     }
 
     pub(crate) fn apply(&self, configured: &Path) -> Result<ResourceChange> {
-        if self.changed.is_empty() {
+        if !self.has_changes() {
             return Ok(ResourceChange::AlreadyCorrect);
         }
         let path = &self.path;

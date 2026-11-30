@@ -57,16 +57,17 @@ impl Task for ConfigureGit {
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
         let settings = self.config.get();
-        if settings.is_empty() {
+        let global_override = ctx.env().var_os("GIT_CONFIG_GLOBAL");
+        if settings.is_empty() && (self.config_path.is_some() || global_override.is_some()) {
             return Ok(TaskResult::NotApplicable("no Git settings".into()));
         }
         let config_path = self.config_path.clone().map_or_else(
             || {
-                if let Some(path) = ctx.env().var_os("GIT_CONFIG_GLOBAL") {
+                if let Some(path) = global_override {
                     anyhow::ensure!(!path.is_empty(), "GIT_CONFIG_GLOBAL is empty");
                     return Ok(std::path::absolute(path)?);
                 }
-                Ok(global_config_path(git2::Config::find_global(), ctx.home())?)
+                Ok(ctx.home().join(".gitconfig"))
             },
             Ok,
         )?;
@@ -80,7 +81,7 @@ impl Task for ConfigureGit {
         };
         let result = process_operation(ctx, &operation)?;
         if matches!(result, TaskResult::Ok) {
-            return operation.report(ctx, &[], ctx.dry_run());
+            return operation.report(ctx, &[], false, ctx.dry_run());
         }
         Ok(result)
     }
@@ -96,8 +97,15 @@ impl ConfigureGitFile {
         &self,
         ctx: &Context,
         changed: &[GitConfigResource],
+        creates_file: bool,
         dry_run: bool,
     ) -> Result<TaskResult> {
+        if creates_file && changed.is_empty() {
+            let subject = self.path.display().to_string();
+            ctx.log()
+                .action("create", &subject, dry_run, &format!("create {subject}"));
+            return Ok(TaskStats::from_counts(1, 0, 0, 0).finish());
+        }
         for setting in changed {
             let subject = setting.description();
             ctx.log().action(
@@ -131,63 +139,26 @@ impl Operation for ConfigureGitFile {
                 ctx.debug_fmt(|| format!("ok {}", setting.description()));
             }
         }
-        if plan.changed().is_empty() {
-            Ok(OperationState::Complete)
-        } else {
+        if plan.has_changes() {
             Ok(OperationState::needs_run(plan))
+        } else {
+            Ok(OperationState::Complete)
         }
     }
 
     fn preview(&self, ctx: &Context, plan: &Self::Plan) -> Result<TaskResult> {
-        self.report(ctx, plan.changed(), true)
+        self.report(ctx, plan.changed(), plan.creates_file(), true)
     }
 
     fn apply(&self, ctx: &Context, plan: &Self::Plan) -> Result<TaskResult> {
         plan.apply(&self.path)?;
-        self.report(ctx, plan.changed(), false)
-    }
-}
-
-fn global_config_path(
-    found: Result<PathBuf, git2::Error>,
-    home: &std::path::Path,
-) -> Result<PathBuf, git2::Error> {
-    match found {
-        Ok(path) => Ok(path),
-        Err(error) if error.code() == git2::ErrorCode::NotFound => Ok(home.join(".gitconfig")),
-        Err(error) => Err(error),
+        self.report(ctx, plan.changed(), plan.creates_file(), false)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn global_config_lookup_preserves_operational_errors_instead_of_using_fallback() {
-        let home = std::path::Path::new("fixture-home");
-        let existing = PathBuf::from("existing-config");
-        assert_eq!(
-            global_config_path(Ok(existing.clone()), home).unwrap(),
-            existing
-        );
-        for code in [
-            git2::ErrorCode::NotFound,
-            git2::ErrorCode::Locked,
-            git2::ErrorCode::GenericError,
-        ] {
-            let failure =
-                git2::Error::new(code, git2::ErrorClass::Config, "fixture lookup failure");
-            let result = global_config_path(Err(failure), home);
-            if code == git2::ErrorCode::NotFound {
-                assert_eq!(result.unwrap(), home.join(".gitconfig"));
-            } else {
-                let error = result.unwrap_err();
-                assert_eq!(error.code(), code);
-                assert!(error.message().contains("fixture lookup failure"));
-            }
-        }
-    }
 
     #[test]
     fn configure_git_declares_access_claim_and_logs_only_unchanged_settings_as_ok() {
@@ -240,7 +211,7 @@ mod tests {
             ],
         };
         let reported = stats_op
-            .report(&ctx, &stats_op.settings[..1], false)
+            .report(&ctx, &stats_op.settings[..1], false, false)
             .unwrap();
         let report_stats = crate::test_helpers::task_batch(&reported);
         assert_eq!(report_stats.changed_count(), 1);

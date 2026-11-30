@@ -30,7 +30,7 @@ fn standard_empty_summary_limits_its_claim_to_tasks() {
 }
 
 #[test]
-fn current_only_summary_is_bold_without_a_contradictory_no_changes_label() {
+fn current_only_summary_dims_the_unchanged_count() {
     for (count, text) in [(1, "1 unchanged"), (17, "17 unchanged")] {
         for ansi in [false, true] {
             let style = StyleChoice::auto(ansi, false);
@@ -40,7 +40,7 @@ fn current_only_summary_is_bold_without_a_contradictory_no_changes_label() {
                     "{} {} {} {} {}",
                     style.paint(crate::infra::logging::style::TextStyle::Dim, "Tasks"),
                     style.paint(crate::infra::logging::style::TextStyle::Dim, "·"),
-                    style.paint(crate::infra::logging::style::TextStyle::Bold, text),
+                    style.paint(crate::infra::logging::style::TextStyle::Dim, text),
                     style.paint(crate::infra::logging::style::TextStyle::Dim, "·"),
                     style.paint(crate::infra::logging::style::TextStyle::Dim, "3.4s"),
                 )]

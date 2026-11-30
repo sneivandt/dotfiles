@@ -99,13 +99,12 @@ pub(super) fn format_summary_counts(
                 continue;
             }
             let text = format!("{count} {label}");
-            parts.push(if parts.is_empty() && matches!(color, TextStyle::Dim) {
-                style.bold(&text)
-            } else if emphasize || parts.is_empty() {
+            let styled = if (emphasize || parts.is_empty()) && color != TextStyle::Dim {
                 style.paint_bold(color, &text)
             } else {
                 style.paint(color, &text)
-            });
+            };
+            parts.push(styled);
         }
     }
     if parts.get(counts_start).is_some() {

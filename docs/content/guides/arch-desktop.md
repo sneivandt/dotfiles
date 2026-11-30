@@ -53,6 +53,11 @@ than adding another autostart command.
 [binds.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/conf/binds.lua)
 for the complete mapping.
 
+ChatGPT uses native Wayland through `~/.config/chatgpt-flags.conf`. The packaged
+launcher reads this file whether you open ChatGPT from the app menu, with
+Super+C, or by running `chatgpt`. The setting takes effect after the previous
+app process has fully exited.
+
 | Shortcut | Action |
 |---|---|
 | Super + Return | Open Alacritty |

@@ -65,6 +65,7 @@ symlinks = [
 [arch-desktop]
 symlinks = [
   "config/alacritty/alacritty.toml",
+  "config/chatgpt-flags.conf",
   "config/chromium-flags.conf",
   "config/fuzzel/fuzzel.ini",
   "config/fontconfig/fonts.conf",

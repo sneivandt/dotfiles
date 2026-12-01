@@ -23,13 +23,48 @@ pub(crate) fn apply_task_filters<'a>(
         .chain(additional_known_tasks)
         .map(Box::as_ref)
         .collect();
-    let selected = selected_task_ids(&known_task_refs, only, skip, with_dependencies)?;
+    let selected = select_filtered_ids(&known_task_refs, only, skip, with_dependencies, log)?;
+    Ok(known_task_refs
+        .into_iter()
+        .filter(|task| selected.contains(&task.task_id()))
+        .collect())
+}
+
+/// Validate task selectors, then return the owned tasks that survive them.
+pub(crate) fn filter_owned_tasks(
+    all_tasks: Vec<Box<dyn Task>>,
+    additional_known_tasks: Vec<Box<dyn Task>>,
+    only: &[String],
+    skip: &[String],
+    with_dependencies: bool,
+    log: &Logger,
+) -> Result<Vec<Box<dyn Task>>> {
+    let mut known: Vec<Box<dyn Task>> =
+        Vec::with_capacity(all_tasks.len() + additional_known_tasks.len());
+    known.extend(all_tasks);
+    known.extend(additional_known_tasks);
+    let selected = {
+        let refs: Vec<&dyn Task> = known.iter().map(Box::as_ref).collect();
+        select_filtered_ids(&refs, only, skip, with_dependencies, log)?
+    };
+    known.retain(|task| selected.contains(&task.task_id()));
+    Ok(known)
+}
+
+fn select_filtered_ids(
+    known_task_refs: &[&dyn Task],
+    only: &[String],
+    skip: &[String],
+    with_dependencies: bool,
+    log: &Logger,
+) -> Result<HashSet<TaskId>> {
+    let selected = selected_task_ids(known_task_refs, only, skip, with_dependencies)?;
     let filtered: Vec<&dyn Task> = known_task_refs
         .iter()
         .copied()
         .filter(|task| selected.contains(&task.task_id()))
         .collect();
-    let omitted_dependencies = omitted_blocking_dependencies(&known_task_refs, &filtered);
+    let omitted_dependencies = omitted_blocking_dependencies(known_task_refs, &filtered);
 
     if !log.is_verbose() && !omitted_dependencies.is_empty() {
         log.separate_from_startup();
@@ -45,7 +80,7 @@ pub(crate) fn apply_task_filters<'a>(
         log.debug(format!("selected tasks: {}", names.join(", ")));
     }
 
-    Ok(filtered)
+    Ok(selected)
 }
 
 /// Resolve the same selector set used by executing commands, without logging.

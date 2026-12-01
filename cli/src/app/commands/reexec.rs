@@ -12,8 +12,6 @@ use crate::infra::logging::OutputExt as _;
 pub(super) const REEXEC_GUARD_VAR: &str = "DOTFILES_REEXEC_GUARD";
 /// Environment variable set when self-update replaced the running binary.
 pub(super) const SELF_UPDATE_REEXEC_GUARD_VAR: &str = "DOTFILES_SELF_UPDATE_REEXEC_GUARD";
-/// Environment variable set when a repository refresh caused the re-exec.
-pub(super) const REPOSITORY_REEXEC_GUARD_VAR: &str = "DOTFILES_REPOSITORY_REEXEC_GUARD";
 pub(super) const INVOCATION_START_VAR: &str = "DOTFILES_INVOCATION_START_US";
 pub(super) const STARTUP_TRANSITION_VAR: &str = "DOTFILES_STARTUP_TRANSITION";
 pub(super) const SELF_UPDATE_HEADER_EMITTED_VAR: &str = "DOTFILES_SELF_UPDATE_HEADER_EMITTED";
@@ -140,7 +138,6 @@ pub(super) fn build_reexec_command(
     command
         .args(args)
         .env(REEXEC_GUARD_VAR, "1")
-        .env_remove(REPOSITORY_OVERLAY_LOCK_VAR)
         .env_remove(SELF_UPDATE_HEADER_EMITTED_VAR)
         .env_remove(SELF_UPDATE_PROFILE_VAR)
         .env_remove(SELF_UPDATE_PROFILE_PROMPTED_VAR)
@@ -148,47 +145,8 @@ pub(super) fn build_reexec_command(
     command
 }
 
-/// Restart the current binary after the repository checkout changed.
-pub(crate) fn re_exec_after_repository_update(
-    root: &std::path::Path,
-    profile: &str,
-    overlay: Option<&std::path::Path>,
-    exclusions: &str,
-    locks: Option<&CommandLocks>,
-    log: &crate::infra::logging::Logger,
-) -> ! {
-    let exe = match std::env::current_exe() {
-        Ok(exe) => exe,
-        Err(error) => {
-            log.error(format!(
-                "failed to determine executable for repository restart: {error}"
-            ));
-            std::process::exit(finish_reexec(log, 1));
-        }
-    };
-    let mut command = build_reexec_command(&exe, &reexec_args(log), REPOSITORY_REEXEC_GUARD_VAR);
-    command
-        .env(REPOSITORY_PROFILE_VAR, profile)
-        .env(
-            REPOSITORY_OVERLAY_VAR,
-            overlay.unwrap_or_else(|| std::path::Path::new("")),
-        )
-        .env(REPOSITORY_OVERLAY_LOCK_VAR, "1")
-        .env(REPOSITORY_EXCLUSIONS_VAR, exclusions);
-    log.transition("Repository synced · restarting to load configuration");
-    run_reexec(command, root, locks, log)
-}
-
-pub(super) const REPOSITORY_PROFILE_VAR: &str = "DOTFILES_RESTART_PROFILE";
-pub(super) const REPOSITORY_OVERLAY_VAR: &str = "DOTFILES_RESTART_OVERLAY";
-pub(super) const REPOSITORY_OVERLAY_LOCK_VAR: &str = "DOTFILES_RESTART_OVERLAY_LOCKED";
-pub(super) const REPOSITORY_EXCLUSIONS_VAR: &str = "DOTFILES_RESTART_EXCLUSIONS";
-
 pub(super) const fn should_check_self_update(runtime: &RuntimePolicy<'_>) -> bool {
-    !runtime.execution.elevated_child
-        && !runtime.self_update_child
-        && !runtime.reexec_guarded
-        && !runtime.repository_child
+    !runtime.execution.elevated_child && !runtime.self_update_child && !runtime.reexec_guarded
 }
 
 /// Run the shared self-update preflight and re-exec if the binary changed.

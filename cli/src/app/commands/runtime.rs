@@ -8,8 +8,7 @@ use crate::engine::context::ExecutionPolicy;
 use crate::infra::env::Env;
 
 use super::reexec::{
-    REEXEC_GUARD_VAR, REPOSITORY_REEXEC_GUARD_VAR, SELF_UPDATE_HEADER_EMITTED_VAR,
-    SELF_UPDATE_REEXEC_GUARD_VAR,
+    REEXEC_GUARD_VAR, SELF_UPDATE_HEADER_EMITTED_VAR, SELF_UPDATE_REEXEC_GUARD_VAR,
 };
 
 /// Immutable startup decisions and the environment shared with task execution.
@@ -20,7 +19,6 @@ pub struct RuntimePolicy<'a> {
     pub(crate) execution: ExecutionPolicy,
     pub(crate) verbose: bool,
     pub(crate) reexec_guarded: bool,
-    pub(crate) repository_child: bool,
     pub(crate) self_update_child: bool,
     pub(crate) self_update_header_emitted: bool,
 }
@@ -52,12 +50,9 @@ impl<'a> RuntimePolicy<'a> {
         let reexec_guarded = env.is_set(REEXEC_GUARD_VAR);
         let elevated_child =
             global.elevated_child || env.is_set(crate::infra::elevation::ELEVATED_CHILD_VAR);
-        let repository_child = reexec_guarded && env.is_set(REPOSITORY_REEXEC_GUARD_VAR);
         let self_update_child = reexec_guarded && env.is_set(SELF_UPDATE_REEXEC_GUARD_VAR);
-        let self_update_header_emitted = !repository_child
-            && self_update_child
-            && !elevated_child
-            && env.is_set(SELF_UPDATE_HEADER_EMITTED_VAR);
+        let self_update_header_emitted =
+            self_update_child && !elevated_child && env.is_set(SELF_UPDATE_HEADER_EMITTED_VAR);
         Self {
             global,
             execution: ExecutionPolicy {
@@ -74,7 +69,6 @@ impl<'a> RuntimePolicy<'a> {
             },
             verbose,
             reexec_guarded,
-            repository_child,
             self_update_child,
             self_update_header_emitted,
             env,
@@ -83,11 +77,11 @@ impl<'a> RuntimePolicy<'a> {
 
     /// Whether an earlier process already emitted the console startup header.
     pub(super) const fn suppress_startup_header(&self) -> bool {
-        self.repository_child || self.self_update_header_emitted
+        self.self_update_header_emitted
     }
 
-    /// Restart only changed checkouts owned by the unelevated parent command.
-    pub(super) const fn restart_after_repository_update(&self, updated: bool) -> bool {
+    /// Reload configuration only for changed checkouts owned by the unelevated command.
+    pub(super) const fn reload_after_repository_update(&self, updated: bool) -> bool {
         updated && !self.execution.elevated_child
     }
 
@@ -178,8 +172,7 @@ mod tests {
     #[test]
     fn self_update_header_handoff_restores_transition_spacing_and_suppresses_duplicate_header() {
         use super::super::reexec::{
-            REPOSITORY_REEXEC_GUARD_VAR, SELF_UPDATE_HEADER_EMITTED_VAR,
-            SELF_UPDATE_REEXEC_GUARD_VAR, STARTUP_TRANSITION_VAR,
+            SELF_UPDATE_HEADER_EMITTED_VAR, SELF_UPDATE_REEXEC_GUARD_VAR, STARTUP_TRANSITION_VAR,
         };
         use crate::infra::logging::{Logger, OutputExt as _};
 
@@ -196,28 +189,13 @@ mod tests {
         let mut log = Logger::test();
         runtime.restore_output(&mut log).unwrap();
         assert!(log.startup_transition().is_none());
-        log.transition("Repository synced · restarting to load configuration");
+        log.transition("Repository synced · reloading configuration");
         let output: String = log
             .captured_output()
             .into_iter()
             .map(|(_, text)| text)
             .collect();
-        assert_eq!(
-            output,
-            "Repository synced · restarting to load configuration\n"
-        );
-
-        let repo_child = RuntimePolicy::new(
-            &global,
-            false,
-            env.clone()
-                .with(REPOSITORY_REEXEC_GUARD_VAR, "1")
-                .into_handle(),
-            false,
-            false,
-        );
-        assert!(!repo_child.self_update_header_emitted);
-        assert!(repo_child.suppress_startup_header());
+        assert_eq!(output, "Repository synced · reloading configuration\n");
 
         let elevated_global = super::super::tests::global(&["--elevated-child"]);
         let elevated = RuntimePolicy::new(&elevated_global, false, env.into_handle(), false, false);
@@ -332,7 +310,7 @@ mod tests {
                 assert_eq!(runtime.execution.elevated_child, flag || marked);
                 for updated in [false, true] {
                     assert_eq!(
-                        runtime.restart_after_repository_update(updated),
+                        runtime.reload_after_repository_update(updated),
                         updated && !flag && !marked,
                         "updated={updated}, flag={flag}, marker={value:?}"
                     );

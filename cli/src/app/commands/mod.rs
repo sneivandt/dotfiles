@@ -14,14 +14,13 @@ mod runner;
 mod runtime;
 
 pub(crate) use execution::validate_elevated_child_command;
-pub(crate) use reexec::re_exec_after_repository_update;
 pub(crate) use runner::CommandRunner;
 pub use runtime::RuntimePolicy;
 
 #[cfg(test)]
 use reexec::{
-    REEXEC_GUARD_VAR, REPOSITORY_REEXEC_GUARD_VAR, SELF_UPDATE_REEXEC_GUARD_VAR,
-    build_reexec_command, re_exec_path, should_check_self_update,
+    REEXEC_GUARD_VAR, SELF_UPDATE_REEXEC_GUARD_VAR, build_reexec_command, re_exec_path,
+    should_check_self_update,
 };
 
 #[cfg(test)]

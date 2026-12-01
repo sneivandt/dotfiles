@@ -68,21 +68,21 @@ fn task_line_states_reason_beside_task_name() {
 }
 
 #[test]
-fn restart_notice_supersedes_changed_task_row() {
+fn transition_notice_supersedes_changed_task_row() {
     let task = task_entry("Dotfiles repository", TaskStatus::Changed, None)
-        .with_result_display(crate::infra::logging::TaskResultDisplay::RestartNotice);
+        .with_result_display(crate::infra::logging::TaskResultDisplay::TransitionNotice);
 
     assert_hidden_row(&task);
 }
 
 #[test]
-fn restart_notice_tasks_still_report_non_changed_outcomes() {
+fn transition_notice_tasks_still_report_non_changed_outcomes() {
     let task = task_entry(
         "Dotfiles repository",
         TaskStatus::Skipped,
         Some("local changes present"),
     )
-    .with_result_display(crate::infra::logging::TaskResultDisplay::RestartNotice);
+    .with_result_display(crate::infra::logging::TaskResultDisplay::TransitionNotice);
 
     assert_eq!(
         task_result_lines(&task, &[], plain_opts()),

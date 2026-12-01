@@ -17,29 +17,18 @@ use elevation::build_elevated_child_args;
 pub(crate) use elevation::validate_elevated_child_command;
 use phase::PreparedPhase;
 
-type BoundaryDecision<'a> = Box<dyn FnOnce() -> Result<BoundaryAction> + 'a>;
-type RestartAction<'a> = Box<dyn FnOnce() + 'a>;
-
 pub(super) enum BoundaryAction {
     Continue,
-    Restart,
+    Reload,
     Stop,
 }
 
-/// A complete application execution plan.
+/// A single-graph application execution plan.
 ///
-/// The plan separates task discovery from execution policy. A simple plan runs
-/// one graph; a restart plan runs the dependency closure ending at a boundary
-/// before deciding whether the current process can continue.
+/// The plan separates task discovery from execution policy. Two-phase runs
+/// that reload configuration after a boundary use [`RunCoordinator::execute_with_reload`].
 pub(crate) struct ExecutionPlan<'a> {
     tasks: Vec<&'a dyn Task>,
-    restart: Option<RestartPlan<'a>>,
-}
-
-struct RestartPlan<'a> {
-    boundary: TaskId,
-    decide: BoundaryDecision<'a>,
-    action: RestartAction<'a>,
 }
 
 impl<'a> ExecutionPlan<'a> {
@@ -47,24 +36,6 @@ impl<'a> ExecutionPlan<'a> {
     pub(crate) fn single(tasks: impl IntoIterator<Item = &'a dyn Task>) -> Self {
         Self {
             tasks: tasks.into_iter().collect(),
-            restart: None,
-        }
-    }
-
-    /// Build a plan that may restart after `boundary` completes.
-    pub(super) fn with_restart(
-        tasks: impl IntoIterator<Item = &'a dyn Task>,
-        boundary: TaskId,
-        decide: impl FnOnce() -> Result<BoundaryAction> + 'a,
-        action: impl FnOnce() + 'a,
-    ) -> Self {
-        Self {
-            tasks: tasks.into_iter().collect(),
-            restart: Some(RestartPlan {
-                boundary,
-                decide: Box::new(decide),
-                action: Box::new(action),
-            }),
         }
     }
 }
@@ -72,7 +43,7 @@ impl<'a> ExecutionPlan<'a> {
 /// Coordinates application execution phases around the generic task engine.
 ///
 /// The engine owns graph validation and scheduling. This coordinator owns
-/// application policy that spans graphs: visible progress totals, restart
+/// application policy that spans graphs: visible progress totals, reload
 /// boundaries, elevation preparation, and final run status.
 #[derive(Debug)]
 pub(crate) struct RunCoordinator<'a> {
@@ -97,78 +68,119 @@ impl<'a> RunCoordinator<'a> {
         self
     }
 
-    /// Execute an application plan to completion.
+    /// Execute a single-graph application plan to completion.
     ///
     /// # Errors
     ///
     /// Returns an error if graph validation fails, tasks fail, or work is interrupted.
-    pub(crate) fn execute(&self, mut plan: ExecutionPlan<'_>) -> Result<()> {
+    pub(crate) fn execute(&self, plan: ExecutionPlan<'_>) -> Result<()> {
         elevation::validate_elevated_tasks(self.ctx, &plan.tasks)?;
         self.log
             .add_task_total(visible_count(plan.tasks.iter().copied()));
-
-        let summary = if let Some(restart) = plan.restart.take() {
-            self.execute_with_restart(plan.tasks, restart)?
-        } else {
-            self.log.separate_after_transition();
-            Some(run_task_graph(
-                plan.tasks,
-                self.ctx,
-                self.log,
-                None,
-                self.profile,
-            )?)
-        };
-
-        summary.map_or(Ok(()), |summary| finish_run(self.ctx, self.log, &summary))
+        self.log.separate_after_transition();
+        let summary = run_task_graph(plan.tasks, self.ctx, self.log, None, self.profile)?;
+        finish_run(self.ctx, self.log, &summary)
     }
 
-    fn execute_with_restart(
+    /// Execute owned tasks, reloading the remaining task graph in-process if
+    /// `decide` returns [`BoundaryAction::Reload`] after `boundary` succeeds.
+    ///
+    /// All pre-boundary tasks are dropped before `reload` runs so no stale
+    /// configuration handles survive across the phase boundary.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if graph validation, reload, or task execution fails,
+    /// or if work is interrupted.
+    pub(super) fn execute_with_reload(
         &self,
-        tasks: Vec<&dyn Task>,
-        restart: RestartPlan<'_>,
-    ) -> Result<Option<crate::engine::scheduler::ExecutionSummary>> {
-        let boundary_closure = dependency_closure(&tasks, restart.boundary.clone())?;
+        tasks: Vec<Box<dyn Task>>,
+        boundary: &TaskId,
+        decide: impl FnOnce() -> Result<BoundaryAction>,
+        reload: impl FnOnce() -> Result<Vec<Box<dyn Task>>>,
+    ) -> Result<()> {
+        let initial_refs: Vec<&dyn Task> = tasks.iter().map(Box::as_ref).collect();
+        elevation::validate_elevated_tasks(self.ctx, &initial_refs)?;
+        self.log
+            .add_task_total(visible_count(initial_refs.iter().copied()));
+
+        let boundary_closure = dependency_closure(&initial_refs, boundary.clone())?;
         if boundary_closure.is_empty() {
             self.log.separate_after_transition();
-            return run_task_graph(tasks, self.ctx, self.log, None, self.profile).map(Some);
+            let summary = run_task_graph(initial_refs, self.ctx, self.log, None, self.profile)?;
+            return finish_run(self.ctx, self.log, &summary);
         }
 
         let (prefix, remaining): (Vec<_>, Vec<_>) = tasks
             .into_iter()
             .partition(|task| boundary_closure.contains(&task.task_id()));
+        let remaining_visible = visible_count(remaining.iter().map(Box::as_ref));
         let mut next_phase = (self.ctx.parallel() && !remaining.is_empty())
             .then(|| self.log.hold_next_phase_status("Preparing tasks"));
-        let mut summary = run_task_graph(prefix, self.ctx, self.log, None, self.profile)?;
+        let mut summary = {
+            let prefix_refs: Vec<&dyn Task> = prefix.iter().map(Box::as_ref).collect();
+            run_task_graph(prefix_refs, self.ctx, self.log, None, self.profile)?
+        };
+        drop(prefix);
 
         if self.ctx.is_cancelled() || summary.was_interrupted() {
-            return Ok(Some(summary));
+            drop(next_phase);
+            return finish_run(self.ctx, self.log, &summary);
         }
         let boundary_satisfied = matches!(
-            summary.outcome(&restart.boundary),
+            summary.outcome(boundary),
             Some(crate::engine::TaskOutcome::Satisfied)
         );
-        match (restart.decide)()? {
+        let phase_two = match decide()? {
             BoundaryAction::Continue => {
                 if let Some(guard) = next_phase.take() {
                     guard.handoff();
                 }
                 self.log.separate_after_transition();
+                remaining
             }
-            BoundaryAction::Restart
+            BoundaryAction::Reload
                 if boundary_satisfied
                     && summary.failure_count() == 0
                     && !self.ctx.is_cancelled() =>
             {
-                (restart.action)();
-                return Ok(None);
+                drop(remaining);
+                drop(next_phase);
+                let reloaded = reload()?;
+                if self.ctx.is_cancelled() {
+                    return finish_run(self.ctx, self.log, &summary);
+                }
+                let reloaded_refs: Vec<&dyn Task> = reloaded.iter().map(Box::as_ref).collect();
+                elevation::validate_elevated_tasks(self.ctx, &reloaded_refs)?;
+                self.log.adjust_task_total(
+                    remaining_visible,
+                    visible_count(reloaded_refs.iter().copied()),
+                );
+                if reloaded.is_empty() {
+                    self.log.separate_after_transition();
+                } else {
+                    self.log.separate_console_block();
+                }
+                reloaded
             }
-            BoundaryAction::Stop | BoundaryAction::Restart => return Ok(Some(summary)),
-        }
+            BoundaryAction::Stop | BoundaryAction::Reload => {
+                drop(next_phase);
+                return finish_run(self.ctx, self.log, &summary);
+            }
+        };
 
-        let next = run_task_graph(remaining, self.ctx, self.log, Some(&summary), self.profile)?;
+        let next = {
+            let phase_two_refs: Vec<&dyn Task> = phase_two.iter().map(Box::as_ref).collect();
+            run_task_graph(
+                phase_two_refs,
+                self.ctx,
+                self.log,
+                Some(&summary),
+                self.profile,
+            )?
+        };
         summary.merge(next);
-        Ok(Some(summary))
+        finish_run(self.ctx, self.log, &summary)
     }
 }
 
@@ -186,32 +198,32 @@ pub(crate) fn run_tasks_to_completion<'a>(
     RunCoordinator::new(ctx, log).execute(ExecutionPlan::single(tasks))
 }
 
-/// Execute tasks and invoke a restart action after a dependency boundary.
+/// Execute owned tasks and optionally reload the second phase after a boundary.
 ///
 /// # Errors
 ///
-/// Returns an error if graph validation fails or one or more tasks fail.
+/// Returns an error if graph validation, reload, or task execution fails.
 #[cfg(test)]
-pub(crate) fn run_tasks_to_completion_with_restart<'a>(
-    tasks: impl IntoIterator<Item = &'a dyn Task>,
+pub(crate) fn run_tasks_to_completion_with_reload(
+    tasks: Vec<Box<dyn Task>>,
     ctx: &Context,
     log: &Arc<Logger>,
-    boundary: TaskId,
-    requested: impl FnOnce() -> bool + 'a,
-    action: impl FnOnce() + 'a,
+    boundary: &TaskId,
+    requested: impl FnOnce() -> bool,
+    reload: impl FnOnce() -> Result<Vec<Box<dyn Task>>>,
 ) -> Result<()> {
-    RunCoordinator::new(ctx, log).execute(ExecutionPlan::with_restart(
+    RunCoordinator::new(ctx, log).execute_with_reload(
         tasks,
         boundary,
         || {
             Ok(if requested() {
-                BoundaryAction::Restart
+                BoundaryAction::Reload
             } else {
                 BoundaryAction::Continue
             })
         },
-        action,
-    ))
+        reload,
+    )
 }
 
 /// Count the visible tasks scheduled for progress reporting.

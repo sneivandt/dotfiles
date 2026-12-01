@@ -218,12 +218,12 @@ with all configured tasks already up to date:
 Update · desktop profile · Arch Linux
 
 CLI upgraded · v2026.01.01-1 → v2026.01.01-2
-Repository synced · restarting to load configuration
+Repository synced · reloading configuration
 
 Tasks · 17 unchanged · 3.4s
 ```
 
-The restart notice accounts for the sync; the child doesn't count it again.
+The reload notice accounts for the sync; the summary doesn't count it again.
 The duration spans the whole invocation. An exit code of 0 can include skipped
 work: use `--fail-on-skip` when completeness matters. If a task failed or was
 blocked, [read the failed run](troubleshooting.md#read-the-failed-run) before

@@ -187,7 +187,7 @@ test('the terminal illustration preserves the completed transcript with reduced 
   await expect(page.locator('.upgraded tspan').last()).toHaveText('v2026.01.01-2');
   await expect(page.locator('.upgraded tspan').last()).toHaveCSS('fill', 'rgb(192, 202, 245)');
   await expect(page.locator('.synced tspan').first()).toHaveCSS('font-weight', '700');
-  await expect(page.locator('.synced text')).toHaveText('Repository synced · restarting to load configuration');
+  await expect(page.locator('.synced text')).toHaveText('Repository synced · reloading configuration');
   await expect(page.locator('.synced tspan').last()).toHaveCSS('fill', 'rgb(126, 133, 161)');
   await expect(page.locator('.completions text').last()).toHaveText(/write +symlinks\/config\/zsh\/completions\/_dotfiles$/);
   for (const label of await page.locator('.startup text:first-child tspan:first-child, .links text:first-child tspan:nth-child(2), .completions text:first-child tspan:nth-child(2), .packages text:first-child tspan:nth-child(2)').all()) {

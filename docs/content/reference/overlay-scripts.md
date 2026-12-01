@@ -25,8 +25,8 @@ Each active entry in a private overlay's `conf/scripts.toml` becomes a task for
 `script-<normalized-name>`, and each script records its own result and output. The main
 repository's `conf/scripts.toml` is never loaded.
 
-Script tasks are discovered at startup and again after a repository restart, never
-added dynamically while other tasks are running.
+Script tasks are discovered at startup and again after a repository sync reload,
+never added dynamically while other tasks are running.
 
 ## Configuration
 

@@ -7,7 +7,7 @@ use super::status;
 use super::totals::SummaryMode;
 use crate::infra::logging::buffered::entry::{LogEntry, should_record_task_details};
 use crate::infra::logging::style::{StyleChoice, TextStyle};
-use crate::infra::logging::types::{MsgKind, TaskEntry, TaskResultDisplay, TaskStatus};
+use crate::infra::logging::types::{MsgKind, TaskEntry, TaskStatus};
 use crate::infra::logging::utils::{duplicates_task_message, format_elapsed};
 
 /// Completed tasks at or above this duration display elapsed time even outside `-v`.
@@ -217,11 +217,8 @@ fn indented(text: &str, style: StyleChoice) -> String {
 /// Non-verbose runs report only outcomes that need attention. Verbose runs also
 /// report current tasks, but tasks that do not apply to this host stay out of
 /// the console in both modes.
-fn should_emit_task_result(task: &TaskEntry, verbose: bool) -> bool {
-    if task.is_unstarted_interruption()
-        || (task.result_display == TaskResultDisplay::RestartNotice
-            && task.status == TaskStatus::Changed)
-    {
+const fn should_emit_task_result(task: &TaskEntry, verbose: bool) -> bool {
+    if task.is_unstarted_interruption() || task.is_superseded_by_transition() {
         return false;
     }
     match task.status {

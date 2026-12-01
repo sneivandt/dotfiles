@@ -48,7 +48,6 @@ const SHARED_RESTART_PREFIX: &str = ".dotfiles-restart-home-shared";
 pub(crate) struct CommandLocks {
     checkout_path: Option<PathBuf>,
     owned: Vec<RunLock>,
-    legacy_overlay: Option<RunLock>,
     continuations: Vec<File>,
     share_originals: bool,
 }
@@ -82,7 +81,6 @@ impl CommandLocks {
         Ok(Self {
             checkout_path,
             owned,
-            legacy_overlay: None,
             continuations: Vec::new(),
             share_originals: true,
         })
@@ -123,7 +121,6 @@ impl CommandLocks {
         let mut locks = Self {
             checkout_path: checkout_path.clone(),
             owned: home_lock.into_iter().collect(),
-            legacy_overlay: None,
             continuations,
             share_originals,
         };
@@ -146,7 +143,6 @@ impl CommandLocks {
         env: &dyn Env,
         platform: Platform,
         command: &str,
-        restart: Option<(&Path, &std::ffi::OsStr)>,
     ) -> Result<()> {
         if !has_git_marker(overlay)? {
             return Ok(());
@@ -156,26 +152,14 @@ impl CommandLocks {
         if self.checkout_path.as_ref() == Some(&checkout_lock) {
             return Ok(());
         }
-        if let Some((root, marker)) = restart {
-            verify_restart(root, env, platform, marker)?;
-            self.continue_checkout_lock(&checkout_lock)?;
-            match is_run_held(&path) {
-                Ok(true) => self.continuations.push(hold_shared(&path, false)?),
-                Ok(false) => {}
-                Err(error) if unavailable_optional_lock(&error) => {}
-                Err(error) => return Err(error),
-            }
-            verify_restart(root, env, platform, marker)?;
-        } else {
-            // Fail fast so opposite main/overlay pairs cannot wait on each other.
-            // The account-local lock also covers read-only views of this checkout.
-            self.owned
-                .push(RunLock::acquire_path(&checkout_lock, command)?);
-            match RunLock::acquire_path(&path, command) {
-                Ok(lock) => self.legacy_overlay = Some(lock),
-                Err(error) if unavailable_optional_lock(&error) => {}
-                Err(error) => return Err(error),
-            }
+        // Fail fast so opposite main/overlay pairs cannot wait on each other.
+        // The account-local lock also covers read-only views of this checkout.
+        self.owned
+            .push(RunLock::acquire_path(&checkout_lock, command)?);
+        match RunLock::acquire_path(&path, command) {
+            Ok(lock) => self.owned.push(lock),
+            Err(error) if unavailable_optional_lock(&error) => {}
+            Err(error) => return Err(error),
         }
         Ok(())
     }
@@ -199,9 +183,7 @@ impl CommandLocks {
             .iter()
             .map(|lock| hold_continuation(&lock.path))
             .collect::<Result<Vec<_>>>()?;
-        // The overlay's account-local lock covers this handoff, even when its
-        // Git directory permits opening the original but forbids creating a file.
-        for lock in self.owned.iter().chain(self.legacy_overlay.as_ref()) {
+        for lock in &self.owned {
             // On Linux, `flock(2)` exclusive-to-shared conversion is not atomic
             // (see `flock(2)` NOTES): another waiter can acquire the lock during
             // conversion, and `take_shared` surfaces that contention safely if a

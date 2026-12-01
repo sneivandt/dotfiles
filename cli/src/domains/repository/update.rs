@@ -44,7 +44,7 @@ pub(crate) fn pending_recovery_marker(root: &Path) -> Result<Option<std::path::P
     Ok(marker.pending_path()?.map(Path::to_path_buf))
 }
 
-/// Shared indication that the checkout changed and the command must restart.
+/// Shared indication that the checkout changed and the command must reload.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct RepositoryUpdateSignal {
     flag: crate::infra::atomic_flag::AtomicFlag,
@@ -80,19 +80,19 @@ impl RepositoryUpdateSignal {
 /// Pull latest changes from the remote repository.
 #[derive(Debug)]
 pub(crate) struct UpdateRepository {
-    /// Set when the repository changes so the application can restart from the
-    /// freshly loaded checkout.
+    /// Set when the repository changes so the application can reload from the
+    /// updated checkout before running remaining tasks.
     pub(super) repo_updated: RepositoryUpdateSignal,
     result_display: TaskResultDisplay,
 }
 
 impl UpdateRepository {
-    /// Create a new task sharing the application's restart signal.
+    /// Create a new task sharing the application's reload signal.
     #[must_use]
     pub(crate) const fn new(repo_updated: RepositoryUpdateSignal) -> Self {
         Self {
             repo_updated,
-            result_display: TaskResultDisplay::RestartNotice,
+            result_display: TaskResultDisplay::TransitionNotice,
         }
     }
 

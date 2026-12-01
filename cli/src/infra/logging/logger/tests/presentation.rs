@@ -23,11 +23,15 @@ fn separate_after_transition_inserts_blank_line_before_following_output() {
 fn mark_startup_transition_emitted_groups_transitions_and_separates_other_output() {
     let log = Logger::build("update", None, Instant::now(), false);
     log.mark_startup_transition_emitted();
-    log.transition("Repository synced · restarting");
+    log.transition("Repository synced · reloading configuration");
     log.warn("config warning");
     assert_eq!(
         log.captured_lines(),
-        vec!["Repository synced · restarting", "", "warn  config warning",]
+        vec![
+            "Repository synced · reloading configuration",
+            "",
+            "warn  config warning",
+        ]
     );
 
     let restored = Logger::build("update", None, Instant::now(), false);
@@ -78,7 +82,7 @@ fn upgrade_follows_the_header_and_groups_with_repository_transition() {
             log.queue_startup_transition("CLI upgraded · old → new".into());
             assert!(log.captured_lines().is_empty());
             log.startup("Update · desktop profile · Arch Linux");
-            log.transition("Repository synced · restarting to load configuration");
+            log.transition("Repository synced · reloading configuration");
             log.separate_from_startup();
             log.separate_console_block();
             log.always("task result");
@@ -88,7 +92,7 @@ fn upgrade_follows_the_header_and_groups_with_repository_transition() {
                     "Update · desktop profile · Arch Linux",
                     "",
                     "CLI upgraded · old → new",
-                    "Repository synced · restarting to load configuration",
+                    "Repository synced · reloading configuration",
                     "",
                     "task result"
                 ],
@@ -150,7 +154,7 @@ fn task_output_and_transition_use_one_separator_between_blocks() {
     log.startup("Update · fixture");
     log.separate_from_startup();
     log.always("task result");
-    log.transition("Repository synced · restarting");
+    log.transition("Repository synced · reloading configuration");
     log.separate_console_block();
     log.always("next output");
     assert_eq!(
@@ -160,7 +164,7 @@ fn task_output_and_transition_use_one_separator_between_blocks() {
             "",
             "task result",
             "",
-            "Repository synced · restarting",
+            "Repository synced · reloading configuration",
             "",
             "next output",
         ]
@@ -177,11 +181,11 @@ fn transition_and_recovery_intents_respect_output_mode_and_persist_once() {
         let (mut log, _tmp, _guard) = isolated_logger();
         log.set_verbose(false);
         log.set_output_mode(mode);
-        log.transition("Repository synced · restarting");
+        log.transition("Repository synced · reloading configuration");
         log.recovery_hint("dotfiles log --id fixture -v");
         let expected: Vec<(bool, &str)> = match mode {
             super::super::super::OutputMode::Human => vec![
-                (false, "Repository synced · restarting\n"),
+                (false, "Repository synced · reloading configuration\n"),
                 (false, "  Run 'dotfiles log --id fixture -v' for details.\n"),
             ],
             super::super::super::OutputMode::Quiet => {
@@ -198,7 +202,7 @@ fn transition_and_recovery_intents_respect_output_mode_and_persist_once() {
         let stored = fs::read_to_string(log.log_path().unwrap()).unwrap();
         assert_eq!(
             stored
-                .matches("[info] Repository synced · restarting")
+                .matches("[info] Repository synced · reloading configuration")
                 .count(),
             1
         );

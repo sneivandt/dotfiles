@@ -146,9 +146,9 @@ configuration first. Use it to pull down an upstream fix for broken
 configuration while still preserving Git's readiness and safety checks (see
 [Dotfiles repository](../reference/dotfiles-repository.md#what-it-does)).
 
-When a normal update pulls new commits during repository sync, the CLI restarts
-automatically to reload the updated configuration before running later tasks;
-see the [restart boundary](../development/architecture.md#repository-updates-are-a-restart-boundary).
+When a normal update pulls new commits during repository sync, the CLI reloads
+the updated configuration before running later tasks; see the
+[reload boundary](../development/architecture.md#repository-updates-are-a-reload-boundary).
 
 ### Unknown keys are errors
 

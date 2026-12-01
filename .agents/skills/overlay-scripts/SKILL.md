@@ -37,4 +37,4 @@ implementation lives in [resolution.rs](../../../cli/src/domains/overlay/resolut
 - Build one `OverlayScriptTask` per active entry from the immutable startup
   snapshot (not catalog entries), preserving config order and stable
   `script-<normalized-name>` selectors. Repository updates rebuild dynamic tasks
-  only across the guarded restart boundary.
+  only across the two-phase reload boundary.

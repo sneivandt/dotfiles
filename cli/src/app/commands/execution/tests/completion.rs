@@ -18,7 +18,7 @@ fn run_executes_tasks_in_dependency_order() {
 }
 
 #[test]
-fn static_dependencies_complete_before_dependents_and_restart() {
+fn static_dependencies_complete_before_dependents_and_reload() {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     struct Prerequisite(Arc<AtomicBool>);
@@ -56,41 +56,55 @@ fn static_dependencies_complete_before_dependents_and_restart() {
     }
 
     for parallel in [false, true] {
-        for restart in [false, true] {
-            let prerequisite = Prerequisite(Arc::new(AtomicBool::new(false)));
+        for reload in [false, true] {
+            let prerequisite_completed = Arc::new(AtomicBool::new(false));
+            let dependent_completed = Arc::new(AtomicBool::new(false));
+            let prerequisite = Prerequisite(Arc::clone(&prerequisite_completed));
             let dependent = Dependent {
-                prerequisite_completed: Arc::clone(&prerequisite.0),
-                completed: Arc::new(AtomicBool::new(false)),
+                prerequisite_completed: Arc::clone(&prerequisite_completed),
+                completed: Arc::clone(&dependent_completed),
             };
+            let dependent_id = dependent.task_id();
             let fixture = ExecutionFixture::with_parallel(parallel);
             let mut remaining = fixture.task("remaining", 3);
-            remaining.dependencies = vec![dependent.task_id()];
-            let tasks: [&dyn Task; 3] = [&remaining, &dependent, &prerequisite];
-            let restarted = std::cell::Cell::new(false);
+            remaining.dependencies = vec![dependent_id.clone()];
+            let reloaded = std::cell::Cell::new(false);
 
-            if restart {
-                fixture.run_with_restart(
-                    &tasks,
-                    dependent.task_id(),
+            if reload {
+                let mut reloaded_task = fixture.task("reloaded", 4);
+                reloaded_task.dependencies = vec![dependent_id.clone()];
+                fixture.run_with_reload(
+                    vec![
+                        Box::new(remaining),
+                        Box::new(dependent),
+                        Box::new(prerequisite),
+                    ],
+                    &dependent_id,
                     || true,
                     || {
-                        assert!(prerequisite.0.load(Ordering::SeqCst));
-                        assert!(dependent.completed.load(Ordering::SeqCst));
+                        assert!(prerequisite_completed.load(Ordering::SeqCst));
+                        assert!(dependent_completed.load(Ordering::SeqCst));
                         assert!(fixture.entries().is_empty());
-                        restarted.set(true);
+                        reloaded.set(true);
+                        Ok(vec![Box::new(reloaded_task)])
                     },
                 )
             } else {
+                let tasks: [&dyn Task; 3] = [&remaining, &dependent, &prerequisite];
                 fixture.run(&tasks)
             }
-            .unwrap_or_else(|error| panic!("parallel={parallel}, restart={restart}: {error:#}"));
+            .unwrap_or_else(|error| panic!("parallel={parallel}, reload={reload}: {error:#}"));
 
-            assert!(dependent.completed.load(Ordering::SeqCst));
-            assert_eq!(restarted.get(), restart);
+            assert!(dependent_completed.load(Ordering::SeqCst));
+            assert_eq!(reloaded.get(), reload);
             assert_eq!(
                 fixture.entries(),
-                if restart { vec![] } else { vec!["remaining"] },
-                "parallel={parallel}, restart={restart}"
+                if reload {
+                    vec!["reloaded"]
+                } else {
+                    vec!["remaining"]
+                },
+                "parallel={parallel}, reload={reload}"
             );
         }
     }

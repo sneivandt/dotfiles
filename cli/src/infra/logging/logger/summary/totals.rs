@@ -39,7 +39,10 @@ impl SummaryCounts {
     pub(super) fn from_tasks(tasks: &[TaskEntry]) -> Self {
         let mut counts = Self::default();
         for task in tasks {
-            if !task.visibility.is_visible() || task.is_unstarted_interruption() {
+            if !task.visibility.is_visible()
+                || task.is_unstarted_interruption()
+                || task.is_superseded_by_transition()
+            {
                 continue;
             }
             counts.actions.merge(task.actions);

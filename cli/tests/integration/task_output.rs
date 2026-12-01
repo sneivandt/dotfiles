@@ -19,7 +19,6 @@ fn explicitly_selected_inapplicable_work_is_not_reported_as_unchanged() {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum RestartMode {
     Fresh,
-    RepositoryChild,
     SelfUpdateChild,
     LegacySelfUpdateChild,
 }
@@ -27,7 +26,6 @@ enum RestartMode {
 fn configure_restart_mode(
     mode: RestartMode,
     repo_root: &std::path::Path,
-    overlay: &std::path::Path,
     command: &mut std::process::Command,
 ) -> Option<std::fs::File> {
     use std::io::Write as _;
@@ -45,14 +43,9 @@ fn configure_restart_mode(
     lock.try_lock().unwrap();
     write!(lock, "{{\"pid\":{}}}", std::process::id()).unwrap();
     lock.sync_all().unwrap();
-    command.env("DOTFILES_REEXEC_GUARD", "1").env(
-        if mode == RestartMode::RepositoryChild {
-            "DOTFILES_REPOSITORY_REEXEC_GUARD"
-        } else {
-            "DOTFILES_SELF_UPDATE_REEXEC_GUARD"
-        },
-        "1",
-    );
+    command
+        .env("DOTFILES_REEXEC_GUARD", "1")
+        .env("DOTFILES_SELF_UPDATE_REEXEC_GUARD", "1");
     let start = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
     let start_us = start
         .duration_since(std::time::UNIX_EPOCH)
@@ -61,12 +54,6 @@ fn configure_restart_mode(
         .to_string();
     match mode {
         RestartMode::Fresh => {}
-        RestartMode::RepositoryChild => {
-            command
-                .env("DOTFILES_RESTART_PROFILE", "base")
-                .env("DOTFILES_RESTART_OVERLAY", overlay)
-                .env("DOTFILES_RESTART_EXCLUSIONS", "[]");
-        }
         RestartMode::SelfUpdateChild => {
             command
                 .env("DOTFILES_SELF_UPDATE_HEADER_EMITTED", "1")
@@ -111,7 +98,7 @@ fn assert_restart_output(mode: RestartMode, stdout: &str) {
             assert_eq!(stdout.matches("CLI upgraded").count(), 1, "{stdout}");
             assert!(blocks.last().unwrap().contains(" · 1m "), "{stdout}");
         }
-        RestartMode::Fresh | RestartMode::RepositoryChild => {}
+        RestartMode::Fresh => {}
     }
 }
 
@@ -119,7 +106,6 @@ fn assert_restart_output(mode: RestartMode, stdout: &str) {
 fn completions_report_changes_then_current() {
     for mode in [
         RestartMode::Fresh,
-        RestartMode::RepositoryChild,
         RestartMode::SelfUpdateChild,
         RestartMode::LegacySelfUpdateChild,
     ] {
@@ -134,8 +120,7 @@ fn completions_report_changes_then_current() {
             "completions",
         );
         command.arg("--no-symbols");
-        let _legacy_lock =
-            configure_restart_mode(mode, repo.root_path(), overlay.path(), &mut command);
+        let _legacy_lock = configure_restart_mode(mode, repo.root_path(), &mut command);
         for expected in ["CHANGED Shell completions", "Tasks · 1 unchanged"] {
             let output = command.output().unwrap();
             let stdout = String::from_utf8(output.stdout).unwrap();

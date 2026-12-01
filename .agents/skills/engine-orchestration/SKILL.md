@@ -4,7 +4,7 @@ description: >
   Use for task graph, scheduling, and concrete Resource/Operation work in
   cli/src/engine/ and cli/src/domains/: Task/Resource/RemovableResource/Operation
   contracts, Requirement probes, resource-task adapters, dependencies,
-  AccessClaim exclusion, RuntimePolicy, restart boundaries, ProcessMode, or
+  AccessClaim exclusion, RuntimePolicy, reload boundaries, ProcessMode, or
   parallelism.
 ---
 
@@ -47,9 +47,10 @@ Key engine files: [resource contracts](../../../cli/src/engine/resource/contract
   phase-stable state—check prerequisite-produced state in `run()` after the
   prerequisite finishes. Removing unmet work before execution skips its
   transitive dependents without propagating failure.
-- Guarded process restart owns config/task reloads after a repository update:
-  in the restarted child, strip repository sync only after target selection.
-  Never mutate `ConfigHandle` or discover tasks mid-run.
+- The two-phase reload boundary in `app/commands/execution.rs` owns config/task
+  reloads after a repository update: drop pre-sync tasks before reloading, and
+  strip repository sync only after target selection. Never mutate `ConfigHandle`
+  or discover tasks mid-phase.
 - `Operation` computes one immutable plan in `current_state()` and passes that
   exact plan to `preview()` or `apply()`; never recompute it.
 - `Requirement` probes (`process_requirement()`) are read-only and stage-aware

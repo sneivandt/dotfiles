@@ -395,7 +395,7 @@ fn unavailable_elevation_preserves_task_presentation_metadata() {
             TaskMeta::new("Presented task")
                 .with_selector("presented")
                 .with_visibility(crate::engine::TaskVisibility::Internal)
-                .with_result_display(crate::engine::TaskResultDisplay::RestartNotice)
+                .with_result_display(crate::engine::TaskResultDisplay::TransitionNotice)
         }
 
         fn run(&self, _ctx: &Context) -> Result<TaskResult> {
@@ -426,7 +426,7 @@ fn unavailable_elevation_preserves_task_presentation_metadata() {
         assert_eq!(entry.visibility, crate::engine::TaskVisibility::Internal);
         assert_eq!(
             entry.result_display,
-            crate::engine::TaskResultDisplay::RestartNotice
+            crate::engine::TaskResultDisplay::TransitionNotice
         );
         assert_eq!(
             entry.status,

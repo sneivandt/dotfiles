@@ -237,7 +237,7 @@ share an account-local lock, and separate clones targeting the same home share
 `~/.local/state/dotfiles/home-run.lock` (Linux) or
 `~/AppData/Local/dotfiles/home-run.lock` (Windows). The lock error prints the
 lock path and, when available, the owner PID, command, and start time (which
-may belong to a restarted child after a repo sync).
+may belong to a restarted child after a CLI self-update).
 
 Wait for the owning process to finish or inspect it; `list` and `log` still
 work while locked. **Never delete the lock file to force concurrent runs**: the
@@ -284,8 +284,8 @@ orphaned; it is Git's own lock, not the dotfiles recovery marker.
 
 Use `--no-repo-update` when you want to apply an unmarked checkout without
 syncing (it doesn't discard edits or disable other network tasks). Seeing
-"Repository synced · restarting to load configuration" is normal: the child
-reloads the updated config while the parent holds the lock.
+"Repository synced · reloading configuration" is normal: dotfiles reloads the
+updated configuration and rebuilds the remaining task graph in the same run.
 
 ### Elevation is unavailable
 

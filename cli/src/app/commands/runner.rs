@@ -32,22 +32,12 @@ impl CommandStartup {
     fn resolve(runtime: &RuntimePolicy<'_>, log: &Logger) -> Result<Self> {
         let root = resolve_root(runtime)?;
         let run_lock = CommandRunner::acquire_run_lock(runtime, &root, log)?;
-        let overlay = if runtime.repository_child && !runtime.execution.elevated_child {
-            let path = runtime
-                .env
-                .var_os(super::reexec::REPOSITORY_OVERLAY_VAR)
-                .ok_or_else(|| {
-                    anyhow::anyhow!("repository restart is missing accepted overlay; retry update")
-                })?;
-            (!path.is_empty()).then(|| (PathBuf::from(path), OverlaySource::Environment))
-        } else {
-            overlay_resolution::resolve_from_args(
-                runtime.global.overlay.as_deref(),
-                &root,
-                runtime.env.as_ref(),
-                runtime.execution.non_interactive,
-            )?
-        };
+        let overlay = overlay_resolution::resolve_from_args(
+            runtime.global.overlay.as_deref(),
+            &root,
+            runtime.env.as_ref(),
+            runtime.execution.non_interactive,
+        )?;
         Ok(Self {
             root,
             overlay,
@@ -163,43 +153,63 @@ impl CommandStartup {
 
     fn protect_overlay(&mut self, runtime: &RuntimePolicy<'_>, log: &Logger) -> Result<()> {
         if let (Some(locks), Some((overlay, _))) = (&mut self.run_lock, &self.overlay) {
-            use super::reexec::{REEXEC_GUARD_VAR, REPOSITORY_OVERLAY_LOCK_VAR};
-            let marker = runtime.env.var_os(REEXEC_GUARD_VAR);
-            let inherited_marker = inherited_overlay_marker(
-                runtime.repository_child,
-                runtime.env.is_set(REPOSITORY_OVERLAY_LOCK_VAR),
-                marker.as_deref(),
-            );
             locks.protect_overlay(
                 overlay,
                 runtime.env.as_ref(),
                 Platform::detect(),
                 &log.command_title(),
-                inherited_marker.map(|value| (self.root.as_path(), value)),
             )?;
         }
         Ok(())
     }
 }
 
-fn inherited_overlay_marker(
-    repository_child: bool,
-    overlay_lock_set: bool,
-    marker: Option<&std::ffi::OsStr>,
-) -> Option<&std::ffi::OsStr> {
-    if !repository_child || !overlay_lock_set {
-        return None;
-    }
-    marker.filter(|marker| !marker.is_empty())
-}
-
 /// Shared orchestration helper that combines setup and task execution.
 #[derive(Debug)]
 pub(crate) struct CommandRunner {
-    run_lock: Option<crate::infra::run_lock::CommandLocks>,
+    _run_lock: Option<crate::infra::run_lock::CommandLocks>,
     ctx: Context,
     log: Arc<Logger>,
     store: ConfigStore,
+}
+
+/// Mutable configuration state available at a reload boundary between phases.
+pub(super) struct ReloadTarget<'a> {
+    ctx: &'a Context,
+    log: &'a Logger,
+    store: &'a mut ConfigStore,
+}
+
+impl ReloadTarget<'_> {
+    pub(super) fn warn_missing_managed_sources(&self) {
+        warn_missing_managed_sources(self.ctx, self.log, self.store);
+    }
+
+    /// Re-read configuration from the synced checkouts, preserving the resolved profile.
+    pub(super) fn reload_config(&mut self) -> Result<()> {
+        let root = self.ctx.root();
+        let overlay = self.ctx.overlay();
+        ensure_recovery_clear(root)?;
+        if let Some(overlay) = overlay {
+            ensure_recovery_clear(overlay)?;
+        }
+        let profile = self.store.aggregate.get().profile.clone();
+        let config = load_config(root, &profile, self.ctx.platform(), overlay, self.log)?;
+        *self.store = ConfigStore::from_config(config);
+        Ok(())
+    }
+
+    pub(super) fn update_tasks_for_run(
+        &self,
+        repository_update: &crate::domains::repository::update::RepositoryUpdateSignal,
+        apm_mode: crate::domains::ai::apm::ApmPackageMode,
+    ) -> Vec<Box<dyn Task>> {
+        crate::app::catalog::update_tasks_for_run(self.store, repository_update, apm_mode)
+    }
+
+    pub(super) fn overlay_script_tasks(&self) -> Vec<Box<dyn Task>> {
+        overlay_script_tasks(self.ctx, self.store)
+    }
 }
 
 impl CommandRunner {
@@ -308,7 +318,7 @@ impl CommandRunner {
         let store = ConfigStore::from_config(config);
         let ctx = Self::context(runtime, log, token, root, overlay, platform)?;
         Ok(Self {
-            run_lock,
+            _run_lock: run_lock,
             ctx,
             log: Arc::clone(log),
             store,
@@ -358,7 +368,7 @@ impl CommandRunner {
         .with_cancellation(token.clone()))
     }
 
-    /// Build update tasks with repository restart state.
+    /// Build update tasks with repository reload state.
     #[must_use]
     pub(crate) fn update_tasks_for_run(
         &self,
@@ -380,30 +390,10 @@ impl CommandRunner {
         self.store.aggregate.clone()
     }
 
-    pub(super) fn warn_missing_managed_sources(&self) {
-        let resources =
-            crate::domains::files::symlinks::build_resources(&self.ctx, self.store.symlinks.get());
-        for resource in resources {
-            match resource.has_missing_managed_source() {
-                Ok(true) => self.log.warn(format!(
-                    "managed link {} still points to a missing source {}; use the checkout's pre-update revision to recover it",
-                    resource.target.display(), resource.source.display(),
-                )),
-                Ok(false) => {}
-                Err(error) => self.log.debug(format!(
-                    "could not check {} for a retired source: {error:#}", resource.target.display(),
-                )),
-            }
-        }
-    }
-
     /// Create dynamic overlay script tasks from the current configuration.
     #[must_use]
     pub(crate) fn overlay_script_tasks(&self) -> Vec<Box<dyn Task>> {
-        self.ctx.overlay().map_or_else(Vec::new, |root| {
-            let scripts = self.store.scripts.get();
-            crate::domains::overlay::scripts::overlay_script_tasks(scripts, root)
-        })
+        overlay_script_tasks(&self.ctx, &self.store)
     }
 
     /// Create removal tasks for active overlay scripts.
@@ -427,22 +417,19 @@ impl CommandRunner {
             .execute(ExecutionPlan::single(tasks))
     }
 
-    pub(super) const fn run_lock(&self) -> Option<&crate::infra::run_lock::CommandLocks> {
-        self.run_lock.as_ref()
-    }
-
-    /// Execute tasks and restart after a dependency boundary when requested.
+    /// Execute owned tasks and reload configuration after a dependency boundary
+    /// when requested.
     ///
     /// # Errors
     ///
-    /// Returns an error if graph validation fails or one or more tasks fail.
-    pub(super) fn run_with_restart<'a>(
-        &'a self,
-        tasks: impl IntoIterator<Item = &'a dyn Task>,
-        boundary: TaskId,
+    /// Returns an error if graph validation, reload, or task execution fails.
+    pub(super) fn run_with_reload(
+        &mut self,
+        tasks: Vec<Box<dyn Task>>,
+        boundary: &TaskId,
         checkout: CheckoutSnapshot,
-        decide: impl FnOnce() -> BoundaryAction + 'a,
-        action: impl FnOnce() + 'a,
+        decide: impl FnOnce() -> BoundaryAction,
+        reload: impl FnOnce(&mut ReloadTarget<'_>) -> Result<Vec<Box<dyn Task>>>,
     ) -> Result<()> {
         checkout.ensure_current()?;
         let decide = move || {
@@ -452,11 +439,41 @@ impl CommandRunner {
             }
             Ok(decision)
         };
-        let config = self.store.aggregate.get();
-        RunCoordinator::new(&self.ctx, &self.log)
-            .with_profile(config.profile.name.as_str())
-            .execute(ExecutionPlan::with_restart(tasks, boundary, decide, action))
+        let profile_name = self.store.aggregate.get().profile.name.clone();
+        let Self {
+            ctx, log, store, ..
+        } = self;
+        let coordinator = RunCoordinator::new(ctx, log).with_profile(profile_name.as_str());
+        coordinator.execute_with_reload(tasks, boundary, decide, || {
+            let mut target = ReloadTarget { ctx, log, store };
+            reload(&mut target)
+        })
     }
+}
+
+fn warn_missing_managed_sources(ctx: &Context, log: &Logger, store: &ConfigStore) {
+    let resources = crate::domains::files::symlinks::build_resources(ctx, store.symlinks.get());
+    for resource in resources {
+        match resource.has_missing_managed_source() {
+            Ok(true) => log.warn(format!(
+                "managed link {} still points to a missing source {}; use the checkout's pre-update revision to recover it",
+                resource.target.display(),
+                resource.source.display(),
+            )),
+            Ok(false) => {}
+            Err(error) => log.debug(format!(
+                "could not check {} for a retired source: {error:#}",
+                resource.target.display(),
+            )),
+        }
+    }
+}
+
+fn overlay_script_tasks(ctx: &Context, store: &ConfigStore) -> Vec<Box<dyn Task>> {
+    ctx.overlay().map_or_else(Vec::new, |root| {
+        let scripts = store.scripts.get();
+        crate::domains::overlay::scripts::overlay_script_tasks(scripts, root)
+    })
 }
 
 /// Resolve the dotfiles root directory from CLI arguments or auto-detection.
@@ -546,21 +563,7 @@ fn resolve_profile(
     // Run-log only: the startup header must be the first console line.
     log.run_event(LogEvent::Stage, "resolving profile");
     let (restart_profile, prompted_before_restart) =
-        if runtime.repository_child && !runtime.execution.elevated_child {
-            (
-                Some(
-                    runtime
-                        .env
-                        .var(super::reexec::REPOSITORY_PROFILE_VAR)
-                        .ok_or_else(|| {
-                            anyhow::anyhow!(
-                                "repository restart is missing accepted profile; retry update"
-                            )
-                        })?,
-                ),
-                false,
-            )
-        } else if runtime.self_update_child && !runtime.execution.elevated_child {
+        if runtime.self_update_child && !runtime.execution.elevated_child {
             (
                 runtime.env.var(super::reexec::SELF_UPDATE_PROFILE_VAR),
                 runtime
@@ -600,7 +603,7 @@ fn resolve_profile(
     Ok((profile, source))
 }
 
-/// Emit startup context once across self-update and repository-update restarts.
+/// Emit startup context once across self-update restarts.
 pub(super) fn emit_startup_context(
     log: &dyn crate::infra::logging::Output,
     context: &str,

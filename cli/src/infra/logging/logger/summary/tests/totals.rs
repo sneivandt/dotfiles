@@ -179,6 +179,22 @@ fn unstarted_interruptions_do_not_produce_rows_or_totals() {
 }
 
 #[test]
+fn transition_notice_change_is_omitted_from_summary_counts() {
+    let synced = task_entry("Dotfiles repository", TaskStatus::Changed, None)
+        .with_result_display(crate::infra::logging::TaskResultDisplay::TransitionNotice);
+    let unchanged = task_entry("Home symlinks", TaskStatus::Ok, None);
+
+    let counts = SummaryCounts::from_tasks(&[synced, unchanged]);
+    assert_eq!(
+        counts,
+        SummaryCounts {
+            ok: 1,
+            ..SummaryCounts::default()
+        }
+    );
+}
+
+#[test]
 fn no_op_install_summary_needs_no_totals_separator() {
     let (mut log, _tmp, _guard) = crate::infra::logging::isolated_logger_for("install");
     log.set_verbose(false);

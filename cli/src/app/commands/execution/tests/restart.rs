@@ -1,62 +1,162 @@
 use super::*;
 
-// ── run_tasks_to_completion_with_restart ──────────────
+// ── run_tasks_to_completion_with_reload ───────────────
 
 #[test]
-fn restart_runs_after_the_boundary_closure_and_stops_the_parent() {
+fn reload_runs_after_the_boundary_closure_and_replaces_remaining_tasks() {
     let fixture = ExecutionFixture::with_parallel(false);
     let before = fixture.task("before-boundary", 1);
     let boundary = fixture.task("boundary", 2).depends_on(&[1]);
-    let after = fixture.task("after-boundary", 3).depends_on(&[2]);
-    let restarted = std::cell::Cell::new(false);
+    let boundary_id = boundary.task_id();
+    let stale_after = fixture.task("stale-after-boundary", 3).depends_on(&[2]);
+    let reloaded = fixture.task("reloaded-after-boundary", 4).depends_on(&[2]);
 
     fixture
-        .run_with_restart(
-            &[&before, &boundary, &after],
-            boundary.task_id(),
+        .run_with_reload(
+            vec![Box::new(before), Box::new(boundary), Box::new(stale_after)],
+            &boundary_id,
             || true,
-            || restarted.set(true),
+            || Ok(vec![Box::new(reloaded)]),
         )
-        .expect("restart handoff should succeed");
+        .expect("reload phase should succeed");
 
-    assert!(restarted.get());
     assert_eq!(
         fixture.entries(),
-        ["before-boundary", "boundary"],
-        "the parent must not execute work after handing off to the child"
+        ["before-boundary", "boundary", "reloaded-after-boundary"],
+        "phase two must run the reloaded tasks instead of the pre-sync graph"
     );
 }
 
 #[test]
-fn unsatisfied_restart_condition_runs_the_remaining_graph() {
+fn reload_drops_pre_boundary_tasks_before_building_the_next_phase() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct DropObservedTask {
+        id: TaskId,
+        dropped: Arc<AtomicBool>,
+    }
+
+    impl Drop for DropObservedTask {
+        fn drop(&mut self) {
+            self.dropped.store(true, Ordering::SeqCst);
+        }
+    }
+
+    impl Task for DropObservedTask {
+        fn meta(&self) -> TaskMeta<'_> {
+            TaskMeta::new("stale")
+        }
+
+        fn task_id(&self) -> TaskId {
+            self.id.clone()
+        }
+
+        fn run(&self, _ctx: &Context) -> Result<TaskResult> {
+            Ok(TaskResult::Ok)
+        }
+    }
+
     let fixture = ExecutionFixture::with_parallel(false);
     let boundary = fixture.task("boundary", 1);
+    let boundary_id = boundary.task_id();
+    let stale_dropped = Arc::new(AtomicBool::new(false));
+    let stale = DropObservedTask {
+        id: numeric_task_id(2),
+        dropped: Arc::clone(&stale_dropped),
+    };
+    let fresh = fixture.task("fresh", 3);
+
+    fixture
+        .run_with_reload(
+            vec![Box::new(boundary), Box::new(stale)],
+            &boundary_id,
+            || true,
+            || {
+                assert!(
+                    stale_dropped.load(Ordering::SeqCst),
+                    "pre-sync tasks must be dropped before reloading so stale config handles do not survive"
+                );
+                Ok(vec![Box::new(fresh)])
+            },
+        )
+        .unwrap();
+
+    assert_eq!(fixture.entries(), ["boundary", "fresh"]);
+}
+
+#[test]
+fn reload_error_stops_execution_without_running_phase_two() {
+    let fixture = ExecutionFixture::with_parallel(false);
+    let boundary = fixture.task("boundary", 1);
+    let boundary_id = boundary.task_id();
+    let stale = fixture.task("stale", 2).depends_on(&[1]);
+
+    let error = fixture
+        .run_with_reload(
+            vec![Box::new(boundary), Box::new(stale)],
+            &boundary_id,
+            || true,
+            || Err(anyhow!("invalid configuration after sync")),
+        )
+        .expect_err("reload failure must propagate");
+
+    assert_eq!(error.to_string(), "invalid configuration after sync");
+    assert_eq!(fixture.entries(), ["boundary"]);
+}
+
+#[test]
+fn reload_adjusts_progress_total_when_reloaded_task_count_changes() {
+    let fixture = ExecutionFixture::with_parallel(false);
+    let boundary = fixture.task("boundary", 1);
+    let boundary_id = boundary.task_id();
+    let stale = fixture.task("stale", 2).depends_on(&[1]);
+    let added_one = fixture.task("added-one", 3).depends_on(&[1]);
+    let added_two = fixture.task("added-two", 4).depends_on(&[1]);
+
+    fixture
+        .run_with_reload(
+            vec![Box::new(boundary), Box::new(stale)],
+            &boundary_id,
+            || true,
+            || Ok(vec![Box::new(added_one), Box::new(added_two)]),
+        )
+        .unwrap();
+
+    assert_eq!(fixture.entries(), ["boundary", "added-one", "added-two"]);
+    assert_eq!(fixture.log.task_entries().len(), 3);
+}
+
+#[test]
+fn unsatisfied_reload_condition_runs_the_remaining_graph() {
+    let fixture = ExecutionFixture::with_parallel(false);
+    let boundary = fixture.task("boundary", 1);
+    let boundary_id = boundary.task_id();
     let remaining = fixture.task("remaining", 2).depends_on(&[1]);
 
     fixture
-        .run_with_restart(
-            &[&boundary, &remaining],
-            boundary.task_id(),
+        .run_with_reload(
+            vec![Box::new(boundary), Box::new(remaining)],
+            &boundary_id,
             || false,
-            || panic!("restart action must not run"),
+            || panic!("reload action must not run"),
         )
-        .expect("run should continue without a restart");
+        .expect("run should continue without a reload");
 
     assert_eq!(fixture.entries(), ["boundary", "remaining"]);
 }
 
 #[test]
-fn missing_boundary_falls_back_to_one_graph_without_restart() {
+fn missing_boundary_falls_back_to_one_graph_without_reload() {
     for parallel in [false, true] {
         let fixture = ExecutionFixture::with_parallel(parallel);
         let task = fixture.task("static", 1);
 
         fixture
-            .run_with_restart(
-                &[&task],
-                numeric_task_id(404),
+            .run_with_reload(
+                vec![Box::new(task)],
+                &numeric_task_id(404),
                 || true,
-                || panic!("a filtered boundary must not trigger restart"),
+                || panic!("a filtered boundary must not trigger reload"),
             )
             .expect("missing boundary should use a single graph");
 
@@ -65,20 +165,21 @@ fn missing_boundary_falls_back_to_one_graph_without_restart() {
 }
 
 #[test]
-fn failed_boundary_suppresses_restart() {
+fn failed_boundary_suppresses_reload() {
     for parallel in [false, true] {
         for failure in [ProbeFailure::Error, ProbeFailure::Result] {
             let fixture = ExecutionFixture::with_parallel(parallel);
             let mut boundary = fixture.task("boundary", 1);
             boundary.failure = Some(failure);
+            let boundary_id = boundary.task_id();
             let remaining = fixture.task("remaining", 2).depends_on(&[1]);
 
             let error = fixture
-                .run_with_restart(
-                    &[&boundary, &remaining],
-                    boundary.task_id(),
+                .run_with_reload(
+                    vec![Box::new(boundary), Box::new(remaining)],
+                    &boundary_id,
                     || true,
-                    || panic!("a failed boundary must not trigger restart"),
+                    || panic!("a failed boundary must not trigger reload"),
                 )
                 .expect_err("boundary failure must fail the run");
 
@@ -96,17 +197,18 @@ fn failed_boundary_suppresses_restart() {
 }
 
 #[test]
-fn failed_boundary_stops_independent_tasks_when_it_changed_restart_inputs() {
+fn failed_boundary_stops_independent_tasks_when_it_changed_reload_inputs() {
     let fixture = ExecutionFixture::with_parallel(false);
     let boundary = fixture.task("partially-updated-boundary", 1).failing();
+    let boundary_id = boundary.task_id();
     let independent = fixture.task("independent", 2);
 
     let error = fixture
-        .run_with_restart(
-            &[&boundary, &independent],
-            boundary.task_id(),
+        .run_with_reload(
+            vec![Box::new(boundary), Box::new(independent)],
+            &boundary_id,
             || true,
-            || panic!("a failed update must be reported before a re-exec is attempted"),
+            || panic!("a failed update must be reported before reloading"),
         )
         .expect_err("the boundary failure must fail the run");
 
@@ -119,17 +221,18 @@ fn failed_boundary_stops_independent_tasks_when_it_changed_restart_inputs() {
 }
 
 #[test]
-fn cancellation_suppresses_restart() {
+fn cancellation_suppresses_reload() {
     let fixture = ExecutionFixture::with_parallel(false);
     let boundary = fixture.task("boundary", 1);
+    let boundary_id = boundary.task_id();
     fixture.ctx.cancellation_token().cancel();
 
     let error = fixture
-        .run_with_restart(
-            &[&boundary],
-            boundary.task_id(),
-            || panic!("a cancelled run must not inspect restart inputs"),
-            || panic!("a cancelled run must not trigger restart"),
+        .run_with_reload(
+            vec![Box::new(boundary)],
+            &boundary_id,
+            || panic!("a cancelled run must not inspect reload inputs"),
+            || panic!("a cancelled run must not trigger reload"),
         )
         .expect_err("a cancelled run must be interrupted");
 
@@ -138,17 +241,18 @@ fn cancellation_suppresses_restart() {
 }
 
 #[test]
-fn typed_interruption_stops_the_next_phase_and_suppresses_restart() {
+fn typed_interruption_stops_the_next_phase_and_suppresses_reload() {
     let fixture = ExecutionFixture::with_parallel(false);
     let boundary = fixture.task("boundary", 1).interrupted();
+    let boundary_id = boundary.task_id();
     let independent = fixture.task("independent", 2);
 
     let error = fixture
-        .run_with_restart(
-            &[&boundary, &independent],
-            boundary.task_id(),
-            || panic!("an interrupted phase must not inspect restart inputs"),
-            || panic!("an interrupted phase must not restart"),
+        .run_with_reload(
+            vec![Box::new(boundary), Box::new(independent)],
+            &boundary_id,
+            || panic!("an interrupted phase must not inspect reload inputs"),
+            || panic!("an interrupted phase must not reload"),
         )
         .unwrap_err();
 
@@ -158,17 +262,18 @@ fn typed_interruption_stops_the_next_phase_and_suppresses_restart() {
 }
 
 #[test]
-fn cancellation_after_boundary_completion_suppresses_restart() {
+fn cancellation_after_boundary_completion_suppresses_reload() {
     let fixture = ExecutionFixture::with_parallel(false);
     let boundary = fixture.task("boundary", 1).cancelling();
+    let boundary_id = boundary.task_id();
     let independent = fixture.task("independent", 2);
 
     let error = fixture
-        .run_with_restart(
-            &[&boundary, &independent],
-            boundary.task_id(),
-            || panic!("a cancelled phase must not inspect restart inputs"),
-            || panic!("a completed boundary must not restart a cancelled command"),
+        .run_with_reload(
+            vec![Box::new(boundary), Box::new(independent)],
+            &boundary_id,
+            || panic!("a cancelled phase must not inspect reload inputs"),
+            || panic!("a completed boundary must not reload a cancelled command"),
         )
         .unwrap_err();
 
@@ -177,19 +282,20 @@ fn cancellation_after_boundary_completion_suppresses_restart() {
 }
 
 #[test]
-fn cancellation_during_restart_check_suppresses_the_action() {
+fn cancellation_during_reload_check_suppresses_the_action() {
     let fixture = ExecutionFixture::with_parallel(false);
     let boundary = fixture.task("boundary", 1);
+    let boundary_id = boundary.task_id();
 
     let error = fixture
-        .run_with_restart(
-            &[&boundary],
-            boundary.task_id(),
+        .run_with_reload(
+            vec![Box::new(boundary)],
+            &boundary_id,
             || {
                 fixture.ctx.cancellation_token().cancel();
                 true
             },
-            || panic!("a late cancellation must still suppress restart"),
+            || panic!("a late cancellation must still suppress reload"),
         )
         .unwrap_err();
 
@@ -263,8 +369,8 @@ fn prepared_phase_resolves_conditional_waits_again_for_each_run() {
 }
 
 #[test]
-fn restart_boundary_holds_preparing_tasks_only_for_parallel_continuations() {
-    for (parallel, has_remaining, should_restart, expected_next) in [
+fn reload_boundary_holds_preparing_tasks_only_for_parallel_continuations() {
+    for (parallel, has_remaining, should_reload, expected_next) in [
         (true, true, false, Some("Preparing tasks")),
         (true, true, true, Some("Preparing tasks")),
         (false, true, false, None),
@@ -272,35 +378,44 @@ fn restart_boundary_holds_preparing_tasks_only_for_parallel_continuations() {
     ] {
         let fixture = ExecutionFixture::with_parallel(parallel);
         let boundary = fixture.task("boundary", 1);
+        let boundary_id = boundary.task_id();
         let remaining = fixture.task("remaining", 2).depends_on(&[1]);
-        let tasks: Vec<&dyn Task> = if has_remaining {
-            vec![&boundary, &remaining]
+        let tasks: Vec<Box<dyn Task>> = if has_remaining {
+            vec![Box::new(boundary), Box::new(remaining)]
         } else {
-            vec![&boundary]
+            vec![Box::new(boundary)]
         };
         let seen_in_decide = std::cell::RefCell::new((None, None));
+        let seen_in_reload = std::cell::RefCell::new((None, None));
         fixture
-            .run_with_restart(
-                &tasks,
-                boundary.task_id(),
+            .run_with_reload(
+                tasks,
+                &boundary_id,
                 || {
                     *seen_in_decide.borrow_mut() = fixture.log.phase_status_labels();
-                    should_restart
+                    should_reload
                 },
                 || {
-                    assert!(should_restart, "unexpected restart");
+                    assert!(should_reload, "unexpected reload");
+                    *seen_in_reload.borrow_mut() = fixture.log.phase_status_labels();
+                    Ok(vec![Box::new(fixture.task("reloaded", 3))])
                 },
             )
             .unwrap();
         assert_eq!(
             seen_in_decide.borrow().1.as_deref(),
             expected_next,
-            "parallel={parallel}, has_remaining={has_remaining}, should_restart={should_restart}"
+            "parallel={parallel}, has_remaining={has_remaining}, should_reload={should_reload}"
+        );
+        assert_eq!(
+            *seen_in_reload.borrow(),
+            (None, None),
+            "next-phase guard must be dropped before reloading"
         );
         assert_eq!(
             fixture.log.phase_status_labels(),
             (None, None),
-            "phase status must be clean after execute_with_restart"
+            "phase status must be clean after execute_with_reload"
         );
     }
 }

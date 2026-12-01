@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn restarted_overlay_update_keeps_a_validated_exclusion_when_its_script_is_retired() {
+fn reloaded_overlay_update_keeps_a_validated_exclusion_when_its_script_is_retired() {
     let fixture = tempfile::tempdir().unwrap();
     let root = fixture.path().join("main");
     let overlay = fixture.path().join("overlay");
@@ -103,9 +103,9 @@ fn restarted_overlay_update_keeps_a_validated_exclusion_when_its_script_is_retir
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "real repository restart, parent death, and concurrent command fixture"
+    reason = "real repository reload and concurrent command lock fixture"
 )]
-fn running_repository_restart_keeps_shared_overlay_and_home_locked_after_parent_death() {
+fn running_repository_reload_keeps_shared_overlay_and_home_locked() {
     use std::process::Stdio;
     use std::time::{Duration, Instant};
 
@@ -147,13 +147,10 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
     }
     let other = fixture.path().join("other");
     git(fixture.path(), &["clone", "main-origin", "other"]);
-    git(
-        &other,
-        &["commit", "--allow-empty", "-m", "trigger restart"],
-    );
+    git(&other, &["commit", "--allow-empty", "-m", "trigger reload"]);
     git(&other, &["push", "origin", "main"]);
 
-    let mut parent = common::isolated_cli_command(
+    let mut update = common::isolated_cli_command(
         &root,
         &home,
         Some(&overlay),
@@ -167,8 +164,8 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
     .unwrap();
     let deadline = Instant::now() + Duration::from_secs(15);
     while !home.join("running").is_file() {
-        assert!(Instant::now() < deadline, "restarted script never ran");
-        assert!(parent.try_wait().unwrap().is_none(), "update exited early");
+        assert!(Instant::now() < deadline, "reloaded script never ran");
+        assert!(update.try_wait().unwrap().is_none(), "update exited early");
         std::thread::sleep(Duration::from_millis(25));
     }
     let initial_overlay = git(&overlay, &["rev-parse", "HEAD"]);
@@ -204,12 +201,7 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
         .output()
         .unwrap()
     };
-    let while_parent_alive = sync_overlay();
-    parent.kill().unwrap();
-    assert!(!parent.wait().unwrap().success());
-    // Older binaries attempt to lock these original files exclusively without
-    // checking the continuation files.
-    let legacy_blocked = [
+    let locked_paths = [
         root.join(".git/dotfiles-run.lock"),
         home.join(".local/state/dotfiles/home-run.lock"),
         overlay.join(".git/dotfiles-run.lock"),
@@ -222,16 +214,17 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
             .unwrap();
         matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
     });
-    let while_child_alive = sync_overlay();
-    let remove_while_child_alive = remove_script();
+    let while_running = sync_overlay();
+    let remove_while_running = remove_script();
     let held_overlay = git(&overlay, &["rev-parse", "HEAD"]);
     let removed_early = home.join("removed").exists();
 
     std::fs::write(home.join("proceed"), "").unwrap();
-    let output = parent.wait_with_output().unwrap();
+    let output = update.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        stdout.contains("Repository synced · restarting"),
+        stdout.contains("Repository synced · reloading configuration"),
         "{output:?}"
     );
     assert!(home.join("result").is_file(), "{output:?}");
@@ -239,11 +232,7 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
         std::fs::read_to_string(home.join("result")).unwrap(),
         "original"
     );
-    for blocked in [
-        while_parent_alive,
-        while_child_alive,
-        remove_while_child_alive,
-    ] {
+    for blocked in [while_running, remove_while_running] {
         assert!(!blocked.status.success(), "{blocked:?}");
         assert!(
             String::from_utf8_lossy(&blocked.stderr).contains("another dotfiles run"),
@@ -251,7 +240,7 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
         );
     }
     assert_eq!(held_overlay, initial_overlay);
-    assert_eq!(legacy_blocked, [true; 3]);
+    assert_eq!(locked_paths, [true; 3]);
     assert!(!removed_early);
     let finished_sync = sync_overlay();
     assert!(finished_sync.status.success(), "{finished_sync:?}");
@@ -263,7 +252,7 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
 
 #[cfg(unix)]
 #[test]
-fn repository_restart_preserves_non_unicode_paths_and_loads_new_configuration() {
+fn repository_reload_preserves_non_unicode_paths_and_loads_new_configuration() {
     use std::os::unix::ffi::OsStringExt as _;
     let fixture = tempfile::tempdir().unwrap();
     let root = fixture
@@ -306,13 +295,13 @@ fn repository_restart_preserves_non_unicode_paths_and_loads_new_configuration() 
     let result = run_update();
     assert!(result.status.success(), "{result:?}");
     let stdout = String::from_utf8(result.stdout).unwrap();
-    let after_restart = stdout
-        .split_once("Repository synced · restarting to load configuration\n")
-        .expect("expected the repository restart notice")
+    let after_reload = stdout
+        .split_once("Repository synced · reloading configuration\n")
+        .expect("expected the repository reload notice")
         .1;
     assert!(
-        after_restart.starts_with('\n') && !after_restart.starts_with("\n\n"),
-        "expected one separator after the restart notice in {stdout:?}"
+        after_reload.starts_with('\n') && !after_reload.starts_with("\n\n"),
+        "expected one separator after the reload notice in {stdout:?}"
     );
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), updated);
     assert_eq!(
@@ -324,12 +313,12 @@ fn repository_restart_preserves_non_unicode_paths_and_loads_new_configuration() 
         root.join("symlinks/fresh")
     );
     let logs = common::retained_logs(&home.join("logs"));
-    assert_eq!(logs.len(), 2, "restart must create a linked child run");
-    let child = logs
-        .iter()
-        .map(|log| std::fs::read_to_string(log).unwrap())
-        .any(|log| log.contains("\"parent_run_id\":\""));
-    assert!(child, "restart must retain parent-run linkage");
+    assert_eq!(logs.len(), 1, "in-process reload must keep one run log");
+    let log_content = std::fs::read_to_string(&logs[0]).unwrap();
+    assert!(
+        !log_content.contains("\"parent_run_id\":\""),
+        "in-process reload must not split into a child run"
+    );
 
     // Repeat the fast-forward with the managed link already in place.
     git(&root, &["reset", "--hard", &initial]);
@@ -337,9 +326,45 @@ fn repository_restart_preserves_non_unicode_paths_and_loads_new_configuration() 
     assert!(repeat.status.success(), "{repeat:?}");
     let repeat_stdout = String::from_utf8(repeat.stdout).unwrap();
     assert!(
-        repeat_stdout.contains(
-            "Repository synced · restarting to load configuration\n\nTasks · 1 unchanged ·"
-        ),
-        "expected the no-change summary after one separator in {repeat_stdout:?}"
+        repeat_stdout
+            .contains("Repository synced · reloading configuration\n\nTasks · 1 unchanged ·"),
+        "expected the single-run summary after one separator in {repeat_stdout:?}"
+    );
+}
+
+#[test]
+fn repository_reload_stops_cleanly_when_synced_configuration_is_invalid() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("main");
+    let home = fixture.path().join("home");
+    std::fs::create_dir(&home).unwrap();
+    common::setup_minimal_repo(&root);
+    initialize_local_remote(fixture.path(), &root, "main-origin");
+    git(fixture.path(), &["clone", "main-origin", "publisher"]);
+    let publisher = fixture.path().join("publisher");
+    std::fs::write(publisher.join("conf/symlinks.toml"), "[invalid").unwrap();
+    git(&publisher, &["commit", "-am", "break symlinks config"]);
+    git(&publisher, &["push", "origin", "main"]);
+
+    let output =
+        common::isolated_cli_command(&root, &home, None, "update", "repository,launcher", true)
+            .env("NO_COLOR", "1")
+            .output()
+            .unwrap();
+    assert!(!output.status.success(), "{output:?}");
+    let combined = common::combined_output(&output);
+    assert!(
+        combined.contains("Repository synced · reloading configuration"),
+        "{combined}"
+    );
+    assert!(combined.contains("symlinks.toml"), "{combined}");
+    let launcher = if cfg!(windows) {
+        "dotfiles.cmd"
+    } else {
+        "dotfiles"
+    };
+    assert!(
+        !home.join(".local/bin").join(launcher).exists(),
+        "phase two must not run when reloaded configuration fails to parse"
     );
 }

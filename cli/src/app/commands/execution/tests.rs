@@ -190,20 +190,15 @@ impl ExecutionFixture {
         run_tasks_to_completion(tasks.iter().copied(), &self.ctx, &self.log)
     }
 
-    fn run_with_restart<'a>(
+    fn run_with_reload(
         &self,
-        tasks: &[&'a dyn Task],
-        boundary: TaskId,
-        requested: impl FnOnce() -> bool + 'a,
-        action: impl FnOnce() + 'a,
+        tasks: Vec<Box<dyn Task>>,
+        boundary: &TaskId,
+        requested: impl FnOnce() -> bool,
+        reload: impl FnOnce() -> Result<Vec<Box<dyn Task>>>,
     ) -> Result<()> {
-        run_tasks_to_completion_with_restart(
-            tasks.iter().copied(),
-            &self.ctx,
-            &self.log,
-            boundary,
-            requested,
-            action,
+        run_tasks_to_completion_with_reload(
+            tasks, &self.ctx, &self.log, boundary, requested, reload,
         )
     }
 }

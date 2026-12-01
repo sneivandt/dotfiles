@@ -332,7 +332,7 @@ impl ConsoleState {
     pub(super) fn begin_task_block(&mut self, expanded: bool) {
         self.separate_after_transition();
         self.separate_from_startup();
-        if self.should_separate_task_blocks(expanded) {
+        if self.should_separate_task_blocks(expanded) && !self.ends_with_blank_line {
             self.line(false, "");
         }
     }

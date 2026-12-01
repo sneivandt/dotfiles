@@ -30,10 +30,9 @@ branch-query errors fail the task.
 Apply uses Git 2.41 or later to fetch each upstream and fast-forward to the fetched
 commit. If the local branch or commit changes while dotfiles is preparing tasks, review
 the checkout and retry. Any local file that would be overwritten blocks the merge,
-including files Git normally ignores. When a checkout advances, dotfiles performs a
-guarded [configuration
-restart](../development/architecture.md#repository-updates-are-a-restart-boundary) before
-later tasks run, keeping the parent run lock intact. Updating two repositories is not a
+including files Git normally ignores. When a checkout advances, dotfiles performs an in-process [configuration
+reload](../development/architecture.md#repository-updates-are-a-reload-boundary) before
+later tasks run, keeping the active run locks intact. Updating two repositories is not a
 transaction: a later failure does not undo an earlier success, so if the main checkout
 advances and the overlay merge fails, the task reports one applied update and one failure.
 

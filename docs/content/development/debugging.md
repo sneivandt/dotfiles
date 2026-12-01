@@ -75,7 +75,7 @@ dotfiles log --task symlinks --verbose
 
 The second command inspects the latest run; pass `--id <run-id>` from
 `dotfiles log --list` if another run has happened since, and follow any linked
-child logs from repository restarts or Windows elevation. See
+child logs from CLI self-update restarts or Windows elevation. See
 [Logs](../guides/commands-and-usage.md#logs) for log layout and retention.
 
 Distinguish genuine failures from skipped, blocked, and inapplicable tasks, and

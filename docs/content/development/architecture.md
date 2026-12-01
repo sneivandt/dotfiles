@@ -55,7 +55,7 @@ The Rust CLI is organized into four layers:
 
 | Layer | Responsibility |
 |---|---|
-| [app/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/app) | CLI parsing, config loading, command composition, cross-domain dependencies, and restart/elevation policy |
+| [app/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/app) | CLI parsing, config loading, command composition, cross-domain dependencies, and re-exec/reload/elevation policy |
 | [engine/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/engine) | Task graphs, scheduling, convergence lifecycles, cancellation, and result accounting |
 | [domains/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/domains) | Concrete desired-state implementations (packages, files, Git, editors, services, and agents) |
 | [infra/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/infra) | Filesystem, subprocesses, environment, platform capabilities, and logging |
@@ -98,8 +98,8 @@ handling, and elevation all follow one consistent decision:
 - Running non-interactively does **not** by itself turn skips into failures:
   locally, unmet prerequisites show as skipped unless you pass `--fail-on-skip`,
   whereas genuine task failures always fail the command.
-- Restart guards check environment-variable presence; the elevated-child marker
-  requires a nonempty value.
+- The binary self-update restart guard checks environment-variable presence; the
+  elevated-child marker requires a nonempty value.
 - Structured JSON Lines output disables interactive prompts, while terminal
   exit pauses on Windows and signal handling remain separate.
 
@@ -112,7 +112,7 @@ from [catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/ca
 while `check` uses its own
 [task list](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/check.rs).
 The [execution coordinator](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/execution.rs)
-manages elevation, restart phases, progress output, and final exit status.
+manages elevation, reload phases, progress output, and final exit status.
 
 Read-only `list` commands inspect configuration and task metadata without
 running tasks, probing runtime requirements, writing logs, taking locks, or
@@ -140,10 +140,10 @@ never silently substitute defaults for invalid input.
 [ConfigStore](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/store.rs)
 provides typed, `Arc`-backed handles to a single immutable snapshot. Cloning a
 handle shares ownership and `get()` borrows the slice. All tasks (including
-dynamic overlay script tasks) are constructed once from that snapshot and never
-reload config mid-run.
+dynamic overlay script tasks) are constructed once per phase from that snapshot
+and never mutate or reload config while running.
 
-### Repository updates are a restart boundary
+### Repository updates are a reload boundary
 
 Syncing the checkout can update the very TOML files and scripts that define
 the rest of the run, so continuing with the old snapshot would apply stale
@@ -151,23 +151,20 @@ configuration.
 
 To avoid that, the coordinator runs the selected dependency closure ending at
 the repository task first. If that phase succeeds and pulls in changes, it
-re-executes the **current binary** with the original arguments and a restart
-guard so the child reloads configuration and builds a fresh task catalog.
+drops all pre-sync tasks, reloads configuration in place into a fresh
+`ConfigStore` snapshot, and rebuilds the task catalog before running the
+remaining tasks in the same process and run log.
 
-The parent keeps its locks while waiting, and the child acquires continuation
-locks so another invocation can't sneak in if the parent exits early. When both
-processes support shared lock handoff, the child also preserves the original
-lock paths used by older binaries (and a child spawned by an older self-updater
-can likewise guard its work against newer invocations). The child filters tasks
-before stripping repeated repository sync and skips the initial self-update
-preflight. Failures or cancellations abort before restarting, and a no-op sync
-keeps the existing snapshot. Filtering out repository work skips the split and
-runs a single graph.
+Because the reload stays in process, the active run locks remain held
+throughout without a lock handoff, and the reloaded catalog filters tasks
+before stripping the completed repository sync. Failures or cancellations abort
+before reloading, and a no-op sync keeps the existing snapshot. Filtering out
+repository work skips the split and runs a single graph.
 
-This restart boundary is built into the coordinator rather than exposed as a
+This reload boundary is built into the coordinator rather than exposed as a
 selectable task. See
 [update.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/update.rs)
-and [reexec.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/reexec.rs).
+and [execution.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/execution.rs).
 
 ## Task engine
 
@@ -263,7 +260,7 @@ are the selected ordering-only waits waived; empty declarations, missing
 inputs, or unknown results keep the waits, and blocking edges are never waived.
 If none of the conditional providers were selected in the run, there is no wait
 to waive and neither probe executes (providers with recorded outcomes from an
-earlier restart phase still count as selected).
+earlier phase still count as selected).
 
 Only the waived-edge decision carries into dispatch; execution still re-checks
 its requirements once dependencies complete, and requirements never alter task

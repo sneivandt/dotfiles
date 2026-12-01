@@ -17,7 +17,7 @@ for documentation acceptance cases.
 | Configure a Neovim plugin or lazy.nvim bootstrap pin | `editor-configuration` | No Rust engine skill |
 | Add a VS Code extension `Resource` | `engine-orchestration` | Resources section; no `editor-configuration` |
 | Change release asset names and their self-update/wrapper consumers | `ci-cd-patterns` | Add `self-update` for Rust and wrapper consumers |
-| Change Git repository sync before task restart | `engine-orchestration` | No `self-update` (binary self-update only) |
+| Change Git repository sync before task reload | `engine-orchestration` | No `self-update` (binary self-update only) |
 | Change failed-command stream retention or `.unchecked()` exit handling | `error-handling-patterns` | Add `logging-patterns` only when console/log rendering changes |
 | Change `dotfiles update` spacing and refresh `terminal-screenshot.svg` | `logging-patterns` | Add `docs-publishing` for site asset/browser assertions |
 | Add a dotfiles-managed PKGBUILD snapshot input | `arch-package-recipes` | No `package-management` unless provider/selection changes |

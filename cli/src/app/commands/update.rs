@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::execution::BoundaryAction;
 use super::{CommandRunner, RuntimePolicy};
 use crate::app::cli::UpdateOpts;
-use crate::app::filter::{apply_task_filters, resolve_filters, task_matches_filter};
+use crate::app::filter::{filter_owned_tasks, resolve_filters, task_matches_filter};
 use crate::domains::ai::apm::ApmPackageMode;
 use crate::domains::repository::update::{RepositoryUpdateSignal, UpdateRepository};
 use crate::engine::Task;
@@ -44,84 +44,88 @@ pub fn run(
                 .any(|selector| task_matches_filter(&repository_only, selector)),
         )?;
     }
-    if !runtime.repository_child && repository_only_selected {
+    if repository_only_selected {
         let startup = super::runner::CommandStartup::for_repository_mutation(runtime, log)?;
         return CommandRunner::run_repository(runtime, log, token, &repository_only, startup);
     }
     let startup = super::runner::CommandStartup::for_mutation(runtime, log)?;
 
     let checkout_snapshot = startup.checkout_snapshot()?;
-    let runner = CommandRunner::from_startup(runtime, log, token, startup)?;
+    let mut runner = CommandRunner::from_startup(runtime, log, token, startup)?;
     let all_tasks = runner.update_tasks_for_run(&repository_update, ApmPackageMode::UpdatePins);
     let mut effective_skip = opts.filters.skip.clone();
     let startup_overlay_tasks = runner.overlay_script_tasks();
-    let known: Vec<&dyn Task> = all_tasks
-        .iter()
-        .chain(&startup_overlay_tasks)
-        .map(Box::as_ref)
-        .collect();
-    if runtime.repository_child && !runtime.execution.elevated_child {
-        let exclusions = runtime
-            .env
-            .var(super::reexec::REPOSITORY_EXCLUSIONS_VAR)
-            .ok_or_else(|| {
-                anyhow::anyhow!("repository restart is missing accepted exclusions; retry update")
-            })?;
-        effective_skip = serde_json::from_str::<Vec<String>>(&exclusions)?;
-        effective_skip.retain(|selector| {
-            known
-                .iter()
-                .any(|task| task.visibility().is_visible() && task.selector() == selector)
-        });
-    }
-    let excluded_ids = resolve_filters(&known, &effective_skip, "--skip")?;
-    if runtime.global.no_repo_update {
-        let included_ids = resolve_filters(&known, &opts.filters.only, "--only")?;
-        reject_disabled_repository_selection(included_ids.contains(&repository_task))?;
-        effective_skip.push(repository_only.selector().to_string());
-        log.debug("repository update disabled — using the current checkout");
-    }
-    let exclusions = serde_json::to_string(
-        &known
+    let accepted_exclusions = {
+        let known: Vec<&dyn Task> = all_tasks
+            .iter()
+            .chain(&startup_overlay_tasks)
+            .map(Box::as_ref)
+            .collect();
+        let excluded_ids = resolve_filters(&known, &effective_skip, "--skip")?;
+        if runtime.global.no_repo_update {
+            let included_ids = resolve_filters(&known, &opts.filters.only, "--only")?;
+            reject_disabled_repository_selection(included_ids.contains(&repository_task))?;
+            effective_skip.push(repository_only.selector().to_string());
+            log.debug("repository update disabled — using the current checkout");
+        }
+        known
             .iter()
             .filter(|task| excluded_ids.contains(&task.task_id()))
-            .map(|task| task.selector())
-            .collect::<Vec<_>>(),
-    )?;
-    let mut filtered = apply_task_filters(
-        &all_tasks,
-        &startup_overlay_tasks,
+            .map(|task| task.selector().to_string())
+            .collect::<Vec<_>>()
+    };
+    let filtered = filter_owned_tasks(
+        all_tasks,
+        startup_overlay_tasks,
         &opts.filters.only,
         &effective_skip,
         opts.with_deps,
         log,
     )?;
 
-    if runtime.repository_child {
-        filtered.retain(|task| task.task_id() != repository_task);
-    }
-
-    let config = runner.config_handle();
-    let config = config.get();
-    runner.run_with_restart(
+    let reload_signal = repository_update.clone();
+    let reload_boundary = repository_task.clone();
+    runner.run_with_reload(
         filtered,
-        repository_task,
+        &reload_boundary,
         checkout_snapshot,
         move || match repository_update.was_updated() {
             _ if repository_update.recovery_required() => BoundaryAction::Stop,
-            updated if runtime.restart_after_repository_update(updated) => BoundaryAction::Restart,
+            updated if runtime.reload_after_repository_update(updated) => BoundaryAction::Reload,
             _ => BoundaryAction::Continue,
         },
-        || {
-            runner.warn_missing_managed_sources();
-            super::re_exec_after_repository_update(
-                &config.root,
-                &config.profile.name,
-                config.overlay.as_deref(),
-                &exclusions,
-                runner.run_lock(),
+        move |target| {
+            target.warn_missing_managed_sources();
+            log.transition("Repository synced · reloading configuration");
+            target.reload_config()?;
+            let reloaded_tasks =
+                target.update_tasks_for_run(&reload_signal, ApmPackageMode::UpdatePins);
+            let reloaded_overlay_tasks = target.overlay_script_tasks();
+            let post_sync_skip = {
+                let known: Vec<&dyn Task> = reloaded_tasks
+                    .iter()
+                    .chain(&reloaded_overlay_tasks)
+                    .map(Box::as_ref)
+                    .collect();
+                accepted_exclusions
+                    .into_iter()
+                    .filter(|selector| {
+                        known.iter().any(|task| {
+                            task.visibility().is_visible() && task.selector() == selector
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let mut reloaded = filter_owned_tasks(
+                reloaded_tasks,
+                reloaded_overlay_tasks,
+                &opts.filters.only,
+                &post_sync_skip,
+                opts.with_deps,
                 log,
-            )
+            )?;
+            reloaded.retain(|task| task.task_id() != repository_task);
+            Ok(reloaded)
         },
     )
 }

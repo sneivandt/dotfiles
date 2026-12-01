@@ -8,7 +8,7 @@ fn with_recording_metadata(mut task: TestTask) -> TestTask {
         TaskMeta::new("custom display name")
             .with_selector("custom-selector")
             .with_visibility(TaskVisibility::Internal)
-            .with_result_display(TaskResultDisplay::RestartNotice),
+            .with_result_display(TaskResultDisplay::TransitionNotice),
     );
     task
 }
@@ -18,7 +18,7 @@ fn assert_recording_metadata(entry: &TaskEntry, task: &TestTask) {
     assert_eq!(entry.name, "custom display name");
     assert_eq!(entry.selector.as_deref(), Some("custom-selector"));
     assert_eq!(entry.visibility, TaskVisibility::Internal);
-    assert_eq!(entry.result_display, TaskResultDisplay::RestartNotice);
+    assert_eq!(entry.result_display, TaskResultDisplay::TransitionNotice);
 }
 
 #[test]

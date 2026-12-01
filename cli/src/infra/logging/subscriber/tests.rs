@@ -271,8 +271,8 @@ fn lifecycle_transitions_emphasize_the_event_and_keep_the_new_version_readable()
             "\x1b[1mCLI upgraded\x1b[0m\x1b[2m · old → \x1b[0mnew",
         ),
         (
-            "Repository synced · restarting",
-            "\x1b[1mRepository synced\x1b[0m\x1b[2m · restarting\x1b[0m",
+            "Repository synced · reloading configuration",
+            "\x1b[1mRepository synced\x1b[0m\x1b[2m · reloading configuration\x1b[0m",
         ),
     ] {
         for symbols in [false, true] {

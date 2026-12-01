@@ -78,9 +78,9 @@ and never describe `--dry-run` or overlay layering as isolating untrusted code.
 
 **Decision:** `dotfiles update` syncs the checkout (and active Git overlay) and
 applies the selected profile's full configuration in one command. When sync
-pulls new commits, the CLI restarts itself to reload the updated configuration
-before running the remaining tasks. See [Update](../guides/commands-and-usage.md#update)
-and the [restart boundary](architecture.md#repository-updates-are-a-restart-boundary).
+pulls new commits, the CLI reloads the updated configuration before running the
+remaining tasks. See [Update](../guides/commands-and-usage.md#update) and the
+[reload boundary](architecture.md#repository-updates-are-a-reload-boundary).
 
 **Why:** The normal everyday goal is bringing a machine up to date in a single
 step, including updated config files, packages, and system settings. Narrow
@@ -90,7 +90,7 @@ already exist for targeted runs.
 **Trade-offs and guardrails:** A default update is intentionally broad and can
 upgrade system packages or pull live config changes. Do not split `update` into
 mandatory separate sync and apply commands, hide standard profile tasks behind
-extra opt-in flags, or remove the mid-run restart boundary that prevents
+extra opt-in flags, or remove the mid-run reload boundary that prevents
 applying stale configuration.
 
 ### Live home symlinks

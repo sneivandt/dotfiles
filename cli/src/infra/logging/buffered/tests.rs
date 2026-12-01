@@ -579,7 +579,7 @@ fn restart_notice_suppresses_the_completed_row_but_retains_verbose_details() {
         buf.action("update", "repository", false, "update repository");
         buf.record_task(
             task_entry("repository", TaskStatus::Changed, ActionCounts::default())
-                .with_result_display(TaskResultDisplay::RestartNotice),
+                .with_result_display(TaskResultDisplay::TransitionNotice),
         );
         buf.flush_and_complete("repository", "repository");
 

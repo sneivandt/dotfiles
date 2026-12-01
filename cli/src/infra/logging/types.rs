@@ -54,8 +54,8 @@ pub enum TaskResultDisplay {
     /// Render the task's completed row normally.
     #[default]
     Standard,
-    /// A changed result is superseded by the command's dedicated restart notice.
-    RestartNotice,
+    /// A changed result is superseded by the command's dedicated transition notice.
+    TransitionNotice,
 }
 
 impl TaskVisibility {
@@ -144,6 +144,14 @@ impl TaskEntry {
     #[must_use]
     pub const fn is_unstarted_interruption(&self) -> bool {
         matches!(self.status, TaskStatus::Interrupted) && self.duration.is_none()
+    }
+
+    /// Whether a changed task result is represented by a transition notice
+    /// instead of a task row and summary count.
+    #[must_use]
+    pub const fn is_superseded_by_transition(&self) -> bool {
+        matches!(self.result_display, TaskResultDisplay::TransitionNotice)
+            && matches!(self.status, TaskStatus::Changed)
     }
 }
 

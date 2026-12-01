@@ -98,7 +98,7 @@ fn exported_overlay_needs_no_git_lock_storage() {
     let windows = Platform::new(Os::Windows, false);
     let mut locks = CommandLocks::acquire(&root, &home, &env, windows, "check").unwrap();
     locks
-        .protect_overlay(&overlay, &env, windows, "check", None)
+        .protect_overlay(&overlay, &env, windows, "check")
         .unwrap();
     assert!(std::fs::read_dir(&overlay).unwrap().next().is_none());
 }
@@ -127,7 +127,7 @@ fn read_only_overlay_coordinates_with_a_writable_checkout_alias() {
     let mut active = CommandLocks::acquire(&root, &home, &env, platform, "preview").unwrap();
     let git_dir = overlay.join(".git");
     std::fs::set_permissions(&git_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let protection = active.protect_overlay(&overlay, &env, platform, "preview", None);
+    let protection = active.protect_overlay(&overlay, &env, platform, "preview");
     std::fs::set_permissions(&git_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
     protection.unwrap();
     assert!(!git_dir.join(LOCK_NAME).exists());
@@ -140,24 +140,6 @@ fn read_only_overlay_coordinates_with_a_writable_checkout_alias() {
     );
     drop(active);
     drop(CommandLocks::acquire(&alias, &other_home, &env, platform, "retry").unwrap());
-
-    // A prior writable run leaves an original lock file. A later restart
-    // must preserve its protection without creating another Git file.
-    assert!(git_dir.join(LOCK_NAME).is_file());
-    let mut parent = CommandLocks::acquire(&root, &home, &env, platform, "update").unwrap();
-    std::fs::set_permissions(&git_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let mut restart = || -> Result<()> {
-        parent.protect_overlay(&overlay, &env, platform, "update", None)?;
-        let (_guards, mode) = parent.prepare_restart()?;
-        let lease = RestartLease::new(&root, &env, platform, mode)?;
-        let marker = lease.marker()?;
-        let mut child = CommandLocks::restart(&root, &home, &env, platform, marker, "update")?;
-        child.protect_overlay(&overlay, &env, platform, "update", Some((&root, marker)))
-    };
-    let result = restart();
-    std::fs::set_permissions(&git_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
-    result.unwrap();
-    assert!(!continuation_path(&git_dir.join(LOCK_NAME)).exists());
 }
 
 #[test]
@@ -188,49 +170,20 @@ fn run_lock_rejects_active_continuation_and_propagates_non_optional_overlay_erro
     let busy = RunLock::acquire_path(&overlay_git_lock, "contender").unwrap();
     let mut locks = CommandLocks::acquire(&root, &home, &env, platform, "update").unwrap();
     let err = locks
-        .protect_overlay(&overlay, &env, platform, "update", None)
+        .protect_overlay(&overlay, &env, platform, "update")
         .unwrap_err();
     assert!(err.to_string().contains("another dotfiles run"), "{err:#}");
     drop((busy, locks));
 
-    // Restart with a missing overlay legacy lock succeeds (NotFound is optional),
-    // keeps the overlay checkout locked after parent exits, and fails when the
-    // legacy lock path has a non-optional error (directory at lock path).
-    std::fs::remove_file(&overlay_git_lock).unwrap();
-    let mut parent = CommandLocks::acquire(&root, &home, &env, platform, "update").unwrap();
-    parent
-        .protect_overlay(&overlay, &env, platform, "update", None)
-        .unwrap();
-    let overlay_checkout =
-        coordination_path_for_git(&overlay_git_lock).expect("overlay checkout path");
-    let (parent_continuations, mode) = parent.prepare_restart().unwrap();
-    let lease = RestartLease::new(&root, &env, platform, mode).unwrap();
-    let marker = lease.marker().unwrap();
-    let mut child = CommandLocks::restart(&root, &home, &env, platform, marker, "update").unwrap();
-    child
-        .protect_overlay(&overlay, &env, platform, "update", Some((&root, marker)))
-        .unwrap();
-    drop((parent, lease, parent_continuations));
-    assert!(
-        RunLock::acquire_path(&overlay_checkout, "contender").is_err(),
-        "continue_checkout_lock must keep the overlay checkout lock held after parent exits"
-    );
-    drop(child);
-
-    // Directory at overlay legacy lock path produces a non-optional error on restart.
+    // Directory at overlay legacy lock path produces a non-optional error.
     drop(std::fs::remove_file(&overlay_git_lock));
     std::fs::create_dir(&overlay_git_lock).unwrap();
-    let parent2 = CommandLocks::acquire(&root, &home, &env, platform, "update").unwrap();
-    let (_parent_cont2, mode2) = parent2.prepare_restart().unwrap();
-    let lease2 = RestartLease::new(&root, &env, platform, mode2).unwrap();
-    let marker2 = lease2.marker().unwrap();
-    let mut child2 =
-        CommandLocks::restart(&root, &home, &env, platform, marker2, "update").unwrap();
+    let mut locks2 = CommandLocks::acquire(&root, &home, &env, platform, "update").unwrap();
     assert!(
-        child2
-            .protect_overlay(&overlay, &env, platform, "update", Some((&root, marker2)))
+        locks2
+            .protect_overlay(&overlay, &env, platform, "update")
             .is_err(),
-        "non-optional error opening overlay lock on restart must not be ignored"
+        "non-optional error opening overlay lock must not be ignored"
     );
 }
 

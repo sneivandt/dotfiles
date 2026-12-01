@@ -2,28 +2,6 @@ use super::*;
 use crate::infra::env::MapEnv;
 
 #[test]
-fn inherited_overlay_marker_requires_child_lock_and_non_empty_marker() {
-    use std::ffi::OsStr;
-    assert_eq!(
-        inherited_overlay_marker(true, true, Some(OsStr::new("tok"))),
-        Some(OsStr::new("tok"))
-    );
-    assert_eq!(
-        inherited_overlay_marker(false, true, Some(OsStr::new("tok"))),
-        None
-    );
-    assert_eq!(
-        inherited_overlay_marker(true, false, Some(OsStr::new("tok"))),
-        None
-    );
-    assert_eq!(
-        inherited_overlay_marker(true, true, Some(OsStr::new(""))),
-        None
-    );
-    assert_eq!(inherited_overlay_marker(true, true, None), None);
-}
-
-#[test]
 fn explicit_root_is_canonicalized_before_environment_selection() {
     let temp_dir = tempfile::tempdir().unwrap();
     let env = MapEnv::new().with("DOTFILES_ROOT", "/environment-root");
@@ -448,7 +426,7 @@ fn overlay_tasks_use_the_context_overlay_and_startup_script_snapshot() {
         let (ctx, log) =
             crate::test_helpers::make_static_context(config.root.clone(), config.overlay.clone());
         let runner = CommandRunner {
-            run_lock: None,
+            _run_lock: None,
             ctx,
             log,
             store: ConfigStore::from_config(config),
@@ -564,47 +542,6 @@ fn executable_discovery_requires_both_managed_directories() {
                 .is_none()
         );
     }
-}
-
-#[test]
-fn elevated_child_prefers_forwarded_selections_to_stale_restart_environment() {
-    use super::super::reexec::{
-        REEXEC_GUARD_VAR, REPOSITORY_OVERLAY_VAR, REPOSITORY_PROFILE_VAR,
-        REPOSITORY_REEXEC_GUARD_VAR,
-    };
-
-    let root = tempfile::tempdir().unwrap();
-    let overlay = tempfile::tempdir().unwrap();
-    let old_overlay = tempfile::tempdir().unwrap();
-    let mut global = super::super::tests::global(&["--elevated-child", "--profile", "base"]);
-    global.root = Some(root.path().to_path_buf());
-    global.overlay = Some(overlay.path().to_path_buf());
-    let env = MapEnv::new()
-        .with("HOME", root.path())
-        .with("USERPROFILE", root.path())
-        .with(REEXEC_GUARD_VAR, "inherited-marker")
-        .with(REPOSITORY_REEXEC_GUARD_VAR, "1")
-        .with(REPOSITORY_OVERLAY_VAR, old_overlay.path())
-        .with(REPOSITORY_PROFILE_VAR, "desktop");
-    let runtime = RuntimePolicy::new(&global, false, env.into_handle(), false, true);
-    assert!(runtime.repository_child);
-    let log = Logger::test();
-    let startup = CommandStartup::resolve(&runtime, &log).unwrap();
-    assert_eq!(
-        startup.overlay,
-        Some((overlay.path().to_owned(), OverlaySource::Argument))
-    );
-    let (profile, source) = resolve_profile(
-        &runtime,
-        root.path(),
-        Platform::detect(),
-        Some(overlay.path()),
-        &log,
-        || panic!("forwarded profile should not prompt"),
-    )
-    .unwrap();
-    assert_eq!(profile.name, "base");
-    assert_eq!(source, profiles::ProfileSource::Argument);
 }
 
 #[test]

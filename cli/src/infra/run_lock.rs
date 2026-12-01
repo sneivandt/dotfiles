@@ -158,7 +158,7 @@ impl CommandLocks {
             .push(RunLock::acquire_path(&checkout_lock, command)?);
         match RunLock::acquire_path(&path, command) {
             Ok(lock) => self.owned.push(lock),
-            Err(error) if unavailable_optional_lock(&error) => {}
+            Err(error) if unavailable_optional_lock(&path, &error) => {}
             Err(error) => return Err(error),
         }
         Ok(())
@@ -225,7 +225,12 @@ fn coordination_path_for_git(repository_path: &Path) -> Result<PathBuf> {
     coordination::checkout_lock_path(common_dir)
 }
 
-fn unavailable_optional_lock(error: &anyhow::Error) -> bool {
+fn unavailable_optional_lock(path: &Path, error: &anyhow::Error) -> bool {
+    // Windows reports PermissionDenied when opening a directory for write;
+    // never ignore a non-regular entry occupying the lock path.
+    if std::fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.is_file()) {
+        return false;
+    }
     error.downcast_ref::<std::io::Error>().is_some_and(|cause| {
         matches!(
             cause.kind(),

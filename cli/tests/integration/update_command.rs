@@ -49,7 +49,6 @@ fn install_git_wrapper(
     .into()
 }
 
-#[cfg(unix)]
 fn initialize_local_remote(fixture: &std::path::Path, checkout: &std::path::Path, name: &str) {
     git(fixture, &["init", "--bare", "-b", "main", name]);
     git(checkout, &["init", "-b", "main"]);

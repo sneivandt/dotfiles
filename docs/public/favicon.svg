@@ -1,6 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
   <title id="title">Dotfiles: abstract geometric home tilde, slash, and leading dot</title>
-  <polygon points="5,18 17,18 20,26.5 29,26.5 26,35 14,35 11,26.5 2,26.5" fill="#4a6cc9"/>
-  <polygon points="39.5,9 50.5,9 34.5,53 23.5,53" fill="#7aa2f7"/>
-  <circle cx="50" cy="45" r="8" fill="#9ece6a"/>
+  <defs>
+    <linearGradient id="tile-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#23283d"/>
+      <stop offset="100%" stop-color="#131520"/>
+    </linearGradient>
+    <linearGradient id="tile-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7aa2f7" stop-opacity="0.45"/>
+      <stop offset="45%" stop-color="#565f89" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#414868" stop-opacity="0.18"/>
+    </linearGradient>
+    <radialGradient id="tile-glow" cx="55%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#7aa2f7" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#7aa2f7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tilde" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#567be0"/>
+      <stop offset="100%" stop-color="#7aa2f7"/>
+    </linearGradient>
+    <linearGradient id="slash" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#89ddff"/>
+      <stop offset="55%" stop-color="#7aa2f7"/>
+      <stop offset="100%" stop-color="#5b7ee6"/>
+    </linearGradient>
+    <linearGradient id="dot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#b4e87c"/>
+      <stop offset="100%" stop-color="#7ec45c"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#tile-bg)" stroke="url(#tile-rim)" stroke-width="1.5"/>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#tile-glow)"/>
+  <g transform="translate(8.5, 8.5) scale(0.735)">
+    <path d="M 7.2 29.8 C 9.2 21.8, 14.8 21.8, 17.8 26.8 C 20.8 31.8, 26.4 31.8, 28.4 23.8" fill="none" stroke="url(#tilde)" stroke-width="7.8" stroke-linecap="round"/>
+    <line x1="46.5" y1="11.5" x2="30" y2="52.5" stroke="url(#slash)" stroke-width="8.2" stroke-linecap="round"/>
+    <circle cx="51" cy="46.5" r="7.5" fill="url(#dot)"/>
+  </g>
 </svg>

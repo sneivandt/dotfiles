@@ -4,19 +4,22 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-const svgPaths = (relativePath) =>
-  Array.from(
-    readFileSync(new URL(relativePath, import.meta.url), 'utf8').matchAll(/<path\b[^>]*\bd="([^"]+)"/g),
-    ([, path]) => path,
-  );
+const svgPaths = (source) =>
+  Array.from(source.matchAll(/<path\b[^>]*\bd="([^"]+)"/g), ([, path]) => path);
+
+const wordmarkPaths = (relativePath) => {
+  const source = readFileSync(new URL(relativePath, import.meta.url), 'utf8');
+  const wordmarkGroup = source.match(/<g\b[^>]*\bid="wordmark"[^>]*>([\s\S]*?)<\/g>/);
+  return svgPaths(wordmarkGroup ? wordmarkGroup[1] : source);
+};
 
 test('hero wordmark mask keeps the exact glyph paths used in the README and navbar logos', () => {
-  const heroWordmark = svgPaths('../.vitepress/theme/wordmark.svg');
+  const heroWordmark = wordmarkPaths('../.vitepress/theme/wordmark.svg');
   assert.equal(heroWordmark.length, 8);
   for (const logo of ['logo-dark.svg', 'logo-light.svg', 'logo-readme.svg']) {
     assert.deepEqual(
       heroWordmark,
-      svgPaths(`../public/assets/${logo}`),
+      wordmarkPaths(`../public/assets/${logo}`),
       `wordmark.svg paths drifted from ${logo}`,
     );
   }

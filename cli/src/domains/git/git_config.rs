@@ -219,6 +219,44 @@ mod tests {
     }
 
     #[test]
+    fn configure_git_previews_creates_and_preserves_an_empty_default_config() {
+        use std::sync::Arc;
+
+        use crate::infra::env::MapEnv;
+        use crate::test_helpers::{CapturingOutput, make_linux_context, task_batch};
+
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join(".gitconfig");
+        let log = Arc::new(CapturingOutput::default());
+        let ctx = make_linux_context(home.path().to_path_buf(), None)
+            .with_home(home.path().to_path_buf())
+            .with_env(Arc::new(MapEnv::default()))
+            .with_log(Arc::<CapturingOutput>::clone(&log));
+        let task = ConfigureGit::new(ConfigHandle::new(vec![]));
+
+        let preview = task.run(&ctx.with_dry_run(true)).unwrap();
+        assert_eq!(task_batch(&preview).changed_count(), 1);
+        assert!(!path.exists());
+
+        let applied = task.run(&ctx).unwrap();
+        assert_eq!(task_batch(&applied).changed_count(), 1);
+        assert!(std::fs::read(&path).unwrap().is_empty());
+
+        let lock = home.path().join(".gitconfig.lock");
+        std::fs::write(&lock, []).unwrap();
+        let repeated = task.run(&ctx).unwrap();
+        assert_eq!(task_batch(&repeated).changed_count(), 0);
+        assert!(lock.exists());
+        let actions = log.actions();
+        assert_eq!(actions.len(), 2);
+        for (action, planned) in actions.iter().zip([true, false]) {
+            assert_eq!(action.verb, "create");
+            assert_eq!(action.subject, path.display().to_string());
+            assert_eq!(action.planned, planned);
+        }
+    }
+
+    #[test]
     fn configure_git_is_not_applicable_when_empty_and_preserves_unmanaged_keys() {
         use std::sync::Arc;
         let dir = tempfile::tempdir().unwrap();

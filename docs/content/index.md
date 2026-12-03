@@ -2,7 +2,7 @@
 layout: home
 title: About this project
 titleTemplate: false
-description: How Stuart Neivandt manages shell, editor, package, and Hyprland desktop settings across Arch Linux and Windows with a Rust CLI.
+description: "My personal Arch Linux and Windows configuration: shells, editors, packages, and a Hyprland desktop, managed with a Rust CLI."
 hero:
   name: Dotfiles
   tagline: My personal Arch Linux and Windows setup, managed with a Rust CLI.

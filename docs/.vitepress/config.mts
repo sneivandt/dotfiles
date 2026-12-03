@@ -116,7 +116,7 @@ export default defineConfig({
     await buildPagefindIndex(site.outDir, collectSearchPages(site.srcDir, pageSources));
   },
   transformPageData(page) {
-    if (page.relativePath === 'index.md') page.title = 'Dotfiles by Stuart Neivandt | Arch Linux & Windows Rust CLI';
+    if (page.relativePath === 'index.md') page.title = 'Dotfiles by Stuart Neivandt | Arch Linux & Windows';
   },
   transformHead({ pageData }) {
     const pagePath = pageData.relativePath.replace(/\.md$/, '');

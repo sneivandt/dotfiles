@@ -224,6 +224,14 @@ class AppConfigTests(ShellConfigTestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_nm_applet_autostart_is_hidden(self) -> None:
+        entry = ROOT / "symlinks/config/autostart/nm-applet.desktop"
+        self.assertTrue(entry.is_file(), f"missing {entry}")
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read(entry, encoding="utf-8")
+        self.assertEqual(parser.get("Desktop Entry", "Type"), "Application")
+        self.assertTrue(parser.getboolean("Desktop Entry", "Hidden"))
+
     def test_github_copilot_desktop_exec_delegates_to_launcher(self) -> None:
         entry = ROOT / "symlinks/local/share/applications/GitHub Copilot.desktop"
         parser = configparser.ConfigParser(interpolation=None)

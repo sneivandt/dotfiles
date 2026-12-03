@@ -329,6 +329,49 @@ fn paru_configuration_is_selected_only_for_aur_platforms() {
 }
 
 #[test]
+fn repository_sections_avoid_duplicate_dotfiles_affixes_and_reject_collisions() {
+    let path = Path::new("/cache/pkg");
+    for (base, expected) in [
+        ("github-copilot-app-dotfiles", "dotfiles-github-copilot-app"),
+        ("tool-bin", "dotfiles-tool-bin"),
+        ("dotfiles-tool", "dotfiles-tool"),
+        ("dotfiles-tool-dotfiles", "dotfiles-tool"),
+        ("dotfiles", "dotfiles"),
+        ("dotfiles-dotfiles", "dotfiles"),
+    ] {
+        assert_eq!(repository_name(base), expected, "{base}");
+        assert_eq!(
+            repository_section(base, path).unwrap(),
+            format!("\n[{expected}]\nPath = /cache/pkg\nGenerateSrcinfo\n")
+        );
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = snapshot_context(dir.path(), metadata_executor());
+    let recipe = add_recipe(dir.path(), "app-dotfiles");
+    std::fs::write(recipe.join("version.sh"), "pins\n").unwrap();
+    assert_eq!(
+        task_batch(&configure_paru(&ctx).unwrap()).changed_count(),
+        2
+    );
+    let config = std::fs::read_to_string(paru_config_path(&ctx).unwrap()).unwrap();
+    assert!(config.contains("\n[dotfiles-app]\n"));
+    assert!(!config.contains("dotfiles-app-dotfiles"));
+    assert!(unavailable_packages(&ctx, |_| true).unwrap().is_empty());
+
+    // Two distinct bases that normalize to the same Paru repo section fail closed.
+    let colliding = add_recipe(dir.path(), "app");
+    std::fs::write(colliding.join("version.sh"), "pins\n").unwrap();
+    assert!(
+        configure_paru(&ctx)
+            .unwrap_err()
+            .to_string()
+            .contains("duplicate custom package repository section")
+    );
+    assert!(task().run(&ctx).is_err());
+}
+
+#[test]
 fn unreadable_optional_recipe_files_propagate_the_error() {
     let fixture = tempfile::tempdir().unwrap();
     assert_eq!(

@@ -21,7 +21,7 @@ pub(crate) use release_updates::UpdateCustomPackageVersions;
 
 #[cfg(test)]
 use paru_config::{ParuConfig, config_path};
-use paru_config::{build_root, paru_config_path, repository_section};
+use paru_config::{build_root, paru_config_path, repository_name, repository_section};
 #[cfg(test)]
 use release_updates::{ReleaseUpdates, release_pins};
 use snapshots::Snapshot;
@@ -212,6 +212,7 @@ fn report_failures(ctx: &Context, failures: &[String]) {
 fn recipes(ctx: &Context) -> Result<Vec<(PathBuf, ReleaseSource)>> {
     let mut recipes = Vec::new();
     let mut bases = std::collections::HashSet::new();
+    let mut repos = std::collections::HashSet::new();
     let mut names = std::collections::HashSet::new();
     for directory in recipe_directories(ctx)? {
         let Some(raw) = read_optional(&directory.join("release.json"))? else {
@@ -228,6 +229,10 @@ fn recipes(ctx: &Context) -> Result<Vec<(PathBuf, ReleaseSource)>> {
         ensure!(
             bases.insert(source.package_base.clone()),
             "duplicate custom package base"
+        );
+        ensure!(
+            repos.insert(repository_name(&source.package_base)),
+            "duplicate custom package repository section"
         );
         for name in source.package_names() {
             ensure!(

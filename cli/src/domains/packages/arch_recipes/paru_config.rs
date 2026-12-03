@@ -154,9 +154,20 @@ pub(super) fn config_path(path: &Path) -> Result<&str> {
     Ok(text)
 }
 
+pub(super) fn repository_name(base: &str) -> String {
+    let trimmed = base.strip_prefix("dotfiles-").unwrap_or(base);
+    let stem = trimmed.strip_suffix("-dotfiles").unwrap_or(trimmed);
+    if stem.is_empty() || stem == "dotfiles" {
+        "dotfiles".to_owned()
+    } else {
+        format!("dotfiles-{stem}")
+    }
+}
+
 pub(super) fn repository_section(base: &str, path: &Path) -> Result<String> {
+    let name = repository_name(base);
     Ok(format!(
-        "\n[dotfiles-{base}]\nPath = {}\nGenerateSrcinfo\n",
+        "\n[{name}]\nPath = {}\nGenerateSrcinfo\n",
         config_path(path)?
     ))
 }

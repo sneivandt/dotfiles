@@ -106,24 +106,39 @@ fn reload_error_stops_execution_without_running_phase_two() {
 
 #[test]
 fn reload_adjusts_progress_total_when_reloaded_task_count_changes() {
-    let fixture = ExecutionFixture::with_parallel(false);
-    let boundary = fixture.task("boundary", 1);
-    let boundary_id = boundary.task_id();
-    let stale = fixture.task("stale", 2).depends_on(&[1]);
-    let added_one = fixture.task("added-one", 3).depends_on(&[1]);
-    let added_two = fixture.task("added-two", 4).depends_on(&[1]);
+    for (stale_count, reloaded_count) in [(1usize, 2usize), (2, 1)] {
+        let fixture = ExecutionFixture::with_parallel(false);
+        let boundary = fixture.task("boundary", 1);
+        let boundary_id = boundary.task_id();
+        let mut tasks: Vec<Box<dyn Task>> = vec![Box::new(boundary)];
+        for index in 0..stale_count {
+            let id = u64::try_from(index + 2).unwrap();
+            tasks.push(Box::new(
+                fixture.task(&format!("stale-{index}"), id).depends_on(&[1]),
+            ));
+        }
+        let mut reloaded: Vec<Box<dyn Task>> = Vec::with_capacity(reloaded_count);
+        for index in 0..reloaded_count {
+            let id = u64::try_from(index + 10).unwrap();
+            reloaded.push(Box::new(
+                fixture
+                    .task(&format!("reloaded-{index}"), id)
+                    .depends_on(&[1]),
+            ));
+        }
 
-    fixture
-        .run_with_reload(
-            vec![Box::new(boundary), Box::new(stale)],
-            &boundary_id,
-            || true,
-            || Ok(vec![Box::new(added_one), Box::new(added_two)]),
-        )
-        .unwrap();
+        fixture
+            .run_with_reload(tasks, &boundary_id, || true, || Ok(reloaded))
+            .unwrap();
 
-    assert_eq!(fixture.entries(), ["boundary", "added-one", "added-two"]);
-    assert_eq!(fixture.log.task_entries().len(), 3);
+        let expected_total = 1 + reloaded_count;
+        assert_eq!(fixture.log.task_entries().len(), expected_total);
+        assert_eq!(
+            fixture.log.task_progress_counts(),
+            Some((expected_total, expected_total)),
+            "stale_count={stale_count}, reloaded_count={reloaded_count}"
+        );
+    }
 }
 
 #[test]

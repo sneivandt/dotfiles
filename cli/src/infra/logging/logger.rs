@@ -430,6 +430,12 @@ impl Logger {
         )
     }
 
+    /// Return the completed/total task counts for the progress line (test-only).
+    #[cfg(test)]
+    pub(crate) fn task_progress_counts(&self) -> Option<(usize, usize)> {
+        self.task_progress()
+    }
+
     /// Return the current value of `progress_rows` (test-only).
     #[cfg(test)]
     pub(crate) fn progress_rows_count(&self) -> u16 {

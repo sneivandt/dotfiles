@@ -163,6 +163,27 @@ mod tests {
     }
 
     #[test]
+    fn adjust_task_total_replaces_pending_estimate_and_saturates() {
+        let (log, _tmp, _guard) = isolated_logger();
+        log.add_task_total(4);
+        log.record_task(task_entry("task", TaskStatus::Ok, TaskVisibility::Visible));
+        log.mark_task_completed("task");
+        assert_eq!(log.task_progress(), Some((1, 4)));
+
+        log.adjust_task_total(3, 5);
+        assert_eq!(log.task_progress(), Some((1, 6)));
+
+        log.adjust_task_total(5, 2);
+        assert_eq!(log.task_progress(), Some((1, 3)));
+
+        log.adjust_task_total(10, 2);
+        assert_eq!(log.task_progress(), Some((1, 2)));
+
+        log.adjust_task_total(2, 0);
+        assert_eq!(log.task_progress(), None);
+    }
+
+    #[test]
     fn internal_tasks_are_left_out_of_the_progress_counter() {
         let (log, _tmp, _guard) = isolated_logger();
         log.add_task_total(2);

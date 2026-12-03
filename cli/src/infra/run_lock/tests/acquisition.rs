@@ -140,6 +140,63 @@ fn read_only_overlay_coordinates_with_a_writable_checkout_alias() {
     );
     drop(active);
     drop(CommandLocks::acquire(&alias, &other_home, &env, platform, "retry").unwrap());
+
+    // An existing read-only regular lock file in the overlay is optional too.
+    let overlay_lock = git_dir.join(LOCK_NAME);
+    std::fs::write(&overlay_lock, "").unwrap();
+    std::fs::set_permissions(&overlay_lock, std::fs::Permissions::from_mode(0o444)).unwrap();
+    let mut active_file_lock =
+        CommandLocks::acquire(&root, &home, &env, platform, "preview").unwrap();
+    let file_protection = active_file_lock.protect_overlay(&overlay, &env, platform, "preview");
+    std::fs::set_permissions(&overlay_lock, std::fs::Permissions::from_mode(0o644)).unwrap();
+    file_protection.unwrap();
+
+    let file_conflict =
+        CommandLocks::acquire(&alias, &other_home, &env, platform, "update").unwrap_err();
+    assert!(
+        file_conflict.to_string().contains("another dotfiles run"),
+        "{file_conflict:#}"
+    );
+    drop(active_file_lock);
+    drop(CommandLocks::acquire(&alias, &other_home, &env, platform, "retry").unwrap());
+}
+
+#[test]
+fn unavailable_optional_lock_ignores_regular_or_missing_paths_but_rejects_non_regular_entries() {
+    let fixture = tempfile::tempdir().unwrap();
+    let missing = fixture.path().join("missing.lock");
+    let regular = fixture.path().join("regular.lock");
+    let dir = fixture.path().join("dir.lock");
+    std::fs::write(&regular, "").unwrap();
+    std::fs::create_dir(&dir).unwrap();
+
+    let denied = anyhow::Error::new(std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        "access denied",
+    ));
+    let read_only = anyhow::Error::new(std::io::Error::new(
+        std::io::ErrorKind::ReadOnlyFilesystem,
+        "read-only filesystem",
+    ));
+    let not_found = anyhow::Error::new(std::io::Error::new(
+        std::io::ErrorKind::NotFound,
+        "not found",
+    ));
+    let other = anyhow::Error::new(std::io::Error::other("unexpected failure"));
+
+    assert!(unavailable_optional_lock(&missing, &denied));
+    assert!(unavailable_optional_lock(&missing, &read_only));
+    assert!(unavailable_optional_lock(&missing, &not_found));
+    assert!(!unavailable_optional_lock(&missing, &other));
+    assert!(unavailable_optional_lock(&regular, &denied));
+    assert!(!unavailable_optional_lock(&dir, &denied));
+
+    #[cfg(unix)]
+    {
+        let link = fixture.path().join("link.lock");
+        std::os::unix::fs::symlink(&regular, &link).unwrap();
+        assert!(!unavailable_optional_lock(&link, &denied));
+    }
 }
 
 #[test]

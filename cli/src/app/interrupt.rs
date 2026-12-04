@@ -68,7 +68,7 @@ impl Escalation {
         loop {
             let current = self.stage.load(Ordering::Acquire);
             let (next, action) = match current {
-                STAGE_RESTART_PARENT => return InterruptAction::Ignore,
+                STAGE_RESTART_PARENT | STAGE_QUITTING => return InterruptAction::Ignore,
                 STAGE_RUNNING => (STAGE_CANCELLING, InterruptAction::Cancel),
                 STAGE_CANCELLING => (STAGE_CONFIRMING, InterruptAction::Confirm),
                 _ => (STAGE_QUITTING, InterruptAction::ForceQuit),
@@ -81,6 +81,14 @@ impl Escalation {
                 return action;
             }
         }
+    }
+
+    /// Claim exclusive ownership of the terminal force-quit transition.
+    ///
+    /// Returns `true` only for the first caller that moves the escalation state
+    /// into [`STAGE_QUITTING`], preventing re-entrant force-quit execution.
+    fn claim_force_quit(&self) -> bool {
+        self.stage.swap(STAGE_QUITTING, Ordering::AcqRel) != STAGE_QUITTING
     }
 
     fn suspend_for_restart(&self) -> bool {
@@ -100,13 +108,17 @@ impl Escalation {
     /// instead of quitting on the strength of an answer already given. The
     /// swap is conditional because a concurrent interrupt may already have
     /// latched [`STAGE_QUITTING`], which a decline must not undo.
-    fn confirmation_declined(&self) {
-        let _unchanged_when_quitting = self.stage.compare_exchange(
-            STAGE_CONFIRMING,
-            STAGE_CANCELLING,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        );
+    ///
+    /// Returns `true` only when the state actually left [`STAGE_CONFIRMING`].
+    fn confirmation_declined(&self) -> bool {
+        self.stage
+            .compare_exchange(
+                STAGE_CONFIRMING,
+                STAGE_CANCELLING,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_ok()
     }
 }
 
@@ -168,7 +180,11 @@ fn handle_interrupt<L: Output + 'static>(
             spawn_confirmation(state, log);
         }
         // Nothing can answer the question, so honour the second interrupt.
-        InterruptAction::Confirm => force_quit(&**log, non_interactive),
+        InterruptAction::Confirm => {
+            if state.claim_force_quit() {
+                force_quit(&**log, non_interactive);
+            }
+        }
         InterruptAction::ForceQuit => {
             end_prompt_line();
             force_quit(&**log, non_interactive);
@@ -189,10 +205,14 @@ fn spawn_confirmation<L: Output + 'static>(state: &Arc<Escalation>, log: &Arc<L>
             .name("interrupt-confirm".to_owned())
             .spawn(move || {
                 if confirm_force_quit(&*log) {
-                    force_quit(&*log, false);
+                    if state.claim_force_quit() {
+                        force_quit(&*log, false);
+                    }
+                    return;
                 }
-                state.confirmation_declined();
-                log.warn(DECLINED_MESSAGE);
+                if state.confirmation_declined() {
+                    log.warn(DECLINED_MESSAGE);
+                }
             }),
     );
 }
@@ -200,6 +220,19 @@ fn spawn_confirmation<L: Output + 'static>(state: &Arc<Escalation>, log: &Arc<L>
 /// Return whether a confirmation can be asked and answered.
 const fn can_prompt(non_interactive: bool, stdin_terminal: bool, stderr_terminal: bool) -> bool {
     !non_interactive && stdin_terminal && stderr_terminal
+}
+
+/// Read one confirmation answer, ending the prompt line on EOF.
+fn read_confirmation_answer(reader: &mut impl std::io::BufRead, on_eof: impl FnOnce()) -> bool {
+    let mut answer = String::new();
+    match reader.read_line(&mut answer) {
+        Ok(0) => {
+            on_eof();
+            false
+        }
+        Ok(_) => is_affirmative(&answer),
+        Err(_) => false,
+    }
 }
 
 /// Ask the user whether to abandon the run.
@@ -212,11 +245,7 @@ fn confirm_force_quit(log: &dyn Output) -> bool {
     eprint!("\n{PROMPT}");
     drop(std::io::stderr().flush());
 
-    let mut answer = String::new();
-    if std::io::stdin().read_line(&mut answer).is_err() {
-        return false;
-    }
-    is_affirmative(&answer)
+    read_confirmation_answer(&mut std::io::stdin().lock(), end_prompt_line)
 }
 
 /// Return whether an answer to [`PROMPT`] confirms the force quit.
@@ -262,13 +291,17 @@ mod tests {
         for _ in 0..4 {
             assert_eq!(parent.advance(), InterruptAction::Ignore);
         }
-        for count in 1..=3 {
+        for (count, next_action) in [
+            (1, InterruptAction::Confirm),
+            (2, InterruptAction::ForceQuit),
+            (3, InterruptAction::Ignore),
+        ] {
             let state = Escalation::default();
             for _ in 0..count {
                 state.advance();
             }
             assert!(!state.suspend_for_restart());
-            assert_ne!(state.advance(), InterruptAction::Ignore);
+            assert_eq!(state.advance(), next_action);
         }
     }
     const CHILD_TEST: &str = "app::interrupt::tests::interrupt_child";
@@ -433,7 +466,7 @@ mod tests {
         let state = Escalation::default();
         state.advance();
         state.advance();
-        state.confirmation_declined();
+        assert!(state.confirmation_declined());
 
         assert_eq!(
             state.advance(),
@@ -447,14 +480,45 @@ mod tests {
         let state = Escalation::default();
         state.advance();
         state.advance();
-        state.advance();
-        state.confirmation_declined();
+        assert_eq!(state.advance(), InterruptAction::ForceQuit);
+        assert!(
+            !state.confirmation_declined(),
+            "a decline after force quit has already latched must report false"
+        );
 
         assert_eq!(
             state.advance(),
-            InterruptAction::ForceQuit,
-            "a late decline should not undo an interrupt that already forced the quit"
+            InterruptAction::Ignore,
+            "subsequent interrupts while quitting must be ignored rather than re-entering force quit"
         );
+    }
+
+    #[test]
+    fn claim_force_quit_is_idempotent_and_blocks_reentry() {
+        let state = Escalation::default();
+        state.advance();
+        assert_eq!(state.advance(), InterruptAction::Confirm);
+        assert!(state.claim_force_quit());
+        assert!(!state.claim_force_quit());
+        assert_eq!(state.advance(), InterruptAction::Ignore);
+        assert!(!state.confirmation_declined());
+    }
+
+    #[test]
+    fn eof_while_confirming_force_quit_ends_prompt_line_and_declines() {
+        let mut eof_handled = false;
+        let mut empty = std::io::Cursor::new(&b""[..]);
+        assert!(!read_confirmation_answer(&mut empty, || {
+            eof_handled = true;
+        }));
+        assert!(eof_handled, "EOF must terminate the open prompt line");
+
+        let mut line_eof = false;
+        let mut yes = std::io::Cursor::new(&b"y\n"[..]);
+        assert!(read_confirmation_answer(&mut yes, || {
+            line_eof = true;
+        }));
+        assert!(!line_eof, "normal input must not invoke EOF cleanup");
     }
 
     #[test]

@@ -121,8 +121,14 @@ impl ScriptResource {
     }
 
     fn execute(&self, mode: ScriptMode) -> Result<(ResourceChange, String)> {
-        if !self.script_exists()? {
-            bail!("script not found: {}", self.script_path.display());
+        match self.inspect_script_file()? {
+            ScriptPathState::File => {}
+            ScriptPathState::Missing => {
+                bail!("script not found: {}", self.script_path.display());
+            }
+            ScriptPathState::NotAFile => {
+                bail!("script path is not a file: {}", self.script_path.display());
+            }
         }
         self.ensure_script_path_within_working_dir()?;
 
@@ -192,10 +198,18 @@ impl ScriptResource {
     }
 
     fn check(&self, flag: &str) -> ResourceResult<ResourceState> {
-        if !self.script_exists()? {
-            return Ok(ResourceState::Invalid {
-                reason: format!("script not found: {}", self.script_path.display()),
-            });
+        match self.inspect_script_file()? {
+            ScriptPathState::File => {}
+            ScriptPathState::Missing => {
+                return Ok(ResourceState::Invalid {
+                    reason: format!("script not found: {}", self.script_path.display()),
+                });
+            }
+            ScriptPathState::NotAFile => {
+                return Ok(ResourceState::Invalid {
+                    reason: format!("script path is not a file: {}", self.script_path.display()),
+                });
+            }
         }
         self.ensure_script_path_within_working_dir()?;
 
@@ -214,11 +228,23 @@ impl ScriptResource {
     }
 }
 
+enum ScriptPathState {
+    File,
+    Missing,
+    NotAFile,
+}
+
 impl ScriptResource {
-    fn script_exists(&self) -> Result<bool> {
-        self.script_path
-            .try_exists()
-            .with_context(|| format!("inspect script path: {}", self.script_path.display()))
+    fn inspect_script_file(&self) -> Result<ScriptPathState> {
+        match std::fs::metadata(&self.script_path) {
+            Ok(metadata) if metadata.is_file() => Ok(ScriptPathState::File),
+            Ok(_) => Ok(ScriptPathState::NotAFile),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                Ok(ScriptPathState::Missing)
+            }
+            Err(error) => Err(error)
+                .with_context(|| format!("inspect script path: {}", self.script_path.display())),
+        }
     }
 
     fn ensure_script_path_within_working_dir(&self) -> Result<()> {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::engine::{IntrinsicState, Resource, ResourceChange, ResourceResult, ResourceState};
 use crate::infra::env::Env;
-use crate::infra::exec::{CommandSpec, ExecResult, Executor};
+use crate::infra::exec::{CommandSpec, ExecError, ExecResult, Executor};
 
 pub(crate) const SYSTEM_ZSH: &str = "/usr/bin/zsh";
 
@@ -152,17 +152,51 @@ impl DefaultShellResource {
         anyhow::bail!("{preferred} is not registered in /etc/shells (also checked {alias})")
     }
 
-    fn non_interactive_sudo_available(&self, shell: &str, user: &str) -> ResourceResult<bool> {
+    fn try_non_interactive_sudo_usermod(&self, shell: &str, user: &str) -> ResourceResult<bool> {
         if !self.executor.which("sudo") {
             return Ok(false);
         }
-        let result = self.executor.execute(
+        let probe = self.executor.execute(
             CommandSpec::new("sudo")
                 .args(&["-n", "-l", "--", "usermod", "-s", shell, user])
                 .unchecked(),
         )?;
-        Ok(result.success)
+        if !probe.success {
+            return Ok(false);
+        }
+        let args = ["-n", "usermod", "-s", shell, user];
+        let result = self.executor.execute(
+            CommandSpec::new("sudo")
+                .args(&args)
+                .env("LC_ALL", "C")
+                .unchecked(),
+        )?;
+        if result.success {
+            return Ok(true);
+        }
+        if sudo_refused_non_interactive(&result) {
+            return Ok(false);
+        }
+        Err(ExecError::non_zero(format!("sudo {}", args.join(" ")), result).into())
     }
+}
+
+fn sudo_refused_non_interactive(result: &ExecResult) -> bool {
+    if result.code != Some(1) {
+        return false;
+    }
+    let stderr = result.stderr.to_ascii_lowercase();
+    [
+        "a password is required",
+        "a terminal is required to read the password",
+        "no tty present",
+        "is not in the sudoers file",
+        "is not allowed to execute",
+        "may not run sudo",
+        "not allowed to run sudo",
+    ]
+    .iter()
+    .any(|marker| stderr.contains(marker))
 }
 
 fn shell_is_listed(allowed: &str, shell: &str) -> bool {
@@ -209,19 +243,16 @@ impl Resource for DefaultShellResource {
                 shell_str,
                 user.as_str(),
             ]))?;
-        } else if self.non_interactive_sudo_available(shell_str, &user)? {
-            self.executor.execute(CommandSpec::new("sudo").args(&[
-                "-n",
-                "usermod",
+        } else if self.try_non_interactive_sudo_usermod(shell_str, &user)? {
+            return Ok(ResourceChange::Applied);
+        } else if self.allow_prompt {
+            // Preserve the normal installed-system path when passwordless or
+            // cached sudo is unavailable: chsh authenticates through the TTY.
+            self.executor.execute(CommandSpec::new("chsh").args(&[
                 "-s",
                 shell_str,
                 user.as_str(),
             ]))?;
-        } else if self.allow_prompt {
-            // Preserve the normal installed-system path when passwordless or
-            // cached sudo is unavailable: chsh authenticates through the TTY.
-            self.executor
-                .execute(CommandSpec::new("chsh").args(&["-s", shell_str]))?;
         } else {
             return Ok(ResourceChange::unusable(
                 "changing the login shell requires authentication; run interactively or configure passwordless sudo for usermod",

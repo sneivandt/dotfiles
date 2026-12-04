@@ -346,25 +346,43 @@ impl SystemdUnitResource {
             };
         }
         if result.success {
-            let state = result.stdout.trim();
-            // A static unit has no installation instructions, but it can still be stopped.
-            if self.enabled && state == "static" {
-                return ResourceState::Invalid {
-                    reason: "static unit has no [Install] instructions for persistent enablement"
-                        .into(),
-                };
-            }
-            if state == "indirect" {
-                return ResourceState::Invalid {
-                    reason: "indirect unit has ambiguous enablement; declare the unit with direct install links".into(),
-                };
-            }
-            return if self.enabled || state == "static" {
-                ResourceState::Correct
-            } else {
-                ResourceState::Incorrect {
-                    current: output_if_present(&output).to_string(),
+            return match result.stdout.trim() {
+                "enabled" => {
+                    if self.enabled {
+                        ResourceState::Correct
+                    } else {
+                        ResourceState::Incorrect {
+                            current: "enabled".into(),
+                        }
+                    }
                 }
+                // A static unit has no installation instructions, but it can still be stopped.
+                "static" => {
+                    if self.enabled {
+                        ResourceState::Invalid {
+                            reason:
+                                "static unit has no [Install] instructions for persistent enablement"
+                                    .into(),
+                        }
+                    } else {
+                        ResourceState::Correct
+                    }
+                }
+                "indirect" => ResourceState::Invalid {
+                    reason:
+                        "indirect unit has ambiguous enablement; declare the unit with direct install links"
+                            .into(),
+                },
+                state @ ("generated" | "transient") => ResourceState::Invalid {
+                    reason: format!("{state} unit cannot be persistently enabled or disabled"),
+                },
+                _ => ResourceState::Unknown {
+                    reason: format!(
+                        "systemctl is-enabled {} returned unrecognized state: {}",
+                        self.name,
+                        output_if_present(&output)
+                    ),
+                },
             };
         }
 

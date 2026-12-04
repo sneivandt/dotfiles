@@ -48,6 +48,38 @@ fn top_level_help_is_small_and_uses_canonical_commands() {
 }
 
 #[test]
+fn top_level_help_and_version_preserve_global_color_option() {
+    for args in [
+        &["dotfiles", "--color", "never", "--help"][..],
+        &["dotfiles", "--color=never", "-h"][..],
+        &["dotfiles", "--help", "--color", "never"][..],
+    ] {
+        let help = display_output(args, ErrorKind::DisplayHelp);
+        assert!(
+            help.contains("Usage: dotfiles [OPTIONS] [COMMAND]"),
+            "{args:?} should render top-level help, got:\n{help}"
+        );
+    }
+
+    for args in [
+        &["dotfiles", "--color", "never", "--version"][..],
+        &["dotfiles", "--color=never", "-V"][..],
+    ] {
+        let version = display_output(args, ErrorKind::DisplayVersion);
+        assert!(
+            version.starts_with("dotfiles "),
+            "{args:?} should render top-level version, got:\n{version}"
+        );
+    }
+
+    let update_help = display_output(&["dotfiles", "--dry-run", "--help"], ErrorKind::DisplayHelp);
+    assert!(
+        update_help.contains("Usage: dotfiles update"),
+        "subcommand option with --help must still route to update:\n{update_help}"
+    );
+}
+
+#[test]
 fn mutation_help_explains_package_and_file_preservation_scope() {
     let update = display_output(&["dotfiles", "update", "--help"], ErrorKind::DisplayHelp);
     assert!(

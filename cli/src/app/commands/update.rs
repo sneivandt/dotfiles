@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::execution::BoundaryAction;
-use super::{CommandRunner, RuntimePolicy};
+use super::{CommandRunner, InterruptInstaller, RuntimePolicy};
 use crate::app::cli::UpdateOpts;
 use crate::app::filter::{filter_owned_tasks, resolve_filters, task_matches_filter};
 use crate::domains::ai::apm::ApmPackageMode;
@@ -26,6 +26,7 @@ pub fn run(
     opts: &UpdateOpts,
     log: &Arc<Logger>,
     token: &crate::engine::CancellationToken,
+    interrupts: &mut InterruptInstaller<'_>,
 ) -> Result<()> {
     super::record_scope(
         log,
@@ -46,13 +47,14 @@ pub fn run(
         )?;
     }
     if repository_only_selected {
-        let startup = super::runner::CommandStartup::for_repository_mutation(runtime, log)?;
+        let startup =
+            super::runner::CommandStartup::for_repository_mutation(runtime, log, interrupts)?;
         return CommandRunner::run_repository(runtime, log, token, &repository_only, startup);
     }
-    let startup = super::runner::CommandStartup::for_mutation(runtime, log)?;
+    let startup = super::runner::CommandStartup::for_mutation(runtime, log, interrupts)?;
 
     let checkout_snapshot = startup.checkout_snapshot()?;
-    let mut runner = CommandRunner::from_startup(runtime, log, token, startup)?;
+    let mut runner = CommandRunner::from_startup(runtime, log, token, startup, interrupts)?;
     let all_tasks = runner.update_tasks_for_run(&repository_update, ApmPackageMode::UpdatePins);
     let mut effective_skip = opts.filters.skip.clone();
     let startup_overlay_tasks = runner.overlay_script_tasks();

@@ -63,12 +63,27 @@ fn finish_reexec(log: &dyn Output, code: i32) -> i32 {
     log.finish_run(code)
 }
 
-fn run_reexec(
+fn child_exit_code(status: std::process::ExitStatus) -> i32 {
+    if let Some(code) = status.code() {
+        return code;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt as _;
+        if let Some(signal) = status.signal() {
+            return 128 + signal;
+        }
+    }
+    1
+}
+
+fn execute_reexec(
     mut command: std::process::Command,
     root: &std::path::Path,
     locks: Option<&CommandLocks>,
     log: &crate::infra::logging::Logger,
-) -> ! {
+    suspend: impl FnOnce() -> bool,
+) -> i32 {
     let mut setup = || -> Result<_> {
         command.env(
             INVOCATION_START_VAR,
@@ -98,15 +113,16 @@ fn run_reexec(
         Ok(lease) => lease,
         Err(error) => {
             log.error(format!("could not prepare restart: {error:#}"));
-            std::process::exit(finish_reexec(log, 1));
+            return 1;
         }
     };
-    if !crate::app::interrupt::suspend_for_restart() {
-        log.warn("restart cancelled by interrupt");
-        std::process::exit(finish_reexec(log, 130));
-    }
     // Clearing the active footer also prevents the ticker from reviving it.
     log.clear_status_line();
+    if !suspend() {
+        log.warn("restart cancelled by interrupt");
+        drop(lease);
+        return 130;
+    }
     command.env_remove(STARTUP_TRANSITION_VAR);
     if let Some(message) = log.startup_transition() {
         command.env(STARTUP_TRANSITION_VAR, message);
@@ -117,7 +133,7 @@ fn run_reexec(
             if status.code().is_none() {
                 log.warn("child process terminated by signal");
             }
-            status.code().unwrap_or(1)
+            child_exit_code(status)
         }
         Err(error) => {
             log.error(format!("failed to re-exec: {error}"));
@@ -125,6 +141,22 @@ fn run_reexec(
         }
     };
     drop(lease);
+    code
+}
+
+fn run_reexec(
+    command: std::process::Command,
+    root: &std::path::Path,
+    locks: Option<&CommandLocks>,
+    log: &crate::infra::logging::Logger,
+) -> ! {
+    let code = execute_reexec(
+        command,
+        root,
+        locks,
+        log,
+        crate::app::interrupt::suspend_for_restart,
+    );
     std::process::exit(finish_reexec(log, code))
 }
 

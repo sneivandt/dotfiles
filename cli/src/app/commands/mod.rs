@@ -14,7 +14,7 @@ mod runner;
 mod runtime;
 
 pub(crate) use execution::validate_elevated_child_command;
-pub(crate) use runner::CommandRunner;
+pub(crate) use runner::{CommandRunner, InterruptInstaller};
 pub use runtime::RuntimePolicy;
 
 #[cfg(test)]

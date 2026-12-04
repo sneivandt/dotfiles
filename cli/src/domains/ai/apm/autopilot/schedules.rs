@@ -100,14 +100,33 @@ fn local_source_path(home: &Path, source: &str) -> PathBuf {
 }
 
 fn collect_prompts(root: &Path, prompts: &mut BTreeMap<String, PathBuf>) -> Result<()> {
+    let mut visited = BTreeSet::new();
+    let canonical_root = crate::infra::fs::canonicalize(root)
+        .with_context(|| format!("resolving workflow prompt directory {}", root.display()))?;
+    visited.insert(canonical_root);
+    collect_prompts_inner(root, prompts, &mut visited)
+}
+
+fn collect_prompts_inner(
+    root: &Path,
+    prompts: &mut BTreeMap<String, PathBuf>,
+    visited: &mut BTreeSet<PathBuf>,
+) -> Result<()> {
     for entry in std::fs::read_dir(root)
         .with_context(|| format!("reading workflow prompt directory {}", root.display()))?
     {
         let entry = entry?;
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            collect_prompts(&entry.path(), prompts)?;
-        } else if kind.is_file()
+        let path = entry.path();
+        let metadata = std::fs::metadata(&path)
+            .with_context(|| format!("inspecting workflow prompt entry {}", path.display()))?;
+        if metadata.is_dir() {
+            let canonical = crate::infra::fs::canonicalize(&path).with_context(|| {
+                format!("resolving workflow prompt directory {}", path.display())
+            })?;
+            if visited.insert(canonical) {
+                collect_prompts_inner(&path, prompts, visited)?;
+            }
+        } else if metadata.is_file()
             && let Some(stem) = entry
                 .file_name()
                 .to_str()
@@ -115,7 +134,7 @@ fn collect_prompts(root: &Path, prompts: &mut BTreeMap<String, PathBuf>) -> Resu
         {
             let slug = slugify(stem);
             anyhow::ensure!(
-                prompts.insert(slug.clone(), entry.path()).is_none(),
+                prompts.insert(slug.clone(), path).is_none(),
                 "ambiguous workflow prompt stem {slug} in {}",
                 root.display()
             );

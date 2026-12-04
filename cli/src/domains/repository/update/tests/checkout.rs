@@ -373,6 +373,51 @@ fn dry_run_queries_remote_without_fetch_merge_or_restart() {
 }
 
 #[test]
+fn dry_run_normalizes_short_branch_merge_ref() {
+    for (remote_sha, changed) in [("abc123", false), ("def456", true)] {
+        let root = tempfile::tempdir_in(".").unwrap();
+        let root = root.path();
+        let exec = GitScript::new()
+            .branch_status(root, "refs/heads/main", "")
+            .git(root, &["rev-parse", "HEAD"], "abc123\n")
+            .git(root, REMOTE_MAIN, "origin")
+            .git(root, MERGE_MAIN, "main")
+            .git(
+                root,
+                &[
+                    "ls-remote",
+                    "--exit-code",
+                    "--refs",
+                    "--",
+                    "origin",
+                    "refs/heads/main",
+                ],
+                format!("{remote_sha}\trefs/heads/main\n"),
+            );
+        let exec = if changed {
+            exec.git(
+                root,
+                &["rev-parse", "--verify", "--quiet", "def456^{commit}"],
+                "def456",
+            )
+            .ancestor(root, "abc123", "def456", true)
+        } else {
+            exec
+        };
+        let ctx = exec.context(root, None).with_dry_run(true);
+        let (result, signal) = run_update(&ctx);
+        let result = result.unwrap();
+
+        if changed {
+            assert_eq!(crate::test_helpers::task_batch(&result).changed_count(), 1);
+        } else {
+            crate::test_helpers::assert_task_ok(&result);
+        }
+        assert!(!signal.was_updated(), "preview must not trigger a restart");
+    }
+}
+
+#[test]
 fn dry_run_only_treats_documented_probe_exits_as_absence() {
     for (probe, absent_code) in [(0, 1), (1, 1), (2, 2)] {
         for code in [Some(1), Some(2), Some(3), Some(128), None] {

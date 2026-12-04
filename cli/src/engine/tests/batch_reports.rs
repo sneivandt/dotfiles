@@ -373,6 +373,33 @@ fn lenient_failure_is_retained_when_later_work_is_interrupted() {
 }
 
 #[test]
+fn merge_stats_upgrades_interrupted_completion_when_failures_are_recorded() {
+    let mut with_failure = BatchReport::new(
+        crate::engine::TaskStats::from_counts(0, 1, 0, 0),
+        BatchCompletion::Interrupted,
+        1,
+        0,
+    );
+    with_failure.merge_stats(&crate::engine::TaskStats::from_counts(0, 2, 0, 1));
+    assert_eq!(with_failure.completion(), BatchCompletion::Failed);
+    assert_eq!(with_failure.stats().already_ok_count(), 3);
+    assert_eq!(with_failure.stats().failed_count(), 1);
+    assert_eq!(with_failure.interrupted_count(), 1);
+
+    let mut without_failure = BatchReport::new(
+        crate::engine::TaskStats::from_counts(0, 1, 0, 0),
+        BatchCompletion::Interrupted,
+        1,
+        0,
+    );
+    without_failure.merge_stats(&crate::engine::TaskStats::from_counts(0, 2, 0, 0));
+    assert_eq!(without_failure.completion(), BatchCompletion::Interrupted);
+    assert_eq!(without_failure.stats().already_ok_count(), 3);
+    assert_eq!(without_failure.stats().failed_count(), 0);
+    assert_eq!(without_failure.interrupted_count(), 1);
+}
+
+#[test]
 fn parallel_failure_joins_and_accounts_for_other_in_flight_work() {
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(2)

@@ -319,6 +319,90 @@ fn install_and_update_have_separate_command_filters() {
 }
 
 #[test]
+fn task_filtered_verbose_log_retains_scheduler_wait_records() {
+    use crate::engine::graph::ResolvedTaskGraph;
+    use crate::engine::scheduler::run_tasks;
+    use crate::engine::{AssessmentInputs, Context, Task, TaskId, TaskMeta, TaskResult};
+    use crate::infra::logging::{Log, Logger, Output as _};
+    use crate::test_helpers::ContextBuilder;
+    use std::sync::Arc;
+
+    struct RootTask;
+    impl Task for RootTask {
+        fn meta(&self) -> TaskMeta<'_> {
+            TaskMeta::new("Root task").with_selector("root-task")
+        }
+
+        fn run(&self, _ctx: &Context) -> Result<TaskResult> {
+            Ok(TaskResult::Ok)
+        }
+    }
+
+    struct DependentTask {
+        deps: [TaskId; 1],
+    }
+    impl Task for DependentTask {
+        fn meta(&self) -> TaskMeta<'_> {
+            TaskMeta::new("Dependent task").with_selector("dependent-task")
+        }
+
+        fn dependencies(&self) -> &[TaskId] {
+            &self.deps
+        }
+
+        fn run(&self, _ctx: &Context) -> Result<TaskResult> {
+            Ok(TaskResult::Ok)
+        }
+    }
+
+    let tmp = tempfile::tempdir_in(".").expect("tempdir");
+    let log_dir = tmp.path().join("logs");
+    let log = Arc::new(Logger::new_in("update", &log_dir));
+    log.start_run(None);
+    let output: Arc<dyn Log> = Arc::<Logger>::clone(&log);
+    let ctx = ContextBuilder::new(tmp.path().to_path_buf())
+        .overlay(None)
+        .build()
+        .with_log(output)
+        .with_parallel(true);
+
+    let root = RootTask;
+    let dependent = DependentTask {
+        deps: [root.task_id()],
+    };
+    let tasks: [&dyn Task; 2] = [&dependent, &root];
+    let has_provider = |id: &TaskId| tasks.iter().any(|task| task.task_id() == *id);
+    let mut inputs = AssessmentInputs::new(&has_provider);
+    let assessments = tasks
+        .iter()
+        .map(|task| (task.task_id(), task.assess(&ctx, &mut inputs)))
+        .collect();
+    let graph = ResolvedTaskGraph::resolve_assessed(&tasks, &assessments).unwrap();
+    let _summary = run_tasks(&tasks, &graph, &assessments, &ctx, &log, None);
+    let _ = log.finish_run(0);
+
+    let selected = LogOpts {
+        task: Some("dependent-task".into()),
+        ..opts()
+    };
+    let written_dir = log
+        .log_path()
+        .expect("run log path should exist")
+        .parent()
+        .expect("run log should have parent dir")
+        .to_path_buf();
+    let rendered = capture(&written_dir, &selected, true);
+    assert!(
+        rendered.contains("waiting for: Root task"),
+        "expected verbose task log to include scheduler wait record:\n{rendered}"
+    );
+    assert!(
+        !rendered.contains("no deps, ready"),
+        "unrelated task wait record should not leak into filtered task log:\n{rendered}"
+    );
+}
+
+#[test]
 fn canonical_command_filters_include_legacy_aliases() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let dir = tmp.path();

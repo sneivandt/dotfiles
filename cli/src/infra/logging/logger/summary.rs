@@ -80,6 +80,21 @@ impl Logger {
         task_id: &str,
         entries: &[LogEntry],
     ) {
+        for entry in entries {
+            let event = entry.kind().log_event();
+            if matches!(
+                event,
+                crate::infra::logging::LogEvent::Warn | crate::infra::logging::LogEvent::Error
+            ) {
+                self.console.record(
+                    task_id,
+                    crate::infra::logging::records::Record::Message {
+                        event: event.name().into(),
+                        text: entry.message().into(),
+                    },
+                );
+            }
+        }
         let task = self
             .lock_tasks()
             .iter()
@@ -112,12 +127,7 @@ impl Logger {
             }
         }
         for detail in block.details {
-            self.console.detail(
-                detail.kind,
-                &detail.message,
-                &detail.line,
-                detail.error_stream,
-            );
+            self.console.detail(&detail.line, detail.error_stream);
         }
         if visible {
             self.end_task_block(block.expanded);

@@ -14,6 +14,16 @@ pub(crate) struct ConfigureShell;
 
 const NAME: &str = "Login shell";
 
+impl ConfigureShell {
+    /// Whether this task can run on `platform` in the current CI state.
+    pub(crate) const fn is_applicable(
+        platform: crate::infra::platform::Platform,
+        is_ci: bool,
+    ) -> bool {
+        platform.is_linux() && !is_ci
+    }
+}
+
 impl Task for ConfigureShell {
     task_metadata! {
         name: NAME,
@@ -21,7 +31,7 @@ impl Task for ConfigureShell {
     }
 
     fn should_run(&self, ctx: &Context) -> bool {
-        ctx.platform().is_linux() && !ctx.is_ci()
+        Self::is_applicable(ctx.platform(), ctx.is_ci())
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {

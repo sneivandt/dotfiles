@@ -280,9 +280,8 @@ fn has_parent_component(path: &str) -> bool {
 }
 
 fn points_to_root(path: &str) -> bool {
-    Path::new(path)
-        .components()
-        .all(|component| matches!(component, Component::CurDir))
+    path.split(['/', '\\'])
+        .all(|segment| segment.is_empty() || segment == ".")
 }
 
 /// Compute the home-relative default before comparing or creating targets.

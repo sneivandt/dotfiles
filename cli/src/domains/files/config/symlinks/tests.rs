@@ -262,8 +262,10 @@ fn validate_rejects_absolute_and_traversing_targets() {
     for (target, fragment) in [
         ("/etc/passwd", "should be relative to $HOME directory"),
         ("../../etc/passwd", "'..'"),
+        (r".\", "target must name a file or directory below $HOME"),
+        (r".\.", "target must name a file or directory below $HOME"),
     ] {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir_in(".").unwrap();
         let sources = root.path().join("symlinks");
         std::fs::create_dir_all(&sources).unwrap();
         std::fs::write(sources.join("bashrc"), "").unwrap();

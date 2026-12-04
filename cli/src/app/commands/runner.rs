@@ -24,6 +24,41 @@ use super::execution::{BoundaryAction, ExecutionPlan, RunCoordinator};
 use crate::infra::logging::Output as _;
 use crate::infra::logging::OutputExt as _;
 
+/// Deferred Ctrl-C handler registration activated once interactive startup
+/// prompts finish.
+pub struct InterruptInstaller<'a> {
+    install: Option<Box<dyn FnOnce() + 'a>>,
+}
+
+impl std::fmt::Debug for InterruptInstaller<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InterruptInstaller")
+            .field("pending", &self.install.is_some())
+            .finish()
+    }
+}
+
+impl<'a> InterruptInstaller<'a> {
+    /// Register a one-shot callback invoked after interactive startup prompts.
+    pub(crate) fn new(install: impl FnOnce() + 'a) -> Self {
+        Self {
+            install: Some(Box::new(install)),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn noop() -> Self {
+        Self { install: None }
+    }
+
+    /// Run the deferred installer if it has not already run.
+    pub(crate) fn install(&mut self) {
+        if let Some(install) = self.install.take() {
+            install();
+        }
+    }
+}
+
 /// Keep the accepted checkout selections and their command lock through startup.
 pub(super) struct CommandStartup {
     root: PathBuf,
@@ -50,14 +85,21 @@ impl CommandStartup {
         })
     }
 
-    pub(super) fn for_mutation(runtime: &RuntimePolicy<'_>, log: &Logger) -> Result<Self> {
+    pub(super) fn for_mutation(
+        runtime: &RuntimePolicy<'_>,
+        log: &Logger,
+        interrupts: &mut InterruptInstaller<'_>,
+    ) -> Result<Self> {
         let color = runtime.global.color;
-        Self::for_mutation_with_profile_prompt(runtime, log, || profiles::prompt_interactive(color))
+        Self::for_mutation_with_profile_prompt(runtime, log, interrupts, || {
+            profiles::prompt_interactive(color)
+        })
     }
 
     fn for_mutation_with_profile_prompt(
         runtime: &RuntimePolicy<'_>,
         log: &Logger,
+        interrupts: &mut InterruptInstaller<'_>,
         prompt: impl FnOnce() -> Result<String>,
     ) -> Result<Self> {
         let mut startup = Self::resolve(runtime, log)?;
@@ -71,6 +113,7 @@ impl CommandStartup {
         let overlay_path = startup.overlay.as_ref().map(|(path, _)| path.as_path());
         let (profile, source) =
             resolve_profile(runtime, &startup.root, platform, overlay_path, log, prompt)?;
+        interrupts.install();
         if super::reexec::should_check_self_update(runtime) {
             super::reexec::prepare_self_update(
                 runtime,
@@ -89,6 +132,7 @@ impl CommandStartup {
     pub(super) fn for_repository_mutation(
         runtime: &RuntimePolicy<'_>,
         log: &Logger,
+        interrupts: &mut InterruptInstaller<'_>,
     ) -> Result<Self> {
         let mut startup = Self::resolve(runtime, log)?;
         ensure_recovery_clear(&startup.root)?;
@@ -108,6 +152,7 @@ impl CommandStartup {
             ),
             runtime.suppress_startup_header(),
         );
+        interrupts.install();
         if super::reexec::should_check_self_update(runtime) {
             super::reexec::prepare_self_update(
                 runtime,
@@ -227,11 +272,12 @@ impl CommandRunner {
         runtime: &RuntimePolicy<'_>,
         log: &Arc<Logger>,
         token: &crate::engine::CancellationToken,
+        interrupts: &mut InterruptInstaller<'_>,
     ) -> Result<(Self, bool)> {
         let mut startup = CommandStartup::resolve(runtime, log)?;
         startup.protect_overlay(runtime, log)?;
         let recovery_pending = startup.report_checkout_recovery(log)?;
-        let runner = Self::from_startup(runtime, log, token, startup)?;
+        let runner = Self::from_startup(runtime, log, token, startup, interrupts)?;
         Ok((runner, recovery_pending))
     }
 
@@ -276,9 +322,10 @@ impl CommandRunner {
         log: &Arc<Logger>,
         token: &crate::engine::CancellationToken,
         startup: CommandStartup,
+        interrupts: &mut InterruptInstaller<'_>,
     ) -> Result<Self> {
         let color = runtime.global.color;
-        Self::new_with_profile_prompt(runtime, log, token, startup, || {
+        Self::new_with_profile_prompt(runtime, log, token, startup, interrupts, || {
             profiles::prompt_interactive(color)
         })
     }
@@ -288,6 +335,7 @@ impl CommandRunner {
         log: &Arc<Logger>,
         token: &crate::engine::CancellationToken,
         startup: CommandStartup,
+        interrupts: &mut InterruptInstaller<'_>,
         prompt: impl FnOnce() -> Result<String>,
     ) -> Result<Self> {
         let platform = Platform::detect();
@@ -302,6 +350,7 @@ impl CommandRunner {
             Some(resolved) => resolved,
             None => resolve_profile(runtime, &root, platform, overlay_path, log, prompt)?,
         };
+        interrupts.install();
         let config = load_config(&root, &profile, platform, overlay_path, log)?;
 
         // UAC forwards the parent's resolved overlay as --overlay even when it
@@ -425,10 +474,23 @@ impl CommandRunner {
     ///
     /// Returns an error if one or more tasks fail.
     pub(crate) fn run<'a>(&self, tasks: impl IntoIterator<Item = &'a dyn Task>) -> Result<()> {
+        self.run_with_failure(tasks, None)
+    }
+
+    /// Execute the given tasks and optionally mark the run as failed even when
+    /// all tasks succeed (for example, pending merge recovery during `check`).
+    pub(super) fn run_with_failure<'a>(
+        &self,
+        tasks: impl IntoIterator<Item = &'a dyn Task>,
+        command_failure: Option<&str>,
+    ) -> Result<()> {
         let config = self.store.aggregate.get();
-        RunCoordinator::new(&self.ctx, &self.log)
-            .with_profile(config.profile.name.as_str())
-            .execute(ExecutionPlan::single(tasks))
+        let mut coordinator =
+            RunCoordinator::new(&self.ctx, &self.log).with_profile(config.profile.name.as_str());
+        if let Some(message) = command_failure {
+            coordinator = coordinator.with_command_failure(message);
+        }
+        coordinator.execute(ExecutionPlan::single(tasks))
     }
 
     /// Execute owned tasks and reload configuration after a dependency boundary

@@ -30,9 +30,8 @@ mod isolation_tests {
 
 use std::borrow::Cow;
 use std::io::IsTerminal as _;
-use std::sync::atomic::Ordering;
-use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use super::runlog::RunLog;
@@ -99,7 +98,7 @@ pub struct Logger {
     pub(super) symbols: bool,
     /// Whether the current command is previewing changes without applying them.
     pub(super) dry_run: bool,
-    finished: AtomicBool,
+    final_exit_code: OnceLock<i32>,
 }
 
 impl Logger {
@@ -197,7 +196,7 @@ impl Logger {
             progress_terminal: std::io::stdout().is_terminal(),
             symbols: true,
             dry_run: false,
-            finished: AtomicBool::new(false),
+            final_exit_code: OnceLock::new(),
         }
     }
 
@@ -610,17 +609,17 @@ impl Output for Logger {
     }
 
     fn finish_run(&self, code: i32) -> i32 {
-        self.flush_startup_transition();
-        let output_error = self.console.output_error();
-        let mut final_code = output_error.as_ref().map_or(code, |error| {
-            let message = format!("writing command output: {error}");
-            if let Some(run) = &self.run_log {
-                run.emit(LogEvent::Error, &message);
-            }
-            self.console.report_output_error(&message);
-            1
-        });
-        if !self.finished.swap(true, Ordering::Relaxed) {
+        *self.final_exit_code.get_or_init(|| {
+            self.flush_startup_transition();
+            let output_error = self.console.output_error();
+            let mut final_code = output_error.as_ref().map_or(code, |error| {
+                let message = format!("writing command output: {error}");
+                if let Some(run) = &self.run_log {
+                    run.emit(LogEvent::Error, &message);
+                }
+                self.console.report_output_error(&message);
+                1
+            });
             self.console.record(
                 &super::log_thread_name(),
                 super::records::Record::RunFinish {
@@ -645,8 +644,8 @@ impl Output for Logger {
                     final_code,
                 );
             }
-        }
-        final_code
+            final_code
+        })
     }
 
     fn run_id(&self) -> Option<String> {

@@ -525,3 +525,34 @@ fn graph_shows_blocking_and_ordering_edges_in_dependency_order() {
     let json: serde_json::Value = serde_json::from_slice(&output).expect("valid JSON");
     assert_eq!(json[2]["blocking"][0], "visible");
 }
+
+#[test]
+fn login_shell_is_excluded_from_default_list_under_ci() {
+    use crate::infra::platform::{Os, Platform};
+
+    let config = empty_config(PathBuf::from("/fixture"));
+    let linux = Platform::new(Os::Linux, false);
+    let arch_linux = Platform::new(Os::Linux, true);
+    let windows = Platform::new(Os::Windows, false);
+
+    assert!(potentially_applicable("login-shell", &config, linux, false));
+    assert!(potentially_applicable(
+        "login-shell",
+        &config,
+        arch_linux,
+        false
+    ));
+    assert!(!potentially_applicable("login-shell", &config, linux, true));
+    assert!(!potentially_applicable(
+        "login-shell",
+        &config,
+        arch_linux,
+        true
+    ));
+    assert!(!potentially_applicable(
+        "login-shell",
+        &config,
+        windows,
+        false
+    ));
+}

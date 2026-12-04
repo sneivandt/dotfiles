@@ -3,6 +3,9 @@
 //! These tasks verify desired-state configuration integrity, declared sources,
 //! and local APM plugin packages. They live in the app-owned validation module
 //! and use the same [`Task`] contract as domain tasks.
+use std::collections::HashSet;
+use std::path::{Component, Path, PathBuf};
+
 use anyhow::{Context as _, Result};
 
 use crate::app::config::Config;
@@ -17,6 +20,40 @@ fn log_exec_output(log: &dyn Log, result: &ExecResult) {
     for line in result.stdout.lines().chain(result.stderr.lines()) {
         log.error(line);
     }
+}
+
+fn normalize_relative_target(path: &Path) -> PathBuf {
+    path.components()
+        .filter(|component| !matches!(component, Component::CurDir))
+        .collect()
+}
+
+fn effective_chmod_links<'a>(
+    expanded: &'a [crate::domains::files::config::symlinks::Symlink],
+    repo_root: &Path,
+) -> Vec<&'a crate::domains::files::config::symlinks::Symlink> {
+    let overlay_targets: HashSet<_> = expanded
+        .iter()
+        .filter(|link| {
+            link.origin
+                .as_deref()
+                .is_some_and(|origin| origin != repo_root)
+        })
+        .map(crate::domains::files::config::symlinks::target_identity)
+        .collect();
+    expanded
+        .iter()
+        .filter(|link| {
+            let is_overlay = link
+                .origin
+                .as_deref()
+                .is_some_and(|origin| origin != repo_root);
+            is_overlay
+                || !overlay_targets.contains(
+                    &crate::domains::files::config::symlinks::target_identity(link),
+                )
+        })
+        .collect()
 }
 
 /// Fail the check command when config validation emits warnings.
@@ -122,17 +159,20 @@ impl Task for ValidateSymlinkSources {
             }
         }
 
+        let chmod_links = effective_chmod_links(&expanded, repo_root);
+
         let main_sources = repo_root.join("symlinks");
         let overlay_sources = config.overlay.as_ref().map(|root| root.join("symlinks"));
         for entry in chmod {
             let target = crate::domains::files::config::chmod::target_path(&entry.path);
-            let sources: Vec<_> = expanded
+            let sources: Vec<_> = chmod_links
                 .iter()
                 .filter_map(|link| {
                     let link_target = link.target.clone().unwrap_or_else(|| {
                         crate::domains::files::config::symlinks::default_target(&link.source)
                     });
-                    let suffix = target.strip_prefix(&link_target).ok()?;
+                    let normalized_target = normalize_relative_target(Path::new(&link_target));
+                    let suffix = target.strip_prefix(&normalized_target).ok()?;
                     let root = crate::domains::files::config::symlinks::resolve_symlinks_dir(
                         link, repo_root,
                     );
@@ -246,8 +286,15 @@ impl Task for ValidateApmPlugins {
         if !ctx.which("apm") {
             return Ok(TaskResult::unmet("apm not found in PATH"));
         }
-        let plugins =
+        let mut plugins =
             discover_apm_plugin_dirs(&ctx.root().join("symlinks").join("apm").join("plugins"))?;
+        if let Some(overlay) = ctx.overlay() {
+            plugins.extend(discover_apm_plugin_dirs(
+                &overlay.join("symlinks").join("apm").join("plugins"),
+            )?);
+            plugins.sort();
+            plugins.dedup();
+        }
         if plugins.is_empty() {
             ctx.log().info("no local APM plugins found");
             return Ok(TaskResult::CheckPassed);

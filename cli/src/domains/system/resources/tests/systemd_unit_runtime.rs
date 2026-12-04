@@ -309,7 +309,7 @@ fn current_state_combines_enablement_and_requested_runtime() {
         (
             UnitScope::System,
             true,
-            ExecResult::success(""),
+            ExecResult::success("enabled\n"),
             Some("ActiveState=active\n"),
         ),
         (

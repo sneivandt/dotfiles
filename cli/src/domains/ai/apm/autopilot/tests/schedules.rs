@@ -374,6 +374,50 @@ assert connection.execute("SELECT mode, enabled, next_run_at FROM workflows").fe
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn source_cron_schedules_follow_symlinked_prompts_and_subdirs_without_cycling() {
+    let dir = tempfile::tempdir_in(".").expect("create fixture dir");
+    let home = dir.path().join("home");
+    let pkg = home.join("pkg");
+    let prompts = pkg.join(".apm/prompts");
+    let external = dir.path().join("external");
+    let external_sub = external.join("nested");
+    std::fs::create_dir_all(&prompts).unwrap();
+    std::fs::create_dir_all(&external_sub).unwrap();
+    std::fs::create_dir_all(home.join(".apm")).unwrap();
+
+    let linked_prompt = external.join("direct.prompt.md");
+    write_local_cron_prompt(&linked_prompt, Some("0 9 * * 1-5"));
+    let nested_prompt = external_sub.join("nested.prompt.md");
+    write_local_cron_prompt(&nested_prompt, Some("30 14 * * 1-5"));
+
+    std::os::unix::fs::symlink(&linked_prompt, prompts.join("direct.prompt.md")).unwrap();
+    std::os::unix::fs::symlink(&external_sub, prompts.join("linked-dir")).unwrap();
+    // Directory symlink cycle pointing back to the prompts root must terminate cleanly.
+    std::os::unix::fs::symlink(&prompts, external_sub.join("cycle-back")).unwrap();
+
+    let lock = format!(
+        "dependencies:\n  - local_path: {}\n    deployed_files:\n      - copilot-app-db://workflows/apm--_local--fixture--direct\n      - copilot-app-db://workflows/apm--_local--fixture--nested\n",
+        pkg.display()
+    );
+    std::fs::write(home.join(".apm/apm.lock.yaml"), lock).unwrap();
+
+    let managed = vec![
+        "apm--_local--fixture--direct".to_string(),
+        "apm--_local--fixture--nested".to_string(),
+    ];
+    let schedules = super::super::schedules::read_source_cron_schedules(&home, &managed).unwrap();
+    assert_eq!(
+        schedules.get("apm--_local--fixture--direct"),
+        Some(&Some("0 9 * * 1-5".to_string()))
+    );
+    assert_eq!(
+        schedules.get("apm--_local--fixture--nested"),
+        Some(&Some("30 14 * * 1-5".to_string()))
+    );
+}
+
 /// Regression guard: the embedded Python scripts must keep the `print`
 /// body indented under its `for` loop. Rust string `\`-continuations strip
 /// the leading whitespace of the next source line, which previously

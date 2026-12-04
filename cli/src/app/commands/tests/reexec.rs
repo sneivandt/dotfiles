@@ -129,7 +129,7 @@ fn restarted_process_exit_and_spawn_failure_finish_the_parent_run() {
         let mut cases = cases;
         cases.push((
             "parent-signal",
-            1,
+            128 + nix::libc::SIGTERM,
             RunOutcome::Failed,
             Some("child process terminated by signal"),
         ));
@@ -203,4 +203,58 @@ fn restarted_process_exit_and_spawn_failure_finish_the_parent_run() {
             );
         }
     }
+}
+
+#[test]
+fn cancelled_restart_drops_lease_and_clears_status_line() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("repo");
+    git2::Repository::init(&root).unwrap();
+    let log = crate::infra::logging::Logger::new_in("update", &fixture.path().join("logs"));
+    log.set_phase_status("Updating CLI");
+
+    let command = std::process::Command::new(root.join("unused-executable"));
+    let code = execute_reexec(command, &root, None, &log, || false);
+
+    assert_eq!(code, 130);
+    assert_eq!(log.phase_status_labels(), (None, None));
+    let leaked_leases: Vec<_> = std::fs::read_dir(root.join(".git"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".dotfiles-restart")
+        })
+        .collect();
+    assert!(
+        leaked_leases.is_empty(),
+        "restart lease file leaked on cancelled restart: {leaked_leases:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn child_exit_code_maps_unix_signals_to_128_plus_signal() {
+    use std::os::unix::process::ExitStatusExt as _;
+
+    assert_eq!(child_exit_code(std::process::ExitStatus::from_raw(0)), 0);
+    assert_eq!(
+        child_exit_code(std::process::ExitStatus::from_raw(23 << 8)),
+        23
+    );
+
+    let sigint = nix::libc::SIGINT;
+    let sigint_code = child_exit_code(std::process::ExitStatus::from_raw(sigint));
+    assert_eq!(sigint_code, 128 + sigint);
+    assert_eq!(
+        RunOutcome::from_exit_code(sigint_code),
+        RunOutcome::Interrupted
+    );
+
+    let sigterm = nix::libc::SIGTERM;
+    let sigterm_code = child_exit_code(std::process::ExitStatus::from_raw(sigterm));
+    assert_eq!(sigterm_code, 128 + sigterm);
+    assert_eq!(RunOutcome::from_exit_code(sigterm_code), RunOutcome::Failed);
 }

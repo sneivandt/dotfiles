@@ -262,6 +262,89 @@ fn native_batch_timeout_preserves_observed_progress_and_retries_only_missing_pac
 }
 
 #[test]
+fn interrupted_package_install_with_unavailable_custom_package_reports_failed_completion() {
+    for cancel_during_recheck in [false, true] {
+        let dir = tempfile::tempdir_in(".").unwrap();
+        let recipe = dir.path().join("packages/local-tool");
+        std::fs::create_dir_all(&recipe).unwrap();
+        std::fs::write(
+            recipe.join("release.json"),
+            r#"{"package_base":"local-tool","repository":"example/tool","assets":{"x86_64":"tool.tar.gz"}}"#,
+        )
+        .unwrap();
+        std::fs::write(recipe.join("PKGBUILD"), "pkgname=local-tool\n").unwrap();
+
+        let mut mock = MockExecutor::new();
+        let mut sequence = mockall::Sequence::new();
+        mock.expect_execute()
+            .once()
+            .in_sequence(&mut sequence)
+            .withf(is_native_inventory)
+            .returning(|_| Ok(ExecResult::success("existing 1.0\n")));
+        mock.expect_execute()
+            .once()
+            .in_sequence(&mut sequence)
+            .withf(|spec| {
+                spec.program() == "/usr/bin/paru"
+                    && spec.arguments() == ["-S", "--needed", "--noconfirm", "unrelated"]
+                    && spec.is_checked()
+            })
+            .returning(move |_| {
+                if cancel_during_recheck {
+                    Ok(ExecResult::success(""))
+                } else {
+                    Err(ExecError::Cancelled {
+                        command: "paru -S".into(),
+                        result: ExecResult::failure("", "", None),
+                    })
+                }
+            });
+        if cancel_during_recheck {
+            mock.expect_execute()
+                .once()
+                .in_sequence(&mut sequence)
+                .withf(is_native_inventory)
+                .returning(|_| {
+                    Err(ExecError::Cancelled {
+                        command: "pacman -Q".into(),
+                        result: ExecResult::failure("", "", None),
+                    })
+                });
+        }
+
+        let ctx = make_package_context(dir.path().into(), None, Os::Linux, true, mock)
+            .with_home(dir.path().join("home"));
+        let operation = PackageInstallOperation::new(
+            ["local-tool", "existing", "unrelated"]
+                .into_iter()
+                .map(|name| Package {
+                    name: name.into(),
+                    is_aur: true,
+                })
+                .collect(),
+            PackageManager::Paru,
+        );
+
+        let error = process_operation(&ctx, &operation).unwrap_err();
+        assert!(
+            error
+                .downcast_ref::<ExecError>()
+                .is_some_and(ExecError::is_cancelled),
+            "cancel_during_recheck={cancel_during_recheck}: {error:#}"
+        );
+        let report = error.downcast_ref::<BatchReport>().unwrap();
+        assert_eq!(
+            report.completion(),
+            BatchCompletion::Failed,
+            "unavailable custom packages must keep Failed completion when install is cancelled (cancel_during_recheck={cancel_during_recheck})"
+        );
+        assert_eq!(report.stats().already_ok_count(), 1);
+        assert_eq!(report.stats().failed_count(), 1);
+        assert_eq!(report.interrupted_count(), 1);
+    }
+}
+
+#[test]
 fn failed_post_install_inventory_does_not_guess_item_outcomes() {
     use crate::engine::{TaskAssessment, TaskOutcome, task::execute_assessed};
     use crate::infra::logging::TaskStatus;

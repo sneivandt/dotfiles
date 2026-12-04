@@ -149,20 +149,7 @@ impl Console {
     }
 
     /// Render a buffered detail without persisting its presentation.
-    pub(super) fn detail(&self, kind: MsgKind, message: &str, line: &str, error_stream: bool) {
-        let diagnostic = matches!(
-            kind.log_event(),
-            super::types::LogEvent::Warn | super::types::LogEvent::Error
-        );
-        if diagnostic {
-            self.record(
-                &super::log_thread_name(),
-                super::records::Record::Message {
-                    event: kind.log_event().name().into(),
-                    text: message.into(),
-                },
-            );
-        }
+    pub(super) fn detail(&self, line: &str, error_stream: bool) {
         self.lock().line(error_stream, line);
     }
 
@@ -536,30 +523,62 @@ mod tests {
 
                 assert_eq!(log.finish_run(0), expected_code, "{mode:?}: {kind:?}");
                 assert_eq!(log.finish_run(0), expected_code, "repeated completion");
+                assert_eq!(
+                    log.finish_run(42),
+                    expected_code,
+                    "repeated completion preserves finalized exit code"
+                );
                 let content = std::fs::read_to_string(log.log_path().unwrap()).unwrap();
-                let finishes: Vec<_> = content
-                    .lines()
-                    .filter_map(StoredRecord::from_line)
-                    .filter_map(|stored| {
+                let lines: Vec<_> = content.lines().collect();
+                let finishes: Vec<_> = lines
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, line)| {
+                        let stored = StoredRecord::from_line(line)?;
                         if let Record::RunFinish {
                             outcome, exit_code, ..
                         } = stored.record
                         {
-                            Some((outcome, exit_code))
+                            Some((idx, outcome, exit_code))
                         } else {
                             None
                         }
                     })
                     .collect();
                 assert_eq!(
-                    finishes,
-                    [(expected_outcome, expected_code)],
-                    "{mode:?}: retained completion must describe the effective outcome exactly once"
+                    finishes.len(),
+                    1,
+                    "{mode:?}: retained completion must appear exactly once"
+                );
+                let (finish_idx, outcome, exit_code) = finishes[0];
+                assert_eq!(
+                    (outcome, exit_code),
+                    (expected_outcome, expected_code),
+                    "{mode:?}: retained completion must describe the effective outcome"
                 );
                 assert_eq!(
-                    content.contains("writing command output: fixture output failure"),
-                    kind != ErrorKind::BrokenPipe,
-                    "{mode:?}: only actionable output failures belong in diagnostics"
+                    finish_idx + 1,
+                    lines.len(),
+                    "{mode:?}: nothing may be written to the run log after Record::RunFinish"
+                );
+                let expected_errors = usize::from(kind != ErrorKind::BrokenPipe);
+                assert_eq!(
+                    content
+                        .matches("writing command output: fixture output failure")
+                        .count(),
+                    expected_errors,
+                    "{mode:?}: output failure must be recorded at most once in run log"
+                );
+                let stderr_reports = log
+                    .captured_output()
+                    .iter()
+                    .filter(|(err, line)| {
+                        *err && line.contains("writing command output: fixture output failure")
+                    })
+                    .count();
+                assert_eq!(
+                    stderr_reports, expected_errors,
+                    "{mode:?}: output failure must be reported at most once on stderr"
                 );
             }
         }

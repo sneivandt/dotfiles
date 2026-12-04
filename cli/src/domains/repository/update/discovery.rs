@@ -156,7 +156,7 @@ pub(super) fn dry_run_repositories(
     Ok(if updates.is_empty() {
         TaskResult::Ok
     } else {
-        TaskStats::changed().finish()
+        TaskStats::from_counts(u32::try_from(updates.len())?, 0, 0, 0).finish()
     })
 }
 
@@ -258,7 +258,15 @@ pub(super) fn upstream(
         return Ok(None);
     };
 
-    Ok((!remote.is_empty() && !merge_ref.is_empty()).then_some((remote, merge_ref)))
+    if remote.is_empty() || merge_ref.is_empty() {
+        return Ok(None);
+    }
+    let merge_ref = if merge_ref.starts_with("refs/") {
+        merge_ref
+    } else {
+        format!("refs/heads/{merge_ref}")
+    };
+    Ok(Some((remote, merge_ref)))
 }
 
 /// Return `true` when tracked files in the worktree have uncommitted

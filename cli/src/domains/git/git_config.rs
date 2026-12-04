@@ -3,7 +3,7 @@
 use anyhow::Result;
 use std::path::PathBuf;
 
-use crate::domains::git::config::git_config::GitSetting;
+use crate::domains::git::config::git_config::{GitSetting, target_key};
 use crate::domains::git::resources::git_config::{
     GitConfigPlan, GitConfigResource, config_access_claim,
 };
@@ -93,6 +93,14 @@ struct ConfigureGitFile {
 }
 
 impl ConfigureGitFile {
+    fn unique_settings(&self) -> Vec<&GitConfigResource> {
+        let mut seen = std::collections::HashSet::new();
+        self.settings
+            .iter()
+            .filter(|setting| seen.insert(target_key(&setting.key)))
+            .collect()
+    }
+
     fn report(
         &self,
         ctx: &Context,
@@ -115,9 +123,10 @@ impl ConfigureGitFile {
                 &format!("configure {subject}"),
             );
         }
+        let total = self.unique_settings().len();
         Ok(TaskStats::from_counts(
             u32::try_from(changed.len())?,
-            u32::try_from(self.settings.len() - changed.len())?,
+            u32::try_from(total.saturating_sub(changed.len()))?,
             0,
             0,
         )
@@ -130,12 +139,13 @@ impl Operation for ConfigureGitFile {
 
     fn current_state(&self, ctx: &Context) -> Result<OperationState<Self::Plan>> {
         let plan = GitConfigPlan::inspect(&self.path, &self.settings)?;
-        for setting in &self.settings {
-            if !plan
-                .changed()
-                .iter()
-                .any(|changed| changed.key == setting.key)
-            {
+        let changed_keys: std::collections::HashSet<_> = plan
+            .changed()
+            .iter()
+            .map(|changed| target_key(&changed.key))
+            .collect();
+        for setting in self.unique_settings() {
+            if !changed_keys.contains(&target_key(&setting.key)) {
                 ctx.debug_fmt(|| format!("ok {}", setting.description()));
             }
         }
@@ -216,6 +226,57 @@ mod tests {
         let report_stats = crate::test_helpers::task_batch(&reported);
         assert_eq!(report_stats.changed_count(), 1);
         assert_eq!(report_stats.already_ok_count(), 2);
+    }
+
+    #[test]
+    fn duplicate_and_differently_cased_keys_report_exact_counts_and_no_false_ok_logs() {
+        use std::sync::Arc;
+        let dir = tempfile::tempdir_in(".").unwrap();
+        let config_path = dir.path().join("gitconfig");
+        std::fs::write(&config_path, "").unwrap();
+
+        let log = Arc::new(crate::test_helpers::CapturingOutput::default());
+        let log_handle: Arc<dyn crate::infra::logging::Log> =
+            Arc::<crate::test_helpers::CapturingOutput>::clone(&log);
+        let ctx = Context::from_raw(
+            dir.path().to_path_buf(),
+            None,
+            crate::infra::platform::Platform::new(crate::infra::platform::Os::Linux, false),
+            log_handle,
+            Arc::new(crate::infra::exec::MockExecutor::new()),
+            dir.path().to_path_buf(),
+            crate::engine::ContextOpts::default(),
+        );
+
+        let task = ConfigureGit::with_config_path(
+            ConfigHandle::new(vec![
+                GitSetting {
+                    key: "core.editor".into(),
+                    value: "vim".into(),
+                    origin: None,
+                },
+                GitSetting {
+                    key: "CORE.EDITOR".into(),
+                    value: "vim".into(),
+                    origin: None,
+                },
+            ]),
+            config_path,
+        );
+        let result = task.run(&ctx).unwrap();
+        let stats = crate::test_helpers::task_batch(&result);
+        assert_eq!(stats.changed_count(), 1);
+        assert_eq!(stats.already_ok_count(), 0);
+        let debug = log.messages_of(crate::infra::logging::MsgKind::Debug);
+        assert!(
+            !debug.iter().any(|m| m.contains("ok ")),
+            "unapplied duplicate key must not log ok: {debug:?}"
+        );
+
+        let repeated = task.run(&ctx).unwrap();
+        let repeated_stats = crate::test_helpers::task_batch(&repeated);
+        assert_eq!(repeated_stats.changed_count(), 0);
+        assert_eq!(repeated_stats.already_ok_count(), 1);
     }
 
     #[test]

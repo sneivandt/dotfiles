@@ -50,6 +50,7 @@ pub(crate) struct RunCoordinator<'a> {
     ctx: &'a Context,
     log: &'a Arc<Logger>,
     profile: Option<&'a str>,
+    command_failure: Option<&'a str>,
 }
 
 impl<'a> RunCoordinator<'a> {
@@ -59,12 +60,19 @@ impl<'a> RunCoordinator<'a> {
             ctx,
             log,
             profile: None,
+            command_failure: None,
         }
     }
 
     /// Attach the resolved profile name so delegated children preserve it.
     pub(crate) const fn with_profile(mut self, profile: &'a str) -> Self {
         self.profile = Some(profile);
+        self
+    }
+
+    /// Fail the run with a command-level error even when every task succeeds.
+    pub(crate) const fn with_command_failure(mut self, message: &'a str) -> Self {
+        self.command_failure = Some(message);
         self
     }
 
@@ -79,7 +87,7 @@ impl<'a> RunCoordinator<'a> {
             .add_task_total(visible_count(plan.tasks.iter().copied()));
         self.log.separate_after_transition();
         let summary = run_task_graph(plan.tasks, self.ctx, self.log, None, self.profile)?;
-        finish_run(self.ctx, self.log, &summary)
+        finish_run(self.ctx, self.log, &summary, self.command_failure)
     }
 
     /// Execute owned tasks, reloading the remaining task graph in-process if
@@ -108,7 +116,7 @@ impl<'a> RunCoordinator<'a> {
         if boundary_closure.is_empty() {
             self.log.separate_after_transition();
             let summary = run_task_graph(initial_refs, self.ctx, self.log, None, self.profile)?;
-            return finish_run(self.ctx, self.log, &summary);
+            return finish_run(self.ctx, self.log, &summary, self.command_failure);
         }
 
         let (prefix, remaining): (Vec<_>, Vec<_>) = tasks
@@ -125,7 +133,7 @@ impl<'a> RunCoordinator<'a> {
 
         if self.ctx.is_cancelled() || summary.was_interrupted() {
             drop(next_phase);
-            return finish_run(self.ctx, self.log, &summary);
+            return finish_run(self.ctx, self.log, &summary, self.command_failure);
         }
         let boundary_satisfied = matches!(
             summary.outcome(boundary),
@@ -148,7 +156,7 @@ impl<'a> RunCoordinator<'a> {
                 drop(next_phase);
                 let reloaded = reload()?;
                 if self.ctx.is_cancelled() {
-                    return finish_run(self.ctx, self.log, &summary);
+                    return finish_run(self.ctx, self.log, &summary, self.command_failure);
                 }
                 let reloaded_refs: Vec<&dyn Task> = reloaded.iter().map(Box::as_ref).collect();
                 elevation::validate_elevated_tasks(self.ctx, &reloaded_refs)?;
@@ -165,7 +173,7 @@ impl<'a> RunCoordinator<'a> {
             }
             BoundaryAction::Stop | BoundaryAction::Reload => {
                 drop(next_phase);
-                return finish_run(self.ctx, self.log, &summary);
+                return finish_run(self.ctx, self.log, &summary, self.command_failure);
             }
         };
 
@@ -180,7 +188,7 @@ impl<'a> RunCoordinator<'a> {
             )?
         };
         summary.merge(next);
-        finish_run(self.ctx, self.log, &summary)
+        finish_run(self.ctx, self.log, &summary, self.command_failure)
     }
 }
 
@@ -283,6 +291,7 @@ fn finish_run(
     ctx: &Context,
     log: &Arc<Logger>,
     summary: &crate::engine::scheduler::ExecutionSummary,
+    command_failure: Option<&str>,
 ) -> Result<()> {
     use crate::infra::logging::CompletionDisposition;
     let count = summary.failure_count();
@@ -291,6 +300,8 @@ fn finish_run(
         CompletionDisposition::Failed
     } else if interrupted {
         CompletionDisposition::Interrupted
+    } else if command_failure.is_some() {
+        CompletionDisposition::Failed
     } else {
         CompletionDisposition::Succeeded
     };
@@ -300,6 +311,9 @@ fn finish_run(
     }
     if interrupted {
         return Err(CommandInterrupted.into());
+    }
+    if let Some(message) = command_failure {
+        anyhow::bail!("{message}");
     }
     Ok(())
 }

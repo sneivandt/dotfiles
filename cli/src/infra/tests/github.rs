@@ -630,3 +630,88 @@ fn native_transport_accepts_bodyless_gzip_not_modified_response() {
             .contains("if-none-match: \"cached-tag\"")
     );
 }
+
+#[test]
+fn github_token_trims_whitespace_and_newlines_for_headers_and_cache_keys() {
+    use crate::infra::env::MapEnv;
+    use crate::infra::exec::MockExecutor;
+
+    let executor = MockExecutor::new();
+    let gh_env = MapEnv::new().with("GH_TOKEN", " \t ghp_primary\r\n ");
+    let primary = github_token(&gh_env, &executor).expect("trimmed GH_TOKEN");
+    assert_eq!(primary, "ghp_primary");
+
+    let fallback_env = MapEnv::new()
+        .with("GH_TOKEN", " \r\n\t ")
+        .with("GITHUB_TOKEN", "\nghp_fallback\r\n");
+    let fallback = github_token(&fallback_env, &executor).expect("trimmed GITHUB_TOKEN");
+    assert_eq!(fallback, "ghp_fallback");
+
+    let dir = tempfile::tempdir().unwrap();
+    let http = MockHttpClient::responses(vec![Ok(response(200, &[], BODY))]);
+    let mut releases = Releases::new(dir.path(), &http, Some(primary));
+    let canonical = Releases::new(dir.path(), &http, Some("ghp_primary".into()));
+    assert_eq!(
+        releases.path("example/tool"),
+        canonical.path("example/tool"),
+        "trimmed token must share the canonical cache key"
+    );
+    assert_eq!(releases.latest("example/tool", tag).unwrap(), "v1");
+    let headers = http.request_headers();
+    assert_eq!(headers.len(), 1);
+    assert!(
+        headers[0].contains(&("Authorization".into(), "Bearer ghp_primary".into())),
+        "Authorization header must contain the trimmed token: {:?}",
+        headers[0]
+    );
+}
+
+#[test]
+fn native_transport_reports_size_limit_when_utf8_character_crosses_boundary() {
+    use std::io::{BufRead as _, Write as _};
+
+    let http = UreqClient::new(Duration::from_secs(5));
+    for body in [
+        format!("{}é", "x".repeat(MAX_METADATA_BYTES)),
+        format!("{}€", "x".repeat(MAX_METADATA_BYTES - 1)),
+    ] {
+        let (url, server) = serve_once(format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        ));
+        let error = format!("{:#}", http.get(&url, &[]).unwrap_err());
+        assert!(
+            error.contains("1048576-byte limit"),
+            "oversized valid UTF-8 response must report size limit, got: {error}"
+        );
+        assert!(
+            !error.contains("UTF-8"),
+            "oversized valid UTF-8 response must not be misreported as invalid UTF-8: {error}"
+        );
+        server.join().unwrap();
+    }
+
+    // Invalid UTF-8 within the byte limit must still fail UTF-8 decoding.
+    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let url = format!("http://{}/invalid-utf8", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut reader = std::io::BufReader::new(&stream);
+        loop {
+            let mut line = String::new();
+            assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+            if line == "\r\n" {
+                break;
+            }
+        }
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n\xff\xfe")
+            .unwrap();
+    });
+    let error = format!("{:#}", http.get(&url, &[]).unwrap_err());
+    assert!(
+        error.contains("UTF-8"),
+        "invalid UTF-8 within the limit must still report a UTF-8 error: {error}"
+    );
+    server.join().unwrap();
+}

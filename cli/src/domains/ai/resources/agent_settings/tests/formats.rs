@@ -3,7 +3,7 @@ use super::*;
 fn toml_resource(key: &str, value: toml::Value) -> AgentSettingResource {
     AgentSettingResource::new(
         "codex".to_string(),
-        key.to_string(),
+        segments(key),
         value,
         SettingsFormat::Toml,
         PathBuf::from("/tmp/config.toml"),
@@ -52,7 +52,7 @@ fn json_apply_preserves_unmanaged_numeric_tokens() {
     std::fs::write(&path, &before).unwrap();
     let document = AgentSettingsDocument::group(vec![AgentSettingResource::new(
         "copilot".into(),
-        "footer.showBranch".into(),
+        segments("footer.showBranch"),
         true.into(),
         SettingsFormat::Json,
         path.clone(),
@@ -103,7 +103,7 @@ fn toml_edits_preserve_unmanaged_comments_layout_and_inline_tables() {
     std::fs::write(&path, before).unwrap();
     let setting = AgentSettingResource::new(
         "codex".into(),
-        "model".into(),
+        segments("model"),
         "new".into(),
         SettingsFormat::Toml,
         path.clone(),
@@ -129,7 +129,7 @@ fn grouped_toml_change_preserves_comments_within_already_correct_settings() {
         .map(|(key, value)| {
             AgentSettingResource::new(
                 "codex".into(),
-                key.into(),
+                segments(key),
                 value,
                 SettingsFormat::Toml,
                 path.clone(),
@@ -171,7 +171,7 @@ variables = {}
         .map(|(key, value)| {
             AgentSettingResource::new(
                 "codex".into(),
-                key.into(),
+                segments(key),
                 desired[value].clone(),
                 SettingsFormat::Toml,
                 path.clone(),
@@ -209,7 +209,7 @@ fn non_object_json_documents_are_rejected_without_discarding_content() {
     let path = dir.path().join("settings.json");
     let resource = AgentSettingResource::new(
         "copilot".to_string(),
-        "model".to_string(),
+        segments("model"),
         toml::Value::String("fixture-model".to_string()),
         SettingsFormat::Json,
         path.clone(),
@@ -267,7 +267,7 @@ fn apply_json_writes_file_and_preserves_unmanaged_keys() {
     std::fs::write(&path, "{\n  \"keepMe\": \"value\"\n}\n").unwrap();
     let resource = AgentSettingResource::new(
         "copilot".to_string(),
-        "model".to_string(),
+        segments("model"),
         toml::Value::String("claude-opus-4.8".to_string()),
         SettingsFormat::Json,
         path.clone(),
@@ -299,7 +299,7 @@ fn apply_toml_writes_file_and_preserves_unmanaged_values() {
     .unwrap();
     let resource = AgentSettingResource::new(
         "codex".to_string(),
-        "model_reasoning_effort".to_string(),
+        segments("model_reasoning_effort"),
         toml::Value::String("high".to_string()),
         SettingsFormat::Toml,
         path.clone(),
@@ -317,4 +317,78 @@ fn apply_toml_writes_file_and_preserves_unmanaged_values() {
     assert!(contents.ends_with('\n') && !contents.ends_with("\n\n"));
     resource.apply().unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), contents);
+}
+
+#[test]
+fn literal_dots_in_segments_converge_without_splitting_in_json_and_toml() {
+    let dir = tempfile::tempdir_in(".").unwrap();
+
+    let json_path = dir.path().join("settings.json");
+    let json_resources = vec![
+        AgentSettingResource::new(
+            "copilot".into(),
+            vec!["editor.tabSize".into()],
+            toml::Value::Integer(2),
+            SettingsFormat::Json,
+            json_path.clone(),
+        ),
+        AgentSettingResource::new(
+            "copilot".into(),
+            vec!["editor".into(), "tabSize".into()],
+            toml::Value::Integer(4),
+            SettingsFormat::Json,
+            json_path.clone(),
+        ),
+    ];
+    let json_doc = AgentSettingsDocument::group(json_resources)
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(json_doc.current_state().unwrap(), ResourceState::Missing);
+    assert_eq!(json_doc.apply().unwrap(), ResourceChange::Applied);
+    assert_eq!(json_doc.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(json_doc.apply().unwrap(), ResourceChange::AlreadyCorrect);
+    let json_value: Value =
+        serde_json::from_str(&std::fs::read_to_string(&json_path).unwrap()).unwrap();
+    assert_eq!(json_value["editor.tabSize"], serde_json::json!(2));
+    assert_eq!(json_value["editor"]["tabSize"], serde_json::json!(4));
+
+    let toml_path = dir.path().join("config.toml");
+    let toml_resource = AgentSettingResource::new(
+        "codex".into(),
+        vec![
+            "projects".into(),
+            "/home/user/.dotfiles".into(),
+            "trust_level".into(),
+        ],
+        toml::Value::String("trusted".into()),
+        SettingsFormat::Toml,
+        toml_path.clone(),
+    );
+    assert_eq!(
+        toml_resource.current_state().unwrap(),
+        ResourceState::Missing
+    );
+    assert_eq!(toml_resource.apply().unwrap(), ResourceChange::Applied);
+    assert_eq!(
+        toml_resource.current_state().unwrap(),
+        ResourceState::Correct
+    );
+    assert_eq!(
+        toml_resource.apply().unwrap(),
+        ResourceChange::AlreadyCorrect
+    );
+    let toml_table: toml::Table =
+        toml::from_str(&std::fs::read_to_string(&toml_path).unwrap()).unwrap();
+    assert_eq!(
+        toml_table["projects"]["/home/user/.dotfiles"]["trust_level"].as_str(),
+        Some("trusted")
+    );
+    assert!(
+        toml_table["projects"]
+            .as_table()
+            .unwrap()
+            .get("/home/user")
+            .is_none()
+    );
 }

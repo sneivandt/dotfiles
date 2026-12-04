@@ -686,9 +686,15 @@ impl Operation for PackageInstallOperation {
                 if e.downcast_ref::<ExecError>()
                     .is_some_and(ExecError::is_cancelled)
                 {
+                    let base_stats = plan.base_stats();
+                    let completion = if base_stats.failed_count() > 0 {
+                        BatchCompletion::Failed
+                    } else {
+                        BatchCompletion::Interrupted
+                    };
                     return Err(e.context(BatchReport::new(
-                        plan.base_stats(),
-                        BatchCompletion::Interrupted,
+                        base_stats,
+                        completion,
                         u32::try_from(plan.missing.len()).unwrap_or(u32::MAX),
                         0,
                     )));

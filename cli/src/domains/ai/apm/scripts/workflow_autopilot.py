@@ -192,12 +192,11 @@ def table_has_rowid(connection):
     return True
 
 
-def dedupe_managed_workflows(connection, workflow_ids, placeholders):
-    """Remove duplicate rows for managed definitions, keeping current APM ids."""
+def dedupe_exact_workflow_ids(connection, workflow_ids, placeholders):
+    """Collapse exact id duplicates from repeated APM installs."""
     if not table_has_rowid(connection):
         return
 
-    # First collapse exact id duplicates from repeated APM installs.
     connection.execute(
         "DELETE FROM workflows "
         "WHERE id IN (" + placeholders + ") "
@@ -207,9 +206,8 @@ def dedupe_managed_workflows(connection, workflow_ids, placeholders):
         workflow_ids + workflow_ids,
     )
 
-    # Only the old owner spelling of the same local package/prompt establishes
-    # a migration relationship. Equal visible definitions do not prove ownership.
-    columns = {row[1] for row in connection.execute("PRAGMA table_info(workflows)")}
+
+def workflow_definition_columns(columns):
     definition_columns = [
         "name",
         "prompt",
@@ -220,6 +218,31 @@ def dedupe_managed_workflows(connection, workflow_ids, placeholders):
     ]
     if "cron_expression" in columns:
         definition_columns.append("cron_expression")
+    return definition_columns
+
+
+def snapshot_local_definitions(connection, workflow_ids, definition_columns):
+    selected = ", ".join(definition_columns)
+    snapshots = {}
+    for workflow_id in workflow_ids:
+        prefix = "apm--_local--"
+        if not workflow_id.startswith(prefix):
+            continue
+        suffix = workflow_id[len(prefix) :]
+        if "--" not in suffix:
+            continue
+        definition = connection.execute(
+            "SELECT " + selected + " FROM workflows WHERE id=?", (workflow_id,)
+        ).fetchone()
+        if definition is not None:
+            snapshots[workflow_id] = definition
+    return snapshots
+
+
+def dedupe_legacy_unknown_workflows(connection, workflow_ids, definition_columns, pre_definitions):
+    """Remove migrated apm--unknown--* rows matching current apm--_local--* definitions."""
+    # Only the old owner spelling of the same local package/prompt establishes
+    # a migration relationship. Equal visible definitions do not prove ownership.
     selected = ", ".join(definition_columns)
     matches = " AND ".join(column + " IS ?" for column in definition_columns)
     for workflow_id in workflow_ids:
@@ -232,10 +255,16 @@ def dedupe_managed_workflows(connection, workflow_ids, placeholders):
         legacy_id = "apm--unknown--" + suffix
         if legacy_id in workflow_ids:
             continue
-        definition = connection.execute(
+        candidates = []
+        post_definition = connection.execute(
             "SELECT " + selected + " FROM workflows WHERE id=?", (workflow_id,)
         ).fetchone()
-        if definition is not None:
+        if post_definition is not None:
+            candidates.append(post_definition)
+        pre_definition = pre_definitions.get(workflow_id)
+        if pre_definition is not None and pre_definition not in candidates:
+            candidates.append(pre_definition)
+        for definition in candidates:
             connection.execute(
                 "DELETE FROM workflows WHERE id=? AND " + matches,
                 (legacy_id, *definition),
@@ -262,7 +291,9 @@ columns = {row[1] for row in con.execute("PRAGMA table_info(workflows)")}
 if "cron_expression" not in columns and any(source_crons.get(wid) for wid in ids):
     raise ValueError("the workflows table has no cron_expression column; update the Copilot App")
 matched = con.execute("SELECT COUNT(*) FROM workflows WHERE id IN (" + ph + ")", ids).fetchone()[0]
-dedupe_managed_workflows(con, ids, ph)
+dedupe_exact_workflow_ids(con, ids, ph)
+definition_columns = workflow_definition_columns(columns)
+pre_definitions = snapshot_local_definitions(con, ids, definition_columns)
 if "cron_expression" in columns:
     for wid in ids:
         if wid not in source_crons:
@@ -278,6 +309,7 @@ if "cron_expression" in columns:
             "OR (? IS NOT NULL AND interval IS NOT 'manual'))",
             (cron, cron, wid, cron, cron),
         )
+dedupe_legacy_unknown_workflows(con, ids, definition_columns, pre_definitions)
 cur = con.execute(
     "UPDATE workflows SET mode='autopilot', enabled=1 WHERE id IN ("
     + ph

@@ -36,7 +36,6 @@ pub(super) struct TaskBlock {
 
 pub(super) struct TaskDetail {
     pub(super) kind: MsgKind,
-    pub(super) message: String,
     pub(super) line: String,
     pub(super) error_stream: bool,
 }
@@ -113,7 +112,6 @@ pub(super) fn task_block(task: &TaskEntry, entries: &[LogEntry], opts: RowOpts) 
         }) {
             block.details.push(TaskDetail {
                 kind: entry.kind(),
-                message: entry.message().into(),
                 line,
                 error_stream: diagnostic && (!explanatory_error || opts.quiet),
             });

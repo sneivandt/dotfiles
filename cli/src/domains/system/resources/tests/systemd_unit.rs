@@ -418,6 +418,81 @@ fn offline_enablement_and_reconcile_propagate_filesystem_errors() {
     assert!(long_name_unit.disable_offline().is_err());
 }
 
+#[test]
+fn is_enabled_rejects_generated_transient_and_unexpected_exit_zero_states() {
+    for enabled in [true, false] {
+        for state in ["generated", "transient"] {
+            let resource = queried_unit(
+                "dynamic.service",
+                UnitScope::User,
+                enabled,
+                ExecResult::success(format!("{state}\n")),
+                None,
+            );
+            assert!(
+                matches!(
+                    resource.current_state().unwrap(),
+                    ResourceState::Invalid { ref reason }
+                        if reason.contains(state)
+                            && reason.contains("cannot be persistently enabled or disabled")
+                ),
+                "enabled={enabled}, state={state}"
+            );
+        }
+
+        for (label, stdout) in [("empty", ""), ("unexpected", "mystery-state\n")] {
+            let resource = queried_unit(
+                "dynamic.service",
+                UnitScope::System,
+                enabled,
+                ExecResult::success(stdout),
+                None,
+            );
+            assert!(
+                matches!(
+                    resource.current_state().unwrap(),
+                    ResourceState::Unknown { ref reason }
+                        if reason.contains("unrecognized state")
+                ),
+                "enabled={enabled}, case={label}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        for enabled in [true, false] {
+            let entry = crate::domains::system::config::systemd_units::SystemdUnit {
+                name: "dynamic.service".into(),
+                scope: UnitScope::User,
+                graphical: false,
+                enabled,
+            };
+            let resource = SystemdUnitResource::from_entry(
+                &entry,
+                Arc::new(MockExecutor::new()),
+                &home,
+                true,
+                true,
+            );
+            for state in ["generated", "transient", "", "mystery-state"] {
+                let probe = BatchUnitProbe {
+                    is_enabled: state.into(),
+                    properties: "Id=dynamic.service\nActiveState=active\nType=simple\n".into(),
+                };
+                assert_eq!(
+                    resource.state_from_batch_probe(&probe).unwrap(),
+                    None,
+                    "batch probe should fall back to single-unit classification for enabled={enabled}, state={state:?}"
+                );
+            }
+        }
+    }
+}
+
 #[cfg(unix)]
 fn offline_unit(home: &Path, name: &str, enabled: bool) -> SystemdUnitResource {
     let entry = crate::domains::system::config::systemd_units::SystemdUnit {

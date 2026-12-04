@@ -26,10 +26,11 @@ pub(crate) fn unattended_gh() -> CommandSpec {
 /// Prefer explicit credentials, then probe the active github.com CLI login.
 /// Credential output must never be retained in diagnostics.
 pub(crate) fn github_token(env: &dyn Env, executor: &dyn Executor) -> Option<String> {
-    if let Some(token) = ["GH_TOKEN", "GITHUB_TOKEN"]
-        .into_iter()
-        .find_map(|key| env.var(key).filter(|value| !value.trim().is_empty()))
-    {
+    if let Some(token) = ["GH_TOKEN", "GITHUB_TOKEN"].into_iter().find_map(|key| {
+        env.var(key)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    }) {
         return Some(token);
     }
     if !executor.which("gh") {
@@ -131,22 +132,25 @@ impl HttpClient for UreqClient {
                 .map(|value| (name.to_owned(), value.to_owned()))
         })
         .collect();
-        let mut body = String::new();
         // A 304 has no body, even when representation headers advertise gzip.
         // Do not construct a decoder for that empty stream; latest() reuses the
         // validated cached metadata after checking the conditional response.
-        if status != 304 {
+        let body = if status == 304 {
+            String::new()
+        } else {
+            let mut bytes = Vec::new();
             response
                 .into_body()
                 .into_reader()
                 .take(u64::try_from(MAX_METADATA_BYTES)? + 1)
-                .read_to_string(&mut body)
+                .read_to_end(&mut bytes)
                 .context("reading GitHub release metadata")?;
-        }
-        ensure!(
-            body.len() <= MAX_METADATA_BYTES,
-            "GitHub response exceeds the {MAX_METADATA_BYTES}-byte limit"
-        );
+            ensure!(
+                bytes.len() <= MAX_METADATA_BYTES,
+                "GitHub response exceeds the {MAX_METADATA_BYTES}-byte limit"
+            );
+            String::from_utf8(bytes).context("decoding GitHub release metadata as UTF-8")?
+        };
         Ok(Response {
             status,
             headers: response_headers,

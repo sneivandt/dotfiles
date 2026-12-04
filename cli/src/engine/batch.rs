@@ -46,6 +46,9 @@ impl BatchReport {
 
     pub(crate) const fn merge_stats(&mut self, stats: &TaskStats) {
         self.stats.merge(stats);
+        if self.stats.failed_count() > 0 {
+            self.completion = BatchCompletion::Failed;
+        }
     }
 
     /// Outcomes of resources that finished, including failures.

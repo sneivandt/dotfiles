@@ -1,9 +1,13 @@
 use super::*;
 
+fn segments(key: &str) -> Vec<String> {
+    key.split('.').map(str::to_string).collect()
+}
+
 fn json_resource(key: &str, value: toml::Value) -> AgentSettingResource {
     AgentSettingResource::new(
         "copilot".to_string(),
-        key.to_string(),
+        segments(key),
         value,
         SettingsFormat::Json,
         PathBuf::from("/tmp/settings.json"),
@@ -22,7 +26,7 @@ fn failed_staged_write_preserves_existing_document() {
         };
         let resource = AgentSettingResource::new(
             "fixture".into(),
-            "managed".into(),
+            segments("managed"),
             toml::Value::String("x".repeat(65536)),
             format,
             path.into(),
@@ -71,7 +75,7 @@ fn agent_setting_and_document_state_claims_description_and_baseline_errors() {
     std::fs::write(&json_path, r#"{"theme":"light"}"#).unwrap();
     let json_setting = AgentSettingResource::new(
         "copilot".into(),
-        "theme".into(),
+        segments("theme"),
         toml::Value::String("dark".into()),
         SettingsFormat::Json,
         json_path.clone(),
@@ -94,7 +98,7 @@ fn agent_setting_and_document_state_claims_description_and_baseline_errors() {
     std::fs::write(&toml_path, "model = \"old\"\n").unwrap();
     let toml_setting = AgentSettingResource::new(
         "codex".into(),
-        "model".into(),
+        segments("model"),
         toml::Value::String("new".into()),
         SettingsFormat::Toml,
         toml_path,
@@ -107,8 +111,20 @@ fn agent_setting_and_document_state_claims_description_and_baseline_errors() {
     );
 
     // invalid_key rejects whitespace-only keys AND keys with empty segments.
-    for bad_key in ["   ", "a..b", ".leading", "trailing."] {
-        let invalid = json_resource(bad_key, toml::Value::Boolean(true));
+    for bad_key in [
+        vec!["   ".to_string()],
+        vec!["a".to_string(), String::new(), "b".to_string()],
+        vec![String::new(), "leading".to_string()],
+        vec!["trailing".to_string(), String::new()],
+        vec![],
+    ] {
+        let invalid = AgentSettingResource::new(
+            "copilot".to_string(),
+            bad_key.clone(),
+            toml::Value::Boolean(true),
+            SettingsFormat::Json,
+            PathBuf::from("/tmp/settings.json"),
+        );
         assert!(
             matches!(
                 invalid.current_state().unwrap(),
@@ -131,7 +147,7 @@ fn agent_setting_and_document_state_claims_description_and_baseline_errors() {
         json_setting,
         AgentSettingResource::new(
             "copilot".into(),
-            "telemetry".into(),
+            segments("telemetry"),
             toml::Value::Boolean(false),
             SettingsFormat::Json,
             json_path,

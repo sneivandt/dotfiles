@@ -459,7 +459,7 @@ fn broker_records_interrupted_elevation_and_dependents_without_failures() {
             "elevating task and dependents must be Interrupted: {entries:?}"
         );
         let finish_err =
-            crate::app::commands::execution::finish_run(&ctx, &log, &summary).unwrap_err();
+            crate::app::commands::execution::finish_run(&ctx, &log, &summary, None).unwrap_err();
         assert!(
             finish_err.downcast_ref::<CommandInterrupted>().is_some(),
             "expected CommandInterrupted (exit 130), got {finish_err:#}"
@@ -574,7 +574,7 @@ fn interrupted_elevation_cancels_parent_token_and_skips_remaining_tasks() {
                 .all(|entry| entry.status == TaskStatus::Interrupted)
         );
         let finish_err =
-            crate::app::commands::execution::finish_run(&ctx, &log, &summary).unwrap_err();
+            crate::app::commands::execution::finish_run(&ctx, &log, &summary, None).unwrap_err();
         assert!(finish_err.downcast_ref::<CommandInterrupted>().is_some());
     }
 }
@@ -660,15 +660,17 @@ fn elevation_disposition_distinguishes_delegation_unavailability_and_failure() {
 }
 
 #[test]
-fn elevation_broker_sets_checking_privileges_and_clears_on_non_ready_plan() {
-    for (plan, expected_after) in [
-        (ElevationPlan::Ready, Some("Checking privileges")),
-        (
-            ElevationPlan::Unavailable {
-                reason: "unavailable",
-            },
-            None,
-        ),
+fn elevation_broker_sets_and_clears_checking_privileges_for_all_plans() {
+    for plan in [
+        ElevationPlan::Ready,
+        ElevationPlan::Delegated,
+        ElevationPlan::Unavailable {
+            reason: "unavailable",
+        },
+        ElevationPlan::Interrupted,
+        ElevationPlan::Failed {
+            reason: "elevated step failed",
+        },
     ] {
         let root = RecordingStubTask {
             id: 1,
@@ -700,10 +702,6 @@ fn elevation_broker_sets_checking_privileges_and_clears_on_non_ready_plan() {
             Some("Checking privileges"),
             "{plan:?}"
         );
-        assert_eq!(
-            log.phase_status_labels().0.as_deref(),
-            expected_after,
-            "{plan:?}"
-        );
+        assert_eq!(log.phase_status_labels().0.as_deref(), None, "{plan:?}");
     }
 }

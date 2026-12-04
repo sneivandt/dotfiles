@@ -337,7 +337,7 @@ fn run_tasks_with_limit(
                     let names: Vec<_> = dependencies.iter().map(|&dep| tasks[dep].name()).collect();
                     format!("waiting for: {}", names.join(", "))
                 };
-                diag.emit_task(LogEvent::TaskWait, task.name(), &message);
+                diag.emit_task(LogEvent::TaskWait, &task.log_key(), &message);
             }
             PendingTask {
                 remaining_dependencies: dependencies.len(),

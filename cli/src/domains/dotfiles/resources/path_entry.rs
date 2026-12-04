@@ -224,8 +224,8 @@ fn append_user_path(dir: &str, environment: &dyn crate::infra::env::Env) -> Resu
     use winreg::RegValue;
     use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_EXPAND_SZ};
 
-    let env = RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey_with_flags("Environment", KEY_READ | KEY_WRITE)
+    let (env, _) = RegKey::predef(HKEY_CURRENT_USER)
+        .create_subkey_with_flags("Environment", KEY_READ | KEY_WRITE)
         .context("opening HKCU\\Environment")?;
 
     let (existing_value, existing_vtype) = match env.get_raw_value("Path") {

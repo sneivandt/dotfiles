@@ -237,31 +237,35 @@ fn git_symlink_placeholders_are_rejected_in_main_and_overlay() {
     }
     let ctx = make_linux_context(root.clone(), None).with_home(home.clone());
     for origin in [None, Some(overlay)] {
-        let symlink = Symlink {
-            source: "placeholder".into(),
-            target: Some(".configuration".into()),
-            allow_external_target: false,
-            origin,
-        };
-        let resource = build_resource(
-            &symlink,
-            &root,
-            &home,
-            &ctx.executor_arc(),
-            Some(&mut GitSymlinkPlaceholders::default()),
-        );
-        assert!(
-            matches!(
-                resource.current_state().unwrap(),
-                ResourceState::Invalid { reason } if reason.contains("Git records it as a symlink")
-            ),
-            "{symlink:?}"
-        );
-        assert!(!home.join(".configuration").exists());
+        for source_path in ["placeholder", "./placeholder", "././placeholder"] {
+            let symlink = Symlink {
+                source: source_path.into(),
+                target: Some(".configuration".into()),
+                allow_external_target: false,
+                origin: origin.clone(),
+            };
+            let resource = build_resource(
+                &symlink,
+                &root,
+                &home,
+                &ctx.executor_arc(),
+                Some(&mut GitSymlinkPlaceholders::default()),
+            );
+            assert!(
+                matches!(
+                    resource.current_state().unwrap(),
+                    ResourceState::Invalid { reason } if reason.contains("Git records it as a symlink")
+                ),
+                "{symlink:?}"
+            );
+            assert!(!home.join(".configuration").exists());
+        }
 
         let ordinary = Symlink {
             source: "real-config".into(),
-            ..symlink
+            target: Some(".configuration".into()),
+            allow_external_target: false,
+            origin,
         };
         assert_eq!(
             build_resource(

@@ -35,6 +35,7 @@ pub(crate) fn validate(extensions: &[String]) -> Vec<Diagnostic> {
                             !publisher.is_empty()
                                 && !name.is_empty()
                                 && !name.contains('.')
+                                && !id.contains('@')
                                 && !id.chars().any(char::is_whitespace)
                         }),
                         VSCODE_INVALID_ID_FORMAT,
@@ -106,6 +107,9 @@ extensions = ["github.copilot-chat"]
             "publisher.",
             ".extension",
             "publisher.name.extra",
+            concat!("publisher.name", "@", "1.0.0"),
+            concat!("publisher.name", "@", "prerelease"),
+            concat!("publisher", "@", "1.name"),
             " publisher.name",
             "publisher.name ",
             "publisher.na me",

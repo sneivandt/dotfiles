@@ -36,20 +36,54 @@ impl AgentHarness {
     }
 }
 
+/// Format a setting key path for display and diagnostics.
+///
+/// Bare TOML key segments (`[A-Za-z0-9_-]+`) render unquoted; empty segments
+/// or segments containing dots, whitespace, quotes, or other punctuation are
+/// quoted so literal dotted segments remain distinct from nested paths.
+#[must_use]
+pub(crate) fn format_key_path(segments: &[String]) -> String {
+    segments
+        .iter()
+        .map(|segment| format_segment(segment))
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+fn format_segment(segment: &str) -> String {
+    if !segment.is_empty()
+        && segment
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    {
+        segment.to_string()
+    } else {
+        toml::Value::String(segment.to_string()).to_string()
+    }
+}
+
 /// A single agent settings key to converge in one harness's settings document.
 ///
-/// The `key` is a dot-separated path into the JSON document (for example
-/// `"footer.showBranch"`) or TOML document (for example
-/// `"model_reasoning_effort"` or `"tui.theme"`). The value is expressed in
-/// TOML and converted to JSON when the target uses JSON.
+/// `segments` holds the path segments into the JSON document (for example
+/// `["footer", "showBranch"]` or `["editor.tabSize"]`) or TOML document (for
+/// example `["projects", "/home/user/.dotfiles", "trust_level"]`). The value is
+/// expressed in TOML and converted to JSON when the target uses JSON.
 #[derive(Debug, Clone)]
 pub struct AgentSetting {
     /// Harness whose user settings document owns this key.
     pub target: AgentHarness,
-    /// Dot-separated key path (e.g. `"model"`, `"footer.showBranch"`).
-    pub key: String,
+    /// Path segments into the settings document.
+    pub segments: Vec<String>,
     /// Desired value, expressed in TOML and converted to JSON on demand.
     pub value: toml::Value,
+}
+
+impl AgentSetting {
+    /// Formatted display representation of this setting's key path.
+    #[must_use]
+    pub fn display_key(&self) -> String {
+        format_key_path(&self.segments)
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -63,28 +97,30 @@ struct HarnessSection {
 
 fn flatten_table(
     target: AgentHarness,
-    prefix: Option<&str>,
+    prefix: &mut Vec<String>,
     table: toml::Table,
     out: &mut Vec<AgentSetting>,
 ) {
     for (segment, value) in table {
-        let key = match prefix {
-            Some(parent) => format!("{parent}.{segment}"),
-            None => segment,
-        };
+        prefix.push(segment);
         if let toml::Value::Table(nested) = value {
             if nested.is_empty() {
                 out.push(AgentSetting {
                     target,
-                    key,
+                    segments: prefix.clone(),
                     value: toml::Value::Table(nested),
                 });
             } else {
-                flatten_table(target, Some(&key), nested, out);
+                flatten_table(target, prefix, nested, out);
             }
         } else {
-            out.push(AgentSetting { target, key, value });
+            out.push(AgentSetting {
+                target,
+                segments: prefix.clone(),
+                value,
+            });
         }
+        prefix.pop();
     }
 }
 
@@ -103,8 +139,19 @@ pub(crate) fn decode(
 ) -> anyhow::Result<Vec<(String, Vec<AgentSetting>)>> {
     document.section_items(|section: HarnessSection| {
         let mut settings = Vec::new();
-        flatten_table(AgentHarness::Copilot, None, section.copilot, &mut settings);
-        flatten_table(AgentHarness::Codex, None, section.codex, &mut settings);
+        let mut prefix = Vec::new();
+        flatten_table(
+            AgentHarness::Copilot,
+            &mut prefix,
+            section.copilot,
+            &mut settings,
+        );
+        flatten_table(
+            AgentHarness::Codex,
+            &mut prefix,
+            section.codex,
+            &mut settings,
+        );
         settings
     })
 }
@@ -115,7 +162,7 @@ pub(crate) fn validate_conflicts(settings: &[AgentSetting]) -> Vec<Diagnostic> {
         .check_conflicts(
             settings,
             AGENT_SETTINGS_CONFLICTING_VALUES,
-            |setting| format!("{}:{}", setting.target.name(), setting.key),
+            |setting| format!("{}:{}", setting.target.name(), setting.display_key()),
             |setting| setting.value.clone(),
             |_| None,
         )
@@ -126,14 +173,16 @@ pub(crate) fn validate_conflicts(settings: &[AgentSetting]) -> Vec<Diagnostic> {
                 && (conflicting_descendant(previous, setting)
                     || conflicting_descendant(setting, previous))
             {
+                let previous_key = previous.display_key();
+                let setting_key = setting.display_key();
                 diagnostics.push(Diagnostic::error(
                     AGENT_SETTINGS_TOML,
-                    format!("{}:{}", setting.target.name(), setting.key),
+                    format!("{}:{setting_key}", setting.target.name()),
                     AGENT_SETTINGS_CONFLICTING_VALUES,
                     format!(
-                        "conflicting parent/child settings at entry {} ({}) and entry {} ({}); keep compatible desired values",
-                        previous_index.saturating_add(1), previous.key,
-                        index.saturating_add(1), setting.key,
+                        "conflicting parent/child settings at entry {} ({previous_key}) and entry {} ({setting_key}); keep compatible desired values",
+                        previous_index.saturating_add(1),
+                        index.saturating_add(1),
                     ),
                 ));
             }
@@ -143,14 +192,16 @@ pub(crate) fn validate_conflicts(settings: &[AgentSetting]) -> Vec<Diagnostic> {
 }
 
 fn conflicting_descendant(parent: &AgentSetting, child: &AgentSetting) -> bool {
-    let Some(suffix) = child
-        .key
-        .strip_prefix(&parent.key)
-        .and_then(|key| key.strip_prefix('.'))
-    else {
+    if parent.segments.is_empty() {
+        return false;
+    }
+    let Some(suffix) = child.segments.strip_prefix(parent.segments.as_slice()) else {
         return false;
     };
-    suffix.split('.').try_fold(&parent.value, |value, segment| {
+    if suffix.is_empty() {
+        return false;
+    }
+    suffix.iter().try_fold(&parent.value, |value, segment| {
         value.as_table()?.get(segment)
     }) != Some(&child.value)
 }
@@ -174,11 +225,15 @@ pub(crate) fn value_is_finite(value: &toml::Value) -> bool {
 pub(crate) fn validate(settings: &[AgentSetting]) -> Vec<Diagnostic> {
     use crate::infra::config::validation::{Validator, check_error};
 
+    let labeled: Vec<_> = settings
+        .iter()
+        .map(|setting| (setting, setting.display_key()))
+        .collect();
     let mut diagnostics = Validator::new(AGENT_SETTINGS_TOML)
         .check_each(
-            settings,
-            |setting| &setting.key,
-            |setting| {
+            &labeled,
+            |(_, label)| label.as_str(),
+            |(setting, _)| {
                 [
                     check_error(
                         !value_is_finite(&setting.value),
@@ -186,12 +241,16 @@ pub(crate) fn validate(settings: &[AgentSetting]) -> Vec<Diagnostic> {
                         "settings value contains NaN or infinity; use finite numbers",
                     ),
                     check_error(
-                        setting.key.trim().is_empty(),
+                        setting.segments.is_empty()
+                            || setting
+                                .segments
+                                .iter()
+                                .all(|segment| segment.trim().is_empty()),
                         AGENT_SETTINGS_EMPTY_KEY,
                         "settings key is empty",
                     ),
                     check_error(
-                        setting.key.split('.').any(str::is_empty),
+                        setting.segments.iter().any(String::is_empty),
                         AGENT_SETTINGS_KEY_EMPTY_SEGMENT,
                         "settings key has an empty path segment (e.g. 'a..b')",
                     ),
@@ -215,6 +274,10 @@ mod tests {
     };
     use crate::infra::config::test_load_missing_returns_empty;
 
+    fn segments(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| (*part).to_string()).collect()
+    }
+
     #[test]
     fn load_base_settings() {
         let (_dir, path) = write_temp_toml(
@@ -229,16 +292,16 @@ model_reasoning_effort = "high"
         let settings = load(&path, &[Category::Base]).unwrap();
         assert_eq!(settings.len(), 3);
         assert_eq!(settings[0].target, AgentHarness::Copilot);
-        assert_eq!(settings[0].key, "beep");
+        assert_eq!(settings[0].segments, ["beep"]);
         assert_eq!(settings[0].value, toml::Value::Boolean(false));
         assert_eq!(settings[1].target, AgentHarness::Copilot);
-        assert_eq!(settings[1].key, "model");
+        assert_eq!(settings[1].segments, ["model"]);
         assert_eq!(
             settings[1].value,
             toml::Value::String("claude-opus-4.8".to_string())
         );
         assert_eq!(settings[2].target, AgentHarness::Codex);
-        assert_eq!(settings[2].key, "model_reasoning_effort");
+        assert_eq!(settings[2].segments, ["model_reasoning_effort"]);
         assert_eq!(settings[2].value, toml::Value::String("high".to_string()));
     }
 
@@ -258,17 +321,17 @@ showQuota = false
         let settings = load(&path, &[Category::Base]).unwrap();
         let actual: Vec<_> = settings
             .iter()
-            .map(|setting| (setting.key.as_str(), &setting.value))
+            .map(|setting| (setting.display_key(), &setting.value))
             .collect();
         assert_eq!(
             actual,
             vec![
-                ("empty", &toml::Value::Table(toml::Table::new())),
-                ("footer.showBranch", &toml::Value::Boolean(true)),
-                ("footer.showQuota", &toml::Value::Boolean(false)),
-                ("ide.autoConnect", &toml::Value::Boolean(true)),
+                ("empty".into(), &toml::Value::Table(toml::Table::new())),
+                ("footer.showBranch".into(), &toml::Value::Boolean(true)),
+                ("footer.showQuota".into(), &toml::Value::Boolean(false)),
+                ("ide.autoConnect".into(), &toml::Value::Boolean(true)),
                 (
-                    "items",
+                    "items".into(),
                     &toml::Value::Array(vec![toml::Value::Table(toml::Table::from_iter([(
                         "name".to_string(),
                         toml::Value::String("a".to_string()),
@@ -287,10 +350,86 @@ showQuota = false
         );
         let settings = load(&path, &[Category::Base]).unwrap();
         assert_eq!(settings.len(), 1);
-        assert_eq!(settings[0].key, ".showBranch");
+        assert_eq!(settings[0].segments, ["", "showBranch"]);
         let diagnostics = validate(&settings);
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].code, AGENT_SETTINGS_KEY_EMPTY_SEGMENT);
+    }
+
+    #[test]
+    fn load_and_validate_preserve_literal_dots_in_quoted_toml_keys() {
+        let (_dir, path) = write_temp_toml(
+            r#"[base.copilot]
+"editor.tabSize" = 2
+editor.tabSize = 4
+".dotfiles" = true
+
+[base.codex.projects."/home/user/.dotfiles"]
+trust_level = "trusted"
+"#,
+        );
+        let settings = load(&path, &[Category::Base]).unwrap();
+        assert!(
+            validate(&settings).is_empty(),
+            "quoted dotted keys must not trigger empty-segment or conflict diagnostics"
+        );
+        assert!(settings.iter().any(|s| {
+            s.target == AgentHarness::Copilot
+                && s.segments == ["editor.tabSize"]
+                && s.display_key() == "\"editor.tabSize\""
+                && s.value == toml::Value::Integer(2)
+        }));
+        assert!(settings.iter().any(|s| {
+            s.target == AgentHarness::Copilot
+                && s.segments == ["editor", "tabSize"]
+                && s.display_key() == "editor.tabSize"
+                && s.value == toml::Value::Integer(4)
+        }));
+        assert!(settings.iter().any(|s| {
+            s.target == AgentHarness::Copilot
+                && s.segments == [".dotfiles"]
+                && s.display_key() == "\".dotfiles\""
+                && s.value == toml::Value::Boolean(true)
+        }));
+        assert!(settings.iter().any(|s| {
+            s.target == AgentHarness::Codex
+                && s.segments == ["projects", "/home/user/.dotfiles", "trust_level"]
+                && s.display_key() == "projects.\"/home/user/.dotfiles\".trust_level"
+                && s.value == toml::Value::String("trusted".into())
+        }));
+    }
+
+    #[test]
+    fn dotted_quoted_key_does_not_conflict_with_nested_path() {
+        let settings = [
+            AgentSetting {
+                target: AgentHarness::Copilot,
+                segments: segments(&["a", "b.c"]),
+                value: toml::Value::Integer(1),
+            },
+            AgentSetting {
+                target: AgentHarness::Copilot,
+                segments: segments(&["a", "b", "c"]),
+                value: toml::Value::Integer(2),
+            },
+        ];
+        assert!(validate(&settings).is_empty());
+
+        let conflicting = [
+            AgentSetting {
+                target: AgentHarness::Copilot,
+                segments: segments(&["a", "b.c"]),
+                value: toml::Value::Integer(1),
+            },
+            AgentSetting {
+                target: AgentHarness::Copilot,
+                segments: segments(&["a", "b.c", "d"]),
+                value: toml::Value::Integer(2),
+            },
+        ];
+        let diagnostics = validate(&conflicting);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].code, AGENT_SETTINGS_CONFLICTING_VALUES);
     }
 
     #[test]
@@ -314,7 +453,7 @@ model = "x"
     fn validate_valid_setting_produces_no_warnings() {
         let settings = vec![AgentSetting {
             target: AgentHarness::Copilot,
-            key: "model".to_string(),
+            segments: segments(&["model"]),
             value: toml::Value::String("claude-opus-4.8".to_string()),
         }];
         assert!(validate(&settings).is_empty());
@@ -324,7 +463,7 @@ model = "x"
     fn validate_detects_empty_key() {
         let settings = vec![AgentSetting {
             target: AgentHarness::Copilot,
-            key: "  ".to_string(),
+            segments: segments(&["  "]),
             value: toml::Value::Boolean(true),
         }];
         let warnings = validate(&settings);
@@ -340,7 +479,7 @@ model = "x"
     fn validate_detects_empty_path_segment() {
         let settings = vec![AgentSetting {
             target: AgentHarness::Codex,
-            key: "footer..showBranch".to_string(),
+            segments: segments(&["footer", "", "showBranch"]),
             value: toml::Value::Boolean(true),
         }];
         let warnings = validate(&settings);
@@ -349,7 +488,7 @@ model = "x"
         assert_eq!(warnings[0].severity, crate::infra::config::Severity::Error);
         assert_eq!(warnings[0].code, AGENT_SETTINGS_KEY_EMPTY_SEGMENT);
         assert_eq!(warnings[0].source, AGENT_SETTINGS_TOML);
-        assert_eq!(warnings[0].item, "footer..showBranch");
+        assert_eq!(warnings[0].item, "footer.\"\".showBranch");
     }
 
     #[test]
@@ -368,12 +507,12 @@ model = "x"
             let settings = [
                 AgentSetting {
                     target: AgentHarness::Copilot,
-                    key: "model".to_string(),
+                    segments: segments(&["model"]),
                     value: toml::Value::String("current".to_string()),
                 },
                 AgentSetting {
                     target,
-                    key: key.to_string(),
+                    segments: segments(&[key]),
                     value: toml::Value::String(value.to_string()),
                 },
             ];
@@ -409,46 +548,46 @@ model = "x"
             .into();
         for (parent_key, parent_value, child_key, child_value, conflict) in [
             (
-                "footer",
+                &["footer"][..],
                 footer_value.clone(),
-                "footer.showBranch",
+                &["footer", "showBranch"][..],
                 toml::Value::Boolean(false),
                 true,
             ),
             (
-                "footer",
+                &["footer"][..],
                 footer_value.clone(),
-                "footer.showBranch",
+                &["footer", "showBranch"][..],
                 toml::Value::Boolean(true),
                 false,
             ),
             (
-                "footer",
+                &["footer"][..],
                 footer_value.clone(),
-                "footer.showQuota",
+                &["footer", "showQuota"][..],
                 toml::Value::Boolean(true),
                 true,
             ),
             (
-                "footer",
+                &["footer"][..],
                 toml::Value::String("private-fixture".into()),
-                "footer.showBranch",
+                &["footer", "showBranch"][..],
                 toml::Value::Boolean(true),
                 true,
             ),
             (
-                "footer",
+                &["footer"][..],
                 toml::from_str::<toml::Table>("[nested]\nshowBranch = true")
                     .unwrap()
                     .into(),
-                "footer.nested.showBranch",
+                &["footer", "nested", "showBranch"][..],
                 toml::Value::Boolean(false),
                 true,
             ),
             (
-                "footer",
+                &["footer"][..],
                 footer_value,
-                "footerOther.showBranch",
+                &["footerOther", "showBranch"][..],
                 toml::Value::Boolean(false),
                 false,
             ),
@@ -457,12 +596,12 @@ model = "x"
                 let mut entries = vec![
                     AgentSetting {
                         target: AgentHarness::Copilot,
-                        key: parent_key.into(),
+                        segments: segments(parent_key),
                         value: parent_value.clone(),
                     },
                     AgentSetting {
                         target: AgentHarness::Copilot,
-                        key: child_key.into(),
+                        segments: segments(child_key),
                         value: child_value.clone(),
                     },
                 ];
@@ -502,7 +641,7 @@ model = "x"
                     .unwrap();
                 let entries = [AgentSetting {
                     target,
-                    key: "fixture".into(),
+                    segments: segments(&["fixture"]),
                     value,
                 }];
                 let diagnostics = validate(&entries);

@@ -331,6 +331,78 @@ for wid, cron in con.execute("SELECT id, cron_expression FROM workflows ORDER BY
 }
 
 #[test]
+fn workflow_deduplication_removes_legacy_unknown_cron_rows_after_restoration() {
+    let Some(python) = python_for_script_tests() else {
+        return;
+    };
+    let dir = tempfile::tempdir_in(".").expect("create temp dir");
+    let db_path = dir.path().join("data.db");
+    let db = db_path.to_str().expect("db path utf-8");
+    run_python_script(
+        python,
+        r#"
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.execute("CREATE TABLE workflows (id TEXT, name TEXT, prompt TEXT, mode TEXT, enabled INTEGER, interval TEXT, schedule_hour INTEGER, schedule_minute INTEGER, schedule_day INTEGER, next_run_at TEXT, cron_expression TEXT)")
+con.executemany(
+    "INSERT INTO workflows VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [
+        # Previously repaired legacy row with restored cron + interval='manual'.
+        ("apm--unknown--fixture--repaired", "Review", "prompt-a", "autopilot", 1, "manual", 9, 0, 1, "2099-01-01T00:00:00.000Z", "15 7,11,15 * * 1-5"),
+        # Newly installed _local row before cron restoration (interval='daily', cron=NULL).
+        ("apm--_local--fixture--repaired", "Review", "prompt-a", "interactive", 0, "daily", 9, 0, 1, None, None),
+        # Never-repaired legacy row (interval='daily', cron=NULL) paired with restored _local row.
+        ("apm--unknown--fixture--unrepaired", "Audit", "prompt-b", "interactive", 0, "daily", 9, 0, 1, None, None),
+        ("apm--_local--fixture--unrepaired", "Audit", "prompt-b", "interactive", 0, "daily", 9, 0, 1, None, None),
+        # User-modified legacy row with a different cron schedule must be preserved.
+        ("apm--unknown--fixture--edited", "Check", "prompt-c", "autopilot", 1, "manual", 9, 0, 1, "2099-01-01T00:00:00.000Z", "0 18 * * 1-5"),
+        ("apm--_local--fixture--edited", "Check", "prompt-c", "interactive", 0, "daily", 9, 0, 1, None, None),
+    ],
+)
+con.commit()
+"#,
+        &[db],
+    );
+
+    let crons = serde_json::json!({
+        "apm--_local--fixture--repaired": "15 7,11,15 * * 1-5",
+        "apm--_local--fixture--unrepaired": "0 9 * * 1-5",
+        "apm--_local--fixture--edited": "0 9 * * 1-5",
+    })
+    .to_string();
+    run_python_script(
+        python,
+        WORKFLOW_AUTOPILOT_SCRIPT,
+        &[
+            db,
+            "--cron-schedules",
+            &crons,
+            "apm--_local--fixture--repaired",
+            "apm--_local--fixture--unrepaired",
+            "apm--_local--fixture--edited",
+        ],
+    );
+
+    let query = run_python_script(
+        python,
+        r#"
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+for wid, interval, cron in con.execute("SELECT id, interval, cron_expression FROM workflows ORDER BY id"):
+    print(f"{wid}|{interval}|{cron}")
+"#,
+        &[db],
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&query.stdout).replace("\r\n", "\n"),
+        "apm--_local--fixture--edited|manual|0 9 * * 1-5\n\
+         apm--_local--fixture--repaired|manual|15 7,11,15 * * 1-5\n\
+         apm--_local--fixture--unrepaired|manual|0 9 * * 1-5\n\
+         apm--unknown--fixture--edited|manual|0 18 * * 1-5\n"
+    );
+}
+
+#[test]
 fn workflow_scripts_restore_custom_cron_schedule() {
     let Some(python) = python_for_script_tests() else {
         return;

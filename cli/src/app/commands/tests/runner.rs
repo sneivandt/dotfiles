@@ -72,11 +72,13 @@ fn delegated_overlay_is_not_a_new_saved_selection() {
         .with("USERPROFILE", root.path());
     let runtime = RuntimePolicy::new(&global, false, env.into_handle(), true, true);
     for _ in 0..2 {
+        let mut interrupts = InterruptInstaller::noop();
         let runner = CommandRunner::new_with_profile_prompt(
             &runtime,
             &Arc::new(Logger::test()),
             &crate::engine::CancellationToken::new(),
             CommandStartup::resolve(&runtime, &Logger::test()).unwrap(),
+            &mut interrupts,
             || Ok("base".into()),
         )
         .unwrap();
@@ -113,11 +115,13 @@ fn startup_saves_selections_only_after_configuration_loads() {
     let log = Arc::new(Logger::test());
     let token = crate::engine::CancellationToken::new();
     let start = || {
+        let mut interrupts = InterruptInstaller::noop();
         CommandRunner::new_with_profile_prompt(
             &runtime,
             &log,
             &token,
             CommandStartup::resolve(&runtime, &log)?,
+            &mut interrupts,
             || Ok("desktop".into()),
         )
     };
@@ -149,8 +153,9 @@ fn startup_saves_selections_only_after_configuration_loads() {
         .with("DOTFILES_PROFILE", "base")
         .with("DOTFILES_OVERLAY", &previous);
     let unattended = RuntimePolicy::new(&global, false, overrides.into_handle(), false, false);
+    let mut interrupts = InterruptInstaller::noop();
     let (overridden, recovery_pending) =
-        CommandRunner::for_check(&unattended, &log, &token).unwrap();
+        CommandRunner::for_check(&unattended, &log, &token, &mut interrupts).unwrap();
     assert!(!recovery_pending);
     assert_eq!(overridden.ctx.overlay(), Some(previous.as_path()));
     assert_eq!(overridden.config_handle().get().profile.name, "base");
@@ -182,11 +187,14 @@ fn self_update_child_reuses_handed_off_prompt_profile_without_repeating_header()
     let parent_runtime =
         RuntimePolicy::new(&global, false, base_env.clone().into_handle(), true, true);
     let parent_log = Arc::new(Logger::test());
-    let parent_startup =
-        CommandStartup::for_mutation_with_profile_prompt(&parent_runtime, &parent_log, || {
-            Ok("desktop".into())
-        })
-        .unwrap();
+    let mut parent_interrupts = InterruptInstaller::noop();
+    let parent_startup = CommandStartup::for_mutation_with_profile_prompt(
+        &parent_runtime,
+        &parent_log,
+        &mut parent_interrupts,
+        || Ok("desktop".into()),
+    )
+    .unwrap();
     let expected_header = format!(
         "{} · dry run · desktop profile · ",
         parent_log.command_title()
@@ -223,13 +231,22 @@ fn self_update_child_reuses_handed_off_prompt_profile_without_repeating_header()
     let child_runtime = RuntimePolicy::new(&global, false, child_env.into_handle(), true, true);
     let child_log = Arc::new(Logger::test());
     let token = crate::engine::CancellationToken::new();
-    let child_startup =
-        CommandStartup::for_mutation_with_profile_prompt(&child_runtime, &child_log, || {
-            panic!("self-update child must reuse the parent's prompted profile")
-        })
-        .unwrap();
-    let runner =
-        CommandRunner::from_startup(&child_runtime, &child_log, &token, child_startup).unwrap();
+    let mut child_interrupts = InterruptInstaller::noop();
+    let child_startup = CommandStartup::for_mutation_with_profile_prompt(
+        &child_runtime,
+        &child_log,
+        &mut child_interrupts,
+        || panic!("self-update child must reuse the parent's prompted profile"),
+    )
+    .unwrap();
+    let runner = CommandRunner::from_startup(
+        &child_runtime,
+        &child_log,
+        &token,
+        child_startup,
+        &mut child_interrupts,
+    )
+    .unwrap();
     drop(parent_startup);
     assert_eq!(runner.config_handle().get().profile.name, "desktop");
     assert!(
@@ -367,7 +384,9 @@ fn repository_mutation_startup_emits_or_suppresses_profileless_header() {
         let runtime =
             RuntimePolicy::new(&global, false, base_env.clone().into_handle(), false, true);
         let log = Arc::new(Logger::test());
-        let startup = CommandStartup::for_repository_mutation(&runtime, &log).unwrap();
+        let mut interrupts = InterruptInstaller::noop();
+        let startup =
+            CommandStartup::for_repository_mutation(&runtime, &log, &mut interrupts).unwrap();
         let lines = log.captured_lines();
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert_eq!(
@@ -398,8 +417,13 @@ fn repository_mutation_startup_emits_or_suppresses_profileless_header() {
             let child_runtime =
                 RuntimePolicy::new(&global, false, child_env.into_handle(), false, true);
             let child_log = Arc::new(Logger::test());
-            let _child_startup =
-                CommandStartup::for_repository_mutation(&child_runtime, &child_log).unwrap();
+            let mut child_interrupts = InterruptInstaller::noop();
+            let _child_startup = CommandStartup::for_repository_mutation(
+                &child_runtime,
+                &child_log,
+                &mut child_interrupts,
+            )
+            .unwrap();
             assert!(
                 child_log.captured_lines().is_empty(),
                 "{:?}",
@@ -609,4 +633,111 @@ fn profile_precedence_and_prompt_policy_use_the_same_runtime_environment() {
             .to_string()
             .contains("profile selection is required in non-interactive mode")
     );
+}
+
+#[test]
+fn interrupt_handler_installation_is_deferred_until_after_interactive_startup_prompts() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let root = tempfile::tempdir_in(".").unwrap();
+    git2::Repository::init(root.path()).unwrap();
+    let conf = root.path().join("conf");
+    std::fs::create_dir(&conf).unwrap();
+    for file in crate::app::config::REQUIRED_CONFIG_FILES {
+        std::fs::write(conf.join(file), "").unwrap();
+    }
+    let home = tempfile::tempdir_in(".").unwrap();
+    let mut global = super::super::tests::global(&["--dry-run"]);
+    global.root = Some(root.path().to_path_buf());
+    let base_env = MapEnv::new()
+        .with("HOME", home.path())
+        .with("USERPROFILE", home.path());
+    let runtime = RuntimePolicy::new(&global, false, base_env.into_handle(), true, true);
+    let log = Arc::new(Logger::test());
+    let token = crate::engine::CancellationToken::new();
+
+    // Failed profile prompt must leave the interrupt handler uninstalled.
+    let failed_installs = Arc::new(AtomicUsize::new(0));
+    let mut failed_interrupts = {
+        let installs = Arc::clone(&failed_installs);
+        InterruptInstaller::new(move || {
+            installs.fetch_add(1, Ordering::SeqCst);
+        })
+    };
+    let err = CommandStartup::for_mutation_with_profile_prompt(
+        &runtime,
+        &log,
+        &mut failed_interrupts,
+        || {
+            assert_eq!(
+                failed_installs.load(Ordering::SeqCst),
+                0,
+                "interrupt handler must not be installed while the profile prompt owns stdin"
+            );
+            anyhow::bail!("prompt aborted")
+        },
+    )
+    .err()
+    .expect("aborted prompt must fail startup");
+    assert!(err.to_string().contains("prompt aborted"), "{err:#}");
+    assert_eq!(failed_installs.load(Ordering::SeqCst), 0);
+
+    // Successful mutation startup installs once after the profile prompt finishes,
+    // and passing the same installer to CommandRunner::from_startup does not re-install.
+    let mutation_installs = Arc::new(AtomicUsize::new(0));
+    let mut mutation_interrupts = {
+        let installs = Arc::clone(&mutation_installs);
+        InterruptInstaller::new(move || {
+            installs.fetch_add(1, Ordering::SeqCst);
+        })
+    };
+    let startup = CommandStartup::for_mutation_with_profile_prompt(
+        &runtime,
+        &log,
+        &mut mutation_interrupts,
+        || {
+            assert_eq!(
+                mutation_installs.load(Ordering::SeqCst),
+                0,
+                "interrupt handler must not be installed during mutation profile prompt"
+            );
+            Ok("base".into())
+        },
+    )
+    .unwrap();
+    assert_eq!(mutation_installs.load(Ordering::SeqCst), 1);
+    let runner =
+        CommandRunner::from_startup(&runtime, &log, &token, startup, &mut mutation_interrupts)
+            .unwrap();
+    assert_eq!(mutation_installs.load(Ordering::SeqCst), 1);
+    drop(runner);
+
+    // Check-style startup (CommandRunner::new_with_profile_prompt) also defers until after prompt.
+    let check_installs = Arc::new(AtomicUsize::new(0));
+    let mut check_interrupts = {
+        let installs = Arc::clone(&check_installs);
+        InterruptInstaller::new(move || {
+            installs.fetch_add(1, Ordering::SeqCst);
+        })
+    };
+    let repo = git2::Repository::open(root.path()).unwrap();
+    drop(repo.config().unwrap().remove("dotfiles.profile"));
+    let check_startup = CommandStartup::resolve(&runtime, &log).unwrap();
+    let _check_runner = CommandRunner::new_with_profile_prompt(
+        &runtime,
+        &log,
+        &token,
+        check_startup,
+        &mut check_interrupts,
+        || {
+            assert_eq!(
+                check_installs.load(Ordering::SeqCst),
+                0,
+                "interrupt handler must not be installed during check profile prompt"
+            );
+            Ok("base".into())
+        },
+    )
+    .unwrap();
+    assert_eq!(check_installs.load(Ordering::SeqCst), 1);
 }

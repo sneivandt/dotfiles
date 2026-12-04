@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use serde_json::{Map, Value};
 
-use crate::domains::ai::config::agent_settings::value_is_finite;
+use crate::domains::ai::config::agent_settings::{format_key_path, value_is_finite};
 use crate::engine::{
     AccessClaim, IntrinsicState, Resource, ResourceChange, ResourceResult, ResourceState,
 };
@@ -34,7 +34,7 @@ pub(crate) enum SettingsFormat {
 #[derive(Debug)]
 pub(crate) struct AgentSettingResource {
     target: String,
-    key: String,
+    segments: Vec<String>,
     desired_value: toml::Value,
     format: SettingsFormat,
     path: PathBuf,
@@ -45,18 +45,22 @@ impl AgentSettingResource {
     #[must_use]
     pub(crate) const fn new(
         target: String,
-        key: String,
+        segments: Vec<String>,
         desired_value: toml::Value,
         format: SettingsFormat,
         path: PathBuf,
     ) -> Self {
         Self {
             target,
-            key,
+            segments,
             desired_value,
             format,
             path,
         }
+    }
+
+    pub(crate) fn display_key(&self) -> String {
+        format_key_path(&self.segments)
     }
 
     fn read_document_contents(&self) -> Result<String> {
@@ -91,8 +95,11 @@ impl AgentSettingResource {
         &self,
         document: &'document Value,
     ) -> Option<&'document Value> {
-        self.key
-            .split('.')
+        if self.segments.is_empty() {
+            return None;
+        }
+        self.segments
+            .iter()
             .try_fold(document, |node, segment| node.as_object()?.get(segment))
     }
 
@@ -100,7 +107,7 @@ impl AgentSettingResource {
         &self,
         document: &'document toml::Table,
     ) -> Option<&'document toml::Value> {
-        let mut segments = self.key.split('.');
+        let mut segments = self.segments.iter();
         let node = document.get(segments.next()?)?;
         segments.try_fold(node, |node, segment| node.as_table()?.get(segment))
     }
@@ -128,21 +135,23 @@ impl AgentSettingResource {
 
     #[cfg(test)]
     fn set_in_toml_document(&self, document: &mut toml::Table) -> Result<()> {
-        let segments: Vec<&str> = self.key.split('.').collect();
-        let Some((last, parents)) = segments.split_last() else {
+        let Some((last, parents)) = self.segments.split_last() else {
             return Ok(());
         };
 
         let mut table = document;
         for segment in parents {
             let node = table
-                .entry((*segment).to_string())
+                .entry(segment.clone())
                 .or_insert_with(|| toml::Value::Table(toml::Table::new()));
             table = node.as_table_mut().with_context(|| {
-                format!("cannot set '{}': '{segment}' is not a TOML table", self.key)
+                format!(
+                    "cannot set '{}': '{segment}' is not a TOML table",
+                    self.display_key()
+                )
             })?;
         }
-        table.insert((*last).to_string(), self.desired_value.clone());
+        table.insert(last.clone(), self.desired_value.clone());
         Ok(())
     }
 }
@@ -156,7 +165,12 @@ impl Resource for AgentSettingResource {
     }
 
     fn description(&self) -> String {
-        format!("{}:{} = {}", self.target, self.key, self.desired_value)
+        format!(
+            "{}:{} = {}",
+            self.target,
+            self.display_key(),
+            self.desired_value
+        )
     }
 
     fn apply(&self) -> ResourceResult<ResourceChange> {
@@ -169,7 +183,7 @@ impl Resource for AgentSettingResource {
 
 impl IntrinsicState for AgentSettingResource {
     fn current_state(&self) -> ResourceResult<ResourceState> {
-        if !value_is_finite(&self.desired_value) || invalid_key(&self.key) {
+        if !value_is_finite(&self.desired_value) || invalid_key(&self.segments) {
             return Ok(ResourceState::Invalid {
                 reason: "settings key is empty/has an empty path segment, or value contains NaN or infinity".into(),
             });
@@ -187,8 +201,10 @@ impl IntrinsicState for AgentSettingResource {
     }
 }
 
-fn invalid_key(key: &str) -> bool {
-    key.trim().is_empty() || key.split('.').any(str::is_empty)
+fn invalid_key(segments: &[String]) -> bool {
+    segments.is_empty()
+        || segments.iter().all(|segment| segment.trim().is_empty())
+        || segments.iter().any(String::is_empty)
 }
 
 fn document_path(path: &Path) -> Result<PathBuf> {
@@ -226,9 +242,9 @@ fn planned_document(
     let first = settings.first().context("settings document has no keys")?;
     for setting in settings {
         anyhow::ensure!(
-            !invalid_key(&setting.key),
+            !invalid_key(&setting.segments),
             "invalid settings key '{}'",
-            setting.key
+            setting.display_key()
         );
         anyhow::ensure!(
             value_is_finite(&setting.desired_value),
@@ -266,7 +282,7 @@ fn planned_document(
                     setting.current_toml_value(&updated) == Some(&setting.desired_value),
                     "serialized settings for {} did not preserve the desired value of '{}'",
                     path.display(),
-                    setting.key
+                    setting.display_key()
                 );
             }
             serialized
@@ -340,10 +356,10 @@ impl AgentSettingsDocument {
                     document
                         .settings
                         .iter()
-                        .all(|other| other.key != setting.key
+                        .all(|other| other.segments != setting.segments
                             || other.desired_value == setting.desired_value),
                     "conflicting values for settings key '{}' in {}",
-                    setting.key,
+                    setting.display_key(),
                     path.display()
                 );
                 anyhow::ensure!(
@@ -367,7 +383,7 @@ impl AgentSettingsDocument {
         for document in &mut documents {
             document
                 .settings
-                .sort_by_key(|setting| setting.key.matches('.').count());
+                .sort_by_key(|setting| setting.segments.len());
         }
         Ok(documents)
     }

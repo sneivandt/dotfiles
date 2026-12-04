@@ -131,14 +131,73 @@ pub(super) fn normalize_command_position(
         args.insert(1, explicit);
         return;
     }
-    let top_level_display = args
-        .iter()
-        .skip(1)
-        .any(|arg| matches!(arg.to_str(), Some("--help" | "-h" | "--version" | "-V")))
-        && args.len() == 2;
-    if !top_level_display {
+    if !is_top_level_display(args, command) {
         args.insert(1.min(args.len()), "update".into());
     }
+}
+
+/// Return whether every flag in `args[1..]` is either a top-level option on
+/// `command` or a help/version display flag (with at least one display flag).
+fn is_top_level_display(args: &[std::ffi::OsString], command: &clap::Command) -> bool {
+    let top_level: Vec<&clap::Arg> = command.get_arguments().collect();
+    let raw = clap_lex::RawArgs::new(args.iter().skip(1));
+    let mut cursor = raw.cursor();
+    let mut saw_display = false;
+    while let Some(word) = raw.next(&mut cursor) {
+        if word.is_escape() || word.is_stdio() {
+            return false;
+        }
+        if let Some((name, attached)) = word.to_long() {
+            let Ok(name) = name else {
+                return false;
+            };
+            if matches!(name, "help" | "version") && attached.is_none() {
+                saw_display = true;
+                continue;
+            }
+            let Some(arg) = top_level.iter().copied().find(|arg| {
+                arg.get_long() == Some(name)
+                    || arg
+                        .get_all_aliases()
+                        .is_some_and(|aliases| aliases.contains(&name))
+            }) else {
+                return false;
+            };
+            if arg.get_action().takes_values()
+                && attached.is_none()
+                && raw.next(&mut cursor).is_none()
+            {
+                return false;
+            }
+        } else if let Some(mut shorts) = word.to_short() {
+            while let Some(short) = shorts.next_flag() {
+                let Ok(short) = short else {
+                    return false;
+                };
+                if matches!(short, 'h' | 'V') {
+                    saw_display = true;
+                    continue;
+                }
+                let Some(arg) = top_level.iter().copied().find(|arg| {
+                    arg.get_short() == Some(short)
+                        || arg
+                            .get_all_short_aliases()
+                            .is_some_and(|aliases| aliases.contains(&short))
+                }) else {
+                    return false;
+                };
+                if arg.get_action().takes_values() {
+                    if shorts.next_value_os().is_none() && raw.next(&mut cursor).is_none() {
+                        return false;
+                    }
+                    break;
+                }
+            }
+        } else {
+            return false;
+        }
+    }
+    saw_display
 }
 
 /// Available subcommands.

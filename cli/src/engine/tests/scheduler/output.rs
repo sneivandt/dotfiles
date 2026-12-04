@@ -359,8 +359,19 @@ fn dependency_wait_diagnostics_describe_the_resolved_graph() {
         match mode {
             Mode::Parallel => {
                 assert_eq!(waits.len(), 2);
-                assert!(waits[0].ends_with("[dependent] [task_wait] waiting for: root"));
-                assert!(waits[1].ends_with("[root] [task_wait] no deps, ready"));
+                assert!(
+                    waits[0].ends_with(&format!(
+                        "[{}] [task_wait] waiting for: root",
+                        dependent.log_key()
+                    )),
+                    "unexpected wait record: {}",
+                    waits[0]
+                );
+                assert!(
+                    waits[1].ends_with(&format!("[{}] [task_wait] no deps, ready", root.log_key())),
+                    "unexpected wait record: {}",
+                    waits[1]
+                );
             }
             Mode::Sequential => assert!(waits.is_empty()),
         }

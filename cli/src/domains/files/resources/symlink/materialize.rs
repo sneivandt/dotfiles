@@ -151,22 +151,39 @@ fn copy_file_into_place(
     allow_missing: bool,
 ) -> Result<()> {
     let (mut guard, mut staged_file) = create_staged_file(target)?;
-    let mut source_file = crate::infra::fs::open_regular_source(source)?;
-    crate::infra::fs::copy_regular_contents(&mut source_file, &mut staged_file)
-        .with_context(|| format!("copy source file {}", source.display()))?;
-    crate::infra::fs::preserve_copy_metadata(&source_file, &staged_file)
-        .with_context(|| format!("preserve metadata for {}", source.display()))?;
-    drop(staged_file);
+    let result = (|| {
+        let mut source_file = crate::infra::fs::open_regular_source(source)?;
+        crate::infra::fs::copy_regular_contents(&mut source_file, &mut staged_file)
+            .with_context(|| format!("copy source file {}", source.display()))?;
+        crate::infra::fs::preserve_copy_metadata(&source_file, &staged_file)
+            .with_context(|| format!("preserve metadata for {}", source.display()))?;
+        drop(staged_file);
 
-    publish(
-        managed_source,
-        guard.path(),
-        target,
-        allow_missing,
-        rename_noreplace,
-    )?;
-    guard.persist();
-    Ok(())
+        publish(
+            managed_source,
+            guard.path(),
+            target,
+            allow_missing,
+            rename_noreplace,
+        )
+    })();
+
+    match result {
+        Ok(()) => {
+            guard.persist();
+            Ok(())
+        }
+        Err(error) => {
+            if let Err(cleanup) = discard_staged_file(guard.path()) {
+                return Err(error.context(format!(
+                    "cannot clean {}: {cleanup}",
+                    guard.path().display()
+                )));
+            }
+            guard.persist();
+            Err(error)
+        }
+    }
 }
 
 pub(super) fn copy_dir_into_place(
@@ -203,7 +220,6 @@ pub(super) fn copy_dir_into_place(
         )
     })();
 
-    #[cfg(unix)]
     if let Err(error) = result {
         if let Err(cleanup) = discard_staged_tree(&staged) {
             return Err(error.context(format!("cannot clean {}: {cleanup}", staged.display())));
@@ -213,12 +229,23 @@ pub(super) fn copy_dir_into_place(
     result
 }
 
-#[cfg(unix)]
+fn discard_staged_file(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        #[cfg(windows)]
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+            clear_readonly_if_not_link(path)?;
+            Ok(std::fs::remove_file(path)?)
+        }
+        result => Ok(result?),
+    }
+}
+
 fn discard_staged_tree(path: &Path) -> Result<()> {
     match std::fs::remove_dir_all(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
-            make_staged_directories_removable(path)?;
+            make_staged_tree_removable(path)?;
             Ok(std::fs::remove_dir_all(path)?)
         }
         result => Ok(result?),
@@ -226,7 +253,7 @@ fn discard_staged_tree(path: &Path) -> Result<()> {
 }
 
 #[cfg(unix)]
-fn make_staged_directories_removable(path: &Path) -> Result<()> {
+fn make_staged_tree_removable(path: &Path) -> Result<()> {
     use nix::sys::stat::{FchmodatFlags, Mode, fchmodat};
     fchmodat(
         nix::fcntl::AT_FDCWD,
@@ -237,7 +264,55 @@ fn make_staged_directories_removable(path: &Path) -> Result<()> {
     for entry in std::fs::read_dir(path)? {
         let entry = entry?;
         if entry.file_type()?.is_dir() {
-            make_staged_directories_removable(&entry.path())?;
+            make_staged_tree_removable(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn make_staged_tree_removable(path: &Path) -> Result<()> {
+    clear_readonly_tree(path)
+}
+
+#[cfg(any(windows, test))]
+#[expect(
+    clippy::permissions_set_readonly_false,
+    reason = "Windows cleanup clears FILE_ATTRIBUTE_READONLY on private staged entries before deletion"
+)]
+fn clear_readonly_if_not_link(path: &Path) -> Result<()> {
+    let metadata = path.symlink_metadata()?;
+    if is_link_like(path, &metadata) {
+        return Ok(());
+    }
+    let mut permissions = metadata.permissions();
+    if permissions.readonly() {
+        permissions.set_readonly(false);
+        std::fs::set_permissions(path, permissions)?;
+    }
+    Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn clear_readonly_tree(path: &Path) -> Result<()> {
+    let metadata = path.symlink_metadata()?;
+    if is_link_like(path, &metadata) {
+        return Ok(());
+    }
+    clear_readonly_if_not_link(path)?;
+    if metadata.is_dir() {
+        for entry in std::fs::read_dir(path)? {
+            let entry = entry?;
+            let child = entry.path();
+            let child_meta = child.symlink_metadata()?;
+            if is_link_like(&child, &child_meta) {
+                continue;
+            }
+            if child_meta.is_dir() {
+                clear_readonly_tree(&child)?;
+            } else {
+                clear_readonly_if_not_link(&child)?;
+            }
         }
     }
     Ok(())
@@ -343,6 +418,75 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     const INTERRUPTION_ROOT: &str = "DOTFILES_TEST_MATERIALIZATION_INTERRUPTION_ROOT";
+
+    #[test]
+    fn failed_readonly_materialization_cleans_staged_files_and_preserves_symlink_targets() {
+        let fixture = tempfile::tempdir_in(".").unwrap();
+        let root = fixture.path();
+
+        // Failing file materialization on a read-only source must clean up the staged file.
+        let src_dir = root.join("src");
+        let dst_dir = root.join("dst");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&dst_dir).unwrap();
+        let source = src_dir.join("readonly.txt");
+        std::fs::write(&source, "readonly-content").unwrap();
+        let mut perms = std::fs::metadata(&source).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&source, perms).unwrap();
+
+        let target = dst_dir.join("target.txt");
+        std::fs::write(&target, "existing-non-link").unwrap();
+        assert!(copy_file_into_place(&source, &target, &source, false).is_err());
+
+        let remaining: Vec<_> = std::fs::read_dir(&dst_dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(
+            remaining,
+            vec![std::ffi::OsString::from("target.txt")],
+            "no staged temporary file should remain after failed materialization"
+        );
+
+        // clear_readonly_tree must clear read-only flags on nested files/dirs without
+        // following symlinks to external read-only files.
+        let outside = root.join("outside-readonly.txt");
+        std::fs::write(&outside, "keep-ro").unwrap();
+        let mut outside_perms = std::fs::metadata(&outside).unwrap().permissions();
+        outside_perms.set_readonly(true);
+        std::fs::set_permissions(&outside, outside_perms).unwrap();
+
+        let staged = root.join("staged-tree");
+        let nested = staged.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        let nested_file = nested.join("file.txt");
+        std::fs::write(&nested_file, "nested").unwrap();
+        let mut file_perms = std::fs::metadata(&nested_file).unwrap().permissions();
+        file_perms.set_readonly(true);
+        std::fs::set_permissions(&nested_file, file_perms).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, nested.join("link-to-outside")).unwrap();
+
+        clear_readonly_tree(&staged).unwrap();
+        assert!(
+            !std::fs::metadata(&nested_file)
+                .unwrap()
+                .permissions()
+                .readonly()
+        );
+        assert!(
+            std::fs::metadata(&outside)
+                .unwrap()
+                .permissions()
+                .readonly(),
+            "symlink targets outside the staged tree must remain read-only"
+        );
+
+        // Restore write permissions on fixture read-only files so tempdir cleanup succeeds on Windows too.
+        clear_readonly_if_not_link(&source).unwrap();
+        clear_readonly_if_not_link(&outside).unwrap();
+    }
 
     #[test]
     fn a_disappeared_link_stays_missing_without_explicit_restoration() {

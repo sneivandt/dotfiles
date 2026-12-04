@@ -278,7 +278,7 @@ model = "inactive"
         .map(|setting| {
             (
                 setting.target.name(),
-                setting.key.as_str(),
+                setting.display_key(),
                 setting.value.clone(),
             )
         })
@@ -288,17 +288,21 @@ model = "inactive"
         vec![
             (
                 "copilot",
-                "Model",
+                "Model".to_string(),
                 toml::Value::String("case-sensitive".into())
             ),
-            ("copilot", "beep", toml::Value::Boolean(false)),
+            ("copilot", "beep".to_string(), toml::Value::Boolean(false)),
             (
                 "codex",
-                "model",
+                "model".to_string(),
                 toml::Value::String("other-harness".into())
             ),
-            ("copilot", "memory", toml::Value::Boolean(true)),
-            ("copilot", "model", toml::Value::String("work-model".into())),
+            ("copilot", "memory".to_string(), toml::Value::Boolean(true)),
+            (
+                "copilot",
+                "model".to_string(),
+                toml::Value::String("work-model".into())
+            ),
         ]
     );
     assert!(agent_settings::validate(&config.agent_settings).is_empty());
@@ -605,7 +609,7 @@ fn load_agent_settings_rejects_conflicts_within_either_source_before_overriding(
     for is_overlay in [false, true] {
         for (conflict, expected_item) in [
             (
-                "[base.copilot]\n\"footer.showBranch\" = true\nfooter.showBranch = false\n",
+                "[base.copilot]\nfooter = true\n[desktop.copilot]\nfooter.showBranch = false\n",
                 "copilot:footer.showBranch",
             ),
             (
@@ -674,19 +678,59 @@ fn load_agent_settings_cross_source_parent_child_conflicts_fail_before_task_exec
         );
         let config = Config::load(main.path(), &profile, platform, Some(overlay.path())).unwrap();
         assert_eq!(config.agent_settings.len(), 2);
-        assert!(
-            config
-                .agent_settings
-                .iter()
-                .any(|s| s.key == "feature.enabled" && s.value == toml::Value::Boolean(false))
-        );
-        assert!(
-            config
-                .agent_settings
-                .iter()
-                .any(|s| s.key == "feature.keep" && s.value == toml::Value::Boolean(true))
-        );
+        assert!(config.agent_settings.iter().any(|s| {
+            s.segments == ["feature", "enabled"] && s.value == toml::Value::Boolean(false)
+        }));
+        assert!(config.agent_settings.iter().any(|s| {
+            s.segments == ["feature", "keep"] && s.value == toml::Value::Boolean(true)
+        }));
     }
+}
+
+#[test]
+fn load_agent_settings_overlay_keeps_dotted_quoted_keys_distinct_from_nested_paths() {
+    let (main, profile, platform) = setup_load(
+        linux(),
+        &[(
+            "agent-settings.toml",
+            r#"[base.copilot]
+"editor.tabSize" = 2
+editor.tabSize = 4
+
+[base.codex.projects."/home/user/.dotfiles"]
+trust_level = "trusted"
+"#,
+        )],
+    );
+    let overlay = tempfile::tempdir().unwrap();
+    write_overlay_config(
+        &overlay,
+        "agent-settings.toml",
+        r#"[base.copilot]
+"editor.tabSize" = 8
+
+[base.codex.projects."/home/user/.dotfiles"]
+trust_level = "untrusted"
+"#,
+    );
+    let config = Config::load(main.path(), &profile, platform, Some(overlay.path())).unwrap();
+    assert!(agent_settings::validate(&config.agent_settings).is_empty());
+    assert!(config.agent_settings.iter().any(|s| {
+        s.target == agent_settings::AgentHarness::Copilot
+            && s.segments == ["editor", "tabSize"]
+            && s.value == toml::Value::Integer(4)
+    }));
+    assert!(config.agent_settings.iter().any(|s| {
+        s.target == agent_settings::AgentHarness::Copilot
+            && s.segments == ["editor.tabSize"]
+            && s.value == toml::Value::Integer(8)
+    }));
+    assert!(config.agent_settings.iter().any(|s| {
+        s.target == agent_settings::AgentHarness::Codex
+            && s.segments == ["projects", "/home/user/.dotfiles", "trust_level"]
+            && s.value == toml::Value::String("untrusted".into())
+    }));
+    assert_eq!(config.agent_settings.len(), 3);
 }
 
 #[test]

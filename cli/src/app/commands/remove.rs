@@ -2,7 +2,7 @@
 use anyhow::Result;
 use std::sync::Arc;
 
-use super::RuntimePolicy;
+use super::{InterruptInstaller, RuntimePolicy};
 use crate::app::cli::RemoveOpts;
 use crate::app::filter::apply_task_filters;
 use crate::infra::logging::Logger;
@@ -17,11 +17,12 @@ pub fn run(
     opts: &RemoveOpts,
     log: &Arc<Logger>,
     token: &crate::engine::CancellationToken,
+    interrupts: &mut InterruptInstaller<'_>,
 ) -> Result<()> {
     super::record_scope(log, &opts.filters, false, false);
-    let startup = super::runner::CommandStartup::for_mutation(runtime, log)?;
+    let startup = super::runner::CommandStartup::for_mutation(runtime, log, interrupts)?;
     let checkout_snapshot = startup.checkout_snapshot()?;
-    let runner = super::CommandRunner::from_startup(runtime, log, token, startup)?;
+    let runner = super::CommandRunner::from_startup(runtime, log, token, startup, interrupts)?;
     let tasks = runner.remove_tasks(opts.restore_missing);
     let overlay_tasks = runner.overlay_script_removal_tasks();
     let filtered = apply_task_filters(

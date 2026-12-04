@@ -340,3 +340,111 @@ fn dry_run_uses_the_preview_progress_color_until_cleared() {
         assert!(log.captured_output().last().unwrap().1.contains(color));
     }
 }
+
+#[test]
+fn jsonl_emits_buffered_task_diagnostics_without_human_layout_filtering() {
+    use crate::infra::logging::buffered::entry::LogEntry;
+    use crate::infra::logging::types::{
+        ActionCounts, MsgKind, TaskEntry, TaskStatus, TaskVisibility,
+    };
+
+    let cases = [
+        (
+            "failed-task",
+            TaskStatus::Failed,
+            Some("pacman exited with status 1"),
+            TaskVisibility::Visible,
+            vec![
+                (MsgKind::Info, "non-diagnostic info"),
+                (MsgKind::Error, "pacman exited with status 1"),
+            ],
+        ),
+        (
+            "skipped-task",
+            TaskStatus::Skipped,
+            Some("local changes present"),
+            TaskVisibility::Visible,
+            vec![
+                (MsgKind::Warn, "local changes present"),
+                (
+                    MsgKind::WarnContinuation,
+                    "  stash or commit before syncing",
+                ),
+            ],
+        ),
+        (
+            "internal-task",
+            TaskStatus::Ok,
+            None,
+            TaskVisibility::Internal,
+            vec![
+                (MsgKind::Warn, "internal warning"),
+                (MsgKind::Error, "internal error"),
+            ],
+        ),
+        (
+            "na-task",
+            TaskStatus::NotApplicable,
+            Some("Windows only"),
+            TaskVisibility::Visible,
+            vec![
+                (MsgKind::Warn, "not-applicable warning"),
+                (MsgKind::Error, "not-applicable error"),
+            ],
+        ),
+    ];
+
+    for verbose in [false, true] {
+        let (mut log, _tmp, _guard) = isolated_logger();
+        log.set_verbose(verbose);
+        log.set_output_mode(super::super::super::OutputMode::Jsonl);
+
+        for (id, status, message, visibility, entries) in &cases {
+            log.record_task(TaskEntry::new(
+                *id,
+                *id,
+                *status,
+                *message,
+                ActionCounts::default(),
+                *visibility,
+            ));
+            let buffered: Vec<_> = entries
+                .iter()
+                .map(|(kind, text)| LogEntry::Message {
+                    kind: *kind,
+                    msg: (*text).into(),
+                })
+                .collect();
+            log.emit_recorded_task_result(id, &buffered);
+        }
+
+        let writes = log.captured_output();
+        assert!(
+            writes.iter().all(|(stderr, _)| !*stderr),
+            "jsonl records must go to stdout (verbose={verbose}): {writes:?}"
+        );
+        let messages: Vec<(String, String, String)> = writes
+            .iter()
+            .map(|(_, line)| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .filter(|value| value["type"] == "message")
+            .map(|value| {
+                (
+                    value["context"].as_str().unwrap().to_owned(),
+                    value["event"].as_str().unwrap().to_owned(),
+                    value["text"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        let expected = [
+            ("failed-task", "error", "pacman exited with status 1"),
+            ("skipped-task", "warn", "local changes present"),
+            ("skipped-task", "warn", "  stash or commit before syncing"),
+            ("internal-task", "warn", "internal warning"),
+            ("internal-task", "error", "internal error"),
+            ("na-task", "warn", "not-applicable warning"),
+            ("na-task", "error", "not-applicable error"),
+        ]
+        .map(|(ctx, ev, text)| (ctx.to_owned(), ev.to_owned(), text.to_owned()));
+        assert_eq!(messages, expected, "verbose={verbose}");
+    }
+}

@@ -17,7 +17,7 @@ fn stale_document_baselines_and_newly_appeared_files_are_not_overwritten() {
         std::fs::write(&path, "{\"external\":\"edit\"}").unwrap();
         let setting = AgentSettingResource::new(
             "copilot".into(),
-            "managed".into(),
+            segments("managed"),
             true.into(),
             SettingsFormat::Json,
             path.clone(),
@@ -56,7 +56,7 @@ fn compatible_whole_parent_replaces_scalar_even_when_child_is_declared_first() {
                 .map(|(key, value)| {
                     AgentSettingResource::new(
                         "fixture".into(),
-                        key.into(),
+                        segments(key),
                         value,
                         format,
                         path.clone(),
@@ -109,7 +109,7 @@ fn aliased_paths_share_a_single_document_transaction() {
     let settings = [(path.clone(), "one"), (alias.clone(), "two")].map(|(path, key)| {
         AgentSettingResource::new(
             "copilot".into(),
-            key.into(),
+            segments(key),
             true.into(),
             SettingsFormat::Json,
             path,
@@ -124,7 +124,7 @@ fn aliased_paths_share_a_single_document_transaction() {
     let conflicting = [(alias.clone(), true), (path.clone(), false)].map(|(destination, value)| {
         AgentSettingResource::new(
             "copilot".into(),
-            "one".into(),
+            segments("one"),
             value.into(),
             SettingsFormat::Json,
             destination,
@@ -171,7 +171,7 @@ fn incompatible_parent_values_fail_without_overwriting_either_document_format() 
         std::fs::write(&path, before).unwrap();
         let resource = AgentSettingResource::new(
             "fixture".into(),
-            "footer.showBranch".into(),
+            segments("footer.showBranch"),
             true.into(),
             format,
             path.clone(),
@@ -196,7 +196,7 @@ fn unreadable_documents_are_errors_not_missing_settings() {
         std::fs::write(&marker, "not a settings document").unwrap();
         let resource = AgentSettingResource::new(
             "fixture".into(),
-            "managed".into(),
+            segments("managed"),
             true.into(),
             format,
             path.clone(),
@@ -225,7 +225,7 @@ fn missing_and_empty_documents_converge_in_both_formats() {
             }
             let resource = AgentSettingResource::new(
                 "fixture".to_string(),
-                "nested.setting".to_string(),
+                segments("nested.setting"),
                 toml::Value::Boolean(true),
                 format,
                 path,
@@ -244,7 +244,7 @@ fn invalid_documents_return_errors() {
     std::fs::write(&json_path, "{ not json").unwrap();
     let json = AgentSettingResource::new(
         "copilot".to_string(),
-        "model".to_string(),
+        segments("model"),
         toml::Value::String("gpt-5.6-sol".to_string()),
         SettingsFormat::Json,
         json_path.clone(),
@@ -257,7 +257,7 @@ fn invalid_documents_return_errors() {
     std::fs::write(&toml_path, "[not valid").unwrap();
     let toml = AgentSettingResource::new(
         "codex".to_string(),
-        "model".to_string(),
+        segments("model"),
         toml::Value::String("gpt-5.6-sol".to_string()),
         SettingsFormat::Toml,
         toml_path.clone(),
@@ -283,7 +283,7 @@ fn invalid_numeric_values_cannot_overwrite_documents_in_either_format() {
             std::fs::write(&path, before).unwrap();
             let resource = AgentSettingResource::new(
                 "fixture".into(),
-                "managed".into(),
+                segments("managed"),
                 value,
                 format,
                 path.clone(),
@@ -307,7 +307,7 @@ fn broken_settings_links_fail_without_replacing_links_or_creating_referents() {
         std::os::unix::fs::symlink("missing-settings", &path).unwrap();
         let resource = AgentSettingResource::new(
             "fixture".into(),
-            "managed".into(),
+            segments("managed"),
             true.into(),
             format,
             path.clone(),
@@ -341,7 +341,7 @@ fn atomic_settings_updates_preserve_symlink_redirections_and_access_modes() {
         std::os::unix::fs::symlink("actual-settings", &path).unwrap();
         let resource = AgentSettingResource::new(
             "fixture".into(),
-            "managed".into(),
+            segments("managed"),
             true.into(),
             format,
             path.clone(),

@@ -136,7 +136,12 @@ fn resolve_with_confirmation(
         return Ok(None);
     }
     read_persisted(root)?
-        .map(|path| Ok((absolute_overlay_path(&path)?, OverlaySource::Repository)))
+        .map(|path| {
+            Ok((
+                absolute_overlay_path(&root.join(path))?,
+                OverlaySource::Repository,
+            ))
+        })
         .transpose()
 }
 
@@ -302,6 +307,27 @@ mod tests {
         let result = read_persisted(&root).unwrap();
         assert_eq!(result, Some(overlay));
         drop(dir);
+    }
+
+    #[test]
+    fn resolve_persisted_relative_overlay_anchors_to_repository_root() {
+        let parent = tempfile::tempdir().expect("tempdir");
+        let repo_dir = parent.path().join("dotfiles");
+        let overlay_dir = parent.path().join("my-overlay");
+        std::fs::create_dir_all(&repo_dir).unwrap();
+        std::fs::create_dir_all(&overlay_dir).unwrap();
+        let repo = git2::Repository::init(&repo_dir).expect("git init");
+        let root = repo.workdir().expect("workdir").to_path_buf();
+        persist(&root, Path::new("../my-overlay")).expect("persist relative overlay");
+
+        let env = crate::infra::env::MapEnv::new();
+        let resolved = resolve_read_only(None, &root, &env)
+            .expect("relative persisted overlay should resolve against repo root")
+            .expect("overlay should be present");
+        assert_eq!(
+            crate::infra::fs::canonicalize(&resolved).unwrap(),
+            crate::infra::fs::canonicalize(&overlay_dir).unwrap()
+        );
     }
 
     #[cfg(unix)]

@@ -118,6 +118,16 @@ fn validate_relative_script_path(entry: &ScriptEntry) -> Result<()> {
         bail!("script path for '{}' must be relative", entry.name);
     }
 
+    let mut has_normal_segment = false;
+    for segment in entry.path.split(['/', '\\']) {
+        if segment == ".." {
+            bail!("script path for '{}' must not contain '..'", entry.name);
+        }
+        if !segment.is_empty() && segment != "." {
+            has_normal_segment = true;
+        }
+    }
+
     for component in path.components() {
         match component {
             Component::Normal(_) | Component::CurDir => {}
@@ -128,6 +138,13 @@ fn validate_relative_script_path(entry: &ScriptEntry) -> Result<()> {
                 bail!("script path for '{}' must be relative", entry.name);
             }
         }
+    }
+
+    if !has_normal_segment {
+        bail!(
+            "script path for '{}' must name a file below the overlay root",
+            entry.name
+        );
     }
 
     Ok(())
@@ -246,6 +263,10 @@ scripts = [
             ("/tmp/test.ps1", "must be relative"),
             (r"C:\tmp\test.ps1", "must be relative"),
             ("scripts/../test.ps1", "must not contain '..'"),
+            (r"scripts\..\..\escape.ps1", "must not contain '..'"),
+            (".", "must name a file below the overlay root"),
+            ("./", "must name a file below the overlay root"),
+            (r".\", "must name a file below the overlay root"),
         ] {
             let err =
                 resolve_script_path(&script("test", path), Path::new("/overlay")).unwrap_err();

@@ -43,7 +43,7 @@ mod native {
     use crate::domains::system::config::registry::{RegistryValueType, parse_dword};
 
     /// Parse a `PowerShell`-style registry path into a root key and subkey.
-    fn parse_path(key_path: &str) -> Result<(RegKey, &str)> {
+    fn parse_path(key_path: &str) -> Result<(RegKey, String)> {
         let subkey = parse_hkcu_subkey(key_path)?;
         Ok((RegKey::predef(HKEY_CURRENT_USER), subkey))
     }
@@ -217,14 +217,22 @@ mod native {
 }
 
 #[cfg(any(windows, test))]
-fn parse_hkcu_subkey(key_path: &str) -> Result<&str> {
+fn parse_hkcu_subkey(key_path: &str) -> Result<String> {
     let (root, subkey) = key_path
         .split_once(r":\")
         .ok_or_else(|| anyhow::anyhow!("invalid registry path: {key_path}"))?;
     if !root.eq_ignore_ascii_case("HKCU") {
         bail!("unsupported registry root '{root}': only HKCU is allowed");
     }
-    Ok(subkey)
+    let normalized = subkey
+        .split('\\')
+        .filter(|component| !component.is_empty())
+        .collect::<Vec<_>>()
+        .join("\\");
+    if normalized.is_empty() {
+        bail!("registry path has no subkey: {key_path}");
+    }
+    Ok(normalized)
 }
 
 /// A Windows registry resource that can be checked and applied.
@@ -396,6 +404,31 @@ mod tests {
     fn parse_hkcu_subkey_accepts_current_user_paths_case_insensitively() {
         assert_eq!(parse_hkcu_subkey(r"HKCU:\Console").unwrap(), "Console");
         assert_eq!(parse_hkcu_subkey(r"hkcu:\Console").unwrap(), "Console");
+    }
+
+    #[test]
+    fn parse_hkcu_subkey_normalizes_leading_duplicate_and_trailing_backslashes() {
+        assert_eq!(parse_hkcu_subkey(r"HKCU:\Console\").unwrap(), "Console");
+        assert_eq!(parse_hkcu_subkey(r"HKCU:\\Console").unwrap(), "Console");
+        assert_eq!(
+            parse_hkcu_subkey(r"HKCU:\Software\\App\").unwrap(),
+            r"Software\App"
+        );
+        assert_eq!(
+            parse_hkcu_subkey(r"hkcu:\\Software\\\App\\").unwrap(),
+            r"Software\App"
+        );
+    }
+
+    #[test]
+    fn parse_hkcu_subkey_rejects_empty_subkeys() {
+        for empty in [r"HKCU:\", r"HKCU:\\\"] {
+            let error = parse_hkcu_subkey(empty).unwrap_err();
+            assert!(
+                error.to_string().contains("no subkey"),
+                "{empty}: unexpected error: {error}"
+            );
+        }
     }
 
     #[test]

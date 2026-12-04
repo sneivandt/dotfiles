@@ -84,7 +84,18 @@ fn command_for_words(words: &[OsString]) -> clap::Command {
                 .hide(subcommand.is_hide_set())
         });
     }
-    canonical.args(options)
+    for arg in options {
+        let id = arg.get_id().clone();
+        if canonical
+            .get_arguments()
+            .any(|existing| existing.get_id() == &id)
+        {
+            canonical = canonical.mut_arg(id, |_| arg);
+        } else {
+            canonical = canonical.arg(arg);
+        }
+    }
+    canonical
 }
 
 /// Collect option identities, respecting value boundaries and short clusters.
@@ -126,7 +137,14 @@ fn argument_available(
             args.push(value.into());
         }
     }
-    match command.clone().try_get_matches_from(args) {
+    let probe = command.clone().mut_args(|arg| {
+        if arg.is_positional() {
+            arg.required(false)
+        } else {
+            arg
+        }
+    });
+    match probe.try_get_matches_from(args) {
         Ok(_) => true,
         Err(error) => !matches!(
             error.kind(),
@@ -256,7 +274,11 @@ fn repository_args(words: &[OsString]) -> Vec<OsString> {
     use clap::CommandFactory as _;
     option_values(&RawArgs::new(words), &super::cli::Cli::command())
         .filter(|(name, _)| matches!(*name, "profile" | "root" | "overlay"))
-        .flat_map(|(name, value)| [format!("--{name}").into(), value.to_os_string()])
+        .map(|(name, value)| {
+            let mut arg = OsString::from(format!("--{name}="));
+            arg.push(value);
+            arg
+        })
         .collect()
 }
 

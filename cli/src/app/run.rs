@@ -160,22 +160,25 @@ fn run_engine(command: &cli::EngineCommand, parent_run_id: Option<&str>) -> Exit
     }
     let log = std::sync::Arc::new(raw_log);
 
-    // Set up cooperative cancellation so Ctrl-C lets in-flight operations
-    // finish cleanly instead of terminating the process immediately, and
-    // escalates to a confirmed force quit when the user asks twice.
+    // Defer cooperative Ctrl-C handler installation until interactive startup
+    // prompts complete so a second Ctrl-C never spawns a confirmation thread
+    // competing with startup prompts for stdin.
     let token = crate::engine::CancellationToken::new();
-    interrupt::install(&token, &log, runtime.execution.non_interactive);
+    let non_interactive = runtime.execution.non_interactive;
+    let mut interrupts = commands::InterruptInstaller::new(|| {
+        interrupt::install(&token, &log, non_interactive);
+    });
 
     let progress = log.start_progress();
     let result = match command {
         cli::EngineCommand::Update { opts, .. } => {
-            commands::update::run(&runtime, opts, &log, &token)
+            commands::update::run(&runtime, opts, &log, &token, &mut interrupts)
         }
         cli::EngineCommand::Remove { opts, .. } => {
-            commands::remove::run(&runtime, opts, &log, &token)
+            commands::remove::run(&runtime, opts, &log, &token, &mut interrupts)
         }
         cli::EngineCommand::Check { opts, .. } => {
-            commands::check::run(&runtime, opts, &log, &token)
+            commands::check::run(&runtime, opts, &log, &token, &mut interrupts)
         }
     };
 

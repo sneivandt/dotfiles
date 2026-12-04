@@ -27,7 +27,7 @@ impl ConfigureAgentSettings {
         let (format, path) = target_document(setting.target, ctx.home(), ctx.env().as_ref())?;
         Ok(AgentSettingResource::new(
             setting.target.name().to_string(),
-            setting.key.clone(),
+            setting.segments.clone(),
             setting.value.clone(),
             format,
             path,
@@ -112,7 +112,7 @@ mod tests {
             .with_env(MapEnv::new().with("CODEX_HOME", &custom).into_handle());
         let task = ConfigureAgentSettings::new(ConfigHandle::new(vec![AgentSetting {
             target: AgentHarness::Codex,
-            key: "approval_policy".into(),
+            segments: vec!["approval_policy".into()],
             value: "on-request".into(),
         }]));
         assert_eq!(
@@ -138,7 +138,7 @@ mod tests {
             [AgentHarness::Copilot, AgentHarness::Codex]
                 .map(|target| AgentSetting {
                     target,
-                    key: "model".into(),
+                    segments: vec!["model".into()],
                     value: "fixture".into(),
                 })
                 .into(),
@@ -185,22 +185,22 @@ mod tests {
         let task = ConfigureAgentSettings::new(ConfigHandle::new(vec![
             AgentSetting {
                 target: AgentHarness::Copilot,
-                key: "model".to_string(),
+                segments: vec!["model".to_string()],
                 value: toml::Value::String("claude-opus-4.8".to_string()),
             },
             AgentSetting {
                 target: AgentHarness::Copilot,
-                key: "footer.showBranch".to_string(),
+                segments: vec!["footer".to_string(), "showBranch".to_string()],
                 value: toml::Value::Boolean(true),
             },
             AgentSetting {
                 target: AgentHarness::Codex,
-                key: "model_reasoning_effort".to_string(),
+                segments: vec!["model_reasoning_effort".to_string()],
                 value: toml::Value::String("high".to_string()),
             },
             AgentSetting {
                 target: AgentHarness::Codex,
-                key: "tui.theme".to_string(),
+                segments: vec!["tui".to_string(), "theme".to_string()],
                 value: toml::Value::String("fixture-theme".to_string()),
             },
         ]));
@@ -256,7 +256,7 @@ mod tests {
                 .into_iter()
                 .map(|target| AgentSetting {
                     target,
-                    key: "model".to_string(),
+                    segments: vec!["model".to_string()],
                     value: toml::Value::String("new".to_string()),
                 })
                 .collect();
@@ -295,17 +295,17 @@ mod tests {
                     let task = ConfigureAgentSettings::new(ConfigHandle::new(vec![
                         AgentSetting {
                             target,
-                            key: "unmanaged".to_string(),
+                            segments: vec!["unmanaged".to_string()],
                             value: toml::Value::Boolean(false),
                         },
                         AgentSetting {
                             target,
-                            key: "model".to_string(),
+                            segments: vec!["model".to_string()],
                             value: toml::Value::String("base".to_string()),
                         },
                         AgentSetting {
                             target,
-                            key: "model".to_string(),
+                            segments: vec!["model".to_string()],
                             value: toml::Value::String("overlay".to_string()),
                         },
                     ]));
@@ -346,17 +346,17 @@ mod tests {
             let task = ConfigureAgentSettings::new(ConfigHandle::new(vec![
                 AgentSetting {
                     target,
-                    key: "model".into(),
+                    segments: vec!["model".into()],
                     value: toml::Value::String("new".into()),
                 },
                 AgentSetting {
                     target,
-                    key: "footer.showBranch".into(),
+                    segments: vec!["footer".into(), "showBranch".into()],
                     value: true.into(),
                 },
                 AgentSetting {
                     target,
-                    key: "footer.showQuota".into(),
+                    segments: vec!["footer".into(), "showQuota".into()],
                     value: false.into(),
                 },
             ]));
@@ -421,7 +421,11 @@ mod tests {
                     .flat_map(|key| {
                         [AgentHarness::Copilot, AgentHarness::Codex].map(|target| AgentSetting {
                             target,
-                            key: format!("fixture.batch{batch}.key{key}"),
+                            segments: vec![
+                                "fixture".into(),
+                                format!("batch{batch}"),
+                                format!("key{key}"),
+                            ],
                             value: toml::Value::Integer(key),
                         })
                     })
@@ -455,14 +459,14 @@ mod tests {
         for invalid in [
             AgentSetting {
                 target: AgentHarness::Copilot,
-                key: "footer".into(),
+                segments: vec!["footer".into()],
                 value: toml::from_str::<toml::Table>("showBranch = false")
                     .unwrap()
                     .into(),
             },
             AgentSetting {
                 target: AgentHarness::Copilot,
-                key: "another".into(),
+                segments: vec!["another".into()],
                 value: toml::Value::Float(f64::INFINITY),
             },
         ] {
@@ -471,7 +475,7 @@ mod tests {
             let task = ConfigureAgentSettings::new(ConfigHandle::new(vec![
                 AgentSetting {
                     target: AgentHarness::Copilot,
-                    key: "footer.showBranch".into(),
+                    segments: vec!["footer".into(), "showBranch".into()],
                     value: true.into(),
                 },
                 invalid,
@@ -483,7 +487,14 @@ mod tests {
 
     #[test]
     fn malformed_paths_reject_the_whole_batch_in_preview_and_apply() {
-        for key in ["", " ", ".a", "a.", "a..b"] {
+        for bad_segments in [
+            vec![],
+            vec![String::new()],
+            vec![" ".into()],
+            vec![String::new(), "a".into()],
+            vec!["a".into(), String::new()],
+            vec!["a".into(), String::new(), "b".into()],
+        ] {
             for dry_run in [false, true] {
                 let home = tempfile::tempdir().unwrap();
                 let path = home.path().join(".copilot/settings.json");
@@ -492,13 +503,20 @@ mod tests {
                 let ctx = make_linux_context(home.path().into(), None)
                     .with_home(home.path().into())
                     .with_dry_run(dry_run);
-                let settings = ["valid", key].map(|key| AgentSetting {
-                    target: AgentHarness::Copilot,
-                    key: key.into(),
-                    value: true.into(),
-                });
+                let settings = vec![
+                    AgentSetting {
+                        target: AgentHarness::Copilot,
+                        segments: vec!["valid".into()],
+                        value: true.into(),
+                    },
+                    AgentSetting {
+                        target: AgentHarness::Copilot,
+                        segments: bad_segments.clone(),
+                        value: true.into(),
+                    },
+                ];
                 assert!(
-                    ConfigureAgentSettings::new(ConfigHandle::new(settings.into()))
+                    ConfigureAgentSettings::new(ConfigHandle::new(settings))
                         .run(&ctx)
                         .is_err()
                 );

@@ -220,6 +220,9 @@ pub(super) fn merge_fragments(fragments: &[PathBuf]) -> Result<String> {
         }
         let value: Value = crate::infra::yaml::from_str(&content)
             .with_context(|| format!("parsing manifest fragment {}", path.display()))?;
+        if value.is_null() {
+            continue;
+        }
 
         let mapping = value.as_object().with_context(|| {
             format!("manifest fragment {} is not a YAML mapping", path.display())
@@ -290,15 +293,20 @@ fn merge_dependency_section(
     seen: &mut HashMap<String, HashSet<String>>,
     fragment: &Path,
 ) -> Result<()> {
+    if section.is_null() {
+        return Ok(());
+    }
     let groups = section.as_object().with_context(|| {
         format!(
             "{section_name} in manifest fragment {} must be a YAML mapping",
             fragment.display()
         )
     })?;
-    let target_section = ensure_mapping_field(root, section_name)?;
 
     for (kind_value, entries_value) in groups {
+        if entries_value.is_null() {
+            continue;
+        }
         let kind = kind_value.as_str();
         let entries = entries_value.as_array().with_context(|| {
             format!(
@@ -306,6 +314,7 @@ fn merge_dependency_section(
                 fragment.display()
             )
         })?;
+        let target_section = ensure_mapping_field(root, section_name)?;
         let target_entries = ensure_sequence_field(target_section, kind)?;
         let seen_entries = seen.entry(kind.to_owned()).or_default();
         for entry in entries {

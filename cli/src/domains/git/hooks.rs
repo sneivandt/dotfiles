@@ -67,6 +67,10 @@ fn hooks_destination(root: &Path, common_dir: &Path, config: &git2::Config) -> R
                 ),
                 "core.hooksPath is inherited from shared Git configuration; set a repository-local hooksPath before installing dotfiles hooks"
             );
+            anyhow::ensure!(
+                !path.as_os_str().is_empty(),
+                "core.hooksPath is empty; unset it or set a valid hook directory"
+            );
             Ok(root.join(path))
         }
         Err(error) if error.code() == git2::ErrorCode::NotFound => Ok(common_dir.join("hooks")),
@@ -286,6 +290,23 @@ mod tests {
             .unwrap();
         let error = hooks_destination(&root, &common_dir, &config).unwrap_err();
         assert_eq!(error.to_string(), "reading core.hooksPath");
+    }
+
+    #[test]
+    fn empty_local_hooks_path_is_rejected_instead_of_targeting_repo_root() {
+        let dir = tempfile::tempdir_in(".").unwrap();
+        let repository = git2::Repository::init(dir.path()).unwrap();
+        repository
+            .config()
+            .unwrap()
+            .set_str("core.hooksPath", "")
+            .unwrap();
+        let config = repository.config().unwrap();
+        let error = hooks_destination(dir.path(), repository.path(), &config).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "core.hooksPath is empty; unset it or set a valid hook directory"
+        );
     }
 
     #[test]

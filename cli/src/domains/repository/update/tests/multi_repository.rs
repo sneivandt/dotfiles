@@ -317,6 +317,78 @@ fn unsafe_overlay_plan_prevents_merging_an_otherwise_ready_main_repository() {
 }
 
 #[test]
+fn dry_run_reports_changed_count_for_every_updating_repository() {
+    let root = tempfile::tempdir_in(".").unwrap();
+    let main_root = root.path().join("main");
+    let overlay_root = root.path().join("overlay");
+    let exec = GitScript::new()
+        .branch_status(&main_root, "refs/heads/main", "")
+        .branch_status(&overlay_root, "refs/heads/main", "")
+        .git(&main_root, &["rev-parse", "HEAD"], "main-old\n")
+        .tracking(&main_root)
+        .git(
+            &main_root,
+            &[
+                "ls-remote",
+                "--exit-code",
+                "--refs",
+                "--",
+                "origin",
+                "refs/heads/main",
+            ],
+            format!("{MAIN_NEW}\trefs/heads/main\n"),
+        )
+        .git(
+            &main_root,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{MAIN_NEW}^{{commit}}"),
+            ],
+            MAIN_NEW,
+        )
+        .ancestor(&main_root, "main-old", MAIN_NEW, true)
+        .git(&overlay_root, &["rev-parse", "HEAD"], "overlay-old\n")
+        .tracking(&overlay_root)
+        .git(
+            &overlay_root,
+            &[
+                "ls-remote",
+                "--exit-code",
+                "--refs",
+                "--",
+                "origin",
+                "refs/heads/main",
+            ],
+            format!("{OVERLAY_NEW}\trefs/heads/main\n"),
+        )
+        .git(
+            &overlay_root,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{OVERLAY_NEW}^{{commit}}"),
+            ],
+            OVERLAY_NEW,
+        )
+        .ancestor(&overlay_root, "overlay-old", OVERLAY_NEW, true);
+    let output = Arc::new(CapturingOutput::default());
+    let ctx = exec
+        .context(&main_root, Some(&overlay_root))
+        .with_dry_run(true)
+        .with_log(Arc::<CapturingOutput>::clone(&output));
+    let (result, signal) = run_update(&ctx);
+    let result = result.unwrap();
+
+    assert_eq!(crate::test_helpers::task_batch(&result).changed_count(), 2);
+    assert_eq!(output.actions().len(), 2);
+    assert!(output.actions().iter().all(|action| action.planned));
+    assert!(!signal.was_updated(), "preview must not trigger a restart");
+}
+
+#[test]
 fn skipping_ahead_main_still_checks_the_later_overlay_inputs() {
     let root = tempfile::tempdir().unwrap();
     let main = root.path().join("main");

@@ -355,16 +355,29 @@ impl RestartLease {
 }
 
 fn is_held(path: &Path) -> Result<bool> {
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(path)
-        .with_context(|| format!("opening {}", path.display()))?;
+    let file = open_lock(path, false)?;
     match file.try_lock() {
         Ok(()) => Ok(false),
         Err(TryLockError::WouldBlock) => Ok(true),
         Err(error) => Err(lock_error(path, error)),
     }
+}
+
+#[cfg(unix)]
+fn read_legacy_owner(path: &Path) -> Result<Vec<u8>> {
+    use std::io::Read as _;
+
+    const MAX_LEGACY_OWNER_BYTES: usize = 64 * 1024;
+    let file = open_lock(path, false)?;
+    let mut bytes = Vec::new();
+    file.take(u64::try_from(MAX_LEGACY_OWNER_BYTES)? + 1)
+        .read_to_end(&mut bytes)
+        .with_context(|| format!("reading run lock {}", path.display()))?;
+    anyhow::ensure!(
+        bytes.len() <= MAX_LEGACY_OWNER_BYTES,
+        "legacy run-lock metadata exceeds {MAX_LEGACY_OWNER_BYTES}-byte limit"
+    );
+    Ok(bytes)
 }
 
 fn is_run_held(path: &Path) -> Result<bool> {
@@ -402,7 +415,7 @@ pub(crate) fn verify_restart(
     if marker == "1" {
         #[cfg(unix)]
         let (bytes, parent) = (
-            std::fs::read(&lock)?,
+            read_legacy_owner(&lock)?,
             i64::from(nix::unistd::getppid().as_raw()),
         );
         #[cfg(windows)]

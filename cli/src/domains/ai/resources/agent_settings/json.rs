@@ -47,11 +47,11 @@ fn edit(contents: &str, setting: &AgentSettingResource) -> Result<Option<String>
     let desired = toml_value_to_json(&setting.desired_value);
     let mut parents = Vec::new();
     let mut object = contents;
-    let mut segments = setting.key.split('.').peekable();
+    let mut segments = setting.segments.iter().peekable();
     while let Some(key) = segments.next() {
         let fields = members(object)?;
-        let current = fields.get(key).copied();
-        parents.push((fields, key));
+        let current = fields.get(key.as_str()).copied();
+        parents.push((fields, key.as_str()));
         if segments.peek().is_none() {
             if current
                 .map(serde_json::from_str::<Value>)
@@ -66,7 +66,7 @@ fn edit(contents: &str, setting: &AgentSettingResource) -> Result<Option<String>
             anyhow::ensure!(
                 object.starts_with('{'),
                 "cannot set '{}': '{key}' is not a JSON object",
-                setting.key
+                setting.display_key()
             );
         }
     }
@@ -118,7 +118,7 @@ mod tests {
     fn edit_nested_object_preserves_two_space_indentation() {
         let setting = AgentSettingResource::new(
             "copilot".into(),
-            "a.b.c".into(),
+            vec!["a".into(), "b".into(), "c".into()],
             toml::Value::Boolean(true),
             super::super::SettingsFormat::Json,
             std::path::PathBuf::from("settings.json"),

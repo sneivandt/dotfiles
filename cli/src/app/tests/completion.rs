@@ -356,14 +356,10 @@ fn repository_options_are_forwarded_to_task_discovery() {
     assert_eq!(
         repository_args(&words),
         [
-            "--profile",
-            "desktop",
-            "--root",
-            "/repo",
-            "--profile",
-            "base",
-            "--overlay",
-            "/private"
+            "--profile=desktop",
+            "--root=/repo",
+            "--profile=base",
+            "--overlay=/private"
         ]
         .map(OsString::from)
     );
@@ -374,33 +370,111 @@ fn repository_options_preserve_value_boundaries() {
     for (words, expected) in [
         (vec![], vec![]),
         (vec!["--root"], vec![]),
-        (vec!["-p", "base", "--root"], vec!["--profile", "base"]),
-        (vec!["--root", "--overlay"], vec!["--root", "--overlay"]),
+        (vec!["-p", "base", "--root"], vec!["--profile=base"]),
+        (vec!["--root", "--overlay"], vec!["--root=--overlay"]),
         (
             vec!["--overlay", "", "--root=/repo", "--root", "/other"],
-            vec!["--overlay", "", "--root", "/repo", "--root", "/other"],
+            vec!["--overlay=", "--root=/repo", "--root=/other"],
         ),
         (
             vec!["--only", "--profile=desktop", "--root=/repo"],
-            vec!["--root", "/repo"],
+            vec!["--root=/repo"],
         ),
         (
             vec!["--quiet", "--profile=desktop"],
-            vec!["--profile", "desktop"],
+            vec!["--profile=desktop"],
         ),
         (
             vec!["--unknown-option", "--root=/repo"],
-            vec!["--root", "/repo"],
+            vec!["--root=/repo"],
         ),
         (
             vec!["--root=/repo", "--", "--profile=desktop"],
-            vec!["--root", "/repo"],
+            vec!["--root=/repo"],
         ),
     ] {
         let words = words.into_iter().map(OsString::from).collect::<Vec<_>>();
         let expected = expected.into_iter().map(OsString::from).collect::<Vec<_>>();
         assert_eq!(repository_args(&words), expected, "{words:?}");
     }
+}
+
+#[test]
+fn subcommands_with_required_positionals_complete_options_and_values() {
+    let explain_options = complete(&["dotfiles", "explain", "--"], 2);
+    assert!(
+        explain_options.contains(&"--profile".to_owned()),
+        "expected explain options before required positional: {explain_options:?}"
+    );
+    assert!(
+        explain_options.contains(&"--root".to_owned()),
+        "expected --root on explain: {explain_options:?}"
+    );
+    assert_eq!(
+        complete(&["dotfiles", "explain", "--profile", ""], 3),
+        ["base", "desktop"]
+    );
+
+    let completions_options = complete(&["dotfiles", "completions", "--"], 2);
+    assert!(
+        completions_options.contains(&"--color".to_owned()),
+        "expected completions options before required shell positional: {completions_options:?}"
+    );
+}
+
+#[test]
+fn top_level_option_completions_have_no_duplicates_and_hide_used_globals() {
+    let candidates = complete(&["dotfiles", "--"], 1);
+    let unique: std::collections::HashSet<&str> = candidates.iter().map(String::as_str).collect();
+    assert_eq!(
+        candidates.len(),
+        unique.len(),
+        "top-level option completion must not duplicate global or built-in options: {candidates:?}"
+    );
+    assert!(candidates.contains(&"--color".to_owned()));
+
+    let after_color = complete(&["dotfiles", "--color", "always", "--"], 3);
+    assert!(
+        !after_color.contains(&"--color".to_owned()),
+        "used global --color must be hidden from further completion: {after_color:?}"
+    );
+    assert!(
+        after_color.contains(&"--dry-run".to_owned()),
+        "remaining options must still be offered: {after_color:?}"
+    );
+}
+
+#[test]
+fn repository_args_preserve_hyphen_prefixed_paths_when_reparsed() {
+    let words = [
+        "dotfiles",
+        "update",
+        "--root=-repo",
+        "--overlay=--private",
+        "--only",
+        "",
+    ]
+    .map(OsString::from);
+    let mut args = vec![
+        OsString::from("dotfiles"),
+        OsString::from("list"),
+        OsString::from("--format=json"),
+    ];
+    args.extend(repository_args(&words));
+
+    let cli = crate::app::cli::Cli::try_parse_from(args)
+        .expect("forwarded hyphen-prefixed repository options must parse cleanly");
+    let crate::app::cli::Command::List(opts) = cli.command else {
+        panic!("expected list command");
+    };
+    assert_eq!(
+        opts.repository.root.as_deref(),
+        Some(std::path::Path::new("-repo"))
+    );
+    assert_eq!(
+        opts.repository.overlay.as_deref(),
+        Some(std::path::Path::new("--private"))
+    );
 }
 
 #[test]
@@ -526,12 +600,7 @@ fn non_unicode_repository_paths_preserve_graph_and_discovery_options() {
                 assert_eq!(task_memberships(&words), ["check"]);
                 assert_eq!(
                     repository_args(&words),
-                    [
-                        option.into(),
-                        path.clone(),
-                        "--profile".into(),
-                        "base".into()
-                    ],
+                    [attached.clone(), OsString::from("--profile=base")],
                     "{words:?}"
                 );
                 let command = command_for_words(&words);
@@ -553,9 +622,11 @@ fn non_unicode_repository_paths_preserve_graph_and_discovery_options() {
             );
         }
         let words = [OsString::from("--root"), attached.clone()];
+        let mut expected = OsString::from("--root=");
+        expected.push(&attached);
         assert_eq!(
             repository_args(&words),
-            [OsString::from("--root"), attached],
+            [expected],
             "a following option-shaped value belongs to its preceding option"
         );
     }

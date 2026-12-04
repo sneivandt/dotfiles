@@ -11,6 +11,7 @@ use crate::app::filter::{resolve_filters, selected_task_ids};
 use crate::domains::ai::apm::ApmPackageMode;
 use crate::domains::files::chmod::ApplyFilePermissions;
 use crate::domains::repository::update::RepositoryUpdateSignal;
+use crate::domains::shell::login_shell::ConfigureShell;
 use crate::domains::system::{system_files::ConfigureSystemFiles, systemd_units::ConfigureSystemd};
 use crate::engine::graph::ResolvedTaskGraph;
 use crate::engine::{Task, TaskId, TaskVisibility};
@@ -156,7 +157,7 @@ fn potentially_applicable(
             ConfigureSystemFiles::is_applicable(platform, !config.system_files.is_empty(), is_ci)
         }
         "systemd" => ConfigureSystemd::is_applicable(platform, !config.units.is_empty(), is_ci),
-        "login-shell" => platform.is_linux(),
+        "login-shell" => ConfigureShell::is_applicable(platform, is_ci),
         "vscode-extensions" => !config.vscode_extensions.is_empty(),
         "agent-settings" => !config.agent_settings.is_empty(),
         "symlinks" => !config.symlinks.is_empty(),

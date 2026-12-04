@@ -257,13 +257,13 @@ impl GitSymlinkPlaceholders {
             return None;
         }
 
-        let relative_source = source.strip_prefix(repo_root).ok()?;
+        let relative_source = normalize_index_path(source.strip_prefix(repo_root).ok()?)?;
         let index = self
             .indexes
             .entry(repo_root.to_path_buf())
             .or_insert_with(|| git2::Repository::open(repo_root).ok()?.index().ok())
             .as_ref()?;
-        let entry = index.get_path(relative_source, 0)?;
+        let entry = index.get_path(&relative_source, 0)?;
         let link_mode = u32::try_from(i32::from(git2::FileMode::Link)).ok()?;
 
         (entry.mode == link_mode).then(|| {
@@ -274,6 +274,20 @@ impl GitSymlinkPlaceholders {
             )
         })
     }
+}
+
+fn normalize_index_path(relative: &Path) -> Option<std::path::PathBuf> {
+    let mut normalized = std::path::PathBuf::new();
+    for component in relative.components() {
+        match component {
+            std::path::Component::Normal(segment) => normalized.push(segment),
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => return None,
+        }
+    }
+    (!normalized.as_os_str().is_empty()).then_some(normalized)
 }
 
 #[cfg(test)]

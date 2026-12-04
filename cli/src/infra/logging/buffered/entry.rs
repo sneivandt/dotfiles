@@ -91,9 +91,7 @@ impl LogEntry {
                     logger.symbols,
                     1,
                 ) {
-                    logger
-                        .console
-                        .detail(self.kind(), self.message(), &line, false);
+                    logger.console.detail(&line, false);
                 }
             }
         }

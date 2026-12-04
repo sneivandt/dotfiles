@@ -442,6 +442,119 @@ fn apm_validation_checks_each_plugin_and_aggregates_findings() {
 }
 
 #[test]
+fn configured_source_validation_honors_overlay_precedence_for_chmod_targets() {
+    use crate::domains::files::config::symlinks::Symlink;
+
+    let dir = tempfile::tempdir_in(".").expect("fixture directory");
+    let root = dir.path().join("main");
+    let overlay = dir.path().join("overlay");
+    std::fs::create_dir_all(root.join("symlinks/config/app")).unwrap();
+    std::fs::create_dir_all(overlay.join("symlinks/config/app")).unwrap();
+    std::fs::write(root.join("symlinks/config/app/base.sh"), "").unwrap();
+    std::fs::write(overlay.join("symlinks/config/app/overlay-only.sh"), "").unwrap();
+
+    let mut config = empty_config(root.clone());
+    config.overlay = Some(overlay.clone());
+    config.validation_symlinks = vec![
+        Symlink {
+            source: "config/app".into(),
+            target: Some(".config/app".into()),
+            allow_external_target: false,
+            origin: Some(root.clone()),
+        },
+        Symlink {
+            source: "config/app".into(),
+            target: Some(".config/app".into()),
+            allow_external_target: false,
+            origin: Some(overlay.clone()),
+        },
+    ];
+    config.validation_chmod = vec![ChmodEntry::new("755", "config/app/overlay-only.sh")];
+    let task = ValidateSymlinkSources::new(ConfigHandle::new(config));
+    let ctx = make_linux_context(root, Some(overlay.clone()));
+
+    assert!(matches!(
+        task.run(&ctx).unwrap(),
+        crate::engine::TaskResult::CheckPassed
+    ));
+
+    std::fs::remove_file(overlay.join("symlinks/config/app/overlay-only.sh")).unwrap();
+    assert_eq!(
+        task.run(&ctx).unwrap_err().to_string(),
+        "1 configured source(s) missing"
+    );
+}
+
+#[test]
+fn configured_source_validation_normalizes_curdir_prefixed_symlink_targets() {
+    let dir = tempfile::tempdir_in(".").expect("fixture directory");
+    let root = dir.path().to_path_buf();
+    std::fs::create_dir_all(root.join("symlinks/scripts")).unwrap();
+    std::fs::write(root.join("symlinks/scripts/custom.sh"), "").unwrap();
+
+    let mut config = empty_config(root.clone());
+    config.validation_symlinks = vec![crate::test_helpers::symlink(
+        "scripts/custom.sh",
+        Some("./.config/app/run.sh"),
+    )];
+    config.validation_chmod = vec![ChmodEntry::new("755", "config/app/run.sh")];
+    let task = ValidateSymlinkSources::new(ConfigHandle::new(config));
+    let ctx = make_linux_context(root.clone(), None).with_home(root.join("home"));
+
+    assert!(matches!(
+        task.run(&ctx).unwrap(),
+        crate::engine::TaskResult::CheckPassed
+    ));
+}
+
+#[test]
+fn apm_validation_discovers_and_validates_overlay_plugins() {
+    let dir = tempfile::tempdir_in(".").unwrap();
+    let root = dir.path().join("main");
+    let overlay = dir.path().join("overlay");
+    let main_plugin = root.join("symlinks/apm/plugins/dot-main");
+    let overlay_plugin = overlay.join("symlinks/apm/plugins/dot-overlay");
+    std::fs::create_dir_all(&main_plugin).unwrap();
+    std::fs::create_dir_all(&overlay_plugin).unwrap();
+    std::fs::write(main_plugin.join("apm.yml"), "name: dot-main\n").unwrap();
+    std::fs::write(overlay_plugin.join("apm.yml"), "name: dot-overlay\n").unwrap();
+
+    let mut expected_plugins = vec![main_plugin, overlay_plugin];
+    expected_plugins.sort();
+
+    let mut executor = MockExecutor::new();
+    executor
+        .expect_which()
+        .with(mockall::predicate::eq("apm"))
+        .once()
+        .return_const(true);
+    let mut sequence = mockall::Sequence::new();
+    for plugin in expected_plugins {
+        executor
+            .expect_execute()
+            .once()
+            .in_sequence(&mut sequence)
+            .returning(move |spec| {
+                assert_eq!(spec.working_dir(), Some(plugin.as_path()));
+                assert_eq!(spec.program(), "apm");
+                assert_eq!(spec.arguments(), ["pack", "--dry-run", "--verbose"]);
+                Ok(ExecResult::success(""))
+            });
+    }
+
+    let ctx = make_context(
+        root,
+        Some(overlay),
+        crate::infra::platform::Platform::new(crate::infra::platform::Os::Linux, false),
+        std::sync::Arc::new(executor),
+    );
+    assert!(matches!(
+        ValidateApmPlugins.run(&ctx).unwrap(),
+        crate::engine::TaskResult::CheckPassed
+    ));
+}
+
+#[test]
 fn configured_source_validation_is_inapplicable_without_sources() {
     let config = empty_config("/fixture".into());
     let ctx = make_linux_context(config.root.clone(), config.overlay.clone());

@@ -363,3 +363,23 @@ fn script_task_run_fails_when_script_is_missing() {
     let error = task.run(&ctx).unwrap_err().to_string();
     assert!(error.contains("script not found"), "{error}");
 }
+
+#[test]
+fn script_task_rejects_directory_script_path_without_executing() {
+    let overlay = tempfile::tempdir_in(".").expect("create overlay dir");
+    std::fs::create_dir_all(overlay.path().join("scripts/subdir")).unwrap();
+    let mock = MockExecutor::new();
+    let ctx = context_with_executor(overlay.path(), mock);
+    let entry = script_entry("Directory script", "scripts/subdir");
+    let task = OverlayScriptTask::new(entry.clone(), overlay.path().to_path_buf());
+    let error = task.run(&ctx).unwrap_err().to_string();
+    assert!(error.contains("script path is not a file"), "{error}");
+
+    let resource =
+        ScriptResource::from_entry(&entry, overlay.path(), Arc::new(MockExecutor::new())).unwrap();
+    let apply_err = resource.apply_with_output().unwrap_err().to_string();
+    assert!(
+        apply_err.contains("script path is not a file"),
+        "{apply_err}"
+    );
+}

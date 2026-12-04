@@ -85,7 +85,7 @@ impl OverlayEntry for registry::RegistryEntry {
 
 impl OverlayEntry for agent_settings::AgentSetting {
     fn same_target(&self, other: &Self, _platform: Platform) -> bool {
-        self.target == other.target && self.key == other.key
+        self.target == other.target && self.segments == other.segments
     }
 
     fn prepare(entries: Vec<Self>, _root: &Path) -> Result<Vec<Self>> {

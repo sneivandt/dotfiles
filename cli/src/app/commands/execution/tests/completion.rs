@@ -318,7 +318,7 @@ fn completed_task_stays_satisfied_but_cancelled_command_does_not_succeed() {
     );
     assert!(!summary.was_interrupted());
     assert_eq!(summary.failure_count(), 0);
-    let error = finish_run(&fixture.ctx, &fixture.log, &summary).unwrap_err();
+    let error = finish_run(&fixture.ctx, &fixture.log, &summary, None).unwrap_err();
     assert!(error.is::<CommandInterrupted>(), "{error:#}");
     assert!(
         fixture
@@ -340,7 +340,7 @@ fn completion_uses_scheduler_outcomes_even_without_presentation_records() {
         !log.has_interrupted_tasks(),
         "the logger has no task records"
     );
-    let error = finish_run(&ctx, &log, &summary).unwrap_err();
+    let error = finish_run(&ctx, &log, &summary, None).unwrap_err();
     assert!(error.is::<CommandInterrupted>(), "{error:#}");
     assert!(
         log.captured_lines()
@@ -356,7 +356,7 @@ fn hidden_failure_precedes_cancellation_in_both_result_and_totals() {
     let mut summary = crate::engine::scheduler::ExecutionSummary::default();
     summary.record(numeric_task_id(1), "internal failure", TaskOutcome::Failed);
     summary.add_failures(1);
-    let error = finish_run(&ctx, &log, &summary).unwrap_err();
+    let error = finish_run(&ctx, &log, &summary, None).unwrap_err();
     assert!(error.is::<TaskFailures>());
     assert!(
         log.captured_lines()

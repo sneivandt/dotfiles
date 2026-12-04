@@ -462,3 +462,22 @@ fn merge_fragments_skips_empty_files() {
     assert!(merged.contains("name: dotfiles"));
     assert!(!merged.contains("dependencies:"));
 }
+
+#[test]
+fn merge_fragments_skips_comment_only_files_and_null_dependency_sections() {
+    let merged = merge_test_fragments(&[
+        "# Placeholder fragment with comments only\n# No entries yet\n",
+        "dependencies:\n",
+        "dependencies:\n  apm:\n  mcp:\n    - server-1\n",
+        "devDependencies:\n  apm:\n",
+    ])
+    .expect("comment-only fragments and null dependency blocks must merge cleanly");
+
+    let document: Value = crate::infra::yaml::from_str(&merged).expect("parse merged manifest");
+    assert_eq!(
+        document["dependencies"]["mcp"],
+        Value::Array(vec![Value::from("server-1")])
+    );
+    assert!(document["dependencies"].get("apm").is_none());
+    assert!(document.get("devDependencies").is_none());
+}

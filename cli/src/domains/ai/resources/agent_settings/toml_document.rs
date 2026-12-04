@@ -6,8 +6,10 @@ pub(super) fn set_editable_toml(
     document: &mut toml_edit::DocumentMut,
     setting: &AgentSettingResource,
 ) -> Result<()> {
-    let segments: Vec<_> = setting.key.split('.').collect();
-    let (last, parents) = segments.split_last().context("empty settings path")?;
+    let (last, parents) = setting
+        .segments
+        .split_last()
+        .context("empty settings path")?;
     let mut table: &mut dyn toml_edit::TableLike = document.as_table_mut();
     let mut inline_parent = false;
     for segment in parents {
@@ -23,7 +25,7 @@ pub(super) fn set_editable_toml(
             .with_context(|| {
                 format!(
                     "cannot set '{}': '{segment}' is not a TOML table",
-                    setting.key
+                    setting.display_key()
                 )
             })?;
     }

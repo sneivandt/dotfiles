@@ -6,6 +6,7 @@ import fcntl
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import unittest
 
@@ -482,3 +483,86 @@ class WrapperBootstrapTests(unittest.TestCase):
             stdin_lines = (fixture / "stdin").read_text(encoding="utf-8").splitlines()
             self.assertIn('header = "Authorization: Bearer fixture-tok"', stdin_lines)
             self.assertRegex(res.stderr, re.escape("403"))
+
+    def test_wrapper_rejects_dangling_symlink_without_downloading(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="wrapper-dangling-") as tmp_str:
+            fixture = Path(tmp_str).resolve()
+            wrapper = copy_wrapper(fixture)
+            bin_dir = fixture / "bin"
+            bin_dir.mkdir()
+            (bin_dir / "dotfiles").symlink_to(fixture / "missing-target")
+            fake_bin = fixture / "fake-bin"
+            write_executable(
+                fake_bin / "curl",
+                '#!/bin/sh\nprintf "downloaded\\n" > "$DOTFILES_ROOT/curl-called"\nexit 0\n',
+            )
+            env = dict(
+                os.environ,
+                PATH=f"{fake_bin}:{os.environ.get('PATH', '')}",
+                DOTFILES_RELEASE_REPO="fixture/releases",
+            )
+            res = run([str(wrapper), "--version"], cwd=fixture, env=env)
+            self.assertNotEqual(res.returncode, 0, "Wrapper accepted a dangling cache symlink")
+            self.assertIn("not a regular file", res.stderr)
+            self.assertFalse(
+                (fixture / "curl-called").exists(),
+                "Wrapper attempted to download when cache path was a dangling symlink",
+            )
+
+    def test_wrapper_handles_coreutils_93_mv_noclobber_race(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="wrapper-mv-race-") as tmp_str:
+            fixture = Path(tmp_str).resolve()
+            wrapper = copy_wrapper(fixture)
+            fake_bin = fixture / "fake-bin"
+            real_mv = shutil.which("mv")
+            self.assertIsNotNone(real_mv)
+            write_executable(
+                fake_bin / "mv",
+                "#!/bin/sh\n"
+                "set -eu\n"
+                'if [ "${1:-}" = -nT ] && [ "${2:-}" = -- ] && [ -e "${4:-}" ]; then\n'
+                "  exit 1\n"
+                "fi\n"
+                f'exec "{real_mv}" "$@"\n',
+            )
+            write_executable(
+                fake_bin / "curl",
+                "#!/bin/sh\n"
+                "set -eu\n"
+                'out=""\n'
+                'url=""\n'
+                'while [ "$#" -gt 0 ]; do\n'
+                '  case "$1" in\n'
+                "    -o) shift; out=$1 ;;\n"
+                "    http*) url=$1 ;;\n"
+                "  esac\n"
+                "  shift\n"
+                "done\n"
+                'case "$url" in\n'
+                '  */releases/latest) printf \'{"tag_name":"v9.9.9"}\\n\' ;;\n'
+                "  */checksums.sha256)\n"
+                '    dl=$(cat "$DOTFILES_ROOT/download-path")\n'
+                '    sum=$(sha256sum "$dl" | awk \'{print $1}\')\n'
+                '    printf \'%s  dotfiles-linux-x86_64\\n\' "$sum" > "$out"\n'
+                "    ;;\n"
+                "  */dotfiles-linux-x86_64)\n"
+                '    printf \'#!/bin/sh\\nprintf "dotfiles v9.9.9\\\\n"\\n\' > "$out"\n'
+                '    printf \'%s\\n\' "$out" > "$DOTFILES_ROOT/download-path"\n'
+                '    printf \'#!/bin/sh\\nexit 0\\n\' > "$DOTFILES_ROOT/bin/dotfiles"\n'
+                '    chmod +x "$DOTFILES_ROOT/bin/dotfiles"\n'
+                "    ;;\n"
+                "  *) exit 1 ;;\n"
+                "esac\n",
+            )
+            write_executable(fake_bin / "gh", "#!/bin/sh\nexit 0\n")
+            write_executable(fake_bin / "uname", '#!/bin/sh\nprintf "x86_64\\n"\n')
+
+            env = dict(
+                os.environ,
+                PATH=f"{fake_bin}:{os.environ.get('PATH', '')}",
+                DOTFILES_RELEASE_REPO="fixture/releases",
+                DOTFILES_SKIP_ATTESTATION="1",
+            )
+            res = run([str(wrapper), "--version"], cwd=fixture, env=env)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("changed during bootstrap", res.stderr)

@@ -35,6 +35,10 @@ Item {
             verify(Quickshell.testMode === true, "Run with -import tests/qml/mocks; live Quickshell services are forbidden.");
         }
 
+        function cleanup() {
+            UPower.devices.values = [];
+        }
+
         function test_discharging_charging_and_low_battery_states() {
             const menu = createTemporaryObject(batteryMenuComponent, parent);
             verify(menu !== null);
@@ -91,6 +95,52 @@ Item {
             compare(menu.timeSummary(), "");
             compare(menu.powerSummary(), "");
             compare(menu.accentColor, Qt.color(Theme.mutedStrong));
+        }
+
+        function test_health_uses_physical_laptop_battery_when_display_device_omits_it() {
+            const mouseBattery = Qt.createQmlObject(
+                'import QtQml; QtObject { property bool ready: true; property bool isLaptopBattery: false; property bool healthSupported: true; property real healthPercentage: 50 }',
+                parent
+            );
+            const unreadyBattery = Qt.createQmlObject(
+                'import QtQml; QtObject { property bool ready: false; property bool isLaptopBattery: true; property bool healthSupported: true; property real healthPercentage: 40 }',
+                parent
+            );
+            const physicalBattery = Qt.createQmlObject(
+                'import QtQml; QtObject { property bool ready: true; property bool isLaptopBattery: true; property bool healthSupported: true; property real healthPercentage: 87.4 }',
+                parent
+            );
+            UPower.devices.values = [mouseBattery, unreadyBattery, physicalBattery];
+
+            const menu = createTemporaryObject(batteryMenuComponent, parent);
+            verify(menu !== null);
+            menu.battery.healthSupported = false;
+            menu.battery.healthPercentage = 0;
+            menu.visible = true;
+            tryCompare(menu, "reveal", 1);
+
+            compare(menu.hasHealth, true);
+            compare(findChild(menu, "batteryHealth").visible, true);
+            compare(findChild(menu, "batteryHealth").text, "87% health");
+
+            physicalBattery.healthPercentage = 83.6;
+            compare(findChild(menu, "batteryHealth").text, "84% health");
+
+            const secondBattery = Qt.createQmlObject(
+                'import QtQml; QtObject { property bool ready: true; property bool isLaptopBattery: true; property bool healthSupported: true; property real healthPercentage: 90.4 }',
+                parent
+            );
+            menu.devices = [mouseBattery, physicalBattery, secondBattery];
+            compare(findChild(menu, "batteryHealth").text, "87% health");
+
+            menu.devices = [mouseBattery, unreadyBattery];
+            compare(menu.hasHealth, false);
+            compare(findChild(menu, "batteryHealth").visible, false);
+
+            mouseBattery.destroy();
+            unreadyBattery.destroy();
+            physicalBattery.destroy();
+            secondBattery.destroy();
         }
     }
 }

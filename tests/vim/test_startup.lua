@@ -12,6 +12,16 @@ check(vim.fn.maparg(",t", "n") == ":terminal<CR>", "Terminal mapping must be loa
 check(vim.fn.maparg("<C-e>", "n") == ":NvimTreeToggle<CR>", "Plugin mapping must be loaded")
 check(vim.fn.maparg("<BS>", "n") == ":<C-U>TmuxNavigateLeft<CR>", "Neovim must override shared navigation")
 
+local global_esc = vim.fn.maparg("<Esc>", "t", false, true)
+check(global_esc.buffer == 0 and global_esc.rhs:lower() == "<c-\\><c-n>",
+  "Global terminal Escape mapping must exit terminal mode")
+vim.cmd("vnew")
+vim.bo.filetype = "fzf"
+local fzf_esc = vim.fn.maparg("<Esc>", "t", false, true)
+check(fzf_esc.buffer == 1 and fzf_esc.noremap == 1 and fzf_esc.rhs:lower() == "<esc>",
+  "fzf buffers must pass Escape through instead of exiting terminal mode")
+vim.cmd("close")
+
 if vim.fn.has("nvim-0.11") == 1 then
   local completeopt = vim.opt.completeopt:get()
   check(vim.tbl_contains(completeopt, "menuone"), "menuone completion must be enabled")

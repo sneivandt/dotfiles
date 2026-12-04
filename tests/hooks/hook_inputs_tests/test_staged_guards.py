@@ -610,6 +610,85 @@ class StagedGuardTests(unittest.TestCase):
             res = run(["sh", check_guards], cwd=repo, env=env)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
+    def test_standalone_hooks_detect_staged_files_from_subdirectory(self) -> None:
+        with tempfile.TemporaryDirectory() as fixture_str:
+            fixture = Path(fixture_str)
+            mock_bin = fixture / "mock-bin"
+            repo = fixture / "repo"
+            for sub in ("cli", "conf", "hooks", ".github/workflows/scripts"):
+                (repo / sub).mkdir(parents=True)
+
+            write_executable(
+                mock_bin / "cargo",
+                "#!/bin/sh\n"
+                "set -eu\n"
+                'printf "cargo:%s\\n" "$1" >> "$HOOK_INPUT_LOG"\n'
+                'if [ "$1" = fmt ]; then\n'
+                "  exit 1\n"
+                "fi\n"
+                "exit 0\n",
+            )
+            write_executable(
+                mock_bin / "rustc",
+                '#!/bin/sh\nprintf "rustc 1.91.0 (fixture)\\n"\n',
+            )
+            write_executable(
+                mock_bin / "shellcheck",
+                "#!/bin/sh\n"
+                "set -eu\n"
+                'printf "shellcheck\\n" >> "$HOOK_INPUT_LOG"\n'
+                "exit 0\n",
+            )
+            log_file = fixture / "checks.log"
+            env = init_fixture_repository(repo)
+            env["PATH"] = f"{mock_bin}{os.pathsep}{env.get('PATH', '')}"
+            env["HOOK_INPUT_LOG"] = str(log_file)
+
+            (repo / "cli" / "Cargo.toml").write_text(
+                '[package]\nname = "fixture"\nrust-version = "1.91"\n', encoding="utf-8"
+            )
+            (repo / "cli" / "rust-toolchain.toml").write_text(
+                '[toolchain]\nchannel = "1.91.0"\n', encoding="utf-8"
+            )
+            (repo / "hooks" / "helper.sh").write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
+            (repo / ".github" / "workflows" / "scripts" / "ci_metadata.py").write_text(
+                (REPO_ROOT / ".github" / "workflows" / "scripts" / "ci_metadata.py").read_text(
+                    encoding="utf-8"
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                run(
+                    [
+                        "git",
+                        "add",
+                        "cli/Cargo.toml",
+                        "cli/rust-toolchain.toml",
+                        "hooks/helper.sh",
+                        ".github/workflows/scripts/ci_metadata.py",
+                    ],
+                    cwd=repo,
+                    env=env,
+                ).returncode,
+                0,
+            )
+
+            subdir = repo / "cli"
+            res_rust = run(["sh", str(REPO_ROOT / "hooks" / "check-rust.sh")], cwd=subdir, env=env)
+            self.assertNotEqual(
+                res_rust.returncode,
+                0,
+                "check-rust.sh missed staged cli/Cargo.toml when invoked from cli/",
+            )
+            self.assertIn("cargo:fmt", log_file.read_text(encoding="utf-8").splitlines())
+
+            log_file.write_text("", encoding="utf-8")
+            res_guards = run(
+                ["sh", str(REPO_ROOT / "hooks" / "check-ci-guards.sh")], cwd=subdir, env=env
+            )
+            self.assertEqual(res_guards.returncode, 0, res_guards.stdout + res_guards.stderr)
+            self.assertIn("shellcheck", log_file.read_text(encoding="utf-8").splitlines())
+
     def test_staged_python_and_lua_guards(self) -> None:
         with tempfile.TemporaryDirectory() as fixture_str:
             fixture = Path(fixture_str)

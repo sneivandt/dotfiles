@@ -100,7 +100,17 @@ def check_qml(root: Path) -> int:
 
 
 def check_workflows(root: Path) -> int:
-    workflows = sorted(str(path) for path in (root / ".github/workflows").glob("*.yml"))
+    workflows_dir = root / ".github/workflows"
+    meta = _load_ci_metadata()
+    workflows = (
+        sorted(
+            str(path)
+            for path in workflows_dir.iterdir()
+            if path.is_file() and meta.workflow_file(path.relative_to(root).as_posix())
+        )
+        if workflows_dir.is_dir()
+        else []
+    )
     if not workflows:
         return 0
     shellcheck = shutil.which("shellcheck")

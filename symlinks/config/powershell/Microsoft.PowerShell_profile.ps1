@@ -324,6 +324,7 @@ function Get-PromptHostPrefix
 }
 
 $Global:PromptHostPrefix = Get-PromptHostPrefix
+$Global:PromptLastHistoryId = $null
 
 $Global:IsNestedPwsh = $false
 if ($null -eq $env:windir)
@@ -353,7 +354,8 @@ function Prompt
     )
 
     $origLastSuccess = $?
-    $origLastExitCode = $LASTEXITCODE
+    $hasOrigLastExitCode = Test-Path -LiteralPath Variable:global:LASTEXITCODE
+    $origLastExitCode = if ($hasOrigLastExitCode) { $global:LASTEXITCODE } else { $null }
 
     $esc = [char]27
     $reset = "$esc[0m"
@@ -365,11 +367,13 @@ function Prompt
     $yellow = "$esc[38;2;224;175;104m"
 
     $promptLine = ""
-    if (-not [string]::IsNullOrEmpty($Global:PromptHostPrefix))
+    $promptHostPrefix = if (Test-Path -LiteralPath Variable:global:PromptHostPrefix) { $Global:PromptHostPrefix } else { "" }
+    if (-not [string]::IsNullOrEmpty($promptHostPrefix))
     {
-        $promptLine += "${cyan}${Global:PromptHostPrefix}${reset}"
+        $promptLine += "${cyan}${promptHostPrefix}${reset}"
     }
-    if ($Global:IsNestedPwsh)
+    $isNestedPwsh = (Test-Path -LiteralPath Variable:global:IsNestedPwsh) -and $Global:IsNestedPwsh
+    if ($isNestedPwsh)
     {
         $promptLine += "${cyan}pwsh ${reset}"
     }
@@ -378,7 +382,8 @@ function Prompt
 
     $promptLine += "${yellow}${curPath}${reset}"
 
-    if ($Global:GitExists)
+    $gitExists = (Test-Path -LiteralPath Variable:global:GitExists) -and $Global:GitExists
+    if ($gitExists)
     {
         try
         {
@@ -411,7 +416,14 @@ function Prompt
         }
         finally
         {
-            $global:LASTEXITCODE = $origLastExitCode
+            if ($hasOrigLastExitCode)
+            {
+                $global:LASTEXITCODE = $origLastExitCode
+            }
+            else
+            {
+                Remove-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+            }
         }
         if (-not [string]::IsNullOrWhiteSpace($branchName))
         {
@@ -421,7 +433,8 @@ function Prompt
 
     $durationText = ""
     $lastHistory = Get-History -Count 1 -ErrorAction SilentlyContinue
-    if ($null -ne $lastHistory -and $lastHistory.Id -ne $Global:PromptLastHistoryId)
+    $lastHistoryId = if (Test-Path -LiteralPath Variable:global:PromptLastHistoryId) { $Global:PromptLastHistoryId } else { $null }
+    if ($null -ne $lastHistory -and $lastHistory.Id -ne $lastHistoryId)
     {
         $Global:PromptLastHistoryId = $lastHistory.Id
         if ($null -ne $lastHistory.StartExecutionTime -and $null -ne $lastHistory.EndExecutionTime)

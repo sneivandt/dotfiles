@@ -181,6 +181,10 @@ class ClassificationTests(unittest.TestCase):
                 "symlinks/local/bin/code-insiders",
                 config | desktop_scripts | {"rust_checks", "app_tests", "lint"},
             ),
+            (
+                "symlinks/config/shell/code-insiders.sh",
+                config | desktop_scripts | {"app_tests", "lint"},
+            ),
             ("symlinks/config/powershell/Module.psd1", config | {"lint", "prompt"}),
             ("symlinks/config/wgetrc", config | {"app_tests"}),
             ("symlinks/config/user-dirs.dirs", config | {"app_tests"}),
@@ -436,6 +440,7 @@ class ClassificationTests(unittest.TestCase):
             ),
             (["symlinks/config/pacman/makepkg.conf"], ["ShellCheck"], ["zsh"]),
             (["symlinks/local/bin/code-insiders"], ["Python (Ruff)"], ["zsh"]),
+            (["symlinks/config/shell/code-insiders.sh"], ["ShellCheck"], ["bash", "zsh"]),
             ([".github/linters/luacheckrc"], ["Lua (Luacheck)"], []),
             (["symlinks/bashrc", "symlinks/config/wgetrc"], ["ShellCheck"], ["bash", "zsh"]),
             (["symlinks/config/bash/prompt.bash"], ["ShellCheck"], ["bash", "zsh"]),

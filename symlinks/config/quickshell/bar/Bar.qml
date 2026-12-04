@@ -194,6 +194,7 @@ PanelWindow {
         id: batteryMenu
         anchorItem: batteryButton
         battery: bar.battery
+        devices: UPower.devices.values
     }
     StocksMenu {
         id: stocksMenu

@@ -335,6 +335,56 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             CONTRACT["parse_workflow"](duplicate_key, "duplicate.yml")
 
+    def test_workflow_yaml_nested_multiline_flow_and_folded_block_scalars(self):
+        doc = (
+            "matrix: [\n"
+            "  [a, b],\n"
+            '  ["c ]", \'d\'\'s [\'], # nested comment\n'
+            "  {k: [1, 2]}\n"
+            "]\n"
+            "mapping: {\n"
+            "  nested: {x: 1},\n"
+            "  tail: [3, 4]\n"
+            "}\n"
+            "folded_clip: >\n"
+            "  first line\n"
+            "  second line\n"
+            "\n"
+            "  next para\n"
+            "    more indented\n"
+            "    still indented\n"
+            "\n"
+            "  final line\n"
+            "folded_strip: >-\n"
+            "  alpha\n"
+            "  beta\n"
+            "\n"
+            "folded_keep: >+\n"
+            "  one\n"
+            "  two\n"
+            "\n"
+        )
+        parsed = CONTRACT["parse_workflow"](doc, "flow-and-folded.yml")
+        self.assertEqual(
+            parsed["matrix"],
+            [["a", "b"], ["c ]", "d's ["], {"k": ["1", "2"]}],
+        )
+        self.assertEqual(parsed["mapping"], {"nested": {"x": "1"}, "tail": ["3", "4"]})
+        self.assertEqual(
+            parsed["folded_clip"],
+            "first line second line\nnext para\n  more indented\n  still indented\n\nfinal line\n",
+        )
+        self.assertEqual(parsed["folded_strip"], "alpha beta")
+        self.assertEqual(parsed["folded_keep"], "one two\n\n")
+
+        for broken in (
+            "bad: [\n  [1, 2]\n",
+            "bad: [1, 2}\n",
+            "bad: [1, 2] trailing\n",
+        ):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                CONTRACT["parse_workflow"](broken, "broken-flow.yml")
+
     def test_linux_mutation_excludes_only_native_backends_and_equivalent_guard(self):
         workflow = CONTRACT["WORKFLOW"].with_name("mutation.yml").read_text(encoding="utf-8")
         mutation = CONTRACT["job_blocks"](workflow)["mutation"]

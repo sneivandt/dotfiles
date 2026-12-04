@@ -18,15 +18,41 @@ split
 enew
 setfiletype python
 call assert_equal(1, &l:list, 'A split does not inherit Go whitespace policy')
+let other_buffer = bufnr()
 wincmd p
 call assert_equal(0, &l:list, 'The original Go window keeps its policy')
-close
+execute 'bdelete ' . other_buffer
+call assert_equal(0, &l:list, 'Closing an unfocused split preserves Go whitespace policy')
+if has('nvim')
+  let float_buffer = nvim_create_buf(v:false, v:true)
+  let float_window = nvim_open_win(float_buffer, v:false, {'relative': 'editor', 'row': 1, 'col': 1, 'width': 10, 'height': 3})
+  call nvim_win_close(float_window, v:true)
+  call assert_equal(0, &l:list, 'Closing an unfocused float preserves Go whitespace policy')
+endif
+enew
+setfiletype python
+call assert_equal(1, &l:list, 'Switching away in the same window still restores whitespace')
+execute 'buffer ' . go_buffer
+call assert_equal(0, &l:list, 'Re-entering Go after unfocused close reapplies whitespace policy')
 
 file audit-snippets
 set filetype=snippets
 let snippets_buffer = bufnr()
 call assert_equal(0, &l:foldlevel, 'Snippets start folded')
 call assert_equal(4, &g:foldlevel, 'Snippets do not change the global default')
+split
+enew
+setfiletype python
+let snippets_other = bufnr()
+wincmd p
+execute 'bdelete ' . snippets_other
+call assert_equal(0, &l:foldlevel, 'Closing an unfocused split preserves snippet folding')
+if has('nvim')
+  let float_buffer = nvim_create_buf(v:false, v:true)
+  let float_window = nvim_open_win(float_buffer, v:false, {'relative': 'editor', 'row': 1, 'col': 1, 'width': 10, 'height': 3})
+  call nvim_win_close(float_window, v:true)
+  call assert_equal(0, &l:foldlevel, 'Closing an unfocused float preserves snippet folding')
+endif
 enew
 setfiletype python
 call assert_equal(4, &l:foldlevel, 'A new non-snippet buffer restores fold level')

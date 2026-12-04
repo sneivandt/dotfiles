@@ -75,6 +75,55 @@ class AllowlistTests(unittest.TestCase):
                         f"Git SSH exception accepted a lookalike email domain: {lookalike}",
                     )
 
+    def test_test_emails_allowlist_requires_trailing_boundary(self) -> None:
+        with tempfile.TemporaryDirectory() as fixture_str:
+            fixture = Path(fixture_str)
+            env = init_fixture_repository(fixture)
+            _copy_sensitive_hooks(fixture)
+            token = _synthetic_ghp()
+
+            for allowed in (
+                "alice@test.local",
+                "author = 'alice@test.local'",
+                "(alice@test.local)",
+            ):
+                with self.subTest(allowed=allowed):
+                    (fixture / "emails.txt").write_text(f"{allowed}\n", encoding="utf-8")
+                    self.assertEqual(
+                        run(["git", "add", "emails.txt"], cwd=fixture, env=env).returncode, 0
+                    )
+                    res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
+                    self.assertEqual(
+                        res.returncode,
+                        0,
+                        f"Allowlisted test email was rejected: {allowed}\n{res.stdout}{res.stderr}",
+                    )
+
+            (fixture / "emails.txt").write_text(
+                f"alice@test.local token = {token}\n", encoding="utf-8"
+            )
+            self.assertEqual(
+                run(["git", "add", "emails.txt"], cwd=fixture, env=env).returncode, 0
+            )
+            res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
+            self.assertNotEqual(
+                res.returncode, 0, "Test email allowlist hid a token on the same line"
+            )
+
+            for suffix in (".company.com", "host", "-corp.com"):
+                bypass = "alice@test.local" + suffix
+                with self.subTest(bypass=bypass):
+                    (fixture / "emails.txt").write_text(f"{bypass}\n", encoding="utf-8")
+                    self.assertEqual(
+                        run(["git", "add", "emails.txt"], cwd=fixture, env=env).returncode, 0
+                    )
+                    res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
+                    self.assertNotEqual(
+                        res.returncode,
+                        0,
+                        f"Test email allowlist bypassed PII scan for {bypass}",
+                    )
+
     def test_shell_sha256_case_allowlist(self) -> None:
         with tempfile.TemporaryDirectory() as fixture_str:
             fixture = Path(fixture_str)

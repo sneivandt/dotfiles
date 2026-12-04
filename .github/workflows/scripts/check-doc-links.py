@@ -85,10 +85,84 @@ def markdown_anchors(text):
     return anchors
 
 
+def _strip_inline_code_spans(text):
+    """Mask CommonMark inline code spans while preserving newlines."""
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\\" and i + 1 < n:
+            out.append(text[i : i + 2])
+            i += 2
+            continue
+        if ch == "`":
+            run_end = i
+            while run_end < n and text[run_end] == "`":
+                run_end += 1
+            ticks = run_end - i
+            close_start = -1
+            j = run_end
+            while j < n:
+                if text[j] == "`":
+                    k = j
+                    while k < n and text[k] == "`":
+                        k += 1
+                    if k - j == ticks:
+                        close_start = j
+                        close_end = k
+                        break
+                    j = k
+                else:
+                    j += 1
+            if close_start != -1:
+                span = text[i:close_end]
+                out.append("".join("\n" if c == "\n" else " " for c in span))
+                i = close_end
+                continue
+            out.append(text[i:run_end])
+            i = run_end
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def strip_markdown_code(text):
+    """Remove fenced code blocks and inline code spans while preserving line numbers."""
+    lines = text.splitlines(keepends=True)
+    unfenced = []
+    fence = None
+    for line in lines:
+        stripped = line.rstrip("\r\n")
+        newline = line[len(stripped) :]
+        if fence is None:
+            match = re.match(r"^\s*(`{3,}|~{3,})(.*)$", stripped)
+            if match and not (match[1][0] == "`" and "`" in match[2]):
+                fence = match[1]
+                unfenced.append(newline)
+                continue
+            unfenced.append(line)
+        else:
+            close = re.match(r"^\s*(`{3,}|~{3,})\s*$", stripped)
+            if close and close[1][0] == fence[0] and len(close[1]) >= len(fence):
+                fence = None
+            unfenced.append(newline)
+
+    # Limit inline code span matching to individual paragraphs so an unclosed
+    # backtick cannot mask real links in later paragraphs.
+    parts = re.split(r"(\r?\n[ \t]*\r?\n)", "".join(unfenced))
+    return "".join(
+        part if idx % 2 == 1 else _strip_inline_code_spans(part) for idx, part in enumerate(parts)
+    )
+
+
 def check(root):
     failures = []
+    root_resolved = root.resolve()
     for doc in markdown_files(root):
-        for match in LINK.finditer(doc.read_text(encoding="utf-8")):
+        text = strip_markdown_code(doc.read_text(encoding="utf-8"))
+        for match in LINK.finditer(text):
             target = match[1] if match[1] is not None else match[2]
             target = re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])", r"\1", target)
             try:
@@ -134,10 +208,15 @@ def check(root):
                 if path
                 else doc
             )
-            if not resolved.exists():
+            resolved_real = resolved.resolve()
+            if not resolved_real.is_relative_to(root_resolved):
+                failures.append(
+                    f"{doc.relative_to(root).as_posix()}: link escapes repository -> {target}"
+                )
+            elif not resolved_real.exists():
                 failures.append(f"{doc.relative_to(root).as_posix()}: broken link -> {target}")
-            elif fragment and resolved.suffix == ".md":
-                anchors = markdown_anchors(resolved.read_text(encoding="utf-8"))
+            elif fragment and resolved_real.suffix == ".md":
+                anchors = markdown_anchors(resolved_real.read_text(encoding="utf-8"))
                 if unquote(fragment) not in anchors:
                     failures.append(
                         f"{doc.relative_to(root).as_posix()}: broken anchor -> {target}"

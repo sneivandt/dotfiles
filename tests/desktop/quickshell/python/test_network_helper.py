@@ -271,6 +271,57 @@ class NetworkTests(unittest.TestCase):
             with self.assertRaises(network.NetworkError):
                 network.records(text, 6)
 
+    @patch("network_helper.subprocess.run")
+    def test_multiline_profile_details_preserve_raw_colons_and_backslashes(self, run):
+        self.assertEqual(
+            network.key_value_records(
+                "connection.interface-name:\n"
+                "802-11-wireless.ssid:Café:東京\\Wi-Fi\\\n"
+                "802-11-wireless.hidden:no\n"
+                "802-11-wireless.bssid:aa:bb:cc:dd:ee:ff\n"
+                "802-11-wireless-security.key-mgmt:wpa-psk\n"
+            ),
+            [
+                ["connection.interface-name", ""],
+                ["802-11-wireless.ssid", "Café:東京\\Wi-Fi\\"],
+                ["802-11-wireless.hidden", "no"],
+                ["802-11-wireless.bssid", "aa:bb:cc:dd:ee:ff"],
+                ["802-11-wireless-security.key-mgmt", "wpa-psk"],
+            ],
+        )
+        with self.assertRaises(network.NetworkError):
+            network.key_value_records("missing-separator\n")
+
+        run.side_effect = [
+            subprocess.CompletedProcess(
+                [], 0, "Pinned\\:Profile:saved-uuid:802-11-wireless\n", ""
+            ),
+            subprocess.CompletedProcess(
+                [],
+                0,
+                "connection.interface-name:wlan0\n"
+                "802-11-wireless.ssid:Café:東京\\Wi-Fi\n"
+                "802-11-wireless.hidden:yes\n"
+                "802-11-wireless.bssid:aa:bb:cc:dd:ee:ff\n"
+                "802-11-wireless-security.key-mgmt:wpa-psk\n",
+                "",
+            ),
+        ]
+        self.assertEqual(
+            network.wifi_profiles(),
+            [
+                profile(
+                    name="Pinned:Profile",
+                    uuid="saved-uuid",
+                    ssid="Café:東京\\Wi-Fi",
+                    device="wlan0",
+                    hidden=True,
+                    bssid="AA:BB:CC:DD:EE:FF",
+                    key="wpa-psk",
+                )
+            ],
+        )
+
     def test_security_kinds_preserve_specific_wpa3_modes(self):
         for security, expected in (
             ("WPA1 WPA2", "personal"),

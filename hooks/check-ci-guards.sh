@@ -58,7 +58,7 @@ run_cargo() {
 has_staged_match() {
   # Used only to detect staged changes to ci_metadata.py itself before
   # exporting the staged tree.
-  changed=$(git diff --cached --name-only --no-renames "$against" -- "$@") || exit 1
+  changed=$(git -C "$WORKTREE_ROOT" diff --cached --name-only --no-renames "$against" -- "$@") || exit 1
   [ -n "$changed" ]
 }
 
@@ -79,7 +79,7 @@ has_staged_category() {
   subcmd="$1"
   category="$2"
   tmp_list=$(mktemp)
-  if ! git diff --cached --name-only --no-renames -z "$against" -- > "$tmp_list"; then
+  if ! git -C "$WORKTREE_ROOT" diff --cached --name-only --no-renames -z "$against" -- > "$tmp_list"; then
     rm -f "$tmp_list"
     exit 1
   fi
@@ -106,7 +106,7 @@ staged_linter_inputs() {
   output="$2"
   all_staged="$CHECK_STAGE_DIR/.all-staged"
   if [ ! -f "$all_staged" ]; then
-    git diff --cached --name-only --no-renames --diff-filter=d -z "$against" -- > "$all_staged"
+    git -C "$WORKTREE_ROOT" diff --cached --name-only --no-renames --diff-filter=d -z "$against" -- > "$all_staged"
   fi
   python3 -B "$CI_METADATA" filter-linter "$category" < "$all_staged" > "$output"
 }
@@ -565,7 +565,7 @@ run_release_workflow_guards() {
   prepare_staged_tree
   printf "Running release workflow guards...\n"
 
-  if ! workflow_contents=$(git show ":.github/workflows/release.yml"); then
+  if ! workflow_contents=$(git -C "$WORKTREE_ROOT" show ":.github/workflows/release.yml"); then
     abort_with_hint \
       "staged release workflow cannot be read." \
       "stage .github/workflows/release.yml before running the publishing guards"

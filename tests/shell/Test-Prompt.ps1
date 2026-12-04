@@ -336,6 +336,33 @@ foreach ($case in $cases)
                 throw "Repeated prompt with same history Id must clear duration: $repeatPrompt"
             }
             Write-Output 'PASS: prompt formats >= 5s command duration and clears on repeat'
+
+            # Prompt renders cleanly under Set-StrictMode -Version Latest when
+            # $LASTEXITCODE and $Global:PromptLastHistoryId are unset.
+            Remove-Variable -Name PromptLastHistoryId -Scope Global -ErrorAction SilentlyContinue
+            Remove-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+            Set-Variable -Name GitExists -Value $true -Scope Global
+            function git { $global:LASTEXITCODE = 0; return 'main' }
+            $strictPrompt = & {
+                Set-StrictMode -Version Latest
+                $first = Prompt
+                $second = Prompt
+                @{
+                    First = $first
+                    Second = $second
+                    HasExitCode = Test-Path -LiteralPath Variable:global:LASTEXITCODE
+                }
+            }
+            if ($strictPrompt.HasExitCode)
+            {
+                throw 'Prompt must not leave global:LASTEXITCODE defined when it was originally unset.'
+            }
+            $strictPlain = [regex]::Replace($strictPrompt.First, '\x1b\[[0-?]*[ -/]*[@-~]', '')
+            if (-not $strictPlain.Contains(' main'))
+            {
+                throw "Strict-mode prompt did not render branch: $strictPlain"
+            }
+            Write-Output 'PASS: prompt renders cleanly under Set-StrictMode -Version Latest'
         }
         finally
         {

@@ -351,6 +351,8 @@ class PrePushCoordinatorTests(unittest.TestCase):
         for remote in (
             "https://github.com/fixture/repository.git",
             "git@github.com:fixture/repository.git",
+            "ssh://git@github.com:22/fixture/repository.git",
+            "https://user:" + "token" + "@github.com/fixture/repository.git",
         ):
             for conclusion in ("success", "failure", "cancelled", None):
                 with self.subTest(remote=remote, conclusion=conclusion):
@@ -404,6 +406,38 @@ class PrePushCoordinatorTests(unittest.TestCase):
                 self.assertRaises(subprocess.CalledProcessError),
             ):
                 PRE_PUSH["comparison_base"](".", None, "head")
+
+    def test_parse_github_remote_handles_ports_userinfo_and_rejects_invalid_paths(self):
+        parse = PRE_PUSH["parse_github_remote"]
+        at = "@"
+        for remote, expected in (
+            ("https://github.com/owner/repo.git", ("github.com", "owner/repo")),
+            (f"https://user:pass{at}github.com/owner/repo.git", ("github.com", "owner/repo")),
+            (f"https://user{at}github.com:443/owner/repo", ("github.com", "owner/repo")),
+            ("ssh://git@github.com:22/owner/repo.git", ("github.com", "owner/repo")),
+            (f"ssh://alice{at}ssh.github.com:443/owner/repo", ("ssh.github.com", "owner/repo")),
+            ("git@github.com:owner/repo.git", ("github.com", "owner/repo")),
+            (f"git{at}ghe.example.com:org/project", ("ghe.example.com", "org/project")),
+        ):
+            with self.subTest(remote=remote):
+                self.assertEqual(parse(remote), expected)
+
+        for invalid in (
+            "",
+            "/local/path/repo.git",
+            "file:///srv/owner/repo.git",
+            "https://github.com/only-owner",
+            "https://github.com/owner/repo/extra.git",
+            "https://github.com//owner/repo.git",
+            "https://github.com/owner/.git",
+            "https://github.com/owner/..",
+            "https://github.com/owner/repo?ref=main",
+            "ssh://git@github.com:notaport/owner/repo.git",
+            "git@github.com:only-owner",
+            "git@github.com:owner/repo/extra.git",
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(parse(invalid))
 
     def test_windows_runs_native_before_linux_and_never_continues_after_failure(self):
         worker = ["fixture-wsl", "--head", "head-sha"]

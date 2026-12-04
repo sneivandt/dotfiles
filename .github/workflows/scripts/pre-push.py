@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import types
+from urllib.parse import urlsplit
 
 SCRIPTS = Path(__file__).resolve().parent
 
@@ -194,20 +195,44 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
 
 
+def parse_github_remote(remote):
+    """Extract (host, 'owner/repo') from an HTTP(S), ssh://, or SCP-style Git URL."""
+    if not remote or any(ch.isspace() for ch in remote):
+        return None
+    if re.match(r"^(?:https?|ssh)://", remote):
+        parsed = urlsplit(remote)
+        try:
+            _ = parsed.port
+        except ValueError:
+            return None
+        if not parsed.hostname or parsed.query or parsed.fragment:
+            return None
+        host = parsed.hostname
+        path = parsed.path.removeprefix("/")
+    else:
+        match = re.fullmatch(r"[^@:/\s]+@([^/:]+):(.+)", remote)
+        if not match:
+            return None
+        host, path = match.groups()
+    path = path.removesuffix(".git")
+    parts = path.split("/")
+    if len(parts) != 2 or not all(parts) or any(part in {".", ".."} for part in parts):
+        return None
+    return host, f"{parts[0]}/{parts[1]}"
+
+
 def comparison_base(root, explicit, head):
     """Recover pending coverage rather than trusting a failed remote tip."""
     if explicit:
         return git(root, "rev-parse", "--verify", explicit + "^{commit}"), False
     tip = git(root, "rev-parse", "--verify", "origin/main^{commit}")
     remote = git(root, "remote", "get-url", "origin")
-    match = re.fullmatch(
-        r"(?:https?://|ssh://git@|git@)([^/:]+)[:/]([^/]+/[^/]+?)(?:\.git)?", remote
-    )
-    if not match:
+    parsed_remote = parse_github_remote(remote)
+    if parsed_remote is None:
         raise RuntimeError(
             "Cannot identify origin's GitHub repository; pass --base with the original verified baseline"
         )
-    host, repo = match.groups()
+    host, repo = parsed_remote
 
     def runs(*filters):
         command = [

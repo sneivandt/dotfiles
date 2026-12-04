@@ -174,6 +174,21 @@ class GitTemplatesTests(unittest.TestCase):
         )
         self.assertIn("keep", self.git("branch", "--format=%(refname:short)").splitlines())
 
+    def test_cleanup_with_dangling_origin_head_is_a_noop(self):
+        self.git("branch", "keep")
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/deleted-main")
+        for hook, args in (("post-merge", ["0"]), ("post-rewrite", ["rebase"])):
+            with self.subTest(hook=hook):
+                res = subprocess.run(
+                    [str(self.repo / ".git/hooks" / hook), *args],
+                    cwd=self.repo,
+                    env=self.env,
+                    text=True,
+                    capture_output=True,
+                )
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("keep", self.git("branch", "--format=%(refname:short)").splitlines())
+
     def test_merge_cleanup_uses_branch_names_when_tags_collide(self):
         self.git("branch", "release")
         self.git("branch", "merged-feature")

@@ -243,6 +243,9 @@ endfunction " }}}
 " Window-local options are inherited by new buffers and splits. Restore the
 " shared defaults before a buffer leaves, then apply the entering filetype.
 function! s:RestoreFiletypeWindowOptions() abort
+  if str2nr(expand('<abuf>')) != bufnr('%')
+    return
+  endif
   if get(w:, 'dotfiles_window_filetype', '') ==# 'go'
     setlocal list<
   elseif get(w:, 'dotfiles_window_filetype', '') ==# 'snippets'
@@ -252,6 +255,9 @@ function! s:RestoreFiletypeWindowOptions() abort
 endfunction
 
 function! s:ApplyFiletypeWindowOptions() abort
+  if str2nr(expand('<abuf>')) != bufnr('%')
+    return
+  endif
   call s:RestoreFiletypeWindowOptions()
   if &filetype ==# 'go'
     setlocal nolist

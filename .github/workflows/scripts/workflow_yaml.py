@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-_BLOCK_SCALAR_RE = re.compile(r"^([|>])([+-])?([1-9])?(?:[ \t]+#.*)?$")
+_BLOCK_SCALAR_RE = re.compile(r"^([|>])(?:([+-])([1-9])?|([1-9])([+-])?)?(?:[ \t]+#.*)?$")
 _DOUBLE_ESCAPES = {
     "\\": "\\",
     '"': '"',
@@ -211,6 +211,31 @@ def _parse_inline_value(raw: str, source: str, line_no: int) -> object:
     return decode_scalar(text)
 
 
+def _fold_block_lines(lines: list[str]) -> str:
+    """Fold non-trailing block lines per YAML 1.2 '>' semantics."""
+    out: list[str] = []
+    prev_more: bool | None = None
+    blanks = 0
+    for line in lines:
+        if line == "":
+            blanks += 1
+            continue
+        is_more = line[0] in (" ", "\t")
+        if prev_more is None:
+            if blanks:
+                out.append("\n" * blanks)
+        elif prev_more or is_more:
+            out.append("\n" * (blanks + 1))
+        elif blanks:
+            out.append("\n" * blanks)
+        else:
+            out.append(" ")
+        out.append(line)
+        prev_more = is_more
+        blanks = 0
+    return "".join(out)
+
+
 class _Parser:
     def __init__(self, text: str, source: str) -> None:
         self.source = source
@@ -239,7 +264,9 @@ class _Parser:
         match = _BLOCK_SCALAR_RE.match(header)
         if match is None:
             raise ValueError(f"{self.source}:{self.pos}: invalid block scalar header {header!r}")
-        _style, chomp, explicit = match.groups()
+        style, chomp_a, explicit_a, explicit_b, chomp_b = match.groups()
+        chomp = chomp_a or chomp_b
+        explicit = explicit_a or explicit_b
         content_indent = parent_indent + int(explicit) if explicit else None
         collected: list[str] = []
         while self.pos < self.n:
@@ -257,24 +284,75 @@ class _Parser:
                 break
             collected.append(raw[content_indent:])
             self.pos += 1
-        while collected and collected[-1] == "" and chomp != "+":
+        trailing_blanks = 0
+        while collected and collected[-1] == "":
             collected.pop()
-        result = "\n".join(collected)
-        if chomp != "-" and collected:
-            result += "\n"
-        return result
+            trailing_blanks += 1
+        if not collected:
+            return "\n" * trailing_blanks if chomp == "+" else ""
+        result = _fold_block_lines(collected) if style == ">" else "\n".join(collected)
+        if chomp == "-":
+            return result
+        if chomp == "+":
+            return result + "\n" * (1 + trailing_blanks)
+        return result + "\n"
 
     def _consume_flow_collection(self, first_text: str, line_no: int) -> str:
-        opener = first_text[0]
-        closer = "]" if opener == "[" else "}"
-        parts = [_strip_inline_comment(first_text)]
+        buf: list[str] = []
+        stack: list[str] = []
+        quote: str | None = None
+        line = first_text
         while True:
-            joined = " ".join(parts).strip()
-            if joined.endswith(closer):
-                return joined
+            i = 0
+            while i < len(line):
+                ch = line[i]
+                if quote is not None:
+                    buf.append(ch)
+                    if quote == '"' and ch == "\\" and i + 1 < len(line):
+                        buf.append(line[i + 1])
+                        i += 2
+                        continue
+                    if ch == quote:
+                        if quote == "'" and i + 1 < len(line) and line[i + 1] == "'":
+                            buf.append("'")
+                            i += 2
+                            continue
+                        quote = None
+                    i += 1
+                    continue
+                if ch == "#" and (i == 0 or line[i - 1] in (" ", "\t")):
+                    break
+                if ch in ("'", '"'):
+                    quote = ch
+                    buf.append(ch)
+                elif ch == "[":
+                    stack.append("]")
+                    buf.append(ch)
+                elif ch == "{":
+                    stack.append("}")
+                    buf.append(ch)
+                elif ch in "]}":
+                    if not stack or stack[-1] != ch:
+                        raise ValueError(
+                            f"{self.source}:{line_no}: unbalanced flow delimiter {ch!r}"
+                        )
+                    stack.pop()
+                    buf.append(ch)
+                    if not stack:
+                        rest = _strip_inline_comment(line[i + 1 :].strip())
+                        if rest:
+                            raise ValueError(
+                                f"{self.source}:{line_no}: unexpected trailing content after "
+                                f"flow collection: {rest!r}"
+                            )
+                        return "".join(buf).strip()
+                else:
+                    buf.append(ch)
+                i += 1
             if self.pos >= self.n:
                 raise ValueError(f"{self.source}:{line_no}: unterminated flow collection")
-            parts.append(_strip_inline_comment(self.lines[self.pos].strip()))
+            buf.append(" ")
+            line = self.lines[self.pos].strip()
             self.pos += 1
 
     def _consume_multiline_scalar(self, first_text: str, parent_indent: int, line_no: int) -> str:

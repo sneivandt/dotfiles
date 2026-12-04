@@ -106,8 +106,17 @@ def parse_quote(payload, symbol, fallback_name, prefix, now):
     change = meta.get("regularMarketChangePercent")
     if not number(price) or not number(change):
         raise ValueError("Missing or invalid price/change")
-    closes = result.get("indicators", {}).get("quote", [{}])[0].get("close", [])
-    timestamps = result.get("timestamp", [])
+    indicators = result.get("indicators")
+    quote_series = indicators.get("quote") if isinstance(indicators, dict) else None
+    first_quote = (
+        quote_series[0]
+        if isinstance(quote_series, list) and quote_series and isinstance(quote_series[0], dict)
+        else None
+    )
+    raw_closes = first_quote.get("close") if first_quote is not None else None
+    closes = raw_closes if isinstance(raw_closes, list) else []
+    raw_timestamps = result.get("timestamp")
+    timestamps = raw_timestamps if isinstance(raw_timestamps, list) else []
     history = [value for value in closes if number(value)] or [price]
     history_start = next(
         (
@@ -201,13 +210,19 @@ def fresh_quote(quote, now):
     return 0 <= now - quote["updated"] < CACHE_TTL
 
 
+def filter_cache(cached, quote_specs):
+    by_symbol = {quote["symbol"]: quote for quote in cached["quotes"]}
+    filtered = [by_symbol[symbol] for _, symbol, _, _ in quote_specs if symbol in by_symbol]
+    updated = min((quote["updated"] for quote in filtered), default=0)
+    return {"quotes": filtered, "updated": updated}
+
+
 def fresh_cache(path, now, configured=None):
     quote_specs = QUOTES if configured is None else configured
     cached = read_cache(path)
     try:
         if (
-            len(cached["quotes"]) == len(quote_specs)
-            and {quote["symbol"] for quote in cached["quotes"]} == {item[1] for item in quote_specs}
+            [quote["symbol"] for quote in cached["quotes"]] == [item[1] for item in quote_specs]
             and all(fresh_quote(quote, now) for quote in cached["quotes"])
             and 0 <= now - path.stat().st_mtime < CACHE_TTL
         ):
@@ -252,7 +267,7 @@ def quotes(cache_dir, fetch=None, force=False, configured=None):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            cached = read_cache(path)
+            cached = filter_cache(read_cache(path), quote_specs)
             if force:
                 error = (
                     "Market data refresh is already in progress. Showing cached prices."
@@ -294,8 +309,9 @@ def quotes(cache_dir, fetch=None, force=False, configured=None):
         with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
             refreshed = list(pool.map(refresh, quote_specs))
         failures = [failure for _, _, failure in refreshed if failure]
-        if not any(success for _, success, _ in refreshed):
-            cached = read_cache(path)
+        results = [quote for quote, _, _ in refreshed if quote is not None]
+        if not any(success for _, success, _ in refreshed) and (failures or not results):
+            cached = filter_cache(read_cache(path), quote_specs)
             if force:
                 error = (
                     "Could not refresh market data. Showing cached prices."
@@ -308,7 +324,6 @@ def quotes(cache_dir, fetch=None, force=False, configured=None):
             return cached
         for failure in failures:
             print(failure, file=sys.stderr)
-        results = [quote for quote, _, _ in refreshed if quote is not None]
         payload = {
             "version": CACHE_VERSION,
             "quotes": results,
@@ -346,7 +361,7 @@ def main(argv=()):
             code = 0
     except OSError as error:
         print(f"Cannot refresh market cache: {error.strerror or error}", file=sys.stderr)
-        payload = read_cache(cache_dir / "quotes.json")
+        payload = filter_cache(read_cache(cache_dir / "quotes.json"), configured)
         code = 1
     available = {quote["symbol"] for quote in payload["quotes"]}
     missing = [symbol for _, symbol, _, _ in configured if symbol not in available]

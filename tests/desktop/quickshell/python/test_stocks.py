@@ -83,6 +83,29 @@ class QuoteTests(unittest.TestCase):
         self.assertEqual(quote["yearLow"], 10)
         self.assertEqual(quote["yearHigh"], 10)
 
+    def test_null_or_empty_chart_history_falls_back_to_price(self):
+        cases = [
+            ("null indicators", {"indicators": None}, [110], 5000),
+            ("null quote list", {"indicators": {"quote": None}}, [110], 5000),
+            ("empty quote list", {"indicators": {"quote": []}}, [110], 5000),
+            ("null quote entry", {"indicators": {"quote": [None]}}, [110], 5000),
+            ("null close list", {"indicators": {"quote": [{"close": None}]}}, [110], 5000),
+            ("null timestamps", {"timestamp": None}, [80, 100, 110], 5000),
+            (
+                "null close and timestamps",
+                {"indicators": {"quote": [{"close": None}]}, "timestamp": None},
+                [110],
+                5000,
+            ),
+        ]
+        for label, overrides, expected_history, expected_start in cases:
+            with self.subTest(case=label):
+                payload = copy.deepcopy(PAYLOAD)
+                payload["chart"]["result"][0].update(overrides)
+                quote = self.parse(payload)
+                self.assertEqual(quote["history"], expected_history)
+                self.assertEqual(quote["historyStart"], expected_start)
+
     def test_invalid_price_never_reaches_ui(self):
         for price in (None, "110", True, float("nan"), float("inf")):
             payload = copy.deepcopy(PAYLOAD)
@@ -242,6 +265,73 @@ class StocksCacheTests(unittest.TestCase):
         self.assertEqual(stocks.quotes(self.cache, self.fetch)["updated"], self.cached["updated"])
         self.fetch.assert_not_called()
         self.assertFalse(self.lock.exists())
+
+    def test_removing_and_reordering_symbols_updates_fresh_cache_without_fetching(self):
+        self.write_cache(stale=False)
+        reordered = (stocks.QUOTES[3], stocks.QUOTES[0], stocks.QUOTES[2], stocks.QUOTES[1])
+        result = stocks.quotes(self.cache, self.fetch, configured=reordered)
+        self.fetch.assert_not_called()
+        self.assertEqual([q["symbol"] for q in result["quotes"]], [s[1] for s in reordered])
+        self.assertEqual(json.loads(self.path.read_text()), result)
+        self.assertIsNotNone(stocks.fresh_cache(self.path, time.time(), configured=reordered))
+
+        subset = (stocks.QUOTES[2], stocks.QUOTES[0])
+        result = stocks.quotes(self.cache, self.fetch, configured=subset)
+        self.fetch.assert_not_called()
+        self.assertEqual([q["symbol"] for q in result["quotes"]], [s[1] for s in subset])
+        self.assertEqual(json.loads(self.path.read_text()), result)
+        self.assertIsNotNone(stocks.fresh_cache(self.path, time.time(), configured=subset))
+
+    def test_fallback_cache_filters_and_orders_for_configured_symbols(self):
+        self.write_cache(stale=True)
+        subset = (stocks.QUOTES[3], stocks.QUOTES[0])
+        unmatched = (("AAPL", "AAPL", "Apple", "$"),)
+
+        # Lock contention returns only configured symbols in configured order.
+        with self.lock.open("a") as owner:
+            stocks.fcntl.flock(owner, stocks.fcntl.LOCK_EX | stocks.fcntl.LOCK_NB)
+            locked = stocks.quotes(self.cache, self.fetch, configured=subset)
+            self.assertEqual([q["symbol"] for q in locked["quotes"]], ["BTC", "MSFT"])
+            self.assertEqual(locked["updated"], 1)
+            empty_locked = stocks.quotes(self.cache, self.fetch, configured=unmatched)
+            self.assertEqual(empty_locked, {"quotes": [], "updated": 0})
+        self.fetch.assert_not_called()
+
+        # Full fetch failure filters and orders the preserved stale cache without rewriting disk.
+        failed = stocks.quotes(self.cache, self.fetch, configured=subset)
+        self.assertEqual([q["symbol"] for q in failed["quotes"]], ["BTC", "MSFT"])
+        self.assertEqual(failed["updated"], 1)
+        self.assertEqual(json.loads(self.path.read_text()), self.cached)
+
+        # main() OSError fallback filters and orders cached quotes for the custom config.
+        config = self.cache / "stocks.json"
+        config.write_text(
+            json.dumps(
+                {
+                    "quotes": [
+                        {"query": "BTC-USD", "symbol": "BTC", "name": "Bitcoin"},
+                        {"query": "MSFT", "symbol": "MSFT", "name": "Microsoft"},
+                        {"query": "AAPL", "symbol": "AAPL", "name": "Apple"},
+                    ]
+                }
+            )
+        )
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            patch.dict(
+                os.environ,
+                {"DOTFILES_STOCKS_CONFIG": str(config), "XDG_CACHE_HOME": str(self.cache)},
+            ),
+            patch.object(stocks, "quotes", side_effect=OSError("lock failed")),
+            patch.object(stocks, "read_cache", return_value=self.cached),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = stocks.main()
+        self.assertEqual(code, 1)
+        payload = json.loads(stdout.getvalue())
+        self.assertEqual([q["symbol"] for q in payload["quotes"]], ["BTC", "MSFT"])
+        self.assertEqual(payload["missing"], ["AAPL"])
 
     def test_force_bypasses_fresh_cache_and_refetches_all_symbols(self):
         self.write_cache(stale=False)

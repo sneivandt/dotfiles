@@ -10,6 +10,7 @@ ShellPopup {
     id: root
 
     required property var battery
+    property var devices: UPower.devices ? UPower.devices.values : []
     panelWidth: 304
     readonly property bool available: Boolean(battery && battery.ready)
     readonly property real charge: available ? battery.percentage : -1
@@ -17,7 +18,7 @@ ShellPopup {
     readonly property bool fullyCharged: available && battery.state === UPowerDeviceState.FullyCharged
     readonly property real watts: available && Number.isFinite(battery.changeRate) ? Math.abs(battery.changeRate) : 0
     readonly property bool hasWatts: available && watts >= 0.1
-    readonly property real health: available && battery.healthSupported && Number.isFinite(battery.healthPercentage) ? battery.healthPercentage : -1
+    readonly property real health: available ? Battery.healthPercentage(battery, devices) : -1
     readonly property bool hasHealth: available && health > 0
     readonly property color accentColor: !available ? Theme.mutedStrong : (charging || fullyCharged ? Theme.green : (charge <= 0.15 ? Theme.red : (charge <= 0.3 ? Theme.yellow : Theme.blue)))
 

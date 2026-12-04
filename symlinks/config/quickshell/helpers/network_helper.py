@@ -42,6 +42,19 @@ def records(text, columns=None):
     return rows
 
 
+def key_value_records(text):
+    """nmcli terse multiline output emits raw KEY:VALUE lines without escaping."""
+    rows = []
+    for line in text.split("\n"):
+        if not line:
+            continue
+        key, sep, value = line.partition(":")
+        if not sep:
+            raise NetworkError("NetworkManager returned an unsupported record.")
+        rows.append([key, value])
+    return rows
+
+
 def nmcli(args, timeout=15, stdin=None):
     try:
         return subprocess.run(
@@ -65,7 +78,7 @@ def nmcli(args, timeout=15, stdin=None):
         raise NetworkError("NetworkManager did not respond in time. Try again.") from None
 
 
-def query(args, columns=None, missing_ok=False):
+def query(args, columns=None, missing_ok=False, multiline=False):
     result = nmcli(args)
     if missing_ok and result.returncode == 10:
         return []
@@ -73,6 +86,8 @@ def query(args, columns=None, missing_ok=False):
         raise NetworkError(
             "Could not read NetworkManager state. Check that the service is running."
         )
+    if multiline:
+        return key_value_records(result.stdout)
     return records(result.stdout, columns)
 
 
@@ -163,7 +178,9 @@ def wifi_profiles():
     ]
     for name, uuid, _ in inventory:
         rows = query(
-            ["-f", ",".join(fields), "connection", "show", "uuid", uuid], 2, missing_ok=True
+            ["-f", ",".join(fields), "connection", "show", "uuid", uuid],
+            missing_ok=True,
+            multiline=True,
         )
         if not rows:
             complete = False  # A removed profile is harmless; retry inventory next poll.

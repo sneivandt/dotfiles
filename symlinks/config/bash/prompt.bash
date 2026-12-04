@@ -42,21 +42,30 @@ __bash_prompt_precmd()
   else
     _BASH_PROMPT_SIGIL_COLOR=""
   fi
+  return "$status"
+}
+
+__bash_prompt_has_precmd()
+{
+  local entry re='(^|[[:space:];])__bash_prompt_precmd($|[[:space:];])'
+  for entry in ${PROMPT_COMMAND[@]+"${PROMPT_COMMAND[@]}"}; do
+    if [[ $entry =~ $re ]]; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 # Run first in PROMPT_COMMAND so $? is captured before history hooks.
-case " ${PROMPT_COMMAND[*]:-} " in
-  *" __bash_prompt_precmd "*) ;;
-  *)
-    if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
-      PROMPT_COMMAND=(__bash_prompt_precmd "${PROMPT_COMMAND[@]}")
-    elif [ -n "${PROMPT_COMMAND:-}" ]; then
-      PROMPT_COMMAND="__bash_prompt_precmd;${PROMPT_COMMAND}"
-    else
-      PROMPT_COMMAND=(__bash_prompt_precmd)
-    fi
-    ;;
-esac
+if ! __bash_prompt_has_precmd; then
+  if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+    PROMPT_COMMAND=(__bash_prompt_precmd ${PROMPT_COMMAND[@]+"${PROMPT_COMMAND[@]}"})
+  elif [ -n "${PROMPT_COMMAND:-}" ]; then
+    PROMPT_COMMAND="__bash_prompt_precmd;${PROMPT_COMMAND}"
+  else
+    PROMPT_COMMAND=(__bash_prompt_precmd)
+  fi
+fi
 
 PS1=""
 

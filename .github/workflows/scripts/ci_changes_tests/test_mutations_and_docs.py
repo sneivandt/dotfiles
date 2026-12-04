@@ -398,3 +398,40 @@ class ReleaseTagTests(unittest.TestCase):
                     if status in {"128", "1"}:
                         self.assertIn("Cannot query release tag", result.stderr)
                         self.assertEqual(len((root / "calls").read_text().splitlines()), 1)
+
+
+class DocLinksTests(unittest.TestCase):
+    def setUp(self):
+        self.doc_links = runpy.run_path(str(SCRIPTS / "check-doc-links.py"))
+
+    def test_ignores_code_blocks_and_inline_code_spans_and_rejects_root_escape(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            outside = parent / "outside.md"
+            outside.write_text("# Outside\n", encoding="utf-8")
+            repo = parent / "repo"
+            (repo / "docs").mkdir(parents=True)
+            (repo / "docs" / "real.md").write_text("# Target Heading\n", encoding="utf-8")
+            (repo / "docs" / "guide.md").write_text(
+                "# Guide\n\n"
+                "Inline `[broken](missing.md)` and ``[also](missing-two.md)`` are ignored.\n\n"
+                "Code inside link text [`code`](real.md#target-heading) still validates.\n\n"
+                "```markdown\n"
+                "[fenced-backticks](does-not-exist.md)\n"
+                "```\n\n"
+                "~~~\n"
+                "[fenced-tildes](also-missing.md)\n"
+                "~~~\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(self.doc_links["check"](repo), [])
+
+            # A link escaping the repository root must fail even when the target exists.
+            (repo / "docs" / "escape.md").write_text(
+                "See [outside](../../outside.md) and [root-escape](/../../outside.md).\n",
+                encoding="utf-8",
+            )
+            failures = self.doc_links["check"](repo)
+            self.assertEqual(len(failures), 2, failures)
+            for failure in failures:
+                self.assertIn("escapes repository", failure)

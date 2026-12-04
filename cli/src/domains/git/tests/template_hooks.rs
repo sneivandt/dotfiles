@@ -69,6 +69,9 @@ case "$1 $2" in
     fi
     [ "$3" = refs/remotes/origin/HEAD ] || exit 1
     echo refs/remotes/origin/trunk ;;
+  'rev-parse --verify')
+    [ "$3:$4" = '--quiet:refs/remotes/origin/trunk^{commit}' ] || exit 1
+    echo 0000000000000000000000000000000000000000 ;;
   'ls-remote --symref')
     expected_remote=synthetic-remote
     [ -z "${PUSH_URL-}" ] || expected_remote=$PUSH_URL

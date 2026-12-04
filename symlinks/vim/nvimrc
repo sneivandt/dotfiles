@@ -14,6 +14,8 @@ augroup NeovimTerminal
   autocmd!
   autocmd TermOpen,BufWinEnter,WinEnter term://* startinsert
   autocmd BufLeave term://* stopinsert
+  " Let fzf handle Escape to cancel instead of entering terminal normal mode.
+  autocmd FileType fzf tnoremap <buffer> <nowait> <esc> <esc>
 augroup END
 
 " Escape keeps the terminal focused for inspection; Alt+Escape returns to the editor.

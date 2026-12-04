@@ -264,6 +264,9 @@ class SharedLinterScriptTests(unittest.TestCase):
             root = tmp / "repo"
             (root / ".github" / "workflows").mkdir(parents=True)
             (root / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+            (root / ".github" / "workflows" / "extra.yaml").write_text(
+                "name: Extra\n", encoding="utf-8"
+            )
             mock_bin = tmp / "bin"
             mock_bin.mkdir()
             log = tmp / "actionlint.args"
@@ -301,3 +304,5 @@ class SharedLinterScriptTests(unittest.TestCase):
             self.assertIn("-shellcheck", argv)
             self.assertIn(str(mock_sc), argv)
             self.assertNotIn("-shellcheck=", argv)
+            self.assertIn(str(root / ".github" / "workflows" / "ci.yml"), argv)
+            self.assertIn(str(root / ".github" / "workflows" / "extra.yaml"), argv)

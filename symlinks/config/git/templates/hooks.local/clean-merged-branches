@@ -19,6 +19,9 @@ elif [ "$#" -eq 0 ]; then
     refs/remotes/origin/*) default_branch=${merged_ref#refs/remotes/origin/} ;;
     *) exit 0 ;;
   esac
+  if ! git rev-parse --verify --quiet "${merged_ref}^{commit}" >/dev/null; then
+    exit 0
+  fi
 else
   printf 'Usage: clean-merged-branches [--merged <ref>]\n' >&2
   exit 2

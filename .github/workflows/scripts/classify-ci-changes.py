@@ -344,7 +344,12 @@ SYMLINK_RULES: tuple[PathRule, ...] = (
         flags=("rust_checks", "roundtrip_linux"),
     ),
     PathRule(
-        exact=frozenset({"symlinks/config/hypr/hypridle.conf"}),
+        exact=frozenset(
+            {
+                "symlinks/config/hypr/hypridle.conf",
+                "symlinks/config/shell/code-insiders.sh",
+            }
+        ),
         prefixes=("symlinks/config/hypr/scripts/", "symlinks/config/hypr/conf/"),
         flags=("lock",),
     ),

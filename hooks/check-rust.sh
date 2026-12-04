@@ -38,7 +38,7 @@ init_staged_tree_context
 
 # Filter in Git so quoted display filenames never affect extension detection.
 # Deletions and renames away from .rs can also break the crate.
-RUST_CHANGED=$(git diff --cached --name-only --no-renames "$against" -- \
+RUST_CHANGED=$(git -C "$WORKTREE_ROOT" diff --cached --name-only --no-renames "$against" -- \
   '*.rs' cli/Cargo.toml cli/Cargo.lock \
   cli/rust-toolchain.toml cli/rust-toolchain rust-toolchain.toml rust-toolchain \
   cli/.cargo/config.toml cli/.cargo/config .cargo/config.toml .cargo/config)

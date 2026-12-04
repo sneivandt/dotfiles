@@ -336,7 +336,8 @@ download_binary() {(
       fi
       mv -fT -- "$staged_binary" "$BINARY"
     else
-      mv -nT -- "$staged_binary" "$BINARY"
+      # GNU coreutils >= 9.3 exits non-zero when mv -n declines to overwrite.
+      mv -nT -- "$staged_binary" "$BINARY" || true
       if [ -e "$staged_binary" ]; then
         echo "ERROR: CLI cache changed during bootstrap; retry." >&2
         exit 1
@@ -374,7 +375,7 @@ if [ -s "$state" ]; then
       : > "$state"
     fi
   ) 9<>"$state"
-elif [ ! -e "$BINARY" ] && [ -f "$backup" ]; then
+elif [ ! -e "$BINARY" ] && [ ! -L "$BINARY" ] && [ -f "$backup" ]; then
   # Older updaters have no journal lock. Do not move their running image.
   if ! cli_starts "$backup"; then
     echo "ERROR: Previous CLI failed its startup check: $backup" >&2
@@ -386,7 +387,7 @@ fi
 
 # Bootstrap when no usable binary is cached.
 # Subsequent updates are handled by the binary itself.
-if [ -e "$BINARY" ] && [ ! -f "$BINARY" ]; then
+if { [ -e "$BINARY" ] || [ -L "$BINARY" ]; } && [ ! -f "$BINARY" ]; then
   echo "ERROR: CLI cache path is not a regular file: $BINARY" >&2
   exit 1
 fi

@@ -302,7 +302,9 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
             printf 'BASH_TAG=%s\n' "$(__bash_git_prompt)"
             git tag -d v1.2.3 >/dev/null
             printf 'BASH_SHA=%s\n' "$(__bash_git_prompt)"
-            false || __bash_prompt_precmd
+            rc=0
+            false || __bash_prompt_precmd || rc=$?
+            printf 'FAIL_RC=%s\n' "$rc"
             printf 'FAIL_COLOR=%q\n' "$_BASH_PROMPT_SIGIL_COLOR"
             true && __bash_prompt_precmd
             printf 'OK_COLOR=%q\n' "$_BASH_PROMPT_SIGIL_COLOR"
@@ -312,6 +314,7 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
         bash_lines = dict(line.split("=", 1) for line in bash_result.stdout.splitlines())
         self.assertEqual(bash_lines["BASH_TAG"], " v1.2.3")
         self.assertEqual(bash_lines["BASH_SHA"], f" @{lines['EXPECT_SHA']}")
+        self.assertEqual(bash_lines["FAIL_RC"], "1")
         self.assertIn("31m", bash_lines["FAIL_COLOR"])
         if os.geteuid() != 0:
             self.assertEqual(bash_lines["OK_COLOR"], "''")
@@ -353,6 +356,33 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
         self.assertIn("__bash_prompt_precmd", hooks)
         self.assertIn("__bash_history_append", hooks)
         self.assertLess(hooks.index("__bash_prompt_precmd"), hooks.index("__bash_history_append"))
+
+    def test_bash_prompt_deduplicates_prompt_command_and_preserves_exit_status(self):
+        result = self.run_shell(
+            r"""
+            set -u
+            PROMPT_COMMAND='existing_hook'
+            source "$ROOT/symlinks/config/bash/prompt.bash"
+            source "$ROOT/symlinks/config/bash/prompt.bash"
+            printf 'STRING_PC=%s\n' "$PROMPT_COMMAND"
+
+            PROMPT_COMMAND=(existing_hook)
+            source "$ROOT/symlinks/config/bash/prompt.bash"
+            source "$ROOT/symlinks/config/bash/prompt.bash"
+            printf 'ARRAY_PC=%s\n' "${PROMPT_COMMAND[*]}"
+
+            downstream_rc=""
+            downstream_hook() { downstream_rc=$?; }
+            (exit 42)
+            __bash_prompt_precmd; downstream_hook
+            printf 'DOWNSTREAM_RC=%s\n' "$downstream_rc"
+            """,
+            shell="bash",
+        )
+        values = dict(line.split("=", 1) for line in result.stdout.splitlines())
+        self.assertEqual(values["STRING_PC"], "__bash_prompt_precmd;existing_hook")
+        self.assertEqual(values["ARRAY_PC"], "__bash_prompt_precmd existing_hook")
+        self.assertEqual(values["DOWNSTREAM_RC"], "42")
 
     def test_sudo_widget_preserves_command_and_adjusts_cursor(self):
         for buffer in ("echo fixture", "sudo echo fixture"):

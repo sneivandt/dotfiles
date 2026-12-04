@@ -1,5 +1,92 @@
 use super::*;
 
+#[cfg(unix)]
+#[test]
+fn repository_reload_keeps_the_task_selected_by_its_display_name() {
+    check_reloaded_script_selection(false);
+}
+
+#[cfg(unix)]
+#[test]
+fn repository_reload_rejects_a_retired_selected_task() {
+    check_reloaded_script_selection(true);
+}
+
+#[cfg(unix)]
+fn check_reloaded_script_selection(retire_selected: bool) {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("main");
+    let overlay = fixture.path().join("overlay");
+    let home = fixture.path().join("home");
+    std::fs::create_dir(&home).unwrap();
+    common::setup_minimal_repo(&root);
+    std::fs::create_dir_all(overlay.join("conf")).unwrap();
+    let original = "[base]\n[[base.scripts]]\nname = 'Script cleanup'\npath = 'selected.sh'\n";
+    std::fs::write(overlay.join("conf/scripts.toml"), original).unwrap();
+    let write_marker_script = |checkout: &std::path::Path, name: &str| {
+        std::fs::write(
+            checkout.join(format!("{name}.sh")),
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = --check ]; then exit 1; fi\ntouch \"$HOME/{name}\"\n"
+            ),
+        )
+        .unwrap();
+    };
+    write_marker_script(&overlay, "selected");
+    initialize_local_remote(fixture.path(), &root, "main-origin");
+    initialize_local_remote(fixture.path(), &overlay, "overlay-origin");
+    git(fixture.path(), &["clone", "overlay-origin", "publisher"]);
+    let publisher = fixture.path().join("publisher");
+    let (reloaded, added_name) = if retire_selected {
+        ("[base]\n", "Script script cleanup")
+    } else {
+        (original, "Cleanup")
+    };
+    std::fs::write(
+        publisher.join("conf/scripts.toml"),
+        format!("{reloaded}\n[[base.scripts]]\nname = '{added_name}'\npath = 'added.sh'\n"),
+    )
+    .unwrap();
+    write_marker_script(&publisher, "added");
+    git(&publisher, &["add", "."]);
+    git(
+        &publisher,
+        &["commit", "-m", "add script with a colliding selector"],
+    );
+    git(&publisher, &["push", "origin", "main"]);
+
+    let output = common::isolated_cli_command(
+        &root,
+        &home,
+        Some(&overlay),
+        "update",
+        "repository,Script cleanup",
+        true,
+    )
+    .output()
+    .unwrap();
+    assert_eq!(
+        git(&overlay, &["rev-parse", "HEAD"]),
+        git(&publisher, &["rev-parse", "HEAD"])
+    );
+    assert!(!home.join("added").exists(), "{output:?}");
+    assert_eq!(
+        home.join("selected").is_file(),
+        !retire_selected,
+        "{output:?}"
+    );
+    assert_eq!(output.status.success(), !retire_selected, "{output:?}");
+    if retire_selected {
+        let output = common::combined_output(&output);
+        assert!(
+            output.contains(
+                "--only task 'script-script-cleanup' is no longer available after repository sync"
+            ),
+            "{output}"
+        );
+    }
+}
+
 #[test]
 fn reloaded_overlay_update_keeps_a_validated_exclusion_when_its_script_is_retired() {
     let fixture = tempfile::tempdir().unwrap();

@@ -1,5 +1,6 @@
 //! Update command implementation.
 use anyhow::Result;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::execution::BoundaryAction;
@@ -8,7 +9,7 @@ use crate::app::cli::UpdateOpts;
 use crate::app::filter::{filter_owned_tasks, resolve_filters, task_matches_filter};
 use crate::domains::ai::apm::ApmPackageMode;
 use crate::domains::repository::update::{RepositoryUpdateSignal, UpdateRepository};
-use crate::engine::Task;
+use crate::engine::{Task, TaskId};
 use crate::infra::logging::Logger;
 use crate::infra::logging::OutputExt as _;
 
@@ -55,24 +56,27 @@ pub fn run(
     let all_tasks = runner.update_tasks_for_run(&repository_update, ApmPackageMode::UpdatePins);
     let mut effective_skip = opts.filters.skip.clone();
     let startup_overlay_tasks = runner.overlay_script_tasks();
-    let accepted_exclusions = {
+    let (accepted_inclusions, accepted_exclusions) = {
         let known: Vec<&dyn Task> = all_tasks
             .iter()
             .chain(&startup_overlay_tasks)
             .map(Box::as_ref)
             .collect();
         let excluded_ids = resolve_filters(&known, &effective_skip, "--skip")?;
+        let included_ids = resolve_filters(&known, &opts.filters.only, "--only")?;
         if runtime.global.no_repo_update {
-            let included_ids = resolve_filters(&known, &opts.filters.only, "--only")?;
             reject_disabled_repository_selection(included_ids.contains(&repository_task))?;
             effective_skip.push(repository_only.selector().to_string());
             log.debug("repository update disabled — using the current checkout");
         }
-        known
-            .iter()
-            .filter(|task| excluded_ids.contains(&task.task_id()))
-            .map(|task| task.selector().to_string())
-            .collect::<Vec<_>>()
+        let selectors_for = |ids: &HashSet<TaskId>| {
+            known
+                .iter()
+                .filter(|task| ids.contains(&task.task_id()))
+                .map(|task| task.selector().to_string())
+                .collect::<Vec<_>>()
+        };
+        (selectors_for(&included_ids), selectors_for(&excluded_ids))
     };
     let filtered = filter_owned_tasks(
         all_tasks,
@@ -101,25 +105,18 @@ pub fn run(
             let reloaded_tasks =
                 target.update_tasks_for_run(&reload_signal, ApmPackageMode::UpdatePins);
             let reloaded_overlay_tasks = target.overlay_script_tasks();
-            let post_sync_skip = {
-                let known: Vec<&dyn Task> = reloaded_tasks
+            let post_sync_skip = validate_reloaded_selection(
+                reloaded_tasks
                     .iter()
                     .chain(&reloaded_overlay_tasks)
-                    .map(Box::as_ref)
-                    .collect();
-                accepted_exclusions
-                    .into_iter()
-                    .filter(|selector| {
-                        known.iter().any(|task| {
-                            task.visibility().is_visible() && task.selector() == selector
-                        })
-                    })
-                    .collect::<Vec<_>>()
-            };
+                    .map(Box::as_ref),
+                &accepted_inclusions,
+                accepted_exclusions,
+            )?;
             let mut reloaded = filter_owned_tasks(
                 reloaded_tasks,
                 reloaded_overlay_tasks,
-                &opts.filters.only,
+                &accepted_inclusions,
                 &post_sync_skip,
                 opts.with_deps,
                 log,
@@ -128,6 +125,26 @@ pub fn run(
             Ok(reloaded)
         },
     )
+}
+
+fn validate_reloaded_selection<'a>(
+    tasks: impl Iterator<Item = &'a dyn Task>,
+    inclusions: &[String],
+    mut exclusions: Vec<String>,
+) -> Result<Vec<String>> {
+    let known_selectors: HashSet<&str> = tasks
+        .filter(|task| task.visibility().is_visible())
+        .map(Task::selector)
+        .collect();
+    // A retired selector could now match another task's display name.
+    for selector in inclusions {
+        anyhow::ensure!(
+            known_selectors.contains(selector.as_str()),
+            "--only task '{selector}' is no longer available after repository sync"
+        );
+    }
+    exclusions.retain(|selector| known_selectors.contains(selector.as_str()));
+    Ok(exclusions)
 }
 
 fn is_repository_only_selected(opts: &UpdateOpts, repository_only: &UpdateRepository) -> bool {

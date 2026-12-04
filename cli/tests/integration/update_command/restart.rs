@@ -89,6 +89,15 @@ fn check_reloaded_script_selection(retire_selected: bool) {
 
 #[test]
 fn reloaded_overlay_update_keeps_a_validated_exclusion_when_its_script_is_retired() {
+    check_reloaded_exclusion(false);
+}
+
+#[test]
+fn repository_reload_honors_skip_when_an_included_script_is_retired() {
+    check_reloaded_exclusion(true);
+}
+
+fn check_reloaded_exclusion(also_include_retired: bool) {
     let fixture = tempfile::tempdir().unwrap();
     let root = fixture.path().join("main");
     let overlay = fixture.path().join("overlay");
@@ -156,7 +165,11 @@ fn reloaded_overlay_update_keeps_a_validated_exclusion_when_its_script_is_retire
         &home,
         Some(&overlay),
         "update",
-        "repository,launcher",
+        if also_include_retired {
+            "repository,launcher,script-retire-fixture"
+        } else {
+            "repository,launcher"
+        },
         true,
     )
     .args(["--skip", "script-retire-fixture"])

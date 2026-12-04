@@ -1,5 +1,55 @@
 use super::*;
 
+#[cfg(unix)]
+#[test]
+fn repository_only_warns_when_sync_retires_a_managed_symlink_source() {
+    use std::os::unix::fs::symlink;
+
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("main");
+    let home = fixture.path().join("home");
+    let publisher = fixture.path().join("publisher");
+    std::fs::create_dir(&home).unwrap();
+    common::setup_minimal_repo(&root);
+    std::fs::create_dir(root.join("symlinks/retired")).unwrap();
+    let source = "symlinks/retired/settings";
+    std::fs::write(root.join(source), "managed settings").unwrap();
+    std::fs::write(
+        root.join("conf/symlinks.toml"),
+        "[base]\nsymlinks = [{ source = 'retired/*', target = '.config/*' }]\n",
+    )
+    .unwrap();
+    // Repository recovery can read symlink declarations even when another section is invalid.
+    std::fs::write(root.join("conf/packages.toml"), "[broken").unwrap();
+    std::fs::create_dir(home.join(".config")).unwrap();
+    let link = home.join(".config/settings");
+    symlink(root.join(source), &link).unwrap();
+    initialize_local_remote(fixture.path(), &root, "origin");
+    git(fixture.path(), &["clone", "origin", "publisher"]);
+    git(&publisher, &["rm", source]);
+    std::fs::write(publisher.join("conf/symlinks.toml"), "").unwrap();
+    git(&publisher, &["commit", "-am", "retire managed source"]);
+    git(&publisher, &["push"]);
+
+    let run = || common::isolated_cli_command(&root, &home, None, "update", "repository", true);
+    let preview = run().arg("--dry-run").output().unwrap();
+    assert!(preview.status.success(), "{preview:?}");
+    assert!(!common::combined_output(&preview).contains("points to a missing source"));
+    assert!(link.exists());
+
+    let output = run().output().unwrap();
+    let text = common::combined_output(&output);
+    assert!(output.status.success(), "{text}");
+    assert!(text.contains("points to a missing source"), "{text}");
+    assert!(text.contains(".config/settings"), "{text}");
+    assert_eq!(
+        git(&root, &["rev-parse", "HEAD"]),
+        git(&publisher, &["rev-parse", "HEAD"])
+    );
+    assert_eq!(std::fs::read_link(&link).unwrap(), root.join(source));
+    assert!(!link.exists());
+}
+
 #[test]
 fn partial_repository_refresh_can_retry_with_fresh_configuration() {
     check_partial_repository_refresh(false);

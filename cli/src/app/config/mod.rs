@@ -192,6 +192,14 @@ impl<'a> SectionLoader<'a> {
         Ok(T::merge(main, overlay, self.platform))
     }
 
+    fn symlinks(&self) -> Result<(Vec<symlinks::Symlink>, Vec<symlinks::Symlink>)> {
+        self.collect_views(
+            symlinks::SYMLINKS_TOML,
+            symlinks::decode,
+            symlinks::set_origin,
+        )
+    }
+
     /// Decode once and derive active and validation views with identical origins.
     fn collect_views<T: Clone + merge::OverlayEntry>(
         &self,
@@ -331,6 +339,17 @@ macro_rules! define_config {
 config_section_inventory!(define_config);
 
 impl Config {
+    /// Load only the active symlink declarations for pre-sync link diagnostics.
+    pub(crate) fn load_symlinks(
+        root: &Path,
+        profile: &profiles::Profile,
+        platform: Platform,
+        overlay: Option<&Path>,
+    ) -> Result<Vec<symlinks::Symlink>> {
+        let (active, _) = SectionLoader::new(root, overlay, profile, platform).symlinks()?;
+        Ok(active)
+    }
+
     /// Load all configuration for the given profile from the conf/ directory,
     /// optionally merging additional configuration from an overlay repository.
     ///
@@ -349,11 +368,7 @@ impl Config {
 
         // Collect each section with its overlay in one call; validation lists
         // retain inactive categories and their source roots.
-        let (symlinks, validation_symlinks) = sections.collect_views(
-            symlinks::SYMLINKS_TOML,
-            symlinks::decode,
-            symlinks::set_origin,
-        )?;
+        let (symlinks, validation_symlinks) = sections.symlinks()?;
         let (chmod, validation_chmod) =
             sections.collect_views(chmod::CHMOD_TOML, chmod::decode, |_, _| {})?;
         let (main_registry, overlay_registry) =

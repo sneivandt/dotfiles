@@ -105,18 +105,18 @@ pub fn run(
             let reloaded_tasks =
                 target.update_tasks_for_run(&reload_signal, ApmPackageMode::UpdatePins);
             let reloaded_overlay_tasks = target.overlay_script_tasks();
-            let post_sync_skip = validate_reloaded_selection(
+            let (post_sync_only, post_sync_skip) = reloaded_selection(
                 reloaded_tasks
                     .iter()
                     .chain(&reloaded_overlay_tasks)
                     .map(Box::as_ref),
-                &accepted_inclusions,
+                accepted_inclusions,
                 accepted_exclusions,
             )?;
             let mut reloaded = filter_owned_tasks(
                 reloaded_tasks,
                 reloaded_overlay_tasks,
-                &accepted_inclusions,
+                &post_sync_only,
                 &post_sync_skip,
                 opts.with_deps,
                 log,
@@ -127,24 +127,25 @@ pub fn run(
     )
 }
 
-fn validate_reloaded_selection<'a>(
+fn reloaded_selection<'a>(
     tasks: impl Iterator<Item = &'a dyn Task>,
-    inclusions: &[String],
+    mut inclusions: Vec<String>,
     mut exclusions: Vec<String>,
-) -> Result<Vec<String>> {
+) -> Result<(Vec<String>, Vec<String>)> {
     let known_selectors: HashSet<&str> = tasks
         .filter(|task| task.visibility().is_visible())
         .map(Task::selector)
         .collect();
     // A retired selector could now match another task's display name.
-    for selector in inclusions {
+    for selector in &inclusions {
         anyhow::ensure!(
-            known_selectors.contains(selector.as_str()),
+            known_selectors.contains(selector.as_str()) || exclusions.contains(selector),
             "--only task '{selector}' is no longer available after repository sync"
         );
     }
+    inclusions.retain(|selector| known_selectors.contains(selector.as_str()));
     exclusions.retain(|selector| known_selectors.contains(selector.as_str()));
-    Ok(exclusions)
+    Ok((inclusions, exclusions))
 }
 
 fn is_repository_only_selected(opts: &UpdateOpts, repository_only: &UpdateRepository) -> bool {

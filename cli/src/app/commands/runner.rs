@@ -1,5 +1,6 @@
 //! Command startup composition and task-set construction.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -8,8 +9,11 @@ use anyhow::Result;
 use crate::app::config::Config;
 use crate::app::config::profiles;
 use crate::app::config::store::ConfigStore;
+use crate::domains::files::config::symlinks::Symlink;
 use crate::domains::overlay::resolution::{self as overlay_resolution, OverlaySource};
-use crate::domains::repository::update::{CheckoutSnapshot, ensure_recovery_clear};
+use crate::domains::repository::update::{
+    CheckoutSnapshot, UpdateRepository, ensure_recovery_clear,
+};
 use crate::engine::{Context, Task, TaskId};
 use crate::infra::ConfigHandle;
 use crate::infra::logging::{Log, LogEvent, Logger};
@@ -182,7 +186,7 @@ pub(super) struct ReloadTarget<'a> {
 
 impl ReloadTarget<'_> {
     pub(super) fn warn_missing_managed_sources(&self) {
-        warn_missing_managed_sources(self.ctx, self.log, self.store);
+        warn_missing_managed_sources(self.ctx, self.log, self.store.symlinks.get());
     }
 
     /// Re-read configuration from the synced checkouts, preserving the resolved profile.
@@ -329,7 +333,7 @@ impl CommandRunner {
         runtime: &RuntimePolicy<'_>,
         log: &Arc<Logger>,
         token: &crate::engine::CancellationToken,
-        task: &dyn Task,
+        task: &UpdateRepository,
         startup: CommandStartup,
     ) -> Result<()> {
         let platform = Platform::detect();
@@ -339,10 +343,20 @@ impl CommandRunner {
             run_lock: _run_lock,
             profile: _,
         } = startup;
-        // Repository-only startup does not load aggregate configuration.
         let overlay = overlay.map(|selection| save_explicit_overlay(&root, selection, log));
         let ctx = Self::context(runtime, log, token, root, overlay, platform)?;
-        RunCoordinator::new(&ctx, log).execute(ExecutionPlan::single([task]))
+        // Read before syncing so retired glob matches and declarations remain available.
+        let symlinks = if ctx.dry_run() {
+            Vec::new()
+        } else {
+            repository_symlinks(runtime, &ctx, log)
+        };
+        let tasks: [&dyn Task; 1] = [task];
+        let result = RunCoordinator::new(&ctx, log).execute(ExecutionPlan::single(tasks));
+        if task.was_updated() {
+            warn_missing_managed_sources(&ctx, log, &symlinks);
+        }
+        result
     }
 
     fn context(
@@ -451,16 +465,47 @@ impl CommandRunner {
     }
 }
 
-fn warn_missing_managed_sources(ctx: &Context, log: &Logger, store: &ConfigStore) {
-    let resources = crate::domains::files::symlinks::build_resources(ctx, store.symlinks.get());
-    for resource in resources {
+fn repository_symlinks(runtime: &RuntimePolicy<'_>, ctx: &Context, log: &Logger) -> Vec<Symlink> {
+    let selected = profiles::resolve_read_only(
+        runtime.global.profile.as_deref(),
+        ctx.root(),
+        ctx.platform(),
+        runtime.env.as_ref(),
+    );
+    // Without a resolved profile, inspect each profile's declarations for links
+    // already present in the home. Repository recovery never requires a profile.
+    let profiles = selected.map_or_else(
+        |_| {
+            profiles::available()
+                .iter()
+                .filter_map(|profile| profiles::resolve(profile.name, ctx.platform()).ok())
+                .collect()
+        },
+        |profile| vec![profile],
+    );
+    let mut links = Vec::new();
+    for profile in profiles {
+        match Config::load_symlinks(ctx.root(), &profile, ctx.platform(), ctx.overlay()) {
+            Ok(entries) => links.extend(entries),
+            Err(error) => log.debug(format!(
+                "could not read pre-sync symlink declarations: {error:#}"
+            )),
+        }
+    }
+    links
+}
+
+fn warn_missing_managed_sources(ctx: &Context, log: &Logger, symlinks: &[Symlink]) {
+    let resources = crate::domains::files::symlinks::build_resources(ctx, symlinks);
+    let mut warned = HashSet::new();
+    for resource in &resources {
         match resource.has_missing_managed_source() {
-            Ok(true) => log.warn(format!(
+            Ok(true) if warned.insert((&resource.target, &resource.source)) => log.warn(format!(
                 "managed link {} still points to a missing source {}; use the checkout's pre-update revision to recover it",
                 resource.target.display(),
                 resource.source.display(),
             )),
-            Ok(false) => {}
+            Ok(_) => {}
             Err(error) => log.debug(format!(
                 "could not check {} for a retired source: {error:#}",
                 resource.target.display(),

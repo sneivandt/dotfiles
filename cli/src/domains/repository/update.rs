@@ -102,6 +102,10 @@ impl UpdateRepository {
             result_display: TaskResultDisplay::Standard,
         }
     }
+
+    pub(crate) fn was_updated(&self) -> bool {
+        self.repo_updated.was_updated()
+    }
 }
 
 impl Task for UpdateRepository {

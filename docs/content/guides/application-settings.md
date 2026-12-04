@@ -79,9 +79,10 @@ run `git config --show-origin --get <key>` inside the affected repository to
 see whether an included file or repository-local value is overriding the shared
 default.
 
-`git delete-merged` uses `git branch -d` on local branches merged into `HEAD`,
-not `origin/HEAD`. It skips branches checked out in any worktree and the names
-`main`, `master`, `dev`, and `develop`. Tags are not candidates.
+`git delete-merged` uses `git branch -d` on local branches merged into `HEAD`.
+It skips branches checked out in any worktree, the branch named by
+`origin/HEAD` when present, and the names `main`, `master`, `dev`, and
+`develop`. Tags are not candidates.
 
 On Windows, the `base` profile leaves Git's editor choice to your environment,
 while `desktop` adds `config/git/windows-desktop` to select VS Code Insiders.
@@ -104,8 +105,9 @@ rebase, [branch cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlink
 prunes local branches merged into `origin/HEAD` using `git branch -d`. It
 preserves the current branch, the default branch, `main`, `master`, `dev`,
 `develop`, and any branch checked out in a worktree. It never touches remote
-branches, skips silently if `origin/HEAD` is absent or after an amend, and
-leaves every branch alone if Git cannot finish listing branches or worktrees.
+branches and skips silently if `origin/HEAD` is absent or after an amend.
+Both manual and automatic cleanup stop before deleting any branches if Git
+reports an error reading `origin/HEAD` or listing branches or worktrees.
 
 The [push-protection hook](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/pre-push)
 guards `main`, `master`, `develop`, and the push remote's default branch. You

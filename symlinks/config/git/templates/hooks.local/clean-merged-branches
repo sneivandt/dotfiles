@@ -2,12 +2,6 @@
 set -eu
 
 strict=0
-default_branch=""
-origin_head=$(git symbolic-ref --quiet refs/remotes/origin/HEAD || true)
-case "$origin_head" in
-  refs/remotes/origin/*) default_branch=${origin_head#refs/remotes/origin/} ;;
-esac
-
 if [ "${1:-}" = "--merged" ]; then
   [ "$#" -eq 2 ] || {
     printf 'Usage: clean-merged-branches [--merged <ref>]\n' >&2
@@ -15,16 +9,28 @@ if [ "${1:-}" = "--merged" ]; then
   }
   merged_ref=$2
   strict=1
-elif [ "$#" -eq 0 ]; then
-  # A repository need not have an origin or its default-branch symref.
+elif [ "$#" -ne 0 ]; then
+  printf 'Usage: clean-merged-branches [--merged <ref>]\n' >&2
+  exit 2
+fi
+
+# Git exits 1 when there is no symbolic ref. Any other failure leaves the
+# default branch unknown, so stop before enumerating or deleting branches.
+origin_head=$(git symbolic-ref --quiet refs/remotes/origin/HEAD) || {
+  status=$?
+  [ "$status" -eq 1 ] || exit "$status"
+}
+default_branch=""
+case "$origin_head" in
+  refs/remotes/origin/*) default_branch=${origin_head#refs/remotes/origin/} ;;
+esac
+
+if [ "$strict" -eq 0 ]; then
   [ -n "$default_branch" ] || exit 0
   merged_ref=$origin_head
   if ! git rev-parse --verify --quiet "${merged_ref}^{commit}" >/dev/null; then
     exit 0
   fi
-else
-  printf 'Usage: clean-merged-branches [--merged <ref>]\n' >&2
-  exit 2
 fi
 
 current_branch=$(git branch --show-current 2>/dev/null || true)

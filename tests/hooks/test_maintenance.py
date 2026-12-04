@@ -262,6 +262,25 @@ class GitTemplatesTests(unittest.TestCase):
         branches = self.git("for-each-ref", "--format=%(refname)", "refs/heads/")
         self.assertEqual(branches.splitlines(), ["refs/heads/main", "refs/heads/trunk"])
 
+    def test_manual_cleanup_preserves_branches_when_origin_head_is_corrupt(self):
+        self.git("config", "include.path", str(ROOT / "symlinks/config/git/aliases"))
+        self.git("remote", "add", "origin", str(self.root / "remote"))
+        self.git("update-ref", "refs/remotes/origin/trunk", "HEAD")
+        self.git("branch", "--track", "trunk", "origin/trunk")
+        self.git("branch", "merged-feature")
+        (self.repo / ".git/refs/remotes/origin/HEAD").write_text("invalid ref\n")
+
+        result = subprocess.run(
+            ["git", "delete-merged"], cwd=self.repo, env=self.env, capture_output=True, text=True
+        )
+
+        branches = self.git("for-each-ref", "--format=%(refname)", "refs/heads/")
+        self.assertEqual(
+            branches.splitlines(),
+            ["refs/heads/main", "refs/heads/merged-feature", "refs/heads/trunk"],
+        )
+        self.assertNotEqual(result.returncode, 0)
+
 
 class CleanupTests(unittest.TestCase):
     def test_retention_for_files_links_and_directories(self):

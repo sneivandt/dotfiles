@@ -249,6 +249,19 @@ class GitTemplatesTests(unittest.TestCase):
         self.assertEqual(self.git("branch", "--list", "topic"), "topic")
         self.assertNotEqual(result.returncode, 0)
 
+    def test_manual_cleanup_preserves_origin_default_branch(self):
+        self.git("config", "include.path", str(ROOT / "symlinks/config/git/aliases"))
+        self.git("remote", "add", "origin", str(self.root / "remote"))
+        self.git("update-ref", "refs/remotes/origin/trunk", "HEAD")
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+        self.git("branch", "--track", "trunk", "origin/trunk")
+        self.git("branch", "merged-feature")
+
+        self.git("delete-merged")
+
+        branches = self.git("for-each-ref", "--format=%(refname)", "refs/heads/")
+        self.assertEqual(branches.splitlines(), ["refs/heads/main", "refs/heads/trunk"])
+
 
 class CleanupTests(unittest.TestCase):
     def test_retention_for_files_links_and_directories(self):

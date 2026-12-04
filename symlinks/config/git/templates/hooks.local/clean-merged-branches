@@ -3,6 +3,11 @@ set -eu
 
 strict=0
 default_branch=""
+origin_head=$(git symbolic-ref --quiet refs/remotes/origin/HEAD || true)
+case "$origin_head" in
+  refs/remotes/origin/*) default_branch=${origin_head#refs/remotes/origin/} ;;
+esac
+
 if [ "${1:-}" = "--merged" ]; then
   [ "$#" -eq 2 ] || {
     printf 'Usage: clean-merged-branches [--merged <ref>]\n' >&2
@@ -11,14 +16,9 @@ if [ "${1:-}" = "--merged" ]; then
   merged_ref=$2
   strict=1
 elif [ "$#" -eq 0 ]; then
-  if ! merged_ref=$(git symbolic-ref --quiet refs/remotes/origin/HEAD); then
-    # A repository need not have an origin or its default-branch symref.
-    exit 0
-  fi
-  case "$merged_ref" in
-    refs/remotes/origin/*) default_branch=${merged_ref#refs/remotes/origin/} ;;
-    *) exit 0 ;;
-  esac
+  # A repository need not have an origin or its default-branch symref.
+  [ -n "$default_branch" ] || exit 0
+  merged_ref=$origin_head
   if ! git rev-parse --verify --quiet "${merged_ref}^{commit}" >/dev/null; then
     exit 0
   fi

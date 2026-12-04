@@ -542,13 +542,13 @@ class WrapperBootstrapTests(unittest.TestCase):
                 '  */releases/latest) printf \'{"tag_name":"v9.9.9"}\\n\' ;;\n'
                 "  */checksums.sha256)\n"
                 '    dl=$(cat "$DOTFILES_ROOT/download-path")\n'
-                '    sum=$(sha256sum "$dl" | awk \'{print $1}\')\n'
+                "    sum=$(sha256sum \"$dl\" | awk '{print $1}')\n"
                 '    printf \'%s  dotfiles-linux-x86_64\\n\' "$sum" > "$out"\n'
                 "    ;;\n"
                 "  */dotfiles-linux-x86_64)\n"
                 '    printf \'#!/bin/sh\\nprintf "dotfiles v9.9.9\\\\n"\\n\' > "$out"\n'
                 '    printf \'%s\\n\' "$out" > "$DOTFILES_ROOT/download-path"\n'
-                '    printf \'#!/bin/sh\\nexit 0\\n\' > "$DOTFILES_ROOT/bin/dotfiles"\n'
+                "    printf '#!/bin/sh\\nexit 0\\n' > \"$DOTFILES_ROOT/bin/dotfiles\"\n"
                 '    chmod +x "$DOTFILES_ROOT/bin/dotfiles"\n'
                 "    ;;\n"
                 "  *) exit 1 ;;\n"

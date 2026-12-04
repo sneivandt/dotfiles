@@ -102,9 +102,7 @@ class AllowlistTests(unittest.TestCase):
             (fixture / "emails.txt").write_text(
                 f"alice@test.local token = {token}\n", encoding="utf-8"
             )
-            self.assertEqual(
-                run(["git", "add", "emails.txt"], cwd=fixture, env=env).returncode, 0
-            )
+            self.assertEqual(run(["git", "add", "emails.txt"], cwd=fixture, env=env).returncode, 0)
             res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
             self.assertNotEqual(
                 res.returncode, 0, "Test email allowlist hid a token on the same line"

@@ -634,10 +634,7 @@ class StagedGuardTests(unittest.TestCase):
             )
             write_executable(
                 mock_bin / "shellcheck",
-                "#!/bin/sh\n"
-                "set -eu\n"
-                'printf "shellcheck\\n" >> "$HOOK_INPUT_LOG"\n'
-                "exit 0\n",
+                '#!/bin/sh\nset -eu\nprintf "shellcheck\\n" >> "$HOOK_INPUT_LOG"\nexit 0\n',
             )
             log_file = fixture / "checks.log"
             env = init_fixture_repository(repo)

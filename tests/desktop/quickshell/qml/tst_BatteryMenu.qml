@@ -35,10 +35,6 @@ Item {
             verify(Quickshell.testMode === true, "Run with -import tests/qml/mocks; live Quickshell services are forbidden.");
         }
 
-        function cleanup() {
-            UPower.devices.values = [];
-        }
-
         function test_discharging_charging_and_low_battery_states() {
             const menu = createTemporaryObject(batteryMenuComponent, parent);
             verify(menu !== null);
@@ -110,9 +106,10 @@ Item {
                 'import QtQml; QtObject { property bool ready: true; property bool isLaptopBattery: true; property bool healthSupported: true; property real healthPercentage: 87.4 }',
                 parent
             );
-            UPower.devices.values = [mouseBattery, unreadyBattery, physicalBattery];
 
-            const menu = createTemporaryObject(batteryMenuComponent, parent);
+            const menu = createTemporaryObject(batteryMenuComponent, parent, {
+                devices: [mouseBattery, unreadyBattery, physicalBattery]
+            });
             verify(menu !== null);
             menu.battery.healthSupported = false;
             menu.battery.healthPercentage = 0;

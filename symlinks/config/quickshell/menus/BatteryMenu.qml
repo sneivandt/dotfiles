@@ -10,7 +10,7 @@ ShellPopup {
     id: root
 
     required property var battery
-    property var devices: UPower.devices ? UPower.devices.values : []
+    property var devices: []
     panelWidth: 304
     readonly property bool available: Boolean(battery && battery.ready)
     readonly property real charge: available ? battery.percentage : -1

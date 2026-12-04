@@ -339,7 +339,7 @@ class GateTests(unittest.TestCase):
         doc = (
             "matrix: [\n"
             "  [a, b],\n"
-            '  ["c ]", \'d\'\'s [\'], # nested comment\n'
+            "  [\"c ]\", 'd''s ['], # nested comment\n"
             "  {k: [1, 2]}\n"
             "]\n"
             "mapping: {\n"

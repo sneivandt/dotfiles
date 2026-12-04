@@ -293,9 +293,7 @@ class NetworkTests(unittest.TestCase):
             network.key_value_records("missing-separator\n")
 
         run.side_effect = [
-            subprocess.CompletedProcess(
-                [], 0, "Pinned\\:Profile:saved-uuid:802-11-wireless\n", ""
-            ),
+            subprocess.CompletedProcess([], 0, "Pinned\\:Profile:saved-uuid:802-11-wireless\n", ""),
             subprocess.CompletedProcess(
                 [],
                 0,

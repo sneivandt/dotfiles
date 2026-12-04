@@ -39,13 +39,16 @@ do
 
     target=$1
     case "$target" in
+      \~/*)
+        exec "$browser" "${HOME:-'~'}/${target#'~/'}"
+        ;;
       http://*|https://*)
         exec "$browser" --app="$target"
         ;;
       *:*)
         exec "$browser" "$target"
         ;;
-      /*|./*|../*|~/*|-*)
+      /*|./*|../*|-*)
         exec "$browser" "$target"
         ;;
       *.*)

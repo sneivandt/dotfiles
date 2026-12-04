@@ -491,6 +491,17 @@ class LauncherTests(ScriptFixture):
                     "choose-browser.sh", [target], "chromium", ["chromium", f"--app={url}"]
                 )
 
+    def test_browser_resolves_quoted_home_relative_path(self):
+        filename = "report with spaces.html"
+        (self.work / filename).write_text("fixture", encoding="utf-8")
+
+        self.assert_launch(
+            "choose-browser.sh",
+            [f"~/{filename}"],
+            "chromium",
+            ["chromium", f"{self.env['HOME']}/{filename}"],
+        )
+
     def test_browser_existing_relative_files_are_not_hostnames(self):
         with tempfile.TemporaryDirectory() as directory:
             for target in (

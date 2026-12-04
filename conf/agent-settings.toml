@@ -44,17 +44,21 @@ showCustom = true
 approval_policy = "on-request"
 approvals_reviewer = "auto_review"
 default_permissions = ":workspace"
+sandbox_mode = "workspace-write"
 
 # Memory generation and use
 features.memories = true
 memories.generate_memories = true
 memories.use_memories = true
 
-# Model and tool defaults
+# Model, feature, and tool defaults
 model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
+personality = "pragmatic"
+service_tier = "default"
 web_search = "live"
 file_opener = "vscode-insiders"
+features.js_repl = false
 
 # Keep the default exclusions when passing environment variables to tools.
 shell_environment_policy.ignore_default_excludes = false
@@ -76,6 +80,22 @@ notifications-sound = "none"
 followUpQueueMode = "steer"
 show-context-window-usage = true
 ambient-suggestions-enabled = false
+conversationDetailMode = "STEPS_COMMANDS"
+appearanceTheme = "dark"
+appearanceDarkCodeThemeId = "tokyo-night"
+
+[base.codex.desktop.appearanceDarkChromeTheme]
+accent = "#3d59a1"
+accentSource = "custom"
+contrast = 60
+ink = "#a9b1d6"
+opaqueWindows = false
+surface = "#1a1b26"
+
+[base.codex.desktop.appearanceDarkChromeTheme.semanticColors]
+diffAdded = "#449dab"
+diffRemoved = "#914c54"
+skill = "#9d7cd8"
 
 [desktop.copilot]
 # Keep CLI sessions connected to the editor and review edit diffs there.

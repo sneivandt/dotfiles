@@ -9,7 +9,22 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 # Inline links/images only; unrelated external URLs remain out of scope.
-LINK = re.compile(r"\]\(\s*(?:<([^>\n]*)>|((?:\\.|[^\s()\\]|\([^()]*\))+))")
+LINK = re.compile(
+    r"""
+    \]\( [ \t]* (?:\n[ \t]*)?
+    (?: <([^>\n]*)> | ((?!<)(?:\\.|[^\s()\\]|\([^()\n]*\))+) )
+    (?:
+        (?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)
+        (?:
+            "(?:\\(?:.|(?=\n))|[^"\\\n]|\n(?![ \t]*\n))*"
+          | '(?:\\(?:.|(?=\n))|[^'\\\n]|\n(?![ \t]*\n))*'
+          | \((?:\\(?:.|(?=\n))|[^()\\\n]|\n(?![ \t]*\n))*\)
+        )
+    )?
+    [ \t]* (?:\n[ \t]*)? \)
+    """,
+    re.VERBOSE,
+)
 
 
 def repository_destination(root, target):

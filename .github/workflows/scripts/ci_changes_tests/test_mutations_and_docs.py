@@ -404,6 +404,33 @@ class DocLinksTests(unittest.TestCase):
     def setUp(self):
         self.doc_links = runpy.run_path(str(SCRIPTS / "check-doc-links.py"))
 
+    def test_only_complete_links_are_checked(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            (repo / "guide.md").write_text(
+                "[Unfinished](draft.md\n\n"
+                "[Unfinished angle destination](<draft with spaces.md>\n\n"
+                "[Unfinished title](draft.md \"draft title\"\n\n"
+                "[Broken](missing.md)\n"
+                "[Broken with double-quoted title](double.md \"title\")\n"
+                "[Broken with single-quoted title](single.md 'title')\n"
+                "[Broken with parenthesized title](parenthesized.md (title))\n"
+                "[Broken angle destination](<missing with spaces.md> \"title\")\n"
+                "[Broken with multiline title](multiline.md\n \"one \\\"quote\\\"\n two\"\n)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                self.doc_links["check"](repo),
+                [
+                    "guide.md: broken link -> missing.md",
+                    "guide.md: broken link -> double.md",
+                    "guide.md: broken link -> single.md",
+                    "guide.md: broken link -> parenthesized.md",
+                    "guide.md: broken link -> missing with spaces.md",
+                    "guide.md: broken link -> multiline.md",
+                ],
+            )
+
     def test_heading_links_ignore_trailing_whitespace(self):
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary)

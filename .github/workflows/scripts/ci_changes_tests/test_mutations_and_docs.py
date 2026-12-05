@@ -404,6 +404,22 @@ class DocLinksTests(unittest.TestCase):
     def setUp(self):
         self.doc_links = runpy.run_path(str(SCRIPTS / "check-doc-links.py"))
 
+    def test_heading_links_respect_code_fence_boundaries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            (repo / "target.md").write_text(
+                "```markdown\n```not a closing fence\n# Example Heading\n```\n\n# Real Heading\n",
+                encoding="utf-8",
+            )
+            (repo / "guide.md").write_text(
+                "[Valid link](target.md#real-heading)\n[Broken link](target.md#example-heading)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                self.doc_links["check"](repo),
+                ["guide.md: broken anchor -> target.md#example-heading"],
+            )
+
     def test_ignores_code_blocks_and_inline_code_spans_and_rejects_root_escape(self):
         with tempfile.TemporaryDirectory() as temporary:
             parent = Path(temporary)

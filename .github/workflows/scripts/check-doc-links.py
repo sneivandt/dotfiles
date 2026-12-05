@@ -62,18 +62,9 @@ def markdown_files(root):
 def markdown_anchors(text):
     anchors = set()
     seen = {}
-    fence = None
-    for line in text.splitlines():
-        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
-        if marker:
-            value = marker[1]
-            if fence is None:
-                fence = value
-            elif value[0] == fence[0] and len(value) >= len(fence):
-                fence = None
-            continue
+    for line in strip_fenced_code(text).splitlines():
         heading = re.match(r"^#{1,6}\s+(.+)", line)
-        if fence is not None or heading is None:
+        if heading is None:
             continue
         slug = re.sub(r"\s+#+\s*$", "", heading[1]).lower()
         slug = re.sub(r"<[^>]*>", "", slug)
@@ -128,8 +119,8 @@ def _strip_inline_code_spans(text):
     return "".join(out)
 
 
-def strip_markdown_code(text):
-    """Remove fenced code blocks and inline code spans while preserving line numbers."""
+def strip_fenced_code(text):
+    """Remove fenced code blocks while preserving line numbers."""
     lines = text.splitlines(keepends=True)
     unfenced = []
     fence = None
@@ -148,10 +139,14 @@ def strip_markdown_code(text):
             if close and close[1][0] == fence[0] and len(close[1]) >= len(fence):
                 fence = None
             unfenced.append(newline)
+    return "".join(unfenced)
 
+
+def strip_markdown_code(text):
+    """Remove fenced code blocks and inline code spans while preserving line numbers."""
     # Limit inline code span matching to individual paragraphs so an unclosed
     # backtick cannot mask real links in later paragraphs.
-    parts = re.split(r"(\r?\n[ \t]*\r?\n)", "".join(unfenced))
+    parts = re.split(r"(\r?\n[ \t]*\r?\n)", strip_fenced_code(text))
     return "".join(
         part if idx % 2 == 1 else _strip_inline_code_spans(part) for idx, part in enumerate(parts)
     )

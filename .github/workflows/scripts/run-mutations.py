@@ -70,10 +70,6 @@ LINUX_EXCLUSIONS = (
     *(("--exclude", path) for path in NATIVE_MODULES),
     (
         "--exclude-re",
-        r"^src/infra/fs/mod\.rs:[0-9]+:[0-9]+: replace (!= with ==|& with [|^]) in is_dir_like$",
-    ),
-    (
-        "--exclude-re",
         r"^src/infra/fs/copy\.rs:.*\b(verify_link_creation_access|is_windows_reparse_link|preserve_link_attributes)\b",
     ),
     (
@@ -161,10 +157,6 @@ LINUX_EXCLUSIONS = (
     (
         "--exclude-re",
         r"^src/domains/system/resources/systemd_unit/offline\.rs:[0-9]+:[0-9]+: replace match guard error\.kind\(\) == std::io::ErrorKind::NotFound with true in SystemdUnitResource::reconcile_user_links$",
-    ),
-    (
-        "--exclude-re",
-        r"^src/domains/ai/resources/agent_settings\.rs:[0-9]+:[0-9]+: replace match guard metadata\.is_symlink\(\) with true in <impl Resource for AgentSettingResource>::apply$",
     ),
     (
         "--exclude-re",

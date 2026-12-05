@@ -14,6 +14,12 @@ fn stream_columns(stream: &impl std::os::fd::AsFd) -> Option<usize> {
     (size.ws_row > 0 && size.ws_col > 0).then_some(usize::from(size.ws_col))
 }
 
+#[cfg(any(windows, test))]
+fn window_columns(left: i16, right: i16) -> Option<usize> {
+    let width = i32::from(right) - i32::from(left) + 1;
+    usize::try_from(width).ok().filter(|&cols| cols > 0)
+}
+
 #[cfg(windows)]
 #[expect(
     unsafe_code,
@@ -28,8 +34,7 @@ fn stream_columns_windows(stream: &impl std::os::windows::io::AsRawHandle) -> Op
     if unsafe { GetConsoleScreenBufferInfo(stream.as_raw_handle(), &raw mut info) } == 0 {
         return None;
     }
-    let width = i32::from(info.srWindow.Right) - i32::from(info.srWindow.Left) + 1;
-    usize::try_from(width).ok().filter(|&cols| cols > 0)
+    window_columns(info.srWindow.Left, info.srWindow.Right)
 }
 
 #[cfg(windows)]
@@ -67,7 +72,16 @@ pub(crate) fn enable_console_ansi() {
 
 #[cfg(test)]
 mod tests {
-    use super::stream_columns;
+    use super::{stream_columns, window_columns};
+
+    #[test]
+    fn window_columns_computes_inclusive_positive_width() {
+        assert_eq!(window_columns(0, 79), Some(80));
+        assert_eq!(window_columns(10, 89), Some(80));
+        assert_eq!(window_columns(10, 10), Some(1));
+        assert_eq!(window_columns(10, 9), None);
+        assert_eq!(window_columns(10, 5), None);
+    }
 
     #[test]
     fn redirected_streams_do_not_report_a_console_width() {

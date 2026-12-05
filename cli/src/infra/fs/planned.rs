@@ -163,6 +163,29 @@ impl PlannedDirectory {
     }
 }
 
+#[cfg(any(windows, test))]
+const fn is_case_sensitive_dir_flags(flags: u32) -> bool {
+    flags & 1 != 0 // FILE_CS_FLAG_CASE_SENSITIVE_DIR
+}
+
+#[cfg(any(windows, test))]
+fn is_case_sensitivity_unsupported(raw_os_error: Option<i32>) -> bool {
+    const ERROR_INVALID_FUNCTION: u32 = 1;
+    const ERROR_NOT_SUPPORTED: u32 = 50;
+    const ERROR_INVALID_PARAMETER: u32 = 87;
+    #[cfg(windows)]
+    const _: () = {
+        use windows_sys::Win32::Foundation as win;
+        assert!(ERROR_INVALID_FUNCTION == win::ERROR_INVALID_FUNCTION);
+        assert!(ERROR_NOT_SUPPORTED == win::ERROR_NOT_SUPPORTED);
+        assert!(ERROR_INVALID_PARAMETER == win::ERROR_INVALID_PARAMETER);
+    };
+    matches!(
+        raw_os_error.and_then(|code| u32::try_from(code).ok()),
+        Some(ERROR_INVALID_FUNCTION | ERROR_INVALID_PARAMETER | ERROR_NOT_SUPPORTED)
+    )
+}
+
 #[cfg(windows)]
 #[expect(
     unsafe_code,
@@ -171,12 +194,9 @@ impl PlannedDirectory {
 fn directory_case_sensitive(path: &Path) -> Result<bool> {
     use anyhow::Context as _;
     use std::os::windows::{fs::OpenOptionsExt as _, io::AsRawHandle as _};
-    use windows_sys::Win32::{
-        Foundation::{ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED},
-        Storage::FileSystem::{
-            FILE_CASE_SENSITIVE_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES,
-            FileCaseSensitiveInfo, GetFileInformationByHandleEx,
-        },
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_CASE_SENSITIVE_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES,
+        FileCaseSensitiveInfo, GetFileInformationByHandleEx,
     };
     let directory = std::fs::File::options()
         .access_mode(FILE_READ_ATTRIBUTES)
@@ -194,17 +214,14 @@ fn directory_case_sensitive(path: &Path) -> Result<bool> {
         )
     };
     if success != 0 {
-        return Ok(info.Flags & 1 != 0); // FILE_CS_FLAG_CASE_SENSITIVE_DIR
+        return Ok(is_case_sensitive_dir_flags(info.Flags));
     }
     let error = std::io::Error::last_os_error();
-    match error
-        .raw_os_error()
-        .and_then(|code| u32::try_from(code).ok())
-    {
+    if is_case_sensitivity_unsupported(error.raw_os_error()) {
         // Volumes/versions without per-directory case sensitivity.
-        Some(ERROR_INVALID_FUNCTION | ERROR_INVALID_PARAMETER | ERROR_NOT_SUPPORTED) => Ok(false),
-        _ => Err(error).with_context(|| format!("checking case sensitivity of {}", path.display())),
+        return Ok(false);
     }
+    Err(error).with_context(|| format!("checking case sensitivity of {}", path.display()))
 }
 
 #[cfg(windows)]
@@ -343,5 +360,20 @@ mod tests {
                 .is_within_alias_with(&parent, |_| Ok(false), |_, _| anyhow::bail!("cmp failed"))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn case_sensitive_dir_flags_and_unsupported_errors_are_classified() {
+        assert!(!is_case_sensitive_dir_flags(0));
+        assert!(!is_case_sensitive_dir_flags(2));
+        assert!(is_case_sensitive_dir_flags(1));
+        assert!(is_case_sensitive_dir_flags(3));
+
+        assert!(is_case_sensitivity_unsupported(Some(1)));
+        assert!(is_case_sensitivity_unsupported(Some(50)));
+        assert!(is_case_sensitivity_unsupported(Some(87)));
+        assert!(!is_case_sensitivity_unsupported(Some(5)));
+        assert!(!is_case_sensitivity_unsupported(Some(-1)));
+        assert!(!is_case_sensitivity_unsupported(None));
     }
 }

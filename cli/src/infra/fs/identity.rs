@@ -166,11 +166,18 @@ pub(crate) fn link_points_to_source(target: &Path, existing: &Path, source: &Pat
     Ok(route == spelled_route(&declared)? || route == spelled_route(&configured)?)
 }
 
+#[cfg(any(windows, test))]
+const fn is_reparse_point_attrs(file_attributes: u32) -> bool {
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    file_attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
 #[cfg(windows)]
 fn is_windows_reparse_point(metadata: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt as _;
     use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
-    metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    const _: () = assert!(FILE_ATTRIBUTE_REPARSE_POINT == 0x400);
+    is_reparse_point_attrs(metadata.file_attributes())
 }
 
 /// Compare locations without following the final entry.
@@ -208,6 +215,14 @@ mod tests {
         );
         assert!(trailing_wide_entry_name(&to_wide(r"\\?\C:\")).is_err());
         assert!(trailing_wide_entry_name(&[]).is_err());
+    }
+
+    #[test]
+    fn is_reparse_point_attrs_checks_reparse_flag_bit() {
+        assert!(!is_reparse_point_attrs(0));
+        assert!(!is_reparse_point_attrs(0x10));
+        assert!(is_reparse_point_attrs(0x400));
+        assert!(is_reparse_point_attrs(0x410));
     }
 
     #[test]

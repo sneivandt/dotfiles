@@ -387,11 +387,7 @@ fn symlink_points_to(link: &Path, expected: &Path) -> bool {
     let Ok(actual) = std::fs::read_link(link) else {
         return false;
     };
-    let resolved = if actual.is_absolute() {
-        actual
-    } else {
-        link.parent().unwrap_or_else(|| Path::new(".")).join(actual)
-    };
+    let resolved = link.parent().unwrap_or_else(|| Path::new(".")).join(actual);
     resolved
         .canonicalize()
         .ok()

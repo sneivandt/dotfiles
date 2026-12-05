@@ -1,0 +1,9 @@
+{
+  "DefaultBrowserSettingEnabled": false,
+  "DefaultGeolocationSetting": 2,
+  "DefaultNotificationsSetting": 2,
+  "DnsOverHttpsMode": "automatic",
+  "PromotionsEnabled": false,
+  "ShoppingListEnabled": false,
+  "UrlKeyedAnonymizedDataCollectionEnabled": false
+}

@@ -1,0 +1,8 @@
+{
+  "BackgroundModeEnabled": false,
+  "BlockThirdPartyCookies": true,
+  "BookmarkBarEnabled": false,
+  "HttpsOnlyMode": "force_balanced_enabled",
+  "MetricsReportingEnabled": false,
+  "RestoreOnStartup": 1
+}

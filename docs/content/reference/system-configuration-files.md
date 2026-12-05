@@ -1,6 +1,6 @@
 ---
 title: System configuration files
-description: Merge TOML, INI, and PAM fragments into administrator-owned Linux files below /etc while preserving unrelated settings and file ownership.
+description: Merge TOML, JSON, INI, and PAM fragments into administrator-owned Linux files below /etc while preserving unrelated settings and file ownership.
 ---
 
 # System configuration files
@@ -22,7 +22,7 @@ determines which keys or rules the fragment owns.
 ## What it does
 
 On Linux outside CI, merges declared `system/` fragments into files under `/etc`.
-TOML, INI, and PAM follow different ownership rules, so review the
+TOML, JSON, INI, and PAM follow different ownership rules, so review the
 [configuration format](#configuration) before editing fragments.
 
 Malformed or non-regular destinations fail, and missing PAM service files are never
@@ -67,13 +67,16 @@ cannot be a parent directory of another active destination even across repositor
 | Strategy | What the fragment manages |
 |---|---|
 | `toml` | Keys, recursively merging tables |
+| `json` | Keys, recursively merging objects while replacing arrays as a whole |
 | `ini` | Assigned keys and bare flags within sections, including Pacman options |
 | `pam` | Updates existing module rules in place or appends new rules to their stack |
 | `create-only` | Installs exact text at a missing path; accepts identical files and refuses to replace different ones |
 
 Unrelated settings stay intact. TOML merges preserve comments and formatting around
-existing keys, though managed values and newly added keys may reformat. Both TOML and
-INI fragments are validated even when the destination does not exist yet.
+existing keys, though managed values and newly added keys may reformat. JSON
+fragments and destinations must contain a top-level object without duplicate keys;
+merged JSON is written pretty-printed with unmanaged keys preserved. TOML, JSON,
+and INI fragments are validated even when the destination does not exist yet.
 INI fragments cannot assign conflicting values to the same key in one section
 (identical repeated assignments are permitted). Keys and section names must be
 non-empty, section headers need matching non-nested brackets, and bare flags such as

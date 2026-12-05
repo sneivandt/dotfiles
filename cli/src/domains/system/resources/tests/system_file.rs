@@ -89,6 +89,8 @@ fn debug_format_and_non_create_only_invalid_installation_state() {
 mod assessment;
 #[path = "system_file_ini.rs"]
 mod ini;
+#[path = "system_file_json.rs"]
+mod json;
 #[path = "system_file_pam.rs"]
 mod pam;
 #[cfg(unix)]

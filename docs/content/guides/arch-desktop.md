@@ -211,6 +211,15 @@ its own styling independently.
 loads the Lua modules in `hypr/conf/`. Stick to that Lua format rather than
 pasting plain `hyprland.conf` snippets.
 
+Chromium policies are managed separately as administrator-owned JSON fragments
+under
+[system/chromium/policies/](https://github.com/sneivandt/dotfiles/tree/main/system/chromium/policies/),
+with mandatory policies in `managed/dotfiles.json` and overridable defaults in
+`recommended/dotfiles.json`. The
+[System configuration files](../reference/system-configuration-files.md) task
+merges them into `/etc/chromium/policies/`; changes apply on the next Chromium
+restart or when you select **Reload policies** on `chrome://policy`.
+
 ## Reloading changes
 
 Quickshell watches its linked sources and reloads automatically when you save,

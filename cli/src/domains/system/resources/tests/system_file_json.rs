@@ -1,0 +1,166 @@
+use super::*;
+
+#[test]
+fn json_merge_merges_objects_recursively_and_preserves_unmanaged_keys() {
+    let original = "{\n\
+        \"Unmanaged\": \"keep\",\n\
+        \"Managed\": false,\n\
+        \"Nested\": {\n\
+            \"Keep\": 1,\n\
+            \"Override\": \"old\"\n\
+        }\n\
+    }\n";
+    let fragment = "{\n\
+        \"Managed\": true,\n\
+        \"Added\": [1, 2],\n\
+        \"Nested\": {\n\
+            \"Override\": \"new\",\n\
+            \"Extra\": true\n\
+        }\n\
+    }\n";
+    let merged = merge_json(original, fragment).unwrap();
+    assert!(merged.ends_with('\n'));
+    let parsed = parse_json(&merged, false).unwrap();
+    assert_eq!(parsed["Unmanaged"], serde_json::json!("keep"));
+    assert_eq!(parsed["Managed"], serde_json::json!(true));
+    assert_eq!(parsed["Added"], serde_json::json!([1, 2]));
+    assert_eq!(parsed["Nested"]["Keep"], serde_json::json!(1));
+    assert_eq!(parsed["Nested"]["Override"], serde_json::json!("new"));
+    assert_eq!(parsed["Nested"]["Extra"], serde_json::json!(true));
+    assert!(contains_json(&merged, fragment).unwrap());
+    assert_eq!(merge_json(&merged, fragment).unwrap(), merged);
+}
+
+#[test]
+fn json_convergence_owns_arrays_as_a_whole_and_accepts_empty_current() {
+    let fragment = r#"{
+        "Enabled": true,
+        "Rules": [{ "name": "a" }, { "name": "b" }]
+    }"#;
+    let fresh = merge_json("   \n", fragment).unwrap();
+    assert!(contains_json(&fresh, fragment).unwrap());
+
+    let current = r#"{
+        "Enabled": true,
+        "Sibling": "kept",
+        "Rules": [{ "name": "a" }, { "name": "b" }]
+    }"#;
+    assert!(contains_json(current, fragment).unwrap());
+
+    for changed in [
+        r#"{ "Enabled": true, "Rules": [{ "name": "a", "extra": 1 }, { "name": "b" }] }"#,
+        r#"{ "Enabled": true, "Rules": [{ "name": "b" }, { "name": "a" }] }"#,
+        r#"{ "Enabled": true, "Rules": [{ "name": "a" }] }"#,
+        r#"{ "Enabled": "true", "Rules": [{ "name": "a" }, { "name": "b" }] }"#,
+    ] {
+        assert!(!contains_json(changed, fragment).unwrap(), "{changed}");
+    }
+
+    let replaced = merge_json(
+        r#"{ "Nested": "scalar", "Keep": 1 }"#,
+        r#"{ "Nested": { "k": true } }"#,
+    )
+    .unwrap();
+    let parsed = parse_json(&replaced, false).unwrap();
+    assert_eq!(parsed["Keep"], serde_json::json!(1));
+    assert_eq!(parsed["Nested"], serde_json::json!({ "k": true }));
+}
+
+#[test]
+fn json_validation_rejects_malformed_empty_non_object_and_duplicate_keys() {
+    for invalid in [
+        "",
+        "   \n",
+        "[]",
+        "true",
+        "\"text\"",
+        "{broken",
+        "{} trailing",
+        r#"{ "a": 1, "a": 2 }"#,
+        r#"{ "nested": { "k": 1, "k": 1 } }"#,
+        r#"{ "items": [{ "k": 1, "k": 2 }] }"#,
+    ] {
+        assert!(
+            validate_fragment(MergeStrategy::Json, invalid).is_err(),
+            "fragment should fail: {invalid}"
+        );
+    }
+
+    for invalid_target in ["[]", "{broken", "{} trailing", r#"{ "a": 1, "a": 2 }"#] {
+        assert!(
+            contains_json(invalid_target, r#"{ "a": 1 }"#).is_err(),
+            "target should fail contains: {invalid_target}"
+        );
+        assert!(
+            merge_json(invalid_target, r#"{ "a": 1 }"#).is_err(),
+            "target should fail merge: {invalid_target}"
+        );
+    }
+}
+
+#[test]
+fn json_resource_assesses_missing_matching_and_invalid_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    let source_dir = dir.path().join("system/chromium/policies/managed");
+    fs::create_dir_all(&source_dir).unwrap();
+    let fragment = "{\n  \"PromotionsEnabled\": false\n}\n";
+    fs::write(source_dir.join("dotfiles.json"), fragment).unwrap();
+    let target = dir.path().join("etc-dotfiles.json");
+    let res = fixture_resource(
+        entry(
+            dir.path(),
+            &target,
+            "chromium/policies/managed/dotfiles.json",
+            MergeStrategy::Json,
+        ),
+        Arc::new(MockExecutor::new()),
+    );
+
+    assert!(matches!(
+        res.installation_state().unwrap(),
+        ResourceState::Missing
+    ));
+
+    fs::write(
+        &target,
+        "{\n  \"PromotionsEnabled\": false,\n  \"AdminOnly\": true\n}\n",
+    )
+    .unwrap();
+    assert!(matches!(
+        res.installation_state().unwrap(),
+        ResourceState::Correct
+    ));
+
+    fs::write(&target, "[]\n").unwrap();
+    assert!(matches!(
+        res.installation_state().unwrap(),
+        ResourceState::Invalid { .. }
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn private_json_preparation_merges_and_detects_convergence() {
+    let fixture = PrivateStage::new("target");
+    let original = "{\n  \"Unmanaged\": \"keep\",\n  \"Nested\": {\n    \"Sibling\": 7,\n    \"Managed\": false\n  }\n}\n";
+    let fragment = "{\n  \"Nested\": {\n    \"Managed\": true\n  }\n}\n";
+    fixture.write_target(original);
+
+    assert_eq!(fixture.prepare(fragment, "json").unwrap(), "prepared");
+    let staged = fixture.staged_contents("input");
+    assert!(contains_json(&staged, fragment).unwrap(), "{staged}");
+    let parsed = parse_json(&staged, false).unwrap();
+    assert_eq!(parsed["Unmanaged"], serde_json::json!("keep"));
+    assert_eq!(parsed["Nested"]["Sibling"], serde_json::json!(7));
+    assert_eq!(parsed["Nested"]["Managed"], serde_json::json!(true));
+    assert_eq!(fixture.staged_contents("original"), original);
+    assert_eq!(fixture.target_contents(), original);
+
+    fs::rename(fixture.stage.join("input"), &fixture.target).unwrap();
+    fs::remove_file(fixture.stage.join("original")).unwrap();
+    assert_eq!(
+        fixture.prepare(fragment, "json").unwrap(),
+        "already-correct"
+    );
+    assert!(fixture.stage_is_empty());
+}

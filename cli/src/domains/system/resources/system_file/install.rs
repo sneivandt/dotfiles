@@ -187,6 +187,7 @@ fn prepare_contents(
     }
     let merge = match merge {
         "toml" => MergeStrategy::Toml,
+        "json" => MergeStrategy::Json,
         "ini" => MergeStrategy::Ini,
         "pam" => MergeStrategy::Pam,
         "create-only" => MergeStrategy::CreateOnly,

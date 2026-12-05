@@ -2,6 +2,7 @@
 
 mod install;
 mod merge_ini;
+mod merge_json;
 mod merge_pam;
 mod merge_toml;
 
@@ -17,6 +18,9 @@ use merge_ini::contains_ini;
 use merge_ini::ini_line_key;
 use merge_ini::ini_settings;
 use merge_ini::merge_ini;
+use merge_json::contains_json;
+use merge_json::merge_json;
+use merge_json::parse_json;
 use merge_pam::merge_pam;
 #[cfg(test)]
 use merge_pam::pam_rule_identity;
@@ -181,6 +185,7 @@ impl SystemFileResource {
     fn desired_content(&self, current: &str, fragment: &str) -> anyhow::Result<String> {
         match self.entry.merge {
             MergeStrategy::Toml => merge_toml(current, fragment),
+            MergeStrategy::Json => merge_json(current, fragment),
             MergeStrategy::Ini => merge_ini(current, fragment),
             MergeStrategy::Pam => merge_pam(current, fragment),
             MergeStrategy::CreateOnly => Ok(fragment.to_owned()),
@@ -190,6 +195,7 @@ impl SystemFileResource {
     fn content_is_correct(&self, current: &str, fragment: &str) -> anyhow::Result<bool> {
         match self.entry.merge {
             MergeStrategy::Toml => contains_toml(current, fragment),
+            MergeStrategy::Json => contains_json(current, fragment),
             MergeStrategy::Ini => contains_ini(current, fragment),
             MergeStrategy::Pam => Ok(merge_pam(current, fragment)? == current),
             MergeStrategy::CreateOnly => Ok(current == fragment),
@@ -292,12 +298,7 @@ impl Resource for SystemFileResource {
                     .arg(&target)
                     .arg(dunce::canonicalize(self.entry.source_path())?)
                     .arg(&self.target_root)
-                    .arg(match self.entry.merge {
-                        MergeStrategy::Toml => "toml",
-                        MergeStrategy::Ini => "ini",
-                        MergeStrategy::Pam => "pam",
-                        MergeStrategy::CreateOnly => "create-only",
-                    })
+                    .arg(self.entry.merge.as_str())
                     .arg(crate::infra::fs::content_hash(fragment.as_bytes()))
                     .redact_arguments()
                     .output_log(OutputLog::Omit),
@@ -335,6 +336,7 @@ fn permission_denied(error: &anyhow::Error) -> bool {
 pub(crate) fn validate_fragment(merge: MergeStrategy, fragment: &str) -> anyhow::Result<()> {
     match merge {
         MergeStrategy::Toml => parse_toml(fragment).map(drop),
+        MergeStrategy::Json => parse_json(fragment, false).map(drop),
         MergeStrategy::Ini => ini_settings(fragment, true).map(drop),
         MergeStrategy::Pam => validate_pam_rules(fragment),
         MergeStrategy::CreateOnly => Ok(()),

@@ -14,6 +14,8 @@ use crate::infra::config::config_section;
 pub enum MergeStrategy {
     /// Recursively merge a TOML table, preserving unmanaged keys.
     Toml,
+    /// Recursively merge a JSON object, preserving unmanaged keys.
+    Json,
     /// Merge INI keys by section, preserving unmanaged keys and sections.
     Ini,
     /// Insert PAM module rules at the end of their matching facility stacks.
@@ -28,6 +30,7 @@ impl MergeStrategy {
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Toml => "toml",
+            Self::Json => "json",
             Self::Ini => "ini",
             Self::Pam => "pam",
             Self::CreateOnly => "create-only",

@@ -17,7 +17,7 @@ and [system_file/install.rs](../../../cli/src/domains/system/resources/system_fi
 
 - Sources are relative to the declaring repo's `system/` directory; targets must
   be absolute paths below `/etc`. Entries do not probe package state.
-- Merge strategies (`toml`, `ini`, `pam`, `create-only`) all preserve unrelated
+- Merge strategies (`toml`, `json`, `ini`, `pam`, `create-only`) all preserve unrelated
   target content. Refuse malformed content, non-regular targets, differing
   `create-only` targets, missing PAM service files, and PAM fragments whose
   facilities do not exist.

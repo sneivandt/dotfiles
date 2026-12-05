@@ -69,13 +69,13 @@ fn run_calls_daemon_reload_before_enabling_unit() {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     let task = systemd_task("dunst.service", UnitScope::User, true);
-    let mut seq = mockall::Sequence::new();
+    let mut seq = crate::infra::exec::mock::Sequence::new();
     let mut mock = MockExecutor::new();
     let installed = Arc::new(AtomicBool::new(false));
     let observed = Arc::clone(&installed);
     mock.expect_which()
         .once()
-        .with(mockall::predicate::eq("systemctl"))
+        .with(crate::infra::exec::mock::eq("systemctl"))
         .returning(move |_| observed.load(Ordering::SeqCst));
     for (cmd, result) in [
         (user_manager_probe(), ExecResult::success("")),
@@ -92,7 +92,7 @@ fn run_calls_daemon_reload_before_enabling_unit() {
         mock.expect_execute()
             .once()
             .in_sequence(&mut seq)
-            .with(mockall::predicate::eq(cmd))
+            .with(crate::infra::exec::mock::eq(cmd))
             .return_once(|_| Ok(result));
     }
     let ctx = context(mock);
@@ -302,7 +302,7 @@ fn user_manager_absence_diagnostics_are_recognized_in_the_c_locale() {
         let mut mock = MockExecutor::new();
         mock.expect_execute()
             .once()
-            .with(mockall::predicate::eq(user_manager_probe()))
+            .with(crate::infra::exec::mock::eq(user_manager_probe()))
             .returning(move |_| Ok(ExecResult::failure("", error, Some(1))));
         let task = systemd_task("fixture.service", UnitScope::User, true);
         assert!(!user_manager_available(&context(mock), task.config.get()).unwrap());

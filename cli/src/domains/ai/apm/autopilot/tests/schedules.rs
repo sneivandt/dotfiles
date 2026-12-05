@@ -202,26 +202,11 @@ fn readable_workflow_sources_use_one_process_per_snapshot_or_fixup() {
 
 #[test]
 fn local_source_cron_schedules_converge_with_stale_lock_entries() {
-    use WorkflowStep::{InvalidRepair, Repair, Snapshot};
+    use WorkflowStep::{Repair, Snapshot};
     let Some(fixture) = LocalCron::new() else {
         return;
     };
-    let ctx = fixture.context(
-        true,
-        &[
-            Snapshot,
-            Repair,
-            Snapshot,
-            Repair,
-            Snapshot,
-            Repair,
-            Snapshot,
-            Snapshot,
-            InvalidRepair,
-            Snapshot,
-            Repair,
-        ],
-    );
+    let ctx = fixture.context(true, &[Snapshot, Repair, Snapshot, Repair]);
     let id = "apm--_local--fixture--review";
     let before = super::super::snapshot_desired_apm_workflow_ids(&ctx);
     assert_eq!(before, DesiredApmWorkflows::Known(id_set(&[])));
@@ -241,6 +226,17 @@ fn local_source_cron_schedules_converge_with_stale_lock_entries() {
         initial,
         "repeat fixup must preserve next_run_at"
     );
+}
+
+#[test]
+fn local_source_cron_schedule_update_invalidates_next_run_at() {
+    use WorkflowStep::{Repair, Snapshot};
+    let Some(fixture) = LocalCron::converged() else {
+        return;
+    };
+    let initial = fixture.row();
+    let ctx = fixture.context(true, &[Snapshot, Repair, Snapshot]);
+    let id = "apm--_local--fixture--review";
 
     write_local_cron_prompt(&fixture.prompt, Some("45 18 * * 1-5"));
     let before_change = super::super::snapshot_desired_apm_workflow_ids(&ctx);
@@ -256,15 +252,34 @@ fn local_source_cron_schedules_converge_with_stale_lock_entries() {
         changed[4], initial[4],
         "changed cron must invalidate the old next run"
     );
+}
+
+#[test]
+fn local_source_invalid_cron_rolls_back_all_writes() {
+    use WorkflowStep::{InvalidRepair, Snapshot};
+    let Some(fixture) = LocalCron::converged() else {
+        return;
+    };
+    let before_db = std::fs::read(&fixture.db).unwrap();
+    let ctx = fixture.context(true, &[Snapshot, InvalidRepair]);
 
     write_local_cron_prompt(&fixture.prompt, Some("99 18 * * 1-5"));
     let before_invalid = super::super::snapshot_desired_apm_workflow_ids(&ctx);
     assert!(super::super::apply_workflow_autopilot_fixup(&ctx, &before_invalid).is_err());
     assert_eq!(
-        fixture.row(),
-        changed,
+        std::fs::read(&fixture.db).unwrap(),
+        before_db,
         "invalid cron must roll back all writes"
     );
+}
+
+#[test]
+fn local_source_cron_removal_clears_schedule_and_next_run() {
+    use WorkflowStep::{Repair, Snapshot};
+    let Some(fixture) = LocalCron::converged() else {
+        return;
+    };
+    let ctx = fixture.context(true, &[Snapshot, Repair]);
 
     write_local_cron_prompt(&fixture.prompt, None);
     let before_removal = super::super::snapshot_desired_apm_workflow_ids(&ctx);

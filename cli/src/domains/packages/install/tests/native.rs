@@ -275,7 +275,7 @@ fn interrupted_package_install_with_unavailable_custom_package_reports_failed_co
         std::fs::write(recipe.join("PKGBUILD"), "pkgname=local-tool\n").unwrap();
 
         let mut mock = MockExecutor::new();
-        let mut sequence = mockall::Sequence::new();
+        let mut sequence = crate::infra::exec::mock::Sequence::new();
         mock.expect_execute()
             .once()
             .in_sequence(&mut sequence)

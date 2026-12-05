@@ -190,7 +190,7 @@ fn run_warns_when_python_missing_for_autopilot_fixup() {
         expect_python3(&mut run.mock, 2, false);
         run.mock
             .expect_which()
-            .with(mockall::predicate::eq("python"))
+            .with(crate::infra::exec::mock::eq("python"))
             .times(2)
             .returning(|_| false);
 

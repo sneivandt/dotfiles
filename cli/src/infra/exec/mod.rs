@@ -12,12 +12,17 @@ use std::time::{Duration, Instant};
 
 use crate::infra::cancellation::CancellationToken;
 
+#[cfg(test)]
+pub(crate) mod mock;
 mod output;
 #[cfg(unix)]
 mod pipe;
 mod process;
 #[cfg(any(windows, test))]
 pub(crate) mod windows;
+
+#[cfg(test)]
+pub(crate) use mock::MockExecutor;
 
 use output::{failure_output, failure_summary, log_command_output};
 #[cfg(any(
@@ -833,7 +838,6 @@ fn join_reader(
 }
 
 /// Trait for executing system commands, enabling test injection.
-#[cfg_attr(test, mockall::automock)]
 pub trait Executor: fmt::Debug + Send + Sync {
     /// Execute one typed command request.
     ///

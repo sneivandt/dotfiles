@@ -10,7 +10,7 @@ fn cancelled_winget_task_preserves_completed_and_initially_current_counts() {
     ]);
     let mut mock = MockExecutor::new();
     mock.expect_which().return_const(true);
-    let mut sequence = mockall::Sequence::new();
+    let mut sequence = crate::infra::exec::mock::Sequence::new();
     mock.expect_execute()
         .once()
         .in_sequence(&mut sequence)
@@ -21,12 +21,12 @@ fn cancelled_winget_task_preserves_completed_and_initially_current_counts() {
     mock.expect_execute()
         .once()
         .in_sequence(&mut sequence)
-        .with(mockall::predicate::eq(winget_install("First.App")))
+        .with(crate::infra::exec::mock::eq(winget_install("First.App")))
         .returning(|_| Ok(ExecResult::success("installed")));
     mock.expect_execute()
         .once()
         .in_sequence(&mut sequence)
-        .with(mockall::predicate::eq(winget_install("Second.App")))
+        .with(crate::infra::exec::mock::eq(winget_install("Second.App")))
         .returning(|_| {
             Err(ExecError::Cancelled {
                 command: "winget install".into(),
@@ -63,10 +63,10 @@ fn winget_install_matches_ascii_case_and_installs_only_missing_configured_ids() 
         ),
     ] {
         let mut mock = MockExecutor::new();
-        let mut sequence = mockall::Sequence::new();
+        let mut sequence = crate::infra::exec::mock::Sequence::new();
         mock.expect_which()
             .once()
-            .with(mockall::predicate::eq("winget"))
+            .with(crate::infra::exec::mock::eq("winget"))
             .return_const(true);
         mock.expect_execute()
             .once()
@@ -81,7 +81,7 @@ fn winget_install_matches_ascii_case_and_installs_only_missing_configured_ids() 
         mock.expect_execute()
             .once()
             .in_sequence(&mut sequence)
-            .with(mockall::predicate::eq(winget_install("äpp.ToOl")))
+            .with(crate::infra::exec::mock::eq(winget_install("äpp.ToOl")))
             .return_once(|_| Ok(install_result));
         let ctx = make_package_context("fixture-repository".into(), None, Os::Windows, false, mock);
         // ASCII case changes don't make Git missing; ä and Ä are distinct.

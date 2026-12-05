@@ -13,6 +13,9 @@ publish = false
 [[bin]]
 name = "dotfiles"
 path = "src/main.rs"
+# `src/main.rs` is a thin entry-point wrapper with no `#[test]` items; skip
+# building a duplicate `dotfiles` unit-test binary during `cargo test`.
+test = false
 
 [dependencies]
 anyhow = "1"
@@ -39,7 +42,6 @@ unicode-width = "0.2"
 toml_edit = "0.25"
 
 [dev-dependencies]
-mockall = "0.15"
 tempfile = "3"
 # tests/domain_boundaries.rs parses src/ as a syntax tree instead of scanning it
 # as text. `span-locations` is what makes line numbers available outside a

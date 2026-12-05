@@ -55,12 +55,12 @@ fn manager_context(
     let mut mock = MockExecutor::new();
     mock.expect_which()
         .once()
-        .with(mockall::predicate::eq("systemctl"))
+        .with(crate::infra::exec::mock::eq("systemctl"))
         .return_const(available);
     if let Some((cmd, result)) = probe {
         mock.expect_execute()
             .once()
-            .with(mockall::predicate::eq(cmd))
+            .with(crate::infra::exec::mock::eq(cmd))
             .return_once(|_| result);
     }
     make_context("/fixture".into(), None, platform, Arc::new(mock))

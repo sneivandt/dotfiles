@@ -49,7 +49,7 @@ impl ShellCase {
         std::fs::create_dir_all(script.parent().unwrap()).expect("create scripts dir");
         std::fs::write(&script, "#!/bin/sh\n").expect("write script");
         let mut mock = MockExecutor::new();
-        let mut seq = mockall::Sequence::new();
+        let mut seq = crate::infra::exec::mock::Sequence::new();
         for (flag, result) in steps {
             let root = overlay.path().to_owned();
             let mut args = vec![script.clone().into_os_string()];

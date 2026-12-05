@@ -110,7 +110,7 @@ fn install_paru_reports_change_and_cleans_its_fixture_build_directory() {
         .returning(|_| Ok(ExecResult::success("base-devel 1.0\n")));
     mock.expect_which_path()
         .once()
-        .with(mockall::predicate::eq("paru"))
+        .with(crate::infra::exec::mock::eq("paru"))
         .returning(|_| anyhow::bail!("paru not found on PATH"));
     expect_paru_build_prerequisites(&mut mock);
     let build_dir = expect_paru_clone(&mut mock, fixture.path());
@@ -312,7 +312,7 @@ fn is_makepkg(build_dir: Arc<OnceLock<PathBuf>>) -> impl Fn(&CommandSpec) -> boo
 fn expect_missing_paru_path(mock: &mut MockExecutor, times: usize) {
     mock.expect_which_path()
         .times(times)
-        .with(mockall::predicate::eq("paru"))
+        .with(crate::infra::exec::mock::eq("paru"))
         .returning(|_| anyhow::bail!("paru not found on PATH"));
 }
 
@@ -389,7 +389,7 @@ fn paru_health_marks_path_executable_without_target_package_broken() {
     expect_missing_paru_package(&mut mock, 1);
     mock.expect_which_path()
         .once()
-        .with(mockall::predicate::eq("paru"))
+        .with(crate::infra::exec::mock::eq("paru"))
         .returning(|_| Ok(PathBuf::from("/usr/local/bin/paru")));
 
     let health = check_paru_health(&mock).unwrap();
@@ -408,7 +408,7 @@ fn paru_prerequisites_reject_missing_cargo_with_arch_guidance() {
     expect_paru_native_build_tools(&mut mock);
     mock.expect_which_path()
         .once()
-        .with(mockall::predicate::eq("cargo"))
+        .with(crate::infra::exec::mock::eq("cargo"))
         .returning(|_| anyhow::bail!("cargo not found on PATH"));
 
     let ctx = make_package_context(PathBuf::from("/tmp"), None, Os::Linux, true, mock);
@@ -813,7 +813,7 @@ fn expect_paru_native_build_tools(mock: &mut MockExecutor) {
     for dependency in ["git", "makepkg", "sudo"] {
         mock.expect_which()
             .once()
-            .with(mockall::predicate::eq(dependency))
+            .with(crate::infra::exec::mock::eq(dependency))
             .returning(|_| true);
     }
 }
@@ -821,7 +821,7 @@ fn expect_paru_native_build_tools(mock: &mut MockExecutor) {
 fn expect_cargo_path(mock: &mut MockExecutor) {
     mock.expect_which_path()
         .once()
-        .with(mockall::predicate::eq("cargo"))
+        .with(crate::infra::exec::mock::eq("cargo"))
         .returning(|_| Ok(cargo_path()));
 }
 

@@ -250,13 +250,10 @@ fn interrupting_a_started_child_preserves_output_and_never_reports_an_exit_code(
 
 #[cfg(unix)]
 #[test]
-fn terminate_child_sends_sigterm_and_wait_escalates_to_sigkill_for_process_group() {
-    use nix::sys::signal::kill;
-    use nix::unistd::Pid;
-
+fn terminate_child_delivers_sigterm_and_reaps_cooperative_child() {
     let fixture = tempfile::tempdir().unwrap();
 
-    // 1. A cooperative child trapping SIGTERM exits promptly before the grace window.
+    // A cooperative child trapping SIGTERM exits promptly before the grace window.
     let term_marker = fixture.path().join("sigterm");
     let term_ready = fixture.path().join("sigterm-ready");
     let mut graceful_cmd = new_command("sh");
@@ -277,9 +274,24 @@ fn terminate_child_sends_sigterm_and_wait_escalates_to_sigkill_for_process_group
         std::thread::sleep(POLL_INTERVAL);
     }
     assert!(term_ready.exists(), "graceful fixture did not start");
+    assert_eq!(
+        process::TERMINATION_GRACE,
+        Duration::from_secs(2),
+        "production termination grace must remain 2 seconds"
+    );
     let started = Instant::now();
     terminate_child(&graceful);
     wait_after_terminate(&mut graceful);
+    #[cfg(any(
+        target_os = "android",
+        target_os = "freebsd",
+        target_os = "haiku",
+        target_os = "linux"
+    ))]
+    assert!(
+        child_exited_without_reaping(&graceful).is_err(),
+        "wait_after_terminate must reap the exited child"
+    );
     assert_eq!(
         std::fs::read_to_string(&term_marker).unwrap_or_default(),
         "got",
@@ -289,8 +301,17 @@ fn terminate_child_sends_sigterm_and_wait_escalates_to_sigkill_for_process_group
         started.elapsed() < process::TERMINATION_GRACE,
         "cooperative child should exit before the termination grace expires"
     );
+}
 
-    // 2. A stubborn child ignoring SIGTERM with a background descendant must
+#[cfg(unix)]
+#[test]
+fn wait_after_terminate_escalates_to_sigkill_for_process_group() {
+    use nix::sys::signal::kill;
+    use nix::unistd::Pid;
+
+    let fixture = tempfile::tempdir().unwrap();
+
+    // A stubborn child ignoring SIGTERM with a background descendant must
     // wait out the grace window and then have its entire process group SIGKILLed.
     let child_pid_file = fixture.path().join("descendant.pid");
     let survived_marker = fixture.path().join("survived");
@@ -321,12 +342,13 @@ fn terminate_child_sends_sigterm_and_wait_escalates_to_sigkill_for_process_group
         .trim()
         .parse()
         .expect("numeric descendant pid");
+    let grace = Duration::from_millis(150);
     let kill_started = Instant::now();
     terminate_child(&stubborn);
-    wait_after_terminate(&mut stubborn);
+    process::wait_after_terminate_with_grace(&mut stubborn, grace);
     assert!(
-        kill_started.elapsed() >= process::TERMINATION_GRACE,
-        "wait_after_terminate must wait through TERMINATION_GRACE before force-killing"
+        kill_started.elapsed() >= grace,
+        "wait_after_terminate_with_grace must wait through the grace window before force-killing"
     );
     assert!(
         !survived_marker.exists(),

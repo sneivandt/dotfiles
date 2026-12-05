@@ -247,7 +247,7 @@ fn failed_install_preserves_target_without_user_staging_and_can_be_retried() {
     #[cfg(unix)]
     fs::set_permissions(&target, fs::Permissions::from_mode(0o644)).unwrap();
     let mut executor = MockExecutor::new();
-    let mut sequence = mockall::Sequence::new();
+    let mut sequence = crate::infra::exec::mock::Sequence::new();
     for fail in [true, false] {
         let expected_target = crate::infra::fs::resolve_target_entry(&target).unwrap();
         let expected_fragment =

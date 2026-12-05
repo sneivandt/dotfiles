@@ -542,7 +542,7 @@ fn current_state_detects_wrong_file_inside_correct_directory() {
 #[cfg(unix)]
 #[test]
 fn recursive_modes_leave_ipc_endpoints_and_their_other_names_untouched() {
-    use nix::sys::stat::Mode;
+    use rustix::fs::{CWD, Mode, mkfifoat};
     use std::os::unix::fs::PermissionsExt as _;
 
     let fixture = tempfile::tempdir().unwrap();
@@ -553,7 +553,7 @@ fn recursive_modes_leave_ipc_endpoints_and_their_other_names_untouched() {
     std::fs::create_dir(&tree).unwrap();
     std::fs::write(&config, "custom").unwrap();
     std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
-    nix::unistd::mkfifo(&external, Mode::S_IRWXU).unwrap();
+    mkfifoat(CWD, &external, Mode::RWXU).unwrap();
     std::fs::hard_link(&external, &endpoint).unwrap();
     let bits = |path: &std::path::Path| path.metadata().unwrap().permissions().mode() & 0o777;
     let original_mode = bits(&external);

@@ -17,7 +17,8 @@ fn restart_child() {
     }
     #[cfg(unix)]
     if role == "signal" {
-        nix::sys::signal::raise(nix::sys::signal::Signal::SIGTERM).unwrap();
+        rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::TERM)
+            .unwrap();
         panic!("SIGTERM must terminate the replacement process");
     }
 
@@ -61,14 +62,15 @@ fn restart_child() {
             // Verify the test parent is still our parent before signaling
             // SIGINT; if a mutant caused the parent to exit early, our ppid
             // would belong to an ancestor subreaper (e.g., nextest/CI runner).
-            let ppid = nix::unistd::getppid();
+            let ppid = rustix::process::getppid().expect("expected non-init parent process");
             assert_eq!(
-                ppid.as_raw(),
+                ppid.as_raw_nonzero().get(),
                 expected_ppid,
                 "parent process exited early; refusing to signal reparented ancestor"
             );
-            nix::sys::signal::kill(ppid, nix::sys::signal::Signal::SIGINT).unwrap();
-            nix::sys::signal::raise(nix::sys::signal::Signal::SIGINT).unwrap();
+            rustix::process::kill_process(ppid, rustix::process::Signal::INT).unwrap();
+            rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::INT)
+                .unwrap();
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
             if index == 0 {
                 while !token.is_cancelled() {
@@ -129,7 +131,7 @@ fn restarted_process_exit_and_spawn_failure_finish_the_parent_run() {
         let mut cases = cases;
         cases.push((
             "parent-signal",
-            128 + nix::libc::SIGTERM,
+            128 + rustix::process::Signal::TERM.as_raw(),
             RunOutcome::Failed,
             Some("child process terminated by signal"),
         ));
@@ -245,7 +247,7 @@ fn child_exit_code_maps_unix_signals_to_128_plus_signal() {
         23
     );
 
-    let sigint = nix::libc::SIGINT;
+    let sigint = rustix::process::Signal::INT.as_raw();
     let sigint_code = child_exit_code(std::process::ExitStatus::from_raw(sigint));
     assert_eq!(sigint_code, 128 + sigint);
     assert_eq!(
@@ -253,7 +255,7 @@ fn child_exit_code_maps_unix_signals_to_128_plus_signal() {
         RunOutcome::Interrupted
     );
 
-    let sigterm = nix::libc::SIGTERM;
+    let sigterm = rustix::process::Signal::TERM.as_raw();
     let sigterm_code = child_exit_code(std::process::ExitStatus::from_raw(sigterm));
     assert_eq!(sigterm_code, 128 + sigterm);
     assert_eq!(RunOutcome::from_exit_code(sigterm_code), RunOutcome::Failed);

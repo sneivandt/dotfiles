@@ -28,6 +28,16 @@
 //! deployments, including any retained state after a partial failure. Workflows
 //! dropped from the manifest fall out of the lockfile and are intentionally left
 //! untouched rather than disabled.
+//!
+//! # Retirement criteria
+//!
+//! This compatibility adapter exists only while upstream APM resets managed
+//! Copilot App workflows to `interactive`/`enabled=0`, omits local custom cron
+//! schedules, leaves `next_run_at` unarmed, or leaves duplicate rows across
+//! reinstalls. Do not remove it on a version bump alone: inspect upstream APM
+//! and prove in isolated fixtures that native `apm install -g` preserves
+//! autopilot mode, enabled state, custom cron expressions, armed schedules,
+//! and duplicate-free workflow rows without touching foreign workflows.
 
 use std::collections::HashSet;
 
@@ -161,6 +171,12 @@ pub(super) fn apply_workflow_autopilot_fixup(
         }
     };
 
+    ctx.debug_fmt(|| {
+        format!(
+            "apm compatibility adapter [copilot-app-workflow]: reconciling {} managed workflow(s) in {db_str}",
+            ids.len()
+        )
+    });
     let result = run_workflow_script(ctx, python, &db_str, WORKFLOW_AUTOPILOT_SCRIPT, &ids)?;
     let execution = interpret_fixup_result(result, pre);
     let status = match &execution {

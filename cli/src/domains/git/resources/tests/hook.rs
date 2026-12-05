@@ -489,7 +489,7 @@ fn copied_hook_with_owner_execute_removed_runs_helpers_after_repair() {
             .status()
     };
     // Root may execute a file with any execute bit; ordinary owners cannot.
-    let mode = if nix::unistd::getuid().is_root() {
+    let mode = if rustix::process::getuid().is_root() {
         0o644
     } else {
         0o655

@@ -68,7 +68,6 @@ pub(super) fn contains_ini(current: &str, fragment: &str) -> anyhow::Result<bool
     }))
 }
 
-#[cfg(any(unix, test))]
 pub(super) fn merge_ini(current: &str, fragment: &str) -> anyhow::Result<String> {
     ini_settings(current, false)?;
     let newline = if current
@@ -112,12 +111,10 @@ fn ini_setting(line: &str) -> Option<(&str, Option<&str>)> {
     (line.split_whitespace().count() == 1).then_some((line, None))
 }
 
-#[cfg(any(unix, test))]
 pub(super) fn ini_line_key(line: &str) -> Option<&str> {
     ini_setting(line).map(|(key, _)| key)
 }
 
-#[cfg(any(unix, test))]
 fn ensure_ini_key(
     lines: &mut Vec<String>,
     section: &str,

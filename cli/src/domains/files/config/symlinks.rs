@@ -118,21 +118,44 @@ pub(crate) fn declaring_section(
     root: &Path,
     categories: &[crate::infra::config::category_matcher::Category],
 ) -> Result<Option<String>> {
+    find_declaring_section(entry, root, Some(categories))
+}
+
+/// Find the declaring section for a symlink across all categories, including inactive ones.
+pub(crate) fn declaring_section_any(entry: &Symlink, root: &Path) -> Result<Option<String>> {
+    find_declaring_section(entry, root, None)
+}
+
+fn find_declaring_section(
+    entry: &Symlink,
+    root: &Path,
+    categories: Option<&[crate::infra::config::category_matcher::Category]>,
+) -> Result<Option<String>> {
     use crate::infra::config::toml_loader::{ConfigDocument, read_config};
     let origin = entry.origin.as_deref().unwrap_or(root);
     let path = origin.join("conf").join(SYMLINKS_TOML);
     let content = read_config(&path, false)?;
     let sections = decode(&ConfigDocument::parse(&path, &content)?)?;
     for (name, mut items) in sections {
-        let selected = crate::infra::config::toml_loader::filter_by_categories(
-            vec![(name.clone(), vec![()])],
-            categories,
-        );
-        if selected.is_empty() {
-            continue;
+        if let Some(categories) = categories {
+            let selected = crate::infra::config::toml_loader::filter_by_categories(
+                vec![(name.clone(), vec![()])],
+                categories,
+            );
+            if selected.is_empty() {
+                continue;
+            }
         }
         set_origin(&mut items, origin);
-        if expand_glob_patterns(&items, root)?.iter().any(|item| {
+        let expanded = if categories.is_some() {
+            expand_glob_patterns(&items, root)?
+        } else {
+            let Ok(expanded) = expand_glob_patterns(&items, root) else {
+                continue;
+            };
+            expanded
+        };
+        if expanded.iter().any(|item| {
             item.source == entry.source && target_identity(item) == target_identity(entry)
         }) {
             return Ok(Some(name));

@@ -264,7 +264,7 @@ fn first_login_replays_the_overlay_and_extensions_recorded_in_its_marker() {
 #[test]
 fn non_interactive_login_shell_never_calls_an_authentication_prompt() {
     use std::os::unix::fs::PermissionsExt as _;
-    if nix::unistd::Uid::effective().is_root() {
+    if rustix::process::geteuid().is_root() {
         return;
     }
     let repo = common::IntegrationTestContext::new();

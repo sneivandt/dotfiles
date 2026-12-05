@@ -10,7 +10,7 @@ pub(super) fn inventory() -> CommandSpec {
 pub(super) fn pacman_uses_sudo() -> bool {
     #[cfg(unix)]
     {
-        !nix::unistd::Uid::effective().is_root()
+        !rustix::process::geteuid().is_root()
     }
     #[cfg(not(unix))]
     {

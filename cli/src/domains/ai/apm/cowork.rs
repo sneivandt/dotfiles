@@ -6,6 +6,14 @@
 //! Cowork directory without replacing that directory. New files take their
 //! install permissions from the source; later content updates keep destination
 //! access or refuse the replacement if it cannot be preserved.
+//!
+//! # Retirement criteria
+//!
+//! Remove this compatibility adapter only after inspecting upstream APM and
+//! proving in isolated platform fixtures that native `apm install -g` updates
+//! skills inside existing protected Cowork directories in place (without
+//! deleting the directory), preserves destination permissions, and tracks
+//! per-file ownership cleanly without clobbering unrelated user files.
 
 mod legacy_lock;
 mod ownership;
@@ -75,6 +83,13 @@ pub(super) fn reconcile_cowork_skills(ctx: &Context) -> Result<bool> {
     let (source, target) = cowork_skill_paths(ctx)?;
     reject_destination_link(&target)?;
     let desired = desired_cowork_skill_names(ctx.home())?;
+    ctx.debug_fmt(|| {
+        format!(
+            "apm compatibility adapter [copilot-cowork]: reconciling {} skill(s) into {}",
+            desired.len(),
+            target.display()
+        )
+    });
     validate_selected_links(&source, &target, &desired)?;
     let mut changed = remove_legacy_cowork_lock_deployments(ctx)?;
     let mut owned = read_owned_skills(&target)?;

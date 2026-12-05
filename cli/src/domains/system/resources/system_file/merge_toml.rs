@@ -8,7 +8,6 @@ pub(super) fn parse_toml(content: &str) -> anyhow::Result<toml::Table> {
     }
 }
 
-#[cfg(any(unix, test))]
 fn merge_table(
     current: &mut dyn toml_edit::TableLike,
     desired: &dyn toml_edit::TableLike,
@@ -92,7 +91,6 @@ pub(super) fn contains_toml(current: &str, fragment: &str) -> anyhow::Result<boo
     ))
 }
 
-#[cfg(any(unix, test))]
 pub(super) fn merge_toml(current: &str, fragment: &str) -> anyhow::Result<String> {
     let mut current = current
         .parse::<toml_edit::DocumentMut>()

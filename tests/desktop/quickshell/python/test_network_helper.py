@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -139,6 +140,31 @@ class NetworkTests(unittest.TestCase):
             self.assertRaises(network.NetworkError),
         ):
             network.query(["fixture"], missing_ok=True)
+
+    def test_wifi_profiles_fetches_multiple_profiles_concurrently_in_sorted_order(self):
+        inventory = [
+            ["Zulu", "uuid-z", "802-11-wireless"],
+            ["Alpha", "uuid-a", "802-11-wireless"],
+            ["Bravo", "uuid-b", "802-11-wireless"],
+        ]
+        barrier = threading.Barrier(len(inventory), timeout=2)
+
+        def fake_query(args, columns=None, missing_ok=False, multiline=False):
+            if args[-2:] == ["connection", "show"]:
+                return inventory
+            uuid = args[-1]
+            barrier.wait()
+            return [["802-11-wireless.ssid", f"SSID-{uuid}"]]
+
+        with patch.object(network, "query", side_effect=fake_query):
+            loaded = network.wifi_profiles()
+
+        self.assertEqual([entry["uuid"] for entry in loaded], ["uuid-a", "uuid-b", "uuid-z"])
+        self.assertEqual(
+            [entry["ssid"] for entry in loaded],
+            ["SSID-uuid-a", "SSID-uuid-b", "SSID-uuid-z"],
+        )
+        self.assertTrue(self.cache_path.exists())
 
     def test_profile_cache_rejects_corrupt_stale_and_mismatched_data(self):
         saved = profile()

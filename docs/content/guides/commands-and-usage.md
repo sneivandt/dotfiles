@@ -20,7 +20,7 @@ on Linux or `.\dotfiles.ps1` on Windows directly.
 | Preview an update without applying changes | `dotfiles update --dry-run` |
 | Sync the repository and apply updates | `dotfiles update` |
 | Validate configuration and repository files | `dotfiles check` |
-| Inspect a managed home symlink | `dotfiles explain <path>` |
+| Inspect a managed home path or `/etc` system file | `dotfiles explain <path>` |
 | Read the latest run log | `dotfiles log` |
 | Preview removal | `dotfiles remove --dry-run` |
 
@@ -266,18 +266,24 @@ in the output. Always review logs for private paths, settings, or tool output
 before sharing them. See the [log reference](../reference/cli-reference.md#logs)
 for filters, raw JSONL records, retention rules, and storage paths.
 
-## Inspect a home path
+## Inspect a managed path
 
-Use `dotfiles explain <path>` to see which declaration owns a home symlink and
+Use `dotfiles explain <path>` to see which declaration owns a home symlink or
+`/etc` system file, whether a `conf/chmod.toml` permission mode applies, and
 what `update` and `remove` would do for it. Pass a path relative to your home
-directory (or an absolute path; `~/.bashrc` works on Linux):
+directory or an absolute path (`~/.bashrc` and `/etc/pacman.conf` work on
+Linux):
 
 ```bash
 dotfiles explain .bashrc
+dotfiles explain /etc/pacman.conf
+dotfiles explain .bashrc --format json
 ```
 
-Use the same profile and overlay you use for updates. Using an existing CLI
-binary, `explain` is read-only: it starts no tasks and writes no run log. See
+If a path is declared only in another profile, `explain` reports the inactive
+declaration so you can tell why it is not active in the current profile. Use
+the same profile and overlay you use for updates. Using an existing CLI binary,
+`explain` is read-only: it starts no tasks and writes no run log. See
 [Explain](../reference/cli-reference.md#explain) for path resolution, collision
 checks, and output fields.
 

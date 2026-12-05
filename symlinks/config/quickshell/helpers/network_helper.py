@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """NetworkManager queries and explicit actions for the network popup."""
 
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import json
 import os
@@ -92,6 +93,14 @@ def query(args, columns=None, missing_ok=False, multiline=False):
 
 
 PROFILE_CACHE_TTL = 60
+PROFILE_FETCH_WORKERS = 4
+PROFILE_FIELDS = (
+    "connection.interface-name",
+    "802-11-wireless.ssid",
+    "802-11-wireless.hidden",
+    "802-11-wireless.bssid",
+    "802-11-wireless-security.key-mgmt",
+)
 
 
 def profile_cache_path():
@@ -157,6 +166,27 @@ def write_profile_cache(path, inventory, profiles, now):
                 temporary.unlink(missing_ok=True)
 
 
+def _fetch_wifi_profile(entry):
+    name, uuid, _ = entry
+    rows = query(
+        ["-f", ",".join(PROFILE_FIELDS), "connection", "show", "uuid", uuid],
+        missing_ok=True,
+        multiline=True,
+    )
+    if not rows:
+        return None
+    settings = dict(rows)
+    return {
+        "name": name,
+        "uuid": uuid,
+        "ssid": settings.get(PROFILE_FIELDS[1], ""),
+        "device": settings.get(PROFILE_FIELDS[0], ""),
+        "hidden": settings.get(PROFILE_FIELDS[2]) == "yes",
+        "bssid": settings.get(PROFILE_FIELDS[3], "").upper(),
+        "key": settings.get(PROFILE_FIELDS[4], ""),
+    }
+
+
 def wifi_profiles():
     inventory = sorted(
         row
@@ -167,36 +197,14 @@ def wifi_profiles():
     cached = read_profile_cache(path, inventory, now)
     if cached is not None:
         return cached
-    profiles = []
-    complete = True
-    fields = [
-        "connection.interface-name",
-        "802-11-wireless.ssid",
-        "802-11-wireless.hidden",
-        "802-11-wireless.bssid",
-        "802-11-wireless-security.key-mgmt",
-    ]
-    for name, uuid, _ in inventory:
-        rows = query(
-            ["-f", ",".join(fields), "connection", "show", "uuid", uuid],
-            missing_ok=True,
-            multiline=True,
-        )
-        if not rows:
-            complete = False  # A removed profile is harmless; retry inventory next poll.
-            continue
-        settings = dict(rows)
-        profiles.append(
-            {
-                "name": name,
-                "uuid": uuid,
-                "ssid": settings.get(fields[1], ""),
-                "device": settings.get(fields[0], ""),
-                "hidden": settings.get(fields[2]) == "yes",
-                "bssid": settings.get(fields[3], "").upper(),
-                "key": settings.get(fields[4], ""),
-            }
-        )
+    if len(inventory) <= 1:
+        fetched = [_fetch_wifi_profile(entry) for entry in inventory]
+    else:
+        workers = min(PROFILE_FETCH_WORKERS, len(inventory))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            fetched = list(pool.map(_fetch_wifi_profile, inventory))
+    profiles = [entry for entry in fetched if entry is not None]
+    complete = len(profiles) == len(inventory)
     if complete:
         write_profile_cache(path, inventory, profiles, now)
     return profiles

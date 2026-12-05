@@ -123,7 +123,7 @@ fn add_recorded_hooks(directory: &Path, names: &mut BTreeSet<OsString>) -> Resul
 
 #[cfg(unix)]
 fn check_direct_hook(resource: &HookFileResource) -> Result<()> {
-    nix::unistd::access(&resource.target, nix::unistd::AccessFlags::X_OK).with_context(|| {
+    rustix::fs::access(&resource.target, rustix::fs::Access::EXEC_OK).with_context(|| {
         format!(
             "Git cannot execute its hook at {}; make it executable (chmod +x) or configure a separate repository-local core.hooksPath",
             resource.target.display()

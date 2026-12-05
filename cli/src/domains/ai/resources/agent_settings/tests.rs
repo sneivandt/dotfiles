@@ -169,5 +169,48 @@ fn agent_setting_and_document_state_claims_description_and_baseline_errors() {
     );
 }
 
+#[test]
+fn dry_run_preview_shows_planned_document_diff_without_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let json_path = dir.path().join("settings.json");
+    std::fs::write(
+        &json_path,
+        "{\n  \"keep\": true,\n  \"theme\": \"light\"\n}\n",
+    )
+    .unwrap();
+
+    let docs = AgentSettingsDocument::group(vec![AgentSettingResource::new(
+        "copilot".into(),
+        segments("theme"),
+        toml::Value::String("dark".into()),
+        SettingsFormat::Json,
+        json_path.clone(),
+    )])
+    .unwrap();
+    let preview = docs[0].dry_run_preview().unwrap();
+    assert!(
+        preview.iter().any(|line| line.starts_with("@@ ")),
+        "{preview:?}"
+    );
+    assert!(
+        preview
+            .iter()
+            .any(|line| line.contains("-  \"theme\": \"light\"")),
+        "{preview:?}"
+    );
+    assert!(
+        preview
+            .iter()
+            .any(|line| line.contains("+  \"theme\": \"dark\"")),
+        "{preview:?}"
+    );
+    assert!(
+        std::fs::read_to_string(&json_path)
+            .unwrap()
+            .contains("\"light\""),
+        "preview must not modify the target file"
+    );
+}
+
 mod documents;
 mod formats;

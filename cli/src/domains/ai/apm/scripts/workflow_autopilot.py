@@ -271,8 +271,42 @@ def dedupe_legacy_unknown_workflows(connection, workflow_ids, definition_columns
             )
 
 
+REQUIRED_COLUMNS = frozenset(
+    {
+        "id",
+        "name",
+        "prompt",
+        "mode",
+        "enabled",
+        "interval",
+        "schedule_hour",
+        "schedule_minute",
+        "schedule_day",
+        "next_run_at",
+    }
+)
+
+
+def validate_workflows_schema(connection):
+    """Verify the Copilot App workflows table matches the expected schema contract."""
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(workflows)")}
+    if not columns:
+        raise ValueError(
+            "Copilot App workflow schema incompatibility: table 'workflows' does not exist"
+        )
+    missing = sorted(REQUIRED_COLUMNS - columns)
+    if missing:
+        missing_cols = ", ".join(missing)
+        raise ValueError(
+            "Copilot App workflow schema incompatibility: "
+            f"workflows table is missing required column(s): {missing_cols}"
+        )
+    return columns
+
+
 con = sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + "?mode=rw", uri=True, timeout=5)
 con.execute("PRAGMA busy_timeout=5000")
+columns = validate_workflows_schema(con)
 ids = sys.argv[2:]
 source_crons = {}
 if ids and ids[0] == "--cron-schedules":
@@ -287,7 +321,6 @@ ids = [
     )
 ]
 ph = ",".join("?" for _ in ids)
-columns = {row[1] for row in con.execute("PRAGMA table_info(workflows)")}
 if "cron_expression" not in columns and any(source_crons.get(wid) for wid in ids):
     raise ValueError("the workflows table has no cron_expression column; update the Copilot App")
 matched = con.execute("SELECT COUNT(*) FROM workflows WHERE id IN (" + ph + ")", ids).fetchone()[0]

@@ -28,7 +28,7 @@ fn top_level_help_is_small_and_uses_canonical_commands() {
         "remove Remove managed links and integrations",
         "check Validate configuration and repository files",
         "list Inspect task selectors and dependencies",
-        "explain Explain how a configured home symlink is managed",
+        "explain Explain how a configured symlink or system file is managed",
         "log Inspect previous runs and task diagnostics",
         "help Print this message or the help of the given subcommand(s)",
         "dotfiles check",

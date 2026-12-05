@@ -92,7 +92,6 @@ LINUX_EXCLUSIONS = (
         "--exclude-re",
         r"^src/infra/fs/place\.rs:.*\b(rename_noreplace_windows|rename_noreplace_unsupported|non_linux_file_mode)\b",
     ),
-    ("--exclude-re", r"^src/infra/fs/place\.rs:[0-9]+:[0-9]+: replace \| with \^$"),
     (
         "--exclude-re",
         r"^src/infra/exec/process\.rs:.*\b(take_stdout_windows|take_stderr_windows|terminate_child_windows|wait_after_terminate_windows|force_kill_child_windows|child_exited_without_reaping_fallback)\b",
@@ -105,7 +104,6 @@ LINUX_EXCLUSIONS = (
         "--exclude-re",
         r"^src/infra/elevation\.rs:.*\b(run_elevated_child|wait_if_elevated|is_elevated_windows|is_elevated_child|sudo_credentials_cached|prime_sudo_credentials)\b",
     ),
-    ("--exclude-re", r"^src/infra/logging/runlog/naming\.rs:[0-9]+:[0-9]+: replace \| with \^$"),
     ("--exclude-re", r"^src/infra/logging/subscriber\.rs:.*\binit_subscriber\b"),
     (
         "--exclude-re",

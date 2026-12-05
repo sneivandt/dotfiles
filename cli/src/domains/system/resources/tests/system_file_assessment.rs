@@ -69,7 +69,7 @@ fn protected_targets_and_parents_remain_unknown_without_executor_calls_or_previe
     use crate::test_helpers::{ContextBuilder, task_batch};
     use std::os::unix::fs::PermissionsExt as _;
 
-    if nix::unistd::Uid::effective().is_root() {
+    if rustix::process::geteuid().is_root() {
         return; // Root is not constrained by Unix file permission bits.
     }
     for protect_parent in [false, true] {
@@ -147,6 +147,38 @@ fn description_is_the_target_path() {
     );
 
     assert_eq!(resource.description(), target.display().to_string());
+}
+
+#[test]
+fn dry_run_preview_emits_unified_diff_for_readable_targets_and_skips_unreadable() {
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    fs::create_dir(root.join("system")).unwrap();
+    fs::write(root.join("system/example.toml"), "[section]\nmanaged = 2\n").unwrap();
+    let target = root.join("example.toml");
+    fs::write(&target, "[section]\nkeep = true\nmanaged = 1\n").unwrap();
+
+    let resource = fixture_resource(
+        entry(&root, &target, "example.toml", MergeStrategy::Toml),
+        Arc::new(MockExecutor::new()),
+    );
+    let preview = resource.dry_run_preview().unwrap();
+    assert!(
+        preview.iter().any(|line| line.starts_with("@@ ")),
+        "{preview:?}"
+    );
+    assert!(
+        preview.iter().any(|line| line == "-managed = 1"),
+        "{preview:?}"
+    );
+    assert!(
+        preview.iter().any(|line| line == "+managed = 2"),
+        "{preview:?}"
+    );
+
+    // Already-converged target returns None.
+    fs::write(&target, "[section]\nkeep = true\nmanaged = 2\n").unwrap();
+    assert_eq!(resource.dry_run_preview(), None);
 }
 
 #[test]

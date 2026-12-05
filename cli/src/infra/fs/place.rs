@@ -136,7 +136,10 @@ fn non_linux_file_mode(metadata: &std::fs::Metadata) -> u32 {
 }
 
 #[cfg(target_os = "linux")]
-const METADATA_SOURCE_OPEN_FLAGS: i32 = nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK;
+const METADATA_SOURCE_OPEN_FLAGS: i32 = rustix::fs::OFlags::NOFOLLOW
+    .union(rustix::fs::OFlags::NONBLOCK)
+    .bits()
+    .cast_signed();
 
 #[cfg(not(windows))]
 fn write_checked(
@@ -485,8 +488,14 @@ mod tests {
         );
         #[cfg(target_os = "linux")]
         {
-            assert_ne!(METADATA_SOURCE_OPEN_FLAGS & nix::libc::O_NOFOLLOW, 0);
-            assert_ne!(METADATA_SOURCE_OPEN_FLAGS & nix::libc::O_NONBLOCK, 0);
+            assert_ne!(
+                METADATA_SOURCE_OPEN_FLAGS & rustix::fs::OFlags::NOFOLLOW.bits().cast_signed(),
+                0
+            );
+            assert_ne!(
+                METADATA_SOURCE_OPEN_FLAGS & rustix::fs::OFlags::NONBLOCK.bits().cast_signed(),
+                0
+            );
         }
     }
 

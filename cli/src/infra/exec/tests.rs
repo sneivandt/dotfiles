@@ -26,7 +26,7 @@ fn detached_pipe_child() {
         drop(command.spawn().unwrap());
         return;
     }
-    nix::unistd::setsid().unwrap();
+    rustix::process::setsid().unwrap();
     io::stdout().write_all(b"detached stdout\n").unwrap();
     io::stderr().write_all(b"detached stderr\n").unwrap();
     std::fs::create_dir(fixture.join("ready")).unwrap();

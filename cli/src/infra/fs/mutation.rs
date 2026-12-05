@@ -11,7 +11,11 @@ pub(crate) fn open_in_place(path: &Path, options: &mut OpenOptions) -> Result<Fi
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        options.custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK);
+        options.custom_flags(
+            (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK)
+                .bits()
+                .cast_signed(),
+        );
         options.mode(0o600);
     }
     #[cfg(windows)]

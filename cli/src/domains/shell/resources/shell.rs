@@ -51,7 +51,7 @@ impl DefaultShellResource {
             executor,
             env,
             #[cfg(unix)]
-            running_as_root: nix::unistd::Uid::effective().is_root(),
+            running_as_root: rustix::process::geteuid().is_root(),
             #[cfg(not(unix))]
             running_as_root: false,
             allow_prompt: false,

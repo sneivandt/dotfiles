@@ -164,6 +164,14 @@ where
             ctx.log()
                 .action(mutation.verb, mutation.description, true, &message);
         }
+        if mutation.warn_before_apply
+            && ctx.log().debug_enabled()
+            && let Some(preview) = resource.dry_run_preview()
+        {
+            for line in preview {
+                ctx.log().debug(line);
+            }
+        }
         return Ok(TaskStats::changed());
     }
     if mutation.warn_before_apply

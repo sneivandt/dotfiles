@@ -91,6 +91,7 @@ class HookBehaviorTests(unittest.TestCase):
             for helper in (
                 "check-ci-contract.py",
                 "check-structured-files.py",
+                "check_lint.py",
                 "ci_metadata.py",
                 "workflow_yaml.py",
             ):

@@ -416,7 +416,7 @@ pub(crate) fn verify_restart(
         #[cfg(unix)]
         let (bytes, parent) = (
             read_legacy_owner(&lock)?,
-            i64::from(nix::unistd::getppid().as_raw()),
+            rustix::process::getppid().map_or(0, |pid| i64::from(pid.as_raw_nonzero().get())),
         );
         #[cfg(windows)]
         let (bytes, parent) = {
@@ -510,7 +510,7 @@ fn open_lock(path: &Path, create: bool) -> Result<File> {
     let file = crate::infra::fs::open_in_place(path, &mut options)
         .with_context(|| format!("opening run lock {}", path.display()))?;
     #[cfg(unix)]
-    check_owner(&file.metadata()?, nix::unistd::Uid::effective().as_raw())
+    check_owner(&file.metadata()?, rustix::process::geteuid().as_raw())
         .with_context(|| format!("validating run lock {}", path.display()))?;
     Ok(file)
 }

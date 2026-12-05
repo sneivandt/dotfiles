@@ -20,15 +20,28 @@ from pathlib import Path
 import sqlite3
 import sys
 
+REQUIRED_COLUMNS = frozenset({"id", "mode", "enabled", "interval", "next_run_at"})
+
 con = sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
 con.execute("PRAGMA busy_timeout=5000")
+columns = {row[1] for row in con.execute("PRAGMA table_info(workflows)")}
+if not columns:
+    raise ValueError(
+        "Copilot App workflow schema incompatibility: table 'workflows' does not exist"
+    )
+missing = sorted(REQUIRED_COLUMNS - columns)
+if missing:
+    missing_cols = ", ".join(missing)
+    raise ValueError(
+        "Copilot App workflow schema incompatibility: "
+        f"workflows table is missing required column(s): {missing_cols}"
+    )
 ids = sys.argv[2:]
 source_crons = {}
 if ids and ids[0] == "--cron-schedules":
     source_crons = json.loads(ids[1])
     ids = ids[2:]
 ph = ",".join("?" for _ in ids)
-columns = {row[1] for row in con.execute("PRAGMA table_info(workflows)")}
 cron_column = "cron_expression" if "cron_expression" in columns else "NULL"
 cron_empty = (
     "(cron_expression IS NULL OR trim(cron_expression) = '')"

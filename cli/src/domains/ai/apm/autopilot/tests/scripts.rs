@@ -473,3 +473,43 @@ print(next_local.isoweekday() <= 5)
         "apm--cron"
     );
 }
+
+#[test]
+fn workflow_scripts_fail_closed_on_incompatible_schema() {
+    let Some(python) = python_for_script_tests() else {
+        return;
+    };
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let db_path = dir.path().join("data.db");
+    let db = db_path.to_str().expect("db path utf-8");
+    run_python_script(
+        python,
+        r#"
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.execute("CREATE TABLE workflows (id TEXT, name TEXT, prompt TEXT, mode TEXT, enabled INTEGER)")
+con.execute("INSERT INTO workflows VALUES ('apm--a', 'Name', 'prompt', 'interactive', 0)")
+con.commit()
+"#,
+        &[db],
+    );
+    let before = std::fs::read(&db_path).expect("read database before failed script");
+
+    for script in [WORKFLOW_DESIRED_IDS_SCRIPT, WORKFLOW_AUTOPILOT_SCRIPT] {
+        let output = run_python_script_unchecked(python, script, &[db, "apm--a"]);
+        assert!(
+            !output.status.success(),
+            "script must fail when required schema columns are missing"
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("schema incompatibility") && stderr.contains("next_run_at"),
+            "unexpected stderr: {stderr}"
+        );
+        assert_eq!(
+            std::fs::read(&db_path).expect("read database after failed script"),
+            before,
+            "failed schema check must leave the database untouched"
+        );
+    }
+}

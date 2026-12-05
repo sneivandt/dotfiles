@@ -498,3 +498,63 @@ fn explain_reports_install_config_home_guard_but_still_explains_removal() {
     assert_eq!(std::fs::read_link(target).unwrap(), source);
     assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 1);
 }
+
+#[test]
+fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
+    let repo = common::TestContextBuilder::new()
+        .with_config_file(
+            "symlinks.toml",
+            "[base]\nsymlinks=['secret']\n[desktop]\nsymlinks=['desktop-only']\n",
+        )
+        .with_config_file(
+            "chmod.toml",
+            "[base]\npermissions=[{mode='600', path='.secret'}]\n",
+        )
+        .with_config_file(
+            "system-files.toml",
+            "[desktop]\nfiles=[{source='probe.conf', target='/etc/dotfiles-explain-probe.conf', merge='create-only'}]\n",
+        )
+        .with_symlink_source_content("secret", "top-secret")
+        .with_symlink_source_content("desktop-only", "desktop")
+        .build();
+    let sys_dir = repo.root_path().join("system");
+    std::fs::create_dir_all(&sys_dir).unwrap();
+    std::fs::write(sys_dir.join("probe.conf"), "probe=1\n").unwrap();
+    let home = tempfile::tempdir().unwrap();
+
+    // Active symlink with chmod permission in JSON format
+    let active = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+        .args(["--format", "json", ".secret"])
+        .output()
+        .unwrap();
+    assert!(active.status.success(), "{active:?}");
+    let json: serde_json::Value = serde_json::from_slice(&active.stdout).unwrap();
+    assert_eq!(json["kind"], "symlink");
+    assert_eq!(json["active"], true);
+    assert_eq!(json["section"], "base");
+    assert_eq!(json["permissions"], serde_json::json!(["600"]));
+
+    // Inactive symlink from a non-selected category
+    let inactive = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+        .args(["--format", "json", ".desktop-only"])
+        .output()
+        .unwrap();
+    assert!(inactive.status.success(), "{inactive:?}");
+    let inactive_json: serde_json::Value = serde_json::from_slice(&inactive.stdout).unwrap();
+    assert_eq!(inactive_json["kind"], "symlink");
+    assert_eq!(inactive_json["active"], false);
+    assert_eq!(inactive_json["section"], "desktop");
+    assert_eq!(inactive_json["update"], "inactive for this profile");
+
+    // Inactive /etc system file
+    let sys_out = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+        .args(["--format", "json", "/etc/dotfiles-explain-probe.conf"])
+        .output()
+        .unwrap();
+    assert!(sys_out.status.success(), "{sys_out:?}");
+    let sys_json: serde_json::Value = serde_json::from_slice(&sys_out.stdout).unwrap();
+    assert_eq!(sys_json["kind"], "system-file");
+    assert_eq!(sys_json["active"], false);
+    assert_eq!(sys_json["section"], "desktop");
+    assert_eq!(sys_json["merge_strategy"], "create-only");
+}

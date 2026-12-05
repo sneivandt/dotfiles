@@ -101,9 +101,9 @@ fn read_hook(path: &Path) -> ResourceResult<Vec<u8>> {
 
 #[cfg(unix)]
 fn git_can_execute(path: &Path) -> ResourceResult<bool> {
-    match nix::unistd::access(path, nix::unistd::AccessFlags::X_OK) {
+    match rustix::fs::access(path, rustix::fs::Access::EXEC_OK) {
         Ok(()) => Ok(true),
-        Err(nix::errno::Errno::EACCES) => Ok(false),
+        Err(rustix::io::Errno::ACCESS) => Ok(false),
         Err(error) => Err(anyhow::Error::new(error)
             .context(format!("checking hook execute access: {}", path.display()))
             .into()),

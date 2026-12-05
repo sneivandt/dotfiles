@@ -83,10 +83,12 @@ Preview which harness config files would change:
 
 ```sh
 dotfiles update --only agent-settings --dry-run
+dotfiles update --only agent-settings --dry-run --verbose
 ```
 
-The preview lists destination files rather than a per-key diff. If an existing
-file is malformed, fix it without discarding unrelated keys before
+The default preview lists destination files; add `--verbose` to print a bounded
+unified diff of the merged file. If an existing file is malformed, fix it
+without discarding unrelated keys before
 [applying](task-reference.md#preview-and-apply), then inspect the saved file
 (and any project/policy overrides if the harness behaves differently).
 

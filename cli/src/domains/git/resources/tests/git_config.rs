@@ -371,7 +371,7 @@ fn plan_reports_include_changes_access_claims_and_read_errors() {
     assert_eq!(plan.changed()[0].key, "include.path");
 
     #[cfg(unix)]
-    if !nix::unistd::Uid::effective().is_root() {
+    if !rustix::process::geteuid().is_root() {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::set_permissions(&config_path, std::fs::Permissions::from_mode(0o000)).unwrap();
         let result = read_config_bytes(&config_path);

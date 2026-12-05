@@ -22,6 +22,19 @@ pub enum MergeStrategy {
     CreateOnly,
 }
 
+impl MergeStrategy {
+    /// Return the configured TOML spelling for this merge strategy.
+    #[must_use]
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Toml => "toml",
+            Self::Ini => "ini",
+            Self::Pam => "pam",
+            Self::CreateOnly => "create-only",
+        }
+    }
+}
+
 /// One tracked source fragment and its privileged target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SystemFile {
@@ -91,6 +104,50 @@ pub(in crate::domains::system) fn load_all(path: &Path) -> Result<Vec<SystemFile
 
 /// TOML filename that backs this config section.
 pub(crate) const SYSTEM_FILES_TOML: &str = "system-files.toml";
+
+/// Find the active declaring section for a system file entry.
+pub(crate) fn declaring_section(
+    entry: &SystemFile,
+    root: &Path,
+    categories: &[crate::infra::config::category_matcher::Category],
+) -> Result<Option<String>> {
+    find_declaring_section(entry, root, Some(categories))
+}
+
+/// Find the declaring section for a system file across all categories, including inactive ones.
+pub(crate) fn declaring_section_any(entry: &SystemFile, root: &Path) -> Result<Option<String>> {
+    find_declaring_section(entry, root, None)
+}
+
+fn find_declaring_section(
+    entry: &SystemFile,
+    root: &Path,
+    categories: Option<&[crate::infra::config::category_matcher::Category]>,
+) -> Result<Option<String>> {
+    use crate::infra::config::toml_loader::{ConfigDocument, read_config};
+    let origin = entry.origin.as_deref().unwrap_or(root);
+    let path = origin.join("conf").join(SYSTEM_FILES_TOML);
+    let content = read_config(&path, false)?;
+    let sections = decode(&ConfigDocument::parse(&path, &content)?)?;
+    for (name, items) in sections {
+        if let Some(categories) = categories {
+            let selected = crate::infra::config::toml_loader::filter_by_categories(
+                vec![(name.clone(), vec![()])],
+                categories,
+            );
+            if selected.is_empty() {
+                continue;
+            }
+        }
+        if items
+            .iter()
+            .any(|item| item.target == entry.target && item.source == entry.source)
+        {
+            return Ok(Some(name));
+        }
+    }
+    Ok(None)
+}
 
 /// Attach the repository root that owns a batch of entries.
 pub(crate) fn set_origin(files: &mut [SystemFile], root: &Path) {

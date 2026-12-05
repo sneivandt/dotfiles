@@ -137,12 +137,15 @@ Preview which administrator-owned destinations need merging:
 
 ```sh
 dotfiles update --only system-files --dry-run
+dotfiles update --only system-files --dry-run --verbose
 ```
 
-Review the destination paths along with each fragment and current file; preview reports
-which files need work rather than a full merged diff. Fix any malformed content or
-unsafe destination path before retrying, back up affected files, and keep a separate
-recovery path for authentication changes before [applying the privileged
+The default preview reports which destinations need work; add `--verbose` to
+print a bounded unified diff for destinations that can be read without
+elevation. Review the destination paths along with each fragment and current
+file, fix any malformed content or unsafe destination path before retrying,
+back up affected files, and keep a separate recovery path for authentication
+changes before [applying the privileged
 merge](task-reference.md#preview-and-apply). Inspect the merged files afterward, since
 removal will not restore your backup.
 

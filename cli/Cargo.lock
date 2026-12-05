@@ -308,7 +308,6 @@ dependencies = [
  "ctrlc",
  "dunce",
  "git2",
- "nix",
  "proc-macro2",
  "process-wrap",
  "rayon",

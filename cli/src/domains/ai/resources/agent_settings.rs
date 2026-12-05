@@ -405,6 +405,14 @@ impl Resource for AgentSettingsDocument {
         )
     }
 
+    fn dry_run_preview(&self) -> Option<Vec<String>> {
+        let before = read_baseline(&self.path).ok()?;
+        let after = planned_document(&self.settings, &self.path, before.as_deref()).ok()??;
+        let before_text = std::str::from_utf8(before.as_deref().unwrap_or_default()).ok()?;
+        let diff = crate::engine::diff::preview_diff(before_text, &after);
+        (!diff.is_empty()).then_some(diff)
+    }
+
     fn apply(&self) -> ResourceResult<ResourceChange> {
         Ok(apply_document(&self.settings, &self.path)?)
     }

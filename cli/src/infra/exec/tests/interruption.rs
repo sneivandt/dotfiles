@@ -8,7 +8,7 @@ use super::*;
 ))]
 #[test]
 fn bounded_command_wait_detects_exit_without_reaping() {
-    use nix::sys::wait::{Id, WaitPidFlag, waitid};
+    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
 
     let mut child = Command::new("sh")
         .args(["-c", "read -r input; exit 17"])
@@ -17,8 +17,12 @@ fn bounded_command_wait_detects_exit_without_reaping() {
         .unwrap();
     let running = child_exited_without_reaping(&child);
     drop(child.stdin.take());
-    let pid = nix::unistd::Pid::from_raw(i32::try_from(child.id()).unwrap());
-    let _status = waitid(Id::Pid(pid), WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT).unwrap();
+    let pid = Pid::from_raw(i32::try_from(child.id()).unwrap()).unwrap();
+    let _status = waitid(
+        WaitId::Pid(pid),
+        WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+    )
+    .unwrap();
     let exited = child_exited_without_reaping(&child);
     let status = child.wait().unwrap();
     assert_eq!(status.code(), Some(17));
@@ -306,8 +310,7 @@ fn terminate_child_delivers_sigterm_and_reaps_cooperative_child() {
 #[cfg(unix)]
 #[test]
 fn wait_after_terminate_escalates_to_sigkill_for_process_group() {
-    use nix::sys::signal::kill;
-    use nix::unistd::Pid;
+    use rustix::process::{Pid, test_kill_process};
 
     let fixture = tempfile::tempdir().unwrap();
 
@@ -359,12 +362,13 @@ fn wait_after_terminate_escalates_to_sigkill_for_process_group() {
         "wait_after_terminate must reap the leader after force-killing"
     );
     // Allow brief kernel cleanup of the SIGKILLed descendant.
+    let descendant_pid = Pid::from_raw(descendant_pid).unwrap();
     let kill_deadline = Instant::now() + Duration::from_secs(2);
-    while kill(Pid::from_raw(descendant_pid), None).is_ok() && Instant::now() < kill_deadline {
+    while test_kill_process(descendant_pid).is_ok() && Instant::now() < kill_deadline {
         std::thread::sleep(POLL_INTERVAL);
     }
     assert!(
-        kill(Pid::from_raw(descendant_pid), None).is_err(),
+        test_kill_process(descendant_pid).is_err(),
         "force_kill_child must SIGKILL the child process group including descendants"
     );
 }

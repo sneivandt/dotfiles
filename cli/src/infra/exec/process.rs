@@ -146,23 +146,17 @@ pub(super) use wait_after_terminate_windows as wait_after_terminate;
     target_os = "haiku",
     target_os = "linux"
 ))]
-pub(super) fn child_exited_without_reaping(child: &Child) -> nix::Result<bool> {
-    use nix::sys::wait::{Id, WaitPidFlag, WaitStatus, waitid};
+pub(super) fn child_exited_without_reaping(child: &Child) -> rustix::io::Result<bool> {
+    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
 
-    let Ok(pid_raw) = i32::try_from(child.id()) else {
+    let Some(pid) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) else {
         return Ok(false);
     };
-    let pid = nix::unistd::Pid::from_raw(pid_raw);
     let status = waitid(
-        Id::Pid(pid),
-        WaitPidFlag::WEXITED
-            .union(WaitPidFlag::WNOHANG)
-            .union(WaitPidFlag::WNOWAIT),
+        WaitId::Pid(pid),
+        WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT,
     )?;
-    Ok(matches!(
-        status,
-        WaitStatus::Exited(..) | WaitStatus::Signaled(..)
-    ))
+    Ok(status.is_some_and(|status| status.exited() || status.killed() || status.dumped()))
 }
 
 #[cfg(all(
@@ -174,7 +168,7 @@ pub(super) fn child_exited_without_reaping(child: &Child) -> nix::Result<bool> {
         target_os = "linux"
     ))
 ))]
-fn child_exited_without_reaping_fallback(_child: &Child) -> nix::Result<bool> {
+fn child_exited_without_reaping_fallback(_child: &Child) -> rustix::io::Result<bool> {
     Ok(false)
 }
 
@@ -191,12 +185,12 @@ use child_exited_without_reaping_fallback as child_exited_without_reaping;
 
 #[cfg(unix)]
 fn terminate_process_tree(child: &Child) {
-    signal_process_group(child, nix::sys::signal::Signal::SIGTERM);
+    signal_process_group(child, rustix::process::Signal::TERM);
 }
 
 #[cfg(unix)]
 fn force_kill_child(child: &mut Child) {
-    signal_process_group(child, nix::sys::signal::Signal::SIGKILL);
+    signal_process_group(child, rustix::process::Signal::KILL);
     if let Err(err) = child.kill() {
         tracing::debug!(target: "dotfiles::exec", "failed to force-kill child: {err}");
     }
@@ -211,13 +205,19 @@ fn force_kill_child_windows(child: &mut Child) {
 use force_kill_child_windows as force_kill_child;
 
 #[cfg(unix)]
-fn signal_process_group(child: &Child, signal: nix::sys::signal::Signal) {
-    let Ok(pid_raw) = i32::try_from(child.id()) else {
+fn signal_process_group(child: &Child, signal: rustix::process::Signal) {
+    let Some(pid) = i32::try_from(child.id())
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+    else {
         return;
     };
-    let pid = nix::unistd::Pid::from_raw(pid_raw);
-    if let Err(err) = nix::sys::signal::killpg(pid, signal) {
-        tracing::debug!(target: "dotfiles::exec", "failed to signal process group {pid}: {err}");
+    if let Err(err) = rustix::process::kill_process_group(pid, signal) {
+        tracing::debug!(
+            target: "dotfiles::exec",
+            "failed to signal process group {}: {err}",
+            pid.as_raw_nonzero()
+        );
     }
 }
 

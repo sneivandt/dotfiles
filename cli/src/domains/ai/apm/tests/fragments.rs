@@ -342,7 +342,7 @@ fn discover_yaml_files_propagates_unreadable_config_directory_error() {
     std::fs::set_permissions(&config_dir, std::fs::Permissions::from_mode(0o000)).unwrap();
     let result = discover_yaml_files(&config_dir);
     std::fs::set_permissions(&config_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
-    if nix::unistd::Uid::effective().is_root() {
+    if rustix::process::geteuid().is_root() {
         return;
     }
     assert!(

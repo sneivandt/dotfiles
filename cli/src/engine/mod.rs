@@ -18,6 +18,8 @@ pub(crate) mod apply;
 mod batch;
 /// Shared execution context for tasks.
 pub(crate) mod context;
+/// Compact unified line-diff previews for verbose dry runs.
+pub(crate) mod diff;
 /// Task dependency graph and cycle detection.
 pub(crate) mod graph;
 mod mode;

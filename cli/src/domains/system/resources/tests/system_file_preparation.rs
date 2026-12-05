@@ -24,7 +24,7 @@ fn fragment_reads_reject_pipes_and_accept_symlinks_to_regular_files() {
     fs::create_dir(&system).unwrap();
     let source = system.join("fragment");
     let pipe = system.join("pipe");
-    nix::unistd::mkfifo(&pipe, nix::sys::stat::Mode::S_IRUSR).unwrap();
+    rustix::fs::mkfifoat(rustix::fs::CWD, &pipe, rustix::fs::Mode::RUSR).unwrap();
     std::os::unix::fs::symlink("pipe", &source).unwrap();
     let content = "managed = true\n";
     let fingerprint = crate::infra::fs::content_hash(content);
@@ -67,7 +67,7 @@ fn standalone_helper_rejects_unprivileged_calls_and_out_of_scope_targets_before_
         Path::new("stage-must-not-be-created"),
     )
     .unwrap_err();
-    let reason = if nix::unistd::Uid::effective().is_root() {
+    let reason = if rustix::process::geteuid().is_root() {
         "target must be below /etc"
     } else {
         "helper requires root"

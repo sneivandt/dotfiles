@@ -16,7 +16,6 @@ use merge_ini::contains_ini;
 #[cfg(test)]
 use merge_ini::ini_line_key;
 use merge_ini::ini_settings;
-#[cfg(any(unix, test))]
 use merge_ini::merge_ini;
 use merge_pam::merge_pam;
 #[cfg(test)]
@@ -25,7 +24,6 @@ use merge_pam::pam_rule_identity;
 use merge_pam::same_pam_rule;
 use merge_pam::validate_pam_rules;
 use merge_toml::contains_toml;
-#[cfg(any(unix, test))]
 use merge_toml::merge_toml;
 use merge_toml::parse_toml;
 
@@ -180,7 +178,6 @@ impl SystemFileResource {
         Ok(CurrentFile::Present(content))
     }
 
-    #[cfg(unix)]
     fn desired_content(&self, current: &str, fragment: &str) -> anyhow::Result<String> {
         match self.entry.merge {
             MergeStrategy::Toml => merge_toml(current, fragment),
@@ -239,6 +236,21 @@ impl SystemFileResource {
 impl Resource for SystemFileResource {
     fn description(&self) -> String {
         self.entry.target.display().to_string()
+    }
+
+    fn dry_run_preview(&self) -> Option<Vec<String>> {
+        let fragment = self.fragment().ok()?;
+        validate_fragment(self.entry.merge, &fragment).ok()?;
+        self.validate_installation_target().ok()?;
+        let target = self.checked_target().ok()?;
+        let current = match Self::current_content(&target).ok()? {
+            CurrentFile::Missing => String::new(),
+            CurrentFile::Present(content) => content,
+            CurrentFile::NonRegular => return None,
+        };
+        let desired = self.desired_content(&current, &fragment).ok()?;
+        let diff = crate::engine::diff::preview_diff(&current, &desired);
+        (!diff.is_empty()).then_some(diff)
     }
 
     fn apply(&self) -> ResourceResult<ResourceChange> {

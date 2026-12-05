@@ -183,6 +183,10 @@ class StagedGuardTests(unittest.TestCase):
                 REPO_ROOT / ".github" / "workflows" / "scripts" / "ci_metadata.py",
                 repo / ".github" / "workflows" / "scripts" / "ci_metadata.py",
             )
+            shutil.copy2(
+                REPO_ROOT / ".github" / "workflows" / "scripts" / "check_lint.py",
+                repo / ".github" / "workflows" / "scripts" / "check_lint.py",
+            )
             # Isolate the hook's selection and forwarding from the analyzer itself.
             (repo / ".github" / "workflows" / "scripts" / "shellcheck.sh").write_text(
                 "#!/bin/sh\n"
@@ -1011,6 +1015,10 @@ class StagedGuardTests(unittest.TestCase):
                 REPO_ROOT / ".github" / "workflows" / "scripts" / "ci_metadata.py",
                 repo / ".github" / "workflows" / "scripts" / "ci_metadata.py",
             )
+            shutil.copy2(
+                REPO_ROOT / ".github" / "workflows" / "scripts" / "check_lint.py",
+                repo / ".github" / "workflows" / "scripts" / "check_lint.py",
+            )
 
             write_executable(mock_bin / "shellcheck", "#!/bin/sh\nexit 0\n")
             write_executable(mock_bin / "actionlint", "#!/bin/sh\nexit 0\n")
@@ -1521,6 +1529,7 @@ class StagedGuardTests(unittest.TestCase):
             for script_name in (
                 "check-doc-links.py",
                 "check-structured-files.py",
+                "check_lint.py",
                 "ci_metadata.py",
                 "workflow_yaml.py",
             ):

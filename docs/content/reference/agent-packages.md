@@ -111,15 +111,20 @@ After deployment, dotfiles restores managed workflows in the App database to
 **enabled, autopilot** state and repairs their next-run schedules. Workflow
 repair requires Python and SQLite database access:
 
+- Before reading or mutating rows, dotfiles checks that the `workflows` table
+  contains the required schema columns and fails closed without modifying the
+  database if an App update changes that schema.
 - A failed repair fails the task even when APM succeeded.
 - Missing prerequisites are reported as unmet work and fail strict runs
   (`--fail-on-skip` or `CI`).
 - If deployment itself fails, dotfiles still attempts repair without replacing
   the original failure.
 
-You can run updates while the Copilot App is open. Reopen the App if an updated
-schedule does not appear immediately, or close it and retry if it reports a
-database lock.
+This SQLite compatibility adapter exists only while upstream APM does not
+preserve enabled/autopilot workflow state and schedules natively; run with
+`--verbose` to trace its invocations. You can run updates while the Copilot App
+is open. Reopen the App if an updated schedule does not appear immediately, or
+close it and retry if it reports a database lock.
 
 ### Cowork skills
 
@@ -161,6 +166,10 @@ Cowork reconciliation enforces these safety checks and ownership rules:
   if a destination file differs from both the source and its recorded hash (or
   if a stale file has local edits or lacks a verified hash from an older
   deployment). Move conflicting or unverified files aside before retrying.
+
+This file-copy adapter exists only while upstream APM does not deploy the
+`copilot-cowork` skills target natively; run with `--verbose` to trace its
+invocations.
 
 ## Preview and apply
 

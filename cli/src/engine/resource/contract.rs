@@ -46,6 +46,17 @@ pub trait Resource {
         Ok(None)
     }
 
+    /// Return optional read-only preview lines describing the planned change
+    /// during `--dry-run --verbose`.
+    ///
+    /// Called only in dry-run mode for resources that would be applied when
+    /// debug logging is active. Implementations must remain strictly read-only
+    /// and return `None` when the destination cannot be inspected without
+    /// elevated privileges.
+    fn dry_run_preview(&self) -> Option<Vec<String>> {
+        None
+    }
+
     /// Apply the resource change.
     ///
     /// This method should:

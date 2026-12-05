@@ -323,7 +323,8 @@ mod tests {
 
         for interrupt in 0..2 {
             #[cfg(unix)]
-            nix::sys::signal::raise(nix::sys::signal::Signal::SIGINT).unwrap();
+            rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::INT)
+                .unwrap();
             #[cfg(not(unix))]
             handle_interrupt(&state, &token, &log, true);
 

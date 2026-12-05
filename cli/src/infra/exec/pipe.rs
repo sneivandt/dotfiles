@@ -1,7 +1,7 @@
 //! Interruptible readers for Unix child output pipes.
 
-use nix::fcntl::{FcntlArg, OFlag, fcntl};
-use nix::poll::{PollFd, PollFlags, poll};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use std::io::{self, Read};
 use std::os::fd::AsFd;
 use std::sync::mpsc::Receiver;
@@ -16,8 +16,8 @@ pub(super) struct ReaderShutdown(AtomicFlag);
 impl ReaderShutdown {
     pub(super) fn reader<R: Read + AsFd>(&self, pipe: R) -> OutputPipe<R> {
         let pipe = (|| {
-            let flags = OFlag::from_bits_retain(fcntl(&pipe, FcntlArg::F_GETFL)?);
-            fcntl(&pipe, FcntlArg::F_SETFL(flags | OFlag::O_NONBLOCK))?;
+            let flags = fcntl_getfl(&pipe)?;
+            fcntl_setfl(&pipe, flags | OFlags::NONBLOCK)?;
             Ok(pipe)
         })();
         OutputPipe {
@@ -41,18 +41,24 @@ impl Drop for ReaderShutdown {
 }
 
 pub(super) struct OutputPipe<R> {
-    pipe: nix::Result<R>,
+    pipe: rustix::io::Result<R>,
     stop: AtomicFlag,
 }
 
 impl<R: Read + AsFd> Read for OutputPipe<R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let pipe = self.pipe.as_mut().map_err(|error| *error)?;
-        let timeout = u16::try_from(POLL_INTERVAL.as_millis()).unwrap_or(u16::MAX);
+        let pipe = self
+            .pipe
+            .as_mut()
+            .map_err(|error| io::Error::from(*error))?;
+        let timeout = Timespec::try_from(POLL_INTERVAL).unwrap_or(Timespec {
+            tv_sec: 0,
+            tv_nsec: 25_000_000,
+        });
         while !self.stop.get() {
             match pipe.read(buffer) {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    poll(&mut [PollFd::new(pipe.as_fd(), PollFlags::POLLIN)], timeout)?;
+                    poll(&mut [PollFd::new(pipe, PollFlags::IN)], Some(&timeout))?;
                 }
                 result => return result,
             }
@@ -73,8 +79,8 @@ mod tests {
         reader.set_nonblocking(true).unwrap();
         let shutdown = ReaderShutdown::default();
         let mut pipe = shutdown.reader(reader);
-        let flags = fcntl(pipe.pipe.as_ref().unwrap(), FcntlArg::F_GETFL).unwrap();
-        assert!(OFlag::from_bits_retain(flags).contains(OFlag::O_NONBLOCK));
+        let flags = fcntl_getfl(pipe.pipe.as_ref().unwrap()).unwrap();
+        assert!(flags.contains(OFlags::NONBLOCK));
 
         drop(shutdown);
         writer.write_all(b"x").unwrap();

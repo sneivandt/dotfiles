@@ -158,7 +158,7 @@ dotfiles update --only symlinks --dry-run
 Review each source and home destination, especially explicit targets and paths
 redirected by existing parent links. Back up and move conflicting ordinary content
 aside before [applying the reviewed change](task-reference.md#preview-and-apply),
-and use [Inspect a home path](../guides/commands-and-usage.md#inspect-a-home-path)
+and use [Inspect a managed path](../guides/commands-and-usage.md#inspect-a-managed-path)
 whenever a mapping looks surprising. Application behavior can change as soon as
 the link is created.
 

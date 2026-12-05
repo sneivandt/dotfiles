@@ -24,7 +24,7 @@ checkout and saved profile. Before installing the launcher, substitute
 | `remove` | Detach a limited set of integrations (not a full restore to machine defaults) |
 | `check` | Validate configuration and repository files |
 | `list` | Discover task selectors or inspect a dependency graph |
-| `explain` | Inspect the declaration and planned actions for a [managed home symlink](#explain) |
+| `explain` | Inspect the declaration and planned actions for a [managed home path or `/etc` system file](#explain) |
 | `log` | Read saved run logs |
 | `help` | Show general usage, or pass a command name for its flags |
 
@@ -70,7 +70,7 @@ Available on `update`, `remove`, and `check`:
 
 | Option | Purpose |
 |---|---|
-| `-v`, `--verbose` | Include unchanged tasks, decisions, and timings (also accepted by `log`) |
+| `-v`, `--verbose` | Include unchanged tasks, decisions, timings, and `--dry-run` unified diff previews for readable merged files (also accepted by `log`) |
 | `-q`, `--quiet` | Send only warnings, incomplete outcomes, failure details, and recovery hints to stderr |
 | `--format human\|jsonl` | Choose human-readable or JSON Lines output |
 | `--no-parallel` | Run selected work sequentially |
@@ -88,6 +88,7 @@ unexplained verification failure rather than bypassing it.
 | Option | Where it applies |
 |---|---|
 | `--format table\|plain\|json` | Task listing, graphs, or `log --list` |
+| `--format human\|json` | Structured output for `explain` |
 | `--graph update\|remove\|check` | Inspect a command graph with `list` |
 | `--all` | Include inapplicable tasks in `list` (cannot combine with `--graph`) |
 
@@ -203,31 +204,42 @@ is declined.
 ```bash
 dotfiles explain .bashrc
 dotfiles explain ~/.config/git/config
+dotfiles explain /etc/pacman.conf
+dotfiles explain .bashrc --format json
 ```
 
-`explain <path>` inspects which active symlink declaration owns a home path
-and what `update` and `remove` would do for it. Absolute paths are checked as
-given; `~`-prefixed and relative paths resolve against the detected home
-directory. It accepts `--profile`, `--root`, `--overlay`, and `--color`.
+`explain <path>` inspects which declaration owns a managed home symlink or
+`/etc` system configuration file and what `update` and `remove` would do for
+it. Absolute paths are checked as given; `~`-prefixed and relative paths
+resolve against the detected home directory. It accepts `--profile`, `--root`,
+`--overlay`, `--format human|json`, and `--color`.
 
 Before printing, `explain` validates all active symlink targets for collisions
 (a collision elsewhere still fails the command even if the requested path
-matched) and fails if no active symlink manages the path. Output rows are:
+matched). When no active declaration manages the path, `explain` checks whether
+another profile or category declares it and reports that inactive declaration
+instead of failing; it fails only when no active or inactive declaration
+matches.
+
+Output fields in human mode (with equivalent keys in `--format json`) are:
 
 | Field | Meaning |
 |---|---|
 | `Profile` | Active profile name |
 | `Active overlay` | Included when an overlay is active |
-| `Declaration` | Owning `conf/symlinks.toml` path and `[section]` |
+| `Status` | Shown when the match belongs to another profile (`inactive (not selected by current profile)`) |
+| `Declaration` | Owning `conf/symlinks.toml` or `conf/system-files.toml` path and `[section]` |
 | `Source` | Tracked source file or directory |
-| `Target` | Declared home link destination |
-| `Resolved target` / `Target blocked` | Verified target path, or why target resolution is blocked |
+| `Target` | Declared home link or `/etc` destination |
+| `Strategy` | Merge strategy for `/etc` system files (`toml`, `ini`, `pam`, or `create-only`) |
+| `Permissions` | Matching `conf/chmod.toml` mode for home paths, when declared |
+| `Resolved target` / `Target blocked` | Verified target path for active home links, or why target resolution is blocked |
 | `Update` | Planned update action, or `blocked (...)` when custom `XDG_CONFIG_HOME` blocks installation |
-| `Remove` | Planned removal action (`replace link with an independent copy`, `leave target as it is`, or `blocked (...)`) |
+| `Remove` | Planned removal action (`replace link with an independent copy`, `leave target as it is`, `not removed by dotfiles remove`, or `blocked (...)`) |
 
 When invoked on an existing CLI binary, `explain` is read-only: it starts no
-tasks, acquires no run locks, writes no run log, and neither prompts for nor
-persists profile or overlay selections.
+tasks, acquires no run locks, invokes no privilege escalation, writes no run
+log, and neither prompts for nor persists profile or overlay selections.
 
 ## Logs
 

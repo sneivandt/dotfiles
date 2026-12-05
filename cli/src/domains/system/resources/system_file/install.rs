@@ -111,7 +111,7 @@ pub(crate) fn privileged_prepare(
     #[cfg(unix)]
     {
         anyhow::ensure!(
-            nix::unistd::Uid::effective().is_root(),
+            rustix::process::geteuid().is_root(),
             "system file helper requires root"
         );
         anyhow::ensure!(

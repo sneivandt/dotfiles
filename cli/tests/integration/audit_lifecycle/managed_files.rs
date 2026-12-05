@@ -8,7 +8,7 @@ fn nonregular_log_entries_cannot_block_update() {
     let logs = cli.home.path().join("logs");
     std::fs::create_dir(&logs).unwrap();
     let fifo = logs.join("20250101T010101Z-update-7.log");
-    nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::S_IRUSR).unwrap();
+    rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, rustix::fs::Mode::RUSR).unwrap();
     let mut update = cli
         .command(None, "update", "git")
         .stdout(std::process::Stdio::null())

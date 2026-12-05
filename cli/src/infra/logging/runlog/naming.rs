@@ -62,7 +62,10 @@ pub(crate) fn run_log_sort_stamp(path: &Path, filename_stamp: &str) -> String {
 }
 
 #[cfg(unix)]
-const HEADER_OPEN_FLAGS: i32 = nix::libc::O_NONBLOCK | nix::libc::O_NOFOLLOW;
+const HEADER_OPEN_FLAGS: i32 = rustix::fs::OFlags::NONBLOCK
+    .union(rustix::fs::OFlags::NOFOLLOW)
+    .bits()
+    .cast_signed();
 
 pub(super) fn read_dotfiles_header(path: &Path) -> Option<String> {
     let mut options = fs::OpenOptions::new();
@@ -123,8 +126,14 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn read_dotfiles_header_sets_nonblock_and_rejects_symlinks() {
-        assert_ne!(HEADER_OPEN_FLAGS & nix::libc::O_NOFOLLOW, 0);
-        assert_ne!(HEADER_OPEN_FLAGS & nix::libc::O_NONBLOCK, 0);
+        assert_ne!(
+            HEADER_OPEN_FLAGS & rustix::fs::OFlags::NOFOLLOW.bits().cast_signed(),
+            0
+        );
+        assert_ne!(
+            HEADER_OPEN_FLAGS & rustix::fs::OFlags::NONBLOCK.bits().cast_signed(),
+            0
+        );
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("real.log");
         fs::write(&target, "# Dotfiles update 2026-01-01T00:00:00.123456Z\n").unwrap();

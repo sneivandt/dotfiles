@@ -441,7 +441,29 @@ def snapshot_commit(
     )
 
 
+def classify_staged(paths: list[str]) -> list[str]:
+    """Return sorted guard:<name> and linter:<name> tokens matching any staged path."""
+    matched_guards = sorted(
+        name for name, matcher in GUARD_MATCHERS.items() if any(matcher(path) for path in paths)
+    )
+    matched_linters = sorted(
+        name for name, matcher in LINTER_MATCHERS.items() if any(matcher(path) for path in paths)
+    )
+    return [
+        *(f"guard:{name}" for name in matched_guards),
+        *(f"linter:{name}" for name in matched_linters),
+    ]
+
+
 def _cli(argv: list[str]) -> int:
+    if len(argv) == 1 and argv[0] == "classify-staged":
+        raw = sys.stdin.buffer.read()
+        paths = [
+            entry.decode("utf-8", errors="surrogateescape") for entry in raw.split(b"\0") if entry
+        ]
+        for token in classify_staged(paths):
+            print(token)
+        return 0
     if len(argv) == 2 and argv[0] in {"filter-linter", "has-linter", "has-guard"}:
         matchers = GUARD_MATCHERS if argv[0] == "has-guard" else LINTER_MATCHERS
         matcher = matchers.get(argv[1])
@@ -467,7 +489,8 @@ def _cli(argv: list[str]) -> int:
         )
         return 0
     print(
-        "Usage: ci_metadata.py <filter-linter|has-linter|has-guard <category>|ruff-inputs <dir>>",
+        "Usage: ci_metadata.py "
+        "<classify-staged|filter-linter|has-linter|has-guard <category>|ruff-inputs <dir>>",
         file=sys.stderr,
     )
     return 2

@@ -14,7 +14,7 @@ pub(super) struct PacmanProvider;
 
 #[cfg(unix)]
 fn is_root() -> bool {
-    nix::unistd::Uid::effective().is_root()
+    rustix::process::geteuid().is_root()
 }
 
 #[cfg(not(unix))]

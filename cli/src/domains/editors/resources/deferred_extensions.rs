@@ -90,7 +90,7 @@ fn lock_queue(parent: &Path) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt as _;
     let directory = std::fs::File::options()
         .read(true)
-        .custom_flags(nix::libc::O_DIRECTORY)
+        .custom_flags(rustix::fs::OFlags::DIRECTORY.bits().cast_signed())
         .open(parent)?;
     directory.try_lock().map_err(|error| match error {
         TryLockError::WouldBlock => std::io::Error::new(

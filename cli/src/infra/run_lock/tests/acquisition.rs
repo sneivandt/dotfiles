@@ -7,7 +7,7 @@ fn lock_owner_validation_rejects_another_users_file_without_writing() {
     let target = fixture.path().join("lock");
     std::fs::write(&target, "foreign owner data").unwrap();
     let metadata = target.metadata().unwrap();
-    let uid = nix::unistd::Uid::effective().as_raw();
+    let uid = rustix::process::geteuid().as_raw();
     check_owner(&metadata, uid).unwrap();
     assert!(check_owner(&metadata, uid.wrapping_add(1)).is_err());
     assert_eq!(
@@ -108,7 +108,7 @@ fn exported_overlay_needs_no_git_lock_storage() {
 fn read_only_overlay_coordinates_with_a_writable_checkout_alias() {
     use std::os::unix::fs::{PermissionsExt as _, symlink};
 
-    if nix::unistd::Uid::effective().is_root() {
+    if rustix::process::geteuid().is_root() {
         return;
     }
     let fixture = tempfile::tempdir().unwrap();

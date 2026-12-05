@@ -647,6 +647,27 @@ class ClassificationTests(unittest.TestCase):
                 )
                 self.assertEqual(miss.returncode, 1)
 
+        classified = subprocess.run(
+            [sys.executable, "-B", str(meta), "classify-staged"],
+            input=sample,
+            stdout=subprocess.PIPE,
+            check=True,
+        )
+        self.assertEqual(
+            classified.stdout.decode().splitlines(),
+            [
+                "guard:ci-contract",
+                "guard:config",
+                "guard:doc-links",
+                "linter:lua",
+                "linter:powershell",
+                "linter:python",
+                "linter:shell",
+                "linter:structured",
+                "linter:workflows",
+            ],
+        )
+
         ruff_result = subprocess.run(
             [sys.executable, "-B", str(meta), "ruff-inputs", str(repo)],
             stdout=subprocess.PIPE,

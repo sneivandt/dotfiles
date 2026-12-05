@@ -211,7 +211,7 @@ JSON Lines output disables prompts."
     /// Inspect task selectors and dependencies
     List(ListOpts),
 
-    /// Explain how a configured home symlink is managed
+    /// Explain how a configured symlink or system file is managed
     Explain(ExplainOpts),
 
     /// Inspect previous runs and task diagnostics
@@ -441,14 +441,28 @@ impl TaskGraphCommand {
     }
 }
 
-/// Options for inspecting one managed home target.
+/// Output format for the `explain` command.
+#[derive(ValueEnum, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ExplainFormat {
+    /// Human-readable aligned summary.
+    #[default]
+    Human,
+    /// Structured JSON object for scripting.
+    Json,
+}
+
+/// Options for inspecting one managed target.
 #[derive(Args, Debug, Clone)]
 pub(crate) struct ExplainOpts {
     /// Repository and profile selection.
     #[command(flatten)]
     pub repository: RepositoryOpts,
 
-    /// Absolute or home-relative target path.
+    /// Choose human or json output
+    #[arg(long, value_enum, default_value_t)]
+    pub format: ExplainFormat,
+
+    /// Absolute, `/etc`, or home-relative target path.
     pub path: std::path::PathBuf,
 }
 

@@ -35,6 +35,7 @@ class BashTests(unittest.TestCase):
         for rel in (
             ".bashrc",
             ".bash_profile",
+            ".config/bash/completion.bash",
             ".config/bash/prompt.bash",
             ".config/shell/interactive.sh",
             ".config/shell/aliases.sh",

@@ -16,6 +16,7 @@ from shell_config_tests.test_app_configs import AppConfigTests
 from shell_config_tests.test_completion_and_tools import CompletionAndToolsTests
 from shell_config_tests.test_extract_and_launchers import ExtractAndLaunchersTests
 from shell_config_tests.test_profile_and_env import ProfileAndEnvTests
+from shell_config_tests.test_pwsh_completion import PowerShellCompletionTests
 from shell_config_tests.test_ssh_prompt_and_system import SshPromptAndSystemTests
 
 __all__ = [
@@ -23,6 +24,7 @@ __all__ = [
     "CompletionAndToolsTests",
     "ExtractAndLaunchersTests",
     "ProfileAndEnvTests",
+    "PowerShellCompletionTests",
     "SshPromptAndSystemTests",
 ]
 
@@ -37,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
         CompletionAndToolsTests,
         ExtractAndLaunchersTests,
         ProfileAndEnvTests,
+        PowerShellCompletionTests,
         SshPromptAndSystemTests,
         strict=strict,
     )

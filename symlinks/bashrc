@@ -59,6 +59,10 @@ fi
 # shellcheck source=config/bash/prompt.bash
 [ -r ~/.config/bash/prompt.bash ] && . ~/.config/bash/prompt.bash
 
+# Completion
+# shellcheck source=config/bash/completion.bash
+[ -r ~/.config/bash/completion.bash ] && . ~/.config/bash/completion.bash
+
 # zoxide
 if command -v zoxide >/dev/null 2>&1
 then

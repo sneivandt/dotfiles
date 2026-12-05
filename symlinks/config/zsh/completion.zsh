@@ -45,6 +45,79 @@ if [[ -r ~/.config/zsh/completions/_dotfiles ]] && command -v dotfiles >/dev/nul
   compdef _dotfiles_complete dotfiles
 fi
 
+_pwsh_complete() {
+  # Claim completion for matching .ps1 patterns so _dispatch does not re-invoke
+  # us for both full path and basename or fall through to _default files.
+  _compskip=all
+
+  local -a args entries opts
+  local i output rc line val tip escaped key
+  key="${HISTNO:-0}:${BUFFER:-}:${CURSOR:-0}"
+
+  if (( ${_matcher_num:-1} > 1 )) && [[ ${_PWSH_COMPLETE_LAST_KEY:-} == "$key" ]]; then
+    rc=${_PWSH_COMPLETE_LAST_RC:-1}
+    output=${_PWSH_COMPLETE_LAST_OUT:-}
+  else
+    for (( i = 1; i < CURRENT; i++ )); do
+      args+=("${(Q)words[i]}")
+    done
+    if [[ -z ${QIPREFIX:-} ]]; then
+      args+=("${(Q)PREFIX}")
+    else
+      args+=("$PREFIX")
+    fi
+
+    rc=0
+    output=$(_dotfiles_pwsh_complete_query "${args[@]}") || rc=$?
+    _PWSH_COMPLETE_LAST_KEY=$key
+    _PWSH_COMPLETE_LAST_RC=$rc
+    _PWSH_COMPLETE_LAST_OUT=$output
+  fi
+
+  case $rc in
+    0)
+      [[ -n $output ]] || return 1
+      for line in "${(@f)output}"; do
+        val=${line%%$'\t'*}
+        if [[ $line == *$'\t'* ]]; then
+          tip=${line#*$'\t'}
+        else
+          tip=""
+        fi
+        [[ -n $val ]] || continue
+        escaped=${val//\\/\\\\}
+        escaped=${escaped//:/\\:}
+        if [[ -n $tip ]]; then
+          entries+=("${escaped}:${tip}")
+        else
+          entries+=("${escaped}")
+        fi
+      done
+      (( ${#entries} > 0 )) && _describe -t pwsh-completions 'PowerShell completion' entries
+      ;;
+    2)
+      _files
+      ;;
+    3)
+      opts=("${(@f)$(_dotfiles_pwsh_options)}")
+      _describe -t options 'pwsh option' opts
+      ;;
+    4)
+      _files -g '*.[pP][sS]1(-.)'
+      ;;
+    *)
+      _default
+      ;;
+  esac
+}
+
+# Register PowerShell script completion lazily without forking pwsh at startup.
+if [[ -r ~/.config/shell/pwsh-completion.sh ]] && command -v pwsh >/dev/null 2>&1; then
+  source ~/.config/shell/pwsh-completion.sh
+  compdef _pwsh_complete pwsh pwsh.exe
+  compdef -p _pwsh_complete '*.[pP][sS]1'
+fi
+
 setopt always_to_end
 setopt auto_menu
 setopt complete_in_word

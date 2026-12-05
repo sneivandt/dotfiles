@@ -256,7 +256,8 @@ For a specific failure, run
 
 Default log output shows task outcomes, actions, warnings, and failed-command
 output; add `-v` for passing-check counts, task starts, resource operations,
-timings, and event IDs. Both views escape NUL bytes as `\0` and keep
+successful and unchecked command diagnostics, timings, and event IDs. Both views
+escape NUL bytes as `\0` and keep
 unrecognized lines visible. `--raw` dumps the stored records verbatim, though
 routine successful stdout isn't saved in the first place, and oversized command
 output is marked truncated rather than treated as a complete inventory.

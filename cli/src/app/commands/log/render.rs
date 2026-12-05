@@ -435,10 +435,7 @@ fn render_command(
     streams: [(&str, Option<String>, usize); 2],
     verbose: bool,
 ) -> Option<(String, String)> {
-    if !verbose
-        && matches!(outcome, "succeeded" | "nonzero_exit")
-        && streams[1].1.as_deref().is_none_or(str::is_empty)
-    {
+    if !verbose && matches!(outcome, "succeeded" | "nonzero_exit") {
         return None;
     }
     let label = if outcome == "nonzero_exit" {

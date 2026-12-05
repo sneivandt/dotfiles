@@ -459,6 +459,36 @@ class DocLinksTests(unittest.TestCase):
                 ["guide.md: broken anchor -> target.md#example-heading"],
             )
 
+    def test_indented_code_does_not_open_a_fence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            for indent in ("    ", "\t"):
+                with self.subTest(indent=indent):
+                    (repo / "guide.md").write_text(
+                        f"{indent}```\n\n## Setup\n\n[Setup](#setup)\n[Broken](missing.md)\n",
+                        encoding="utf-8",
+                    )
+                    self.assertEqual(
+                        self.doc_links["check"](repo),
+                        ["guide.md: broken link -> missing.md"],
+                    )
+
+    def test_indented_example_does_not_close_a_fence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            for indent in ("    ", "\t"):
+                with self.subTest(indent=indent):
+                    (repo / "guide.md").write_text(
+                        f"   ~~~markdown\n{indent}~~~\n"
+                        "## Example\n[Example](missing.md)\n   ~~~ \t\n\n"
+                        "## Setup\n\n[Setup](#setup)\n[Invalid anchor](#example)\n",
+                        encoding="utf-8",
+                    )
+                    self.assertEqual(
+                        self.doc_links["check"](repo),
+                        ["guide.md: broken anchor -> #example"],
+                    )
+
     def test_heading_links_allow_up_to_three_spaces_of_indentation(self):
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary)

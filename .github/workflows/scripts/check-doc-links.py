@@ -132,14 +132,14 @@ def strip_fenced_code(text):
         stripped = line.rstrip("\r\n")
         newline = line[len(stripped) :]
         if fence is None:
-            match = re.match(r"^\s*(`{3,}|~{3,})(.*)$", stripped)
+            match = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", stripped)
             if match and not (match[1][0] == "`" and "`" in match[2]):
                 fence = match[1]
                 unfenced.append(newline)
                 continue
             unfenced.append(line)
         else:
-            close = re.match(r"^\s*(`{3,}|~{3,})\s*$", stripped)
+            close = re.match(r"^ {0,3}(`{3,}|~{3,})[ \t]*$", stripped)
             if close and close[1][0] == fence[0] and len(close[1]) >= len(fence):
                 fence = None
             unfenced.append(newline)

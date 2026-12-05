@@ -42,7 +42,7 @@ fn configuration_check_reports_unsupported_xdg_layouts() {
     let ctx = make_linux_context(fixture.path().into(), None)
         .with_home(home.clone())
         .with_env(env.into_handle());
-    let error = ValidateConfigWarnings::new(ConfigHandle::new(config))
+    let error = ValidateConfigDiagnostics::new(ConfigHandle::new(config))
         .run(&ctx)
         .unwrap_err();
     assert_eq!(

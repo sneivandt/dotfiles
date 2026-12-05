@@ -144,21 +144,17 @@ fn potentially_applicable(
     match selector {
         "developer-mode" => platform.is_windows(),
         "registry" => platform.has_registry() && !config.registry.is_empty(),
-        "file-permissions" => {
-            ApplyFilePermissions::is_applicable(platform, !config.chmod.is_empty())
-        }
+        "permissions" => ApplyFilePermissions::is_applicable(platform, !config.chmod.is_empty()),
         "packages" => config.packages.iter().any(|package| !package.is_aur),
-        "aur-packages" => {
-            platform.supports_aur() && config.packages.iter().any(|package| package.is_aur)
-        }
+        "aur" => platform.supports_aur() && config.packages.iter().any(|package| package.is_aur),
         "paru" => platform.uses_pacman(),
-        "custom-package-repository" | "custom-package-versions" => platform.supports_aur(),
+        "recipes" | "recipe-versions" => platform.supports_aur(),
         "system-files" => {
             ConfigureSystemFiles::is_applicable(platform, !config.system_files.is_empty(), is_ci)
         }
         "systemd" => ConfigureSystemd::is_applicable(platform, !config.units.is_empty(), is_ci),
         "login-shell" => ConfigureShell::is_applicable(platform, is_ci),
-        "vscode-extensions" => !config.vscode_extensions.is_empty(),
+        "vscode" => !config.vscode_extensions.is_empty(),
         "agent-settings" => !config.agent_settings.is_empty(),
         "symlinks" => !config.symlinks.is_empty(),
         "symlink-sources" => {

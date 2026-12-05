@@ -160,7 +160,7 @@ resources report conflicts instead of overwriting mismatched files):
 | Partial failure | Completed work is accounted for while the command still fails |
 
 Look at the
-[Shell PATH tests](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/dotfiles/path.rs)
+[PATH tests](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/dotfiles/path.rs)
 for a crisp preview/apply/repeat pattern: compare file bytes after preview,
 verify the managed line after apply, and confirm zero changes on repeat.
 

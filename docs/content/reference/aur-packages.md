@@ -13,17 +13,17 @@ rather than proving a package came from the public AUR.
 
 | Task detail | Value |
 |---|---|
-| Selector | `aur-packages` |
+| Selector | `aur` |
 | Commands | `update` |
 | Availability | Arch/AUR support with AUR entries |
-| [Requires success](task-reference.md#scheduling-model) | [Paru package manager](paru-package-manager.md) |
-| [Runs after](task-reference.md#scheduling-model) | [Custom package repository](custom-package-repository.md) |
+| [Requires success](task-reference.md#scheduling-model) | [Paru](paru.md) |
+| [Runs after](task-reference.md#scheduling-model) | [Package recipes](package-recipes.md) |
 | Implementation | [packages/install.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/packages/install.rs) |
 
 ## What it does
 
 Installs missing `aur = true` entries through Paru once `paru` succeeds,
-waiting for `custom-package-repository` without letting one broken custom
+waiting for `recipes` without letting one broken custom
 recipe block unrelated AUR packages.
 
 `--dry-run` queries pacman's installed database without requiring Paru to be
@@ -43,8 +43,8 @@ packages = [{ name = "visual-studio-code-bin", aur = true }]
 ```
 
 Use Arch package names, not winget IDs; see
-[System packages](system-packages.md#configuration) for the shared schema and
-[Custom package repository](custom-package-repository.md) for locally managed
+[Packages](packages.md#configuration) for the shared schema and
+[Package recipes](package-recipes.md) for locally managed
 recipes.
 
 Review recipes and upstream sources before installing: PKGBUILDs execute shell
@@ -58,7 +58,7 @@ existing AUR installs.
 Preview missing AUR packages selected for Paru:
 
 ```sh
-dotfiles update --only aur-packages --dry-run
+dotfiles update --only aur --dry-run
 ```
 
 Verify the package names and fix any failed custom-recipe preparations rather

@@ -110,8 +110,8 @@ impl UpdateRepository {
 
 impl Task for UpdateRepository {
     fn meta(&self) -> crate::engine::TaskMeta<'_> {
-        crate::engine::TaskMeta::new("Dotfiles repository")
-            .with_selector("repository")
+        crate::engine::TaskMeta::new("Repository")
+            .with_selector("repo")
             .with_result_display(self.result_display)
     }
 

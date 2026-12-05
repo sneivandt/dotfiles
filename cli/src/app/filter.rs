@@ -229,20 +229,42 @@ pub fn task_matches_filter(task: &dyn Task, filter: &str) -> bool {
 /// Keep listings and completions on the canonical task metadata.
 fn legacy_task_filters(selector: &str) -> &'static [&'static str] {
     match selector {
-        "agent-packages" => &["apm"],
-        "custom-package-repository" => &[
+        "repo" => &["repository", "dotfiles-repository"],
+        "launcher" => &["dotfiles-launcher"],
+        "path" => &["shell-path"],
+        "completions" => &["shell-completions"],
+        "login-shell" => &["shell", "default-shell"],
+        "symlinks" => &["home-symlinks"],
+        "permissions" => &["file-permissions"],
+        "git" => &["git-settings", "global-git-settings"],
+        "packages" => &["system-packages"],
+        "paru" => &["paru-package-manager"],
+        "aur" => &["aur-packages"],
+        "recipe-versions" => &[
+            "custom-package-versions",
+            "local-package-versions",
+            "local-package-updates",
+        ],
+        "recipes" => &[
+            "custom-package-repository",
             "paru-config",
             "paru-configuration",
             "local-package-repository",
         ],
-        "custom-package-versions" => &["local-package-versions", "local-package-updates"],
-        "login-shell" => &["shell", "default-shell"],
-        "config-diagnostics" => &["config-warnings", "validate-config-warnings"],
-        "config-files" => &["validate-config-files"],
+        "vscode" => &["vscode-extensions"],
+        "system-files" => &["system-configuration-files"],
+        "registry" => &["windows-registry", "user-registry-settings"],
+        "developer-mode" => &["windows-developer-mode"],
+        "apm" => &["agent-packages"],
+        "config-files" => &["validate-config-files", "required-configuration-files"],
+        "diagnostics" => &[
+            "config-diagnostics",
+            "configuration-diagnostics",
+            "config-warnings",
+            "validate-config-warnings",
+        ],
         "symlink-sources" => &["validate-symlink-sources"],
         "apm-plugins" => &["validate-apm-plugins"],
-        "git" => &["git-settings"],
-        "registry" => &["windows-registry"],
         _ => &[],
     }
 }

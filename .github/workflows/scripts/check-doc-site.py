@@ -425,7 +425,7 @@ def check_doc_structure(root, sources, pages, errors):
     if task_reference is None or not task_reference.has_vp_doc:
         return
     catalog = next(
-        (table for table in task_reference.doc_tables if "agent-packages" in table["text"]), None
+        (table for table in task_reference.doc_tables if "agent-settings" in table["text"]), None
     )
     if catalog is None:
         errors.append("/task-reference.html: missing update-task catalog table")

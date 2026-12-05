@@ -104,8 +104,8 @@ REPOSITORY_DOC_OWNERS = {
     "docs/content/guides/private-overlays.md": ("cli/src/app/config",),
     "docs/content/reference/agent-settings.md": ("cli/src/domains/ai/resources/agent_settings.rs",),
     "docs/content/reference/cli-reference.md": ("cli/src/app/cli.rs",),
-    "docs/content/reference/home-symlinks.md": ("cli/src/domains/files/symlinks.rs",),
-    "docs/content/reference/system-configuration-files.md": (
+    "docs/content/reference/symlinks.md": ("cli/src/domains/files/symlinks.rs",),
+    "docs/content/reference/system-files.md": (
         "cli/src/domains/system/resources/system_file",
         "cli/src/domains/system/resources/system_file.rs",
     ),

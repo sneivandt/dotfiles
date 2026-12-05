@@ -14,7 +14,7 @@ crate::engine::config_task! {
     pub(crate) struct ApplyRegistry(Vec<RegistryEntry>);
 }
 
-const NAME: &str = "User registry settings";
+const NAME: &str = "Registry";
 
 impl Task for ApplyRegistry {
     task_metadata! {

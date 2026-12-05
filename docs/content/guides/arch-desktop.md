@@ -216,7 +216,7 @@ under
 [system/chromium/policies/](https://github.com/sneivandt/dotfiles/tree/main/system/chromium/policies/),
 with mandatory policies in `managed/dotfiles.json` and overridable defaults in
 `recommended/dotfiles.json`. The
-[System configuration files](../reference/system-configuration-files.md) task
+[System files](../reference/system-files.md) task
 merges them into `/etc/chromium/policies/`; changes apply on the next Chromium
 restart or when you select **Reload policies** on `chrome://policy`.
 

@@ -1,9 +1,9 @@
 ---
-title: Dotfiles repository
+title: Repository
 description: Synchronize the dotfiles checkout and private overlay with fast-forward Git updates while preserving local changes and divergent branches.
 ---
 
-# Dotfiles repository
+# Repository
 
 The checkout is both the source of your configuration and the live target of
 many home-directory links. Updating it can therefore change application
@@ -12,7 +12,7 @@ to its upstream without discarding local work; it does not update the CLI binary
 
 | Task detail | Value |
 |---|---|
-| Selector | `repository` |
+| Selector | `repo` |
 | Commands | `update` |
 | Availability | Eligible Git checkout |
 | [Requires success](task-reference.md#scheduling-model) | None |
@@ -44,7 +44,7 @@ the update stops so you can inspect the change before retrying.
 Dry-run may query remote refs with `git ls-remote`, leaving the local repository
 untouched. If the upstream commit is not present locally, dry-run reports that it cannot
 verify a fast-forward. When broken configuration prevents a full update from starting,
-run `dotfiles update --only repository` to refresh the checkout first.
+run `dotfiles update --only repo` to refresh the checkout first.
 
 For `update`, `--no-repo-update` skips this task even during dependency expansion. It does
 **not** disable binary self-update or all network access.
@@ -75,7 +75,7 @@ integration strategies; dotfiles deliberately leaves merge or rebase recovery to
 Preview synchronization of the selected checkout and overlay:
 
 ```sh
-dotfiles update --only repository --dry-run
+dotfiles update --only repo --dry-run
 ```
 
 Review the affected branches and any fast-forward limitation. If the task reports unmet,

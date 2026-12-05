@@ -1,4 +1,4 @@
-//! Task: install the CLI wrapper script.
+//! Task: install the CLI launcher script.
 //!
 //! Creates a small script in `~/.local/bin/` that delegates to the
 //! repository's wrapper (`dotfiles.sh` or `dotfiles.ps1`), allowing the
@@ -6,25 +6,25 @@
 //!
 //! The installed launcher format follows the target OS.
 
-use crate::domains::dotfiles::resources::wrapper::{WrapperResource, WrapperType};
+use crate::domains::dotfiles::resources::launcher::{LauncherResource, LauncherType};
 use crate::engine::{
     Context, ProcessOpts, Task, TaskResult, process_resources, process_resources_remove,
     task_metadata,
 };
 
-/// Install the CLI wrapper script in `~/.local/bin`.
+/// Install the CLI launcher script in `~/.local/bin`.
 #[derive(Debug)]
-pub(crate) struct InstallWrapper;
+pub(crate) struct InstallLauncher;
 
-impl Task for InstallWrapper {
+impl Task for InstallLauncher {
     task_metadata! {
-        name: "Dotfiles launcher",
+        name: "Launcher",
         selector: "launcher",
     }
 
     fn run(&self, ctx: &Context) -> anyhow::Result<TaskResult> {
-        let wrapper_type = WrapperType::detect(ctx.platform());
-        let resource = WrapperResource::new(wrapper_type, ctx.root(), ctx.home());
+        let launcher_type = LauncherType::detect(ctx.platform());
+        let resource = LauncherResource::new(launcher_type, ctx.root(), ctx.home());
         process_resources(
             ctx,
             std::iter::once(resource),
@@ -33,23 +33,23 @@ impl Task for InstallWrapper {
     }
 }
 
-/// Remove the CLI wrapper script from `~/.local/bin`.
+/// Remove the CLI launcher script from `~/.local/bin`.
 #[derive(Debug)]
-pub(crate) struct UninstallWrapper;
+pub(crate) struct UninstallLauncher;
 
-impl Task for UninstallWrapper {
+impl Task for UninstallLauncher {
     task_metadata! {
-        name: "Dotfiles launcher",
+        name: "Launcher",
         selector: "launcher",
     }
 
     fn run(&self, ctx: &Context) -> anyhow::Result<TaskResult> {
-        let wrapper_type = WrapperType::detect(ctx.platform());
-        let resource = WrapperResource::new(wrapper_type, ctx.root(), ctx.home());
+        let launcher_type = LauncherType::detect(ctx.platform());
+        let resource = LauncherResource::new(launcher_type, ctx.root(), ctx.home());
         let mut resources = vec![resource];
-        if wrapper_type == WrapperType::Sh {
-            resources.push(WrapperResource::new(
-                WrapperType::Pwsh,
+        if launcher_type == LauncherType::Sh {
+            resources.push(LauncherResource::new(
+                LauncherType::Pwsh,
                 ctx.root(),
                 ctx.home(),
             ));
@@ -68,7 +68,7 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
-    fn uninstall_wrapper_on_linux_removes_both_sh_and_pwsh_wrappers() {
+    fn uninstall_launcher_on_linux_removes_both_sh_and_pwsh_launchers() {
         let root = tempfile::tempdir().unwrap();
         let home = tempfile::tempdir().unwrap();
         let ctx = Context::from_raw(
@@ -80,15 +80,15 @@ mod tests {
             home.path().to_path_buf(),
             crate::engine::ContextOpts::default(),
         );
-        let sh = WrapperResource::new(WrapperType::Sh, ctx.root(), ctx.home());
-        let pwsh = WrapperResource::new(WrapperType::Pwsh, ctx.root(), ctx.home());
+        let sh = LauncherResource::new(LauncherType::Sh, ctx.root(), ctx.home());
+        let pwsh = LauncherResource::new(LauncherType::Pwsh, ctx.root(), ctx.home());
         crate::engine::Resource::apply(&sh).unwrap();
         crate::engine::Resource::apply(&pwsh).unwrap();
         let sh_path = home.path().join(".local/bin/dotfiles");
         let pwsh_path = home.path().join(".local/bin/dotfiles.cmd");
         assert!(sh_path.exists() && pwsh_path.exists());
 
-        let result = UninstallWrapper.run(&ctx).unwrap();
+        let result = UninstallLauncher.run(&ctx).unwrap();
         assert_task_changed(&result);
         assert!(!sh_path.exists());
         assert!(!pwsh_path.exists());

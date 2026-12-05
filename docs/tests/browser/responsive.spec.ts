@@ -247,7 +247,7 @@ test('header sections replace the sidebar, including direct links and search des
     }
     if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText(label);
   }
-  await page.goto('/home-symlinks#configuration');
+  await page.goto('/symlinks#configuration');
   await expect(page.locator('.VPSidebar a')).toHaveText(referenceTitles);
   await expect(page.locator('.VPDocFooter .next')).toContainText('File permissions');
   await expect(page.locator('.VPSidebar').getByRole('button', { name: 'toggle section', exact: true })).toHaveCount(6);
@@ -260,7 +260,7 @@ test('header sections replace the sidebar, including direct links and search des
 });
 
 test('task groups collapse separately from the task reference overview', async ({ page, isMobile }) => {
-  await page.goto('/home-symlinks');
+  await page.goto('/symlinks');
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const sidebar = page.locator('.VPSidebar');
   const overviewGroup = sidebar.locator('.group')
@@ -280,25 +280,25 @@ test('task groups collapse separately from the task reference overview', async (
   }
   const toggle = filesGroup.getByRole('button', { name: 'toggle section', exact: true });
   await toggle.click();
-  await expect(page).toHaveURL('/home-symlinks');
-  await expect(filesGroup.getByRole('link', { name: 'Home symlinks', exact: true })).not.toBeVisible();
-  await expect(validationTasks.getByRole('link', { name: 'Configuration diagnostics', exact: true })).toBeVisible();
+  await expect(page).toHaveURL('/symlinks');
+  await expect(filesGroup.getByRole('link', { name: 'Symlinks', exact: true })).not.toBeVisible();
+  await expect(validationTasks.getByRole('link', { name: 'Config diagnostics', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'CLI reference', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Configuration basics', exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Task reference', exact: true })).toBeVisible();
   await sidebar.getByRole('link', { name: 'Task reference', exact: true }).click();
   await expect(page).toHaveURL('/task-reference');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Task reference');
-  await expect(page.locator('.VPDocFooter .next')).toContainText('Dotfiles repository');
+  await expect(page.locator('.VPDocFooter .next')).toContainText('Repository');
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await expect(filesGroup.getByRole('link', { name: 'Home symlinks', exact: true })).not.toBeVisible();
+  await expect(filesGroup.getByRole('link', { name: 'Symlinks', exact: true })).not.toBeVisible();
   await toggle.click();
-  await expect(filesGroup.getByRole('link', { name: 'Home symlinks', exact: true })).toBeVisible();
-  const last = validationTasks.getByRole('link', { name: 'APM plugin checks', exact: true });
+  await expect(filesGroup.getByRole('link', { name: 'Symlinks', exact: true })).toBeVisible();
+  const last = validationTasks.getByRole('link', { name: 'APM plugins', exact: true });
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
   await last.click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('APM plugin checks');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('APM plugins');
   await expect(page.locator('.VPDocFooter .next')).toHaveCount(0);
   await assertNoPageOverflow(page);
 });
@@ -366,9 +366,9 @@ for (const theme of ['light', 'dark'] as const) {
 test('task catalog labels open dedicated pages without horizontal overflow', async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 375, height: 667 });
   await page.goto('/task-reference');
-  const catalog = page.locator('main table').filter({ hasText: 'agent-packages' });
-  const detail = catalog.getByRole('link', { name: 'Agent packages', exact: true });
-  await expect(detail).toHaveAttribute('href', /^(?:\.\/|\/)agent-packages$/);
+  const catalog = page.locator('main table').filter({ hasText: 'agent-settings' });
+  const detail = catalog.getByRole('link', { name: 'APM packages', exact: true });
+  await expect(detail).toHaveAttribute('href', /^(?:\.\/|\/)apm-packages$/);
   if (isMobile) {
     const dimensions = await catalog.evaluate((element) => ({
       content: element.scrollWidth,
@@ -377,8 +377,8 @@ test('task catalog labels open dedicated pages without horizontal overflow', asy
     expect(dimensions.visible).toBeLessThanOrEqual(375);
   }
   await detail.click();
-  await expect(page).toHaveURL(/\/agent-packages$/);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Agent packages');
+  await expect(page).toHaveURL(/\/apm-packages$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('APM packages');
   await expect(page.locator('main #configuration')).toBeAttached();
 });
 

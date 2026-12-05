@@ -17,7 +17,7 @@ manage the personal Git templates described in
 | Commands | `update`, `remove` |
 | Availability | Git checkout with hook sources |
 | [Requires success](task-reference.md#scheduling-model) | None |
-| [Runs after](task-reference.md#scheduling-model) | [Dotfiles repository](dotfiles-repository.md) during update |
+| [Runs after](task-reference.md#scheduling-model) | [Repository](repository.md) during update |
 | Implementation | [git/hooks.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/git/hooks.rs) |
 
 ## What it does

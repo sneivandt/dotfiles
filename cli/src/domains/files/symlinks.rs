@@ -131,7 +131,7 @@ crate::engine::config_task! {
     pub struct InstallSymlinks(Vec<Symlink>);
 }
 
-const INSTALL_NAME: &str = "Home symlinks";
+const INSTALL_NAME: &str = "Symlinks";
 
 impl Task for InstallSymlinks {
     task_metadata! {
@@ -213,7 +213,7 @@ impl UninstallSymlinks {
 
 impl Task for UninstallSymlinks {
     fn meta(&self) -> TaskMeta<'_> {
-        TaskMeta::new("Home symlinks").with_selector("symlinks")
+        TaskMeta::new("Symlinks").with_selector("symlinks")
     }
 
     fn should_run(&self, _ctx: &Context) -> bool {

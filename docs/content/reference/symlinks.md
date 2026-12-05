@@ -1,9 +1,9 @@
 ---
-title: Home symlinks
+title: Symlinks
 description: Link home-directory configuration to tracked sources, resolve existing-file conflicts, and preserve current contents when removing managed symlinks.
 ---
 
-# Home symlinks
+# Symlinks
 
 A symbolic link makes a home path point to a file or directory in the checkout
 instead of holding a separate copy. Once the link is installed, an edit to the
@@ -17,7 +17,7 @@ the new contents immediately; others read them the next time they start.
 | Commands | `update`, `remove` |
 | Availability | Configured links |
 | [Requires success](task-reference.md#scheduling-model) | None |
-| [Runs after](task-reference.md#scheduling-model) | [Windows Developer Mode](windows-developer-mode.md) during update |
+| [Runs after](task-reference.md#scheduling-model) | [Developer Mode](developer-mode.md) during update |
 | Implementation | [files/symlinks.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/files/symlinks.rs) |
 
 ## What it does

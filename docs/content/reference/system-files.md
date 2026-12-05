@@ -1,9 +1,9 @@
 ---
-title: System configuration files
+title: System files
 description: Merge TOML, JSON, INI, and PAM fragments into administrator-owned Linux files below /etc while preserving unrelated settings and file ownership.
 ---
 
-# System configuration files
+# System files
 
 Some settings belong to administrator-owned files rather than a user's home.
 This task merges selected fragments into those files while preserving unrelated
@@ -16,7 +16,7 @@ determines which keys or rules the fragment owns.
 | Commands | `update` |
 | Availability | Linux with configured fragments, outside CI |
 | [Requires success](task-reference.md#scheduling-model) | None |
-| [Runs after](task-reference.md#scheduling-model) | [System packages](system-packages.md) |
+| [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) |
 | Implementation | [system/system_files.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/system/system_files.rs) |
 
 ## What it does

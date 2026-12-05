@@ -1,9 +1,9 @@
 ---
-title: Custom package versions
+title: Recipe versions
 description: Refresh upstream release pins for managed Arch package recipes and keep release.json separate from generated PKGBUILD snapshots.
 ---
 
-# Custom package versions
+# Recipe versions
 
 Custom Arch recipes need an upstream release version and asset checksums
 before they can be prepared for Paru. This task refreshes those pins from
@@ -12,12 +12,12 @@ or a request to upgrade software already present on the machine.
 
 | Task detail | Value |
 |---|---|
-| Selector | `custom-package-versions` |
+| Selector | `recipe-versions` |
 | Commands | `update` |
 | Availability | Arch/AUR support; work depends on managed recipes |
 | [Requires success](task-reference.md#scheduling-model) | None |
-| [Runs after](task-reference.md#scheduling-model) | [System packages](system-packages.md) |
-| Implementation | [packages/arch_recipes.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/packages/arch_recipes.rs) |
+| [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) |
+| Implementation | [packages/arch_recipes/versions.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/packages/arch_recipes/versions.rs) |
 
 ## What it does
 
@@ -28,8 +28,8 @@ the current profile, because package declarations control installation rather th
 discovery or preparation.
 
 A failed refresh is still a task failure. Existing pins may still produce a usable
-snapshot, but they do not make the refresh itself successful. [Custom package
-repository](custom-package-repository.md) prepares those snapshots next, and [AUR
+snapshot, but they do not make the refresh itself successful. [Package
+recipes](package-recipes.md) prepares those snapshots next, and [AUR
 packages](aur-packages.md) installs any selected packages.
 
 ## Configuration
@@ -58,7 +58,7 @@ or package installation.
 Preview release discovery with your configured launcher:
 
 ```sh
-dotfiles update --only custom-package-versions --dry-run
+dotfiles update --only recipe-versions --dry-run
 ```
 
 Each `update <recipe>` line identifies changed `version.sh` pins by recipe

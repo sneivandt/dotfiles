@@ -97,7 +97,7 @@ applying stale configuration.
 
 **Decision:** Managed home paths are live symbolic links pointing directly into
 the checkout (or active overlay) rather than copied or rendered files. See
-[Home symlinks](../reference/home-symlinks.md).
+[Symlinks](../reference/symlinks.md).
 
 **Why:** Editing a tracked file under `symlinks/` or pulling a commit makes the
 change visible at the home path immediately without another `dotfiles update`,
@@ -163,7 +163,7 @@ machine.
 
 **Trade-offs and guardrails:** Conflicts require manual inspection and backup
 before retrying, and broken config in an inactive platform section blocks
-loading until fixed (with `dotfiles update --only repository` preserved as the
+loading until fixed (with `dotfiles update --only repo` preserved as the
 recovery path). Do not add `--force` overwrite flags that clobber conflicting
 user files, do not treat failed probes as absence, and do not silently ignore
 unknown TOML keys or substitute defaults for invalid input.

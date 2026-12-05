@@ -124,7 +124,7 @@ exec "$FIXTURE_GIT" "$@"
         "{text}"
     );
     assert!(!home.join(".local/bin/dotfiles").exists(), "{text}");
-    assert!(!text.contains("Home symlinks"), "{text}");
+    assert!(!text.contains("Symlinks"), "{text}");
     assert_eq!(git(&repo, &["rev-parse", "HEAD"]), initial);
     assert_eq!(std::fs::read_link(&link).unwrap(), repo.join(source));
     assert_eq!(std::fs::read(&link).unwrap(), upstream.as_bytes()[..4096]);
@@ -519,7 +519,7 @@ fn check_partial_repository_refresh(ignored: bool) {
     let (status, text) = update();
     assert!(!status.success(), "{text}");
     assert!(text.contains("Already advanced repository"), "{text}");
-    let history = read_retained_log(&home.join("logs"), &["--task", "repository", "--raw"]);
+    let history = read_retained_log(&home.join("logs"), &["--task", "repo", "--raw"]);
     let outcome = history
         .lines()
         .filter_map(|line| line.split_once(" [record] "))
@@ -803,7 +803,7 @@ fn repository_only_update_recovers_bad_config_and_refuses_a_deleted_upstream() {
         broken,
         "this operation must leave HEAD at its original commit"
     );
-    let repair = update("Dotfiles repository").output().unwrap();
+    let repair = update("repo").output().unwrap();
     assert!(repair.status.success(), "{repair:?}");
     assert!(
         String::from_utf8_lossy(&repair.stdout).contains("Tasks · 1 changed"),

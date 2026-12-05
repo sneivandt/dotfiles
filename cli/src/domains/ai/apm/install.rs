@@ -84,8 +84,8 @@ impl InstallApmPackages {
 
 impl Task for InstallApmPackages {
     fn meta(&self) -> TaskMeta<'_> {
-        TaskMeta::new("Agent packages")
-            .with_selector("agent-packages")
+        TaskMeta::new("APM packages")
+            .with_selector("apm")
             .with_update_only(self.mode == ApmPackageMode::UpdatePins)
     }
 
@@ -105,7 +105,7 @@ impl Task for InstallApmPackages {
             } else {
                 Some(crate::infra::run_lock::RunLock::acquire_path(
                     &ctx.home().join(".apm").join(".dotfiles-run.lock"),
-                    "Agent packages",
+                    "APM packages",
                 )?)
             };
             let fragments =

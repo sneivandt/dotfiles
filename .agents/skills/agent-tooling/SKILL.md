@@ -11,7 +11,7 @@ description: >
 
 See [Agent configuration](../../../docs/content/guides/agent-configuration.md)
 for sources, targets, and preview limits, and
-[Agent packages](../../../docs/content/reference/agent-packages.md) for exact
+[APM packages](../../../docs/content/reference/apm-packages.md) for exact
 fragment merge rules and detected Copilot App and Cowork contracts.
 
 ## Non-obvious invariants
@@ -27,7 +27,7 @@ fragment merge rules and detected Copilot App and Cowork contracts.
   self-defined MCP dependencies direct unless transitive trust is deliberate.
 - `agent-settings` manages harness keys independently while preserving unmanaged
   keys and exact JSON/TOML numeric fidelity (`cli/src/domains/ai/resources/agent_settings/`).
-- `agent-packages` owns APM convergence (`apm` is a compatibility selector).
+- `apm` owns APM convergence (`agent-packages` is a compatibility selector).
   Ref advancement belongs to the update pipeline, not ordinary install.
 - Preserve native `update` followed by `install` before target adapters,
   including failure classification and workflow-policy restoration. Do not

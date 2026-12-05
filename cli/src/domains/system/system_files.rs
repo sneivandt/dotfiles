@@ -43,7 +43,7 @@ impl ConfigureSystemFiles {
 
 impl Task for ConfigureSystemFiles {
     task_metadata! {
-        name: "System configuration files",
+        name: "System files",
         selector: "system-files",
     }
 

@@ -53,13 +53,13 @@ fn effective_chmod_links<'a>(
         .collect()
 }
 
-/// Fail the check command when config validation emits warnings.
+/// Fail the check command when config validation emits diagnostics.
 #[derive(Debug)]
-pub(crate) struct ValidateConfigWarnings {
+pub(crate) struct ValidateConfigDiagnostics {
     config: ConfigHandle<Config>,
 }
 
-impl ValidateConfigWarnings {
+impl ValidateConfigDiagnostics {
     /// Create the task with a handle to the aggregate configuration.
     #[must_use]
     pub(crate) const fn new(config: ConfigHandle<Config>) -> Self {
@@ -67,10 +67,10 @@ impl ValidateConfigWarnings {
     }
 }
 
-impl Task for ValidateConfigWarnings {
+impl Task for ValidateConfigDiagnostics {
     task_metadata! {
-        name: "Configuration diagnostics",
-        selector: "config-diagnostics",
+        name: "Config diagnostics",
+        selector: "diagnostics",
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
@@ -230,7 +230,7 @@ pub(crate) struct ValidateConfigFiles;
 
 impl Task for ValidateConfigFiles {
     task_metadata! {
-        name: "Required configuration files",
+        name: "Config files",
         selector: "config-files",
     }
 

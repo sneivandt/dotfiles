@@ -110,7 +110,7 @@ class MutationSelectionTests(unittest.TestCase):
                 False,
             ),
             (
-                ["docs/content/reference/home-symlinks.md"],
+                ["docs/content/reference/symlinks.md"],
                 ["cli/src/domains/files/symlinks.rs"],
                 True,
             ),

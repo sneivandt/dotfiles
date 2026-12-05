@@ -88,7 +88,7 @@ impl Snapshot {
         let pins = read_optional(&source.join("version.sh"))?;
         ensure!(
             preview || pins.is_some(),
-            "custom package release pins missing; run custom-package-versions first"
+            "custom package release pins missing; run recipe-versions first"
         );
         let pending_pins = pins.is_none();
         let mut files = vec![("PKGBUILD", recipe)];

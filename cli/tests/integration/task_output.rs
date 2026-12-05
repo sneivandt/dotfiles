@@ -121,7 +121,7 @@ fn completions_report_changes_then_current() {
         );
         command.arg("--no-symbols");
         let _legacy_lock = configure_restart_mode(mode, repo.root_path(), &mut command);
-        for expected in ["CHANGED Shell completions", "Tasks · 1 unchanged"] {
+        for expected in ["CHANGED Completions", "Tasks · 1 unchanged"] {
             let output = command.output().unwrap();
             let stdout = String::from_utf8(output.stdout).unwrap();
             assert!(
@@ -159,17 +159,12 @@ fn color_flag_and_clicolor_force_control_ansi_in_non_tty_output() {
     let repo = common::TestContextBuilder::new().build();
     let home = tempfile::tempdir().unwrap();
 
-    let default_output = common::cli_command(
-        repo.root_path(),
-        home.path(),
-        None,
-        "check",
-        "config-diagnostics",
-    )
-    .env_remove("NO_COLOR")
-    .env_remove("CLICOLOR_FORCE")
-    .output()
-    .unwrap();
+    let default_output =
+        common::cli_command(repo.root_path(), home.path(), None, "check", "diagnostics")
+            .env_remove("NO_COLOR")
+            .env_remove("CLICOLOR_FORCE")
+            .output()
+            .unwrap();
     assert!(default_output.status.success(), "{default_output:?}");
     let default_stdout = String::from_utf8(default_output.stdout).unwrap();
     assert!(
@@ -177,18 +172,13 @@ fn color_flag_and_clicolor_force_control_ansi_in_non_tty_output() {
         "non-TTY auto should stay plain: {default_stdout:?}"
     );
 
-    let always_output = common::cli_command(
-        repo.root_path(),
-        home.path(),
-        None,
-        "check",
-        "config-diagnostics",
-    )
-    .arg("--color")
-    .arg("always")
-    .env("NO_COLOR", "1")
-    .output()
-    .unwrap();
+    let always_output =
+        common::cli_command(repo.root_path(), home.path(), None, "check", "diagnostics")
+            .arg("--color")
+            .arg("always")
+            .env("NO_COLOR", "1")
+            .output()
+            .unwrap();
     assert!(always_output.status.success(), "{always_output:?}");
     let always_stdout = String::from_utf8(always_output.stdout).unwrap();
     assert!(
@@ -208,17 +198,12 @@ fn color_flag_and_clicolor_force_control_ansi_in_non_tty_output() {
         "list --color always must emit ANSI even on non-TTY: {list_stdout:?}"
     );
 
-    let force_output = common::cli_command(
-        repo.root_path(),
-        home.path(),
-        None,
-        "check",
-        "config-diagnostics",
-    )
-    .env_remove("NO_COLOR")
-    .env("CLICOLOR_FORCE", "1")
-    .output()
-    .unwrap();
+    let force_output =
+        common::cli_command(repo.root_path(), home.path(), None, "check", "diagnostics")
+            .env_remove("NO_COLOR")
+            .env("CLICOLOR_FORCE", "1")
+            .output()
+            .unwrap();
     assert!(force_output.status.success(), "{force_output:?}");
     let force_stdout = String::from_utf8(force_output.stdout).unwrap();
     assert!(
@@ -226,18 +211,13 @@ fn color_flag_and_clicolor_force_control_ansi_in_non_tty_output() {
         "CLICOLOR_FORCE=1 should enable color in auto mode: {force_stdout:?}"
     );
 
-    let never_output = common::cli_command(
-        repo.root_path(),
-        home.path(),
-        None,
-        "check",
-        "config-diagnostics",
-    )
-    .arg("--color")
-    .arg("never")
-    .env("CLICOLOR_FORCE", "1")
-    .output()
-    .unwrap();
+    let never_output =
+        common::cli_command(repo.root_path(), home.path(), None, "check", "diagnostics")
+            .arg("--color")
+            .arg("never")
+            .env("CLICOLOR_FORCE", "1")
+            .output()
+            .unwrap();
     assert!(never_output.status.success(), "{never_output:?}");
     let never_stdout = String::from_utf8(never_output.stdout).unwrap();
     assert!(
@@ -359,7 +339,7 @@ fn structured_runs_report_success_preview_and_failure_without_human_output() {
     for (verb, selector, dry_run, expected_status) in [
         ("update", "completions", false, "changed"),
         ("update", "completions", true, "dry_run"),
-        ("check", "config-diagnostics", false, "passed"),
+        ("check", "diagnostics", false, "passed"),
         ("remove", "completions", false, "error"),
     ] {
         let repo = common::TestContextBuilder::new().build();
@@ -695,10 +675,10 @@ fn human_transcripts_show_home_overlay_and_completion_disposition() {
                     "a single-action operation must not invent a badge: {stdout}"
                 );
                 let task_prefix = match (symbols, preview) {
-                    (true, true) => "~ Shell completions",
-                    (true, false) => "✓ Shell completions",
-                    (false, true) => "PLANNED Shell completions",
-                    (false, false) => "CHANGED Shell completions",
+                    (true, true) => "~ Completions",
+                    (true, false) => "✓ Completions",
+                    (false, true) => "PLANNED Completions",
+                    (false, false) => "CHANGED Completions",
                 };
                 assert!(
                     stdout.lines().any(|line| line.starts_with(task_prefix)),

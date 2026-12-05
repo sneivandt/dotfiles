@@ -36,14 +36,14 @@ platforms where its task does not run (unused files can be empty):
 
 | File | Purpose |
 |---|---|
-| [symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml) | [Home symlinks](../reference/home-symlinks.md) |
-| [packages.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml) | [System packages](../reference/system-packages.md) and [AUR packages](../reference/aur-packages.md) |
-| [git-config.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/git-config.toml) | [Global Git settings](../reference/global-git-settings.md) |
+| [symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml) | [Symlinks](../reference/symlinks.md) |
+| [packages.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml) | [Packages](../reference/packages.md) and [AUR packages](../reference/aur-packages.md) |
+| [git-config.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/git-config.toml) | [Git config](../reference/git-config.md) |
 | [agent-settings.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/agent-settings.toml) | [Agent settings](../reference/agent-settings.md) |
 | [chmod.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/chmod.toml) | [File permissions](../reference/file-permissions.md) |
-| [registry.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/registry.toml) | [User registry settings](../reference/user-registry-settings.md) |
+| [registry.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/registry.toml) | [Registry](../reference/registry.md) |
 | [systemd-units.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml) | [Systemd units](../reference/systemd-units.md) |
-| [system-files.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/system-files.toml) | [System configuration files](../reference/system-configuration-files.md) |
+| [system-files.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/system-files.toml) | [System files](../reference/system-files.md) |
 | [vscode-extensions.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/vscode-extensions.toml) | [VS Code extensions](../reference/vs-code-extensions.md) |
 
 Private overlays can also supply
@@ -61,11 +61,11 @@ For example, after editing `conf/symlinks.toml`, validate the declarations
 and preview the installed paths:
 
 ```sh
-dotfiles check --only config-diagnostics,symlink-sources,config-files
+dotfiles check --only diagnostics,symlink-sources,config-files
 dotfiles update --only symlinks --dry-run
 ```
 
-Look under Home symlinks for the destination you intended, including the
+Look under Symlinks for the destination you intended, including the
 [leading dot](#path-conventions). Back up and move aside any conflicting file
 you want to replace, then preview again. Resolve failed checks and understand
 any skips before applying. Other changes have their own [task selectors](../reference/task-reference.md).
@@ -131,7 +131,7 @@ you run the matching [remove task](../reference/task-reference.md#remove-tasks),
 then delete the declaration afterward. Remember that symlink removal replaces
 live links with standalone copies of their current sources rather than
 restoring pre-install backups; see
-[Home symlinks removal](../reference/home-symlinks.md#removal) and
+[Symlinks removal](../reference/symlinks.md#removal) and
 [Removing agent packages](agent-configuration.md#removing-packages-and-targets).
 
 ## Loading and reload behavior
@@ -140,11 +140,11 @@ Standard `update`, `remove`, and `check` runs load every required TOML file
 before selecting tasks, so `--only` cannot skip past syntax errors or
 declaration conflicts elsewhere in `conf/`.
 
-The one recovery exception is `dotfiles update --only repository` (with no
+The one recovery exception is `dotfiles update --only repo` (with no
 other selectors or skips), which can sync the checkout without loading TOML
 configuration first. Use it to pull down an upstream fix for broken
 configuration while still preserving Git's readiness and safety checks (see
-[Dotfiles repository](../reference/dotfiles-repository.md#what-it-does)).
+[Repository](../reference/repository.md#what-it-does)).
 
 When a normal update pulls new commits during repository sync, the CLI reloads
 the updated configuration before running later tasks; see the
@@ -161,7 +161,7 @@ a typo under `[windows]` is still caught on Linux.
 
 `dotfiles check` runs configuration diagnostics, required-file checks,
 symlink-source checks, and local APM package validation. Its
-`config-diagnostics` task treats warnings as failures so configuration problems
+`diagnostics` task treats warnings as failures so configuration problems
 are caught early.
 
 The repository's Rust `config_drift` test suite verifies relationships between

@@ -1,9 +1,9 @@
 ---
-title: Dotfiles launcher
+title: Launcher
 description: Install the dotfiles command launcher on Linux or Windows, preserve its checkout path, and distinguish it from the CLI binary and PATH entry.
 ---
 
-# Dotfiles launcher
+# Launcher
 
 The launcher makes `dotfiles` callable without typing the checkout's full path.
 It is a small entrypoint into the shell or PowerShell wrapper, not another
@@ -17,7 +17,7 @@ and argument forwarding remain the wrapper's responsibility.
 | Availability | Linux or Windows |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | None |
-| Implementation | [dotfiles/wrapper.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/dotfiles/wrapper.rs) |
+| Implementation | [dotfiles/launcher.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/dotfiles/launcher.rs) |
 
 ## What it does
 
@@ -31,7 +31,7 @@ The task repairs stale launcher content without copying the Rust binary. Because
 launcher records the checkout path, moving the checkout later can leave it pointing
 to a missing directory.
 
-Launcher installation and command discovery are separate tasks: [Shell PATH](shell-path.md)
+Launcher installation and command discovery are separate tasks: [PATH](path.md)
 adds the destination directory to your user search path. Both the destination
 and launcher format are built in, with no TOML setting; keep the checkout in a
 permanent location so the recorded path stays valid. If the launcher exists on
@@ -50,7 +50,7 @@ dotfiles update --only launcher --dry-run
 Confirm that the destination is this user's `.local/bin`. If an existing launcher
 is reported as foreign or modified, back it up and move it aside rather than
 overwriting it. After applying, verify that the launcher points to the intended
-checkout, and check [Shell PATH](shell-path.md) if the shell still cannot find
+checkout, and check [PATH](path.md) if the shell still cannot find
 `dotfiles`.
 
 ## Removal

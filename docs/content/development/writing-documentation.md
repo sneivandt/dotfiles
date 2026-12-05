@@ -56,7 +56,7 @@ a distinct workflow or audience, not just because a page is getting long.
 | How do I run focused mutations safely? | [Mutation testing](mutation-testing.md) |
 | How do I verify a committed patch or run full commit hooks? | [Pre-push verification](pre-push-verification.md) |
 | How do I add or test a custom Arch package recipe? | [Custom package recipes](custom-package-recipes.md) |
-| How are custom Arch recipes discovered and prepared at runtime? | [Custom package versions](../reference/custom-package-versions.md) and [Custom package repository](../reference/custom-package-repository.md) |
+| How are custom Arch recipes discovered and prepared at runtime? | [Recipe versions](../reference/recipe-versions.md) and [Package recipes](../reference/package-recipes.md) |
 
 A guide walks the reader through a job; a reference answers a lookup. Give the
 full explanation one home and link to it from the other. Repeat a consequence
@@ -152,8 +152,8 @@ Adapt those headings to the task rather than inventing config sections for
 fixed integrations or removal sections for checks. Overlay scripts also need
 their protocol and code-execution risks explained clearly.
 
-Use [Home symlinks](../reference/home-symlinks.md) as a model for a
-declaration-heavy page and [APM plugin checks](../reference/apm-plugin-checks.md)
+Use [Symlinks](../reference/symlinks.md) as a model for a
+declaration-heavy page and [APM plugins](../reference/apm-plugins.md)
 for a check task. Keep the selector index and shared scheduling model on
 [Task reference](../reference/task-reference.md) and domain details on each
 task page, linking prerequisites by name and distinguishing blocking

@@ -69,7 +69,7 @@ fn assert_batch(result: test_api::tasks::TaskResult, changed: u32, correct: u32,
 
 #[test]
 fn documented_symlink_examples_use_real_sources_and_category_selection() {
-    let document = include_str!("../../docs/content/reference/home-symlinks.md");
+    let document = include_str!("../../docs/content/reference/symlinks.md");
     for example in code_blocks(document, "toml") {
         let repo = common::TestContextBuilder::new()
             .with_config_file("symlinks.toml", &example)
@@ -137,7 +137,7 @@ fn documented_systemd_and_agent_settings_examples_decode_on_both_platforms() {
 #[test]
 fn documented_system_file_example_includes_its_required_fragment() {
     let examples = code_blocks(
-        include_str!("../../docs/content/reference/system-configuration-files.md"),
+        include_str!("../../docs/content/reference/system-files.md"),
         "toml",
     );
     assert_eq!(examples.len(), 2, "declaration and fragment");
@@ -325,16 +325,10 @@ fn documented_overlay_switch_preserves_the_old_link_until_moved_aside() {
 fn documented_json_lines_excerpt_matches_real_serialization() {
     let repo = common::TestContextBuilder::new().build();
     let home = tempfile::tempdir().unwrap();
-    let output = common::cli_command(
-        repo.root_path(),
-        home.path(),
-        None,
-        "check",
-        "config-diagnostics",
-    )
-    .args(["--format", "jsonl"])
-    .output()
-    .unwrap();
+    let output = common::cli_command(repo.root_path(), home.path(), None, "check", "diagnostics")
+        .args(["--format", "jsonl"])
+        .output()
+        .unwrap();
     assert!(
         output.status.success(),
         "{}",

@@ -29,7 +29,7 @@ your home directory.
 ## How the setup fits together
 
 Your [profile and categories](profiles-and-categories.md) select preference
-keys for `agent-settings` and YAML fragments for `agent-packages`. The latter
+keys for `agent-settings` and YAML fragments for `apm`. The latter
 task merges the fragments into `~/.apm/apm.yml` and invokes
 [Microsoft APM](https://github.com/microsoft/apm) (Agent Package Manager).
 Edit the selected sources, not that generated manifest, the lockfile, or the
@@ -194,8 +194,8 @@ destinations.
 On a machine with dotfiles, a selected profile, and APM on PATH:
 
 ```sh
-dotfiles check --only config-diagnostics,symlink-sources,apm-plugins
-dotfiles update --only agent-packages --dry-run
+dotfiles check --only diagnostics,symlink-sources,apm-plugins
+dotfiles update --only apm --dry-run
 ```
 
 The checks verify source and link configuration and run
@@ -234,7 +234,7 @@ is detected, dotfiles enables its managed workflows in **autopilot** mode.
 When you intend to deploy to your home, apply the reviewed changes:
 
 ```sh
-dotfiles update --only agent-packages
+dotfiles update --only apm
 ```
 
 Dotfiles writes the merged manifest if needed, updates dependencies within
@@ -257,7 +257,7 @@ Fragments merge in filename order rather than giving private overlays special
 priority: `private.yml` sorts after `base.yml`, while `90-private.yml` sorts
 before it. This differs from the
 [TOML overlay merge](private-overlays.md#merge-rules). See
-[Fragment merge rules](../reference/agent-packages.md#fragment-merge-rules)
+[Fragment merge rules](../reference/apm-packages.md#fragment-merge-rules)
 for the exact key-by-key precedence table, duplicate handling, and the
 unmanaged `~/.apm/apm.yml` safeguard.
 
@@ -285,8 +285,8 @@ selection for a lasting change.
   is experimental and receives **skills only**, so targeted skills must work
   without MCP servers, hooks, prompts, agents, commands, or instructions.
 
-See [Copilot App workflows](../reference/agent-packages.md#copilot-app-workflows)
-and [Cowork skills](../reference/agent-packages.md#cowork-skills) for the
+See [Copilot App workflows](../reference/apm-packages.md#copilot-app-workflows)
+and [Cowork skills](../reference/apm-packages.md#cowork-skills) for the
 `cron_expression` grammar, SQLite repair rules, Cowork destination precedence,
 symlink safety checks, and ownership inventory records.
 
@@ -322,7 +322,7 @@ too, including `mcp`, `lsp`, and `devDependencies` groups. Lists combine, so an
 empty list cannot clear another fragment's entries. Keep the retained fragment's
 symlink declaration active.
 
-Preview with `dotfiles update --only agent-packages --dry-run`,
+Preview with `dotfiles update --only apm --dry-run`,
 then remove `--dry-run` after reviewing the source changes and destinations.
 When the manifest needs changing, preview describes delegated commands rather
 than enumerating removals. Check the run log and affected targets before deleting
@@ -339,7 +339,7 @@ the retained fragment. See [preview behavior](#what-a-preview-can-show).
 | Cowork path/copy failure | Check destination precedence, directory/link conflicts, and the ownership inventory |
 | Package edits did not deploy | Confirm source links and inspect verbose native install output |
 
-Inspect failures with `dotfiles log --id <run-id> --task agent-packages --verbose`.
+Inspect failures with `dotfiles log --id <run-id> --task apm --verbose`.
 APM subprocesses cannot open interactive Git credential prompts: recognized
 authentication errors are reported as unmet prerequisites, while other native
 errors fail the task. Keep tokens out of fragments and diagnostic excerpts.

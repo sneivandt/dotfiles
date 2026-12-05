@@ -27,7 +27,7 @@ fn check_console_compacts_only_non_verbose_single_line_tasks() {
             home.path(),
             None,
             "check",
-            "config-diagnostics,config-files",
+            "diagnostics,config-files",
         );
         command.args(["--no-parallel", "--no-symbols"]);
         if verbose {
@@ -49,17 +49,11 @@ fn check_console_compacts_only_non_verbose_single_line_tasks() {
         let blocks: Vec<_> = text.trim().split("\n\n").collect();
         assert_eq!(blocks.len(), if verbose { 4 } else { 3 }, "{text}");
         if verbose {
-            assert!(
-                blocks[1].starts_with("PASSED Configuration diagnostics"),
-                "{text}"
-            );
-            assert!(
-                blocks[2].starts_with("PASSED Required configuration files"),
-                "{text}"
-            );
+            assert!(blocks[1].starts_with("PASSED Config diagnostics"), "{text}");
+            assert!(blocks[2].starts_with("PASSED Config files"), "{text}");
         } else {
             assert_eq!(
-                blocks[1], "PASSED Configuration diagnostics\nPASSED Required configuration files",
+                blocks[1], "PASSED Config diagnostics\nPASSED Config files",
                 "{text}"
             );
         }
@@ -76,7 +70,7 @@ fn check_console_compacts_only_non_verbose_single_line_tasks() {
             String::from_utf8(viewed.stdout).unwrap()
         };
         let log = history(&[]);
-        for task in ["Configuration diagnostics", "Required configuration files"] {
+        for task in ["Config diagnostics", "Config files"] {
             assert_eq!(log.matches(task).count(), 1, "{log}");
             assert!(log.contains(&format!("{task}: Passed")), "{log}");
         }
@@ -88,10 +82,7 @@ fn check_console_compacts_only_non_verbose_single_line_tasks() {
             detailed.contains("required config files present"),
             "{detailed}"
         );
-        assert!(
-            !detailed.contains("PASSED Required configuration files"),
-            "{detailed}"
-        );
+        assert!(!detailed.contains("PASSED Config files"), "{detailed}");
     }
 }
 
@@ -112,22 +103,16 @@ fn check_command_fails_on_config_warnings() {
     std::fs::create_dir_all(ctx.root_path().join(".git")).expect("create .git dir");
 
     let home = tempfile::tempdir().unwrap();
-    let output = common::cli_command(
-        ctx.root_path(),
-        home.path(),
-        None,
-        "check",
-        "config-diagnostics",
-    )
-    .args(["--no-symbols", "--fail-on-skip"])
-    .output()
-    .unwrap();
+    let output = common::cli_command(ctx.root_path(), home.path(), None, "check", "diagnostics")
+        .args(["--no-symbols", "--fail-on-skip"])
+        .output()
+        .unwrap();
     let text = common::combined_output(&output);
     assert!(
         !output.status.success(),
         "check command should fail on warnings: {text}"
     );
-    assert!(text.contains("FAILED Configuration diagnostics"), "{text}");
+    assert!(text.contains("FAILED Config diagnostics"), "{text}");
     assert!(
         text.contains("invalid_no_dot") && text.contains("vscode-extensions.toml"),
         "{text}"
@@ -151,7 +136,7 @@ fn check_and_update_reject_conflicting_system_file_paths_before_tasks_run() {
     std::fs::write(system.join("child"), "child\n").unwrap();
     let home = tempfile::tempdir().unwrap();
 
-    for (verb, task) in [("check", "config-diagnostics"), ("update", "system-files")] {
+    for (verb, task) in [("check", "diagnostics"), ("update", "system-files")] {
         let mut command = common::cli_command(ctx.root_path(), home.path(), None, verb, task);
         if verb == "update" {
             command.arg("--dry-run");
@@ -193,15 +178,9 @@ fn check_rejects_malformed_system_fragments_without_reading_targets() {
         std::fs::write(system.join(name), content).unwrap();
     }
     let home = tempfile::tempdir().unwrap();
-    let output = common::cli_command(
-        ctx.root_path(),
-        home.path(),
-        None,
-        "check",
-        "config-diagnostics",
-    )
-    .output()
-    .unwrap();
+    let output = common::cli_command(ctx.root_path(), home.path(), None, "check", "diagnostics")
+        .output()
+        .unwrap();
     let text = common::combined_output(&output);
     assert!(!output.status.success(), "{text}");
     for name in [

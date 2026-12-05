@@ -41,17 +41,17 @@ fn checks_reject_hard_linked_locks_without_overwriting_user_data() {
     let unrelated = cli.home.path().join("unrelated");
     std::fs::write(&unrelated, "valuable user data").unwrap();
     // Initialize the fixture repository before installing the conflicting lock.
-    let _command = cli.command(None, "check", "config-diagnostics");
+    let _command = cli.command(None, "check", "diagnostics");
     let lock = repo.root_path().join(".git/dotfiles-run.lock");
     std::fs::hard_link(&unrelated, &lock).unwrap();
-    let text = cli.run(None, "check", "config-diagnostics", false);
+    let text = cli.run(None, "check", "diagnostics", false);
     assert!(text.contains("multiply linked"), "{text}");
     assert_eq!(
         std::fs::read_to_string(&unrelated).unwrap(),
         "valuable user data"
     );
     std::fs::remove_file(lock).unwrap();
-    cli.run(None, "check", "config-diagnostics", true);
+    cli.run(None, "check", "diagnostics", true);
     assert_eq!(
         std::fs::read_to_string(unrelated).unwrap(),
         "valuable user data"
@@ -75,7 +75,7 @@ fn pam_conflicts_are_reported_by_configuration_diagnostics() {
         "auth optional pam_example.so first\n-auth required pam_example.so second\n",
     )
     .unwrap();
-    let text = cli.run(None, "check", "config-diagnostics", false);
+    let text = cli.run(None, "check", "diagnostics", false);
     assert!(text.contains("conflicting rules"), "{text}");
 }
 
@@ -99,7 +99,7 @@ fn default_linux_modes_preserve_local_zsh_files_and_restrict_ssh_config() {
         std::fs::write(&target, "fixture").unwrap();
         std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode)).unwrap();
     }
-    cli.run(None, "update", "file-permissions", true);
+    cli.run(None, "update", "permissions", true);
     for (path, _, expected) in files {
         let mode = cli
             .home
@@ -132,7 +132,7 @@ fn redirected_chmod_is_blocked_until_explicitly_allowed() {
     )
     .unwrap();
     for preview in [true, false] {
-        let mut command = cli.command(None, "update", "file-permissions");
+        let mut command = cli.command(None, "update", "permissions");
         command.arg("--fail-on-skip");
         if preview {
             command.arg("--dry-run");
@@ -146,20 +146,19 @@ fn redirected_chmod_is_blocked_until_explicitly_allowed() {
     }
     std::fs::write(&config, "[base]\npermissions = [{ mode = '755', path = 'redirect', allow_external_target = true }]\n").unwrap();
     output(
-        cli.command(None, "update", "file-permissions")
-            .arg("--dry-run"),
+        cli.command(None, "update", "permissions").arg("--dry-run"),
         true,
     );
     assert_eq!(
         private.metadata().unwrap().permissions().mode() & 0o777,
         0o600
     );
-    cli.run(None, "update", "file-permissions", true);
+    cli.run(None, "update", "permissions", true);
     assert_eq!(
         private.metadata().unwrap().permissions().mode() & 0o777,
         0o644
     );
-    let text = cli.run(None, "update", "file-permissions", true);
+    let text = cli.run(None, "update", "permissions", true);
     assert!(text.contains("Tasks · 1 unchanged"), "{text}");
 }
 
@@ -192,7 +191,7 @@ fn chmod_managed_source_links_converge_in_public_and_overlay_trees() {
         let cli = LifecycleCli::new(repo.root_path());
         let overlay_path = use_overlay.then_some(overlay.path());
         output(
-            cli.command(overlay_path, "update", "symlinks,file-permissions")
+            cli.command(overlay_path, "update", "symlinks,permissions")
                 .arg("--fail-on-skip"),
             true,
         );
@@ -211,7 +210,7 @@ fn chmod_managed_source_links_converge_in_public_and_overlay_trees() {
             0o755
         );
         let text = output(
-            cli.command(overlay_path, "update", "symlinks,file-permissions")
+            cli.command(overlay_path, "update", "symlinks,permissions")
                 .arg("--fail-on-skip"),
             true,
         );

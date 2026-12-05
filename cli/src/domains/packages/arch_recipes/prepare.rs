@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
 
-use super::release_updates::UpdateCustomPackageVersions;
 use super::snapshots::Snapshot;
+use super::versions::UpdateRecipeVersions;
 use super::{
     ReleaseSource, check_publication, map_recipes, read_optional, recipes, report_failures,
 };
@@ -16,8 +16,8 @@ use crate::engine::{
 use crate::infra::logging::OutputExt as _;
 
 crate::engine::config_task! {
-    /// Generate Paru configuration from the selected managed base.
-    pub(crate) struct ConfigureParu(Option<ParuBase>);
+    /// Prepare package recipe snapshots and Paru local-repository configuration.
+    pub(crate) struct PreparePackageRecipes(Option<ParuBase>);
 }
 
 /// Selected base file and its owning managed source tree.
@@ -29,13 +29,13 @@ pub(crate) struct ParuBase {
     pub root: PathBuf,
 }
 
-impl Task for ConfigureParu {
-    task_metadata! { name: "Custom package repository", selector: "custom-package-repository", }
+impl Task for PreparePackageRecipes {
+    task_metadata! { name: "Package recipes", selector: "recipes", }
 
     fn ordering_dependencies(&self) -> &[crate::engine::TaskId] {
         const DEPS: &[crate::engine::TaskId] =
             &[crate::engine::TaskId::Type(std::any::TypeId::of::<
-                UpdateCustomPackageVersions,
+                UpdateRecipeVersions,
             >())];
         DEPS
     }

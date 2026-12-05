@@ -25,7 +25,7 @@ impl ApplyFilePermissions {
 impl Task for ApplyFilePermissions {
     task_metadata! {
         name: NAME,
-        selector: "file-permissions",
+        selector: "permissions",
         deps: [crate::domains::files::symlinks::InstallSymlinks],
     }
 

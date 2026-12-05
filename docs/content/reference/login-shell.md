@@ -17,7 +17,7 @@ plugins, and startup files are managed separately through
 | Commands | `update` |
 | Availability | Linux, outside CI |
 | [Requires success](task-reference.md#scheduling-model) | None |
-| [Runs after](task-reference.md#scheduling-model) | [System packages](system-packages.md) |
+| [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) |
 | Implementation | [shell/login_shell.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/shell/login_shell.rs) |
 
 ## What it does
@@ -36,7 +36,7 @@ repairs it (both `/usr/bin/zsh` and `/bin/zsh` are accepted). Your currently run
 terminal shell is left alone.
 
 The target shell is fixed to zsh with no TOML setting; make sure zsh is
-installed through [System packages](system-packages.md) before running this
+installed through [Packages](packages.md) before running this
 task. Verify the result in a new login session rather than checking `$SHELL` in
 the current terminal. The
 [chsh manual](https://man.archlinux.org/man/chsh.1.en) documents the underlying

@@ -78,15 +78,11 @@ fn retained_history_selects_exact_runs_and_preserves_parent_and_actions() {
         task_log.contains("log-example") && !task_log.contains("[run_start]"),
         "{task_log}"
     );
-    assert!(task_log.contains("Home symlinks · Planned:"), "{task_log}");
+    assert!(task_log.contains("Symlinks · Planned:"), "{task_log}");
     let normal = read_retained_log(&log_dir, &["--id", parent_id]);
     assert_eq!(normal.matches("base profile").count(), 1, "{normal}");
     assert!(normal.contains(" · overlay "), "{normal}");
-    assert_eq!(
-        normal.matches("Home symlinks: Planned").count(),
-        1,
-        "{normal}"
-    );
+    assert_eq!(normal.matches("Symlinks: Planned").count(), 1, "{normal}");
     for internal in [task_id, "[main]", "elapsed_us", "[info]"] {
         assert!(!normal.contains(internal), "{normal}");
     }

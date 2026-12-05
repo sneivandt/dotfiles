@@ -44,26 +44,26 @@ const reference = [
   page('cli-reference'),
   page('task-reference'),
   group('Repository, shell, and CLI', [
-    'dotfiles-repository', 'dotfiles-launcher', 'shell-path',
-    'shell-completions', 'login-shell',
+    'repository', 'launcher', 'path',
+    'completions', 'login-shell',
   ]),
   group('Files and Git', [
-    'home-symlinks', 'file-permissions', 'global-git-settings', 'git-hooks',
+    'symlinks', 'file-permissions', 'git-config', 'git-hooks',
   ]),
   group('Packages and editors', [
-    'system-packages', 'paru-package-manager', 'aur-packages',
-    'custom-package-versions', 'custom-package-repository', 'vs-code-extensions',
+    'packages', 'paru', 'aur-packages',
+    'recipe-versions', 'package-recipes', 'vs-code-extensions',
   ]),
   group('System and Windows', [
-    'system-configuration-files', 'systemd-units',
-    'user-registry-settings', 'windows-developer-mode',
+    'system-files', 'systemd-units',
+    'registry', 'developer-mode',
   ]),
   group('Agents and overlays', [
-    'agent-settings', 'agent-packages', 'overlay-scripts',
+    'agent-settings', 'apm-packages', 'overlay-scripts',
   ]),
   group('Validation', [
-    'required-configuration-files', 'configuration-diagnostics',
-    'symlink-sources', 'apm-plugin-checks',
+    'config-files', 'config-diagnostics',
+    'symlink-sources', 'apm-plugins',
   ]),
 ];
 const contribute = [

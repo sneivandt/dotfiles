@@ -43,7 +43,7 @@ Always extend the existing arrays rather than duplicating TOML section headers,
 and use exact package identifiers rather than display names. A
 [private overlay](private-overlays.md) can add personal packages or override a
 matching declaration (see [Merge rules](private-overlays.md#merge-rules) and
-the [System packages reference](../reference/system-packages.md#configuration)).
+the [Packages reference](../reference/packages.md#configuration)).
 
 Other Linux distributions can still use shared configuration from dotfiles, but
 dotfiles does not install packages through `apt`, `dnf`, or other managers;
@@ -59,7 +59,7 @@ dotfiles update --dry-run
 
 Review the active profile, package names, and planned actions before removing
 `--dry-run`. The `packages` task installs native Arch or Windows packages,
-while `aur-packages` handles Arch entries marked `aur = true`. If querying the
+while `aur` handles Arch entries marked `aur = true`. If querying the
 installed inventory fails, the task stops with an error rather than assuming
 everything is missing.
 
@@ -70,7 +70,7 @@ dotfiles update --only packages --dry-run
 ```
 
 `--only packages` covers **all active native packages**, not one ID. For AUR
-and custom packages, select `aur-packages` instead. A scoped run assumes its
+and custom packages, select `aur` instead. A scoped run assumes its
 prerequisites are ready. Before adding `--with-deps` to an AUR run, [inspect
 the dependency graph](commands-and-usage.md#select-tasks): it can bring in
 Paru bootstrap and custom recipe preparation.
@@ -182,10 +182,10 @@ the failure (or listed by `dotfiles log --list`):
 
 ```sh
 dotfiles log --id <run-id> --task packages --verbose
-dotfiles log --id <run-id> --task aur-packages --verbose
+dotfiles log --id <run-id> --task aur --verbose
 ```
 
-Use `aur-packages` for Arch AUR and custom-recipe installs. Fix the reported
+Use `aur` for Arch AUR and custom-recipe installs. Fix the reported
 package-manager error before retrying; packages that already installed earlier
 in the batch stay installed.
 
@@ -195,8 +195,8 @@ in the batch stay installed.
 - **Installer refused:** check pacman's [elevation prerequisite](troubleshooting.md#elevation-is-unavailable)
   or WinGet's exact ID, installer scope, cancellation, and policy message.
 - **Paru won't start or build:** check [helper health and Rust/Cargo prerequisites](troubleshooting.md#paru-cannot-build-or-start).
-- **Custom package missing or out of date:** check the `custom-package-versions`
-  and `custom-package-repository` logs, then `version.sh`, `.SRCINFO`, and
+- **Custom package missing or out of date:** check the `recipe-versions`
+  and `recipes` logs, then `version.sh`, `.SRCINFO`, and
   `paru -Sl --pkgbuilds`. A failed release refresh preserves the existing
   pin. If a recipe is excluded, inspect its release metadata, snapshot
   ownership, and generated repository section; dotfiles won't silently
@@ -245,9 +245,9 @@ absent, and uninstalling removes only the marked entry it added while leaving
 existing or unmarked entries for you to review.
 
 For release-descriptor details, see
-[Custom package versions](../reference/custom-package-versions.md#configuration).
+[Recipe versions](../reference/recipe-versions.md#configuration).
 To prepare snapshots on their own or customize the tracked Paru base config,
-see [Custom package repository](../reference/custom-package-repository.md).
+see [Package recipes](../reference/package-recipes.md).
 
 Once your tools are installed, head to
 [Application settings](application-settings.md) to configure Git, your shell,

@@ -1,9 +1,9 @@
 ---
-title: Paru package manager
+title: Paru
 description: Install and check Paru, the Arch User Repository helper, and understand its bootstrap tools, configuration, and removal limits.
 ---
 
-# Paru package manager
+# Paru
 
 [Paru](https://github.com/Morganamilo/paru) is the AUR helper used by this setup.
 It coordinates recipe retrieval, building, and installation with Arch's
@@ -16,7 +16,7 @@ packaging tools. This task ensures the helper itself is usable; the
 | Commands | `update` |
 | Availability | Pacman platform |
 | [Requires success](task-reference.md#scheduling-model) | None |
-| [Runs after](task-reference.md#scheduling-model) | [System packages](system-packages.md) |
+| [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) |
 | Implementation | [packages/install.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/packages/install.rs) |
 
 ## What it does

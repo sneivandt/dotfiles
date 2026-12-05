@@ -34,7 +34,7 @@ Three core boundaries shape the CLI:
 
 | Boundary | Responsibility |
 |---|---|
-| Task | Decides whether work applies and what must finish before it, such as the Home symlinks task |
+| Task | Decides whether work applies and what must finish before it, such as the Symlinks task |
 | Resource | Inspects and converges one independent item, such as a single home symlink |
 | Operation | Plans and executes a single multi-step workflow, such as repository synchronization |
 
@@ -134,7 +134,7 @@ validation.
 
 Loading errors abort before tasks are built. Semantic diagnostics come from
 `Config::validate`: normal startup prints them as warnings, whereas
-`config-diagnostics` fails if any remain. Keep those two stages distinct and
+`diagnostics` fails if any remain. Keep those two stages distinct and
 never silently substitute defaults for invalid input.
 
 [ConfigStore](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/store.rs)

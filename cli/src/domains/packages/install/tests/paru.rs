@@ -746,7 +746,7 @@ fn failed_paru_rebuild_blocks_aur_package_task() {
     let entries = log.task_entries();
     let paru_entry = entries
         .iter()
-        .find(|entry| entry.name == "Paru package manager")
+        .find(|entry| entry.name == "Paru")
         .expect("paru task entry");
     assert_eq!(paru_entry.status, TaskStatus::Failed);
     assert!(
@@ -763,7 +763,7 @@ fn failed_paru_rebuild_blocks_aur_package_task() {
     assert_eq!(aur_entry.status, TaskStatus::Blocked);
     assert_eq!(
         aur_entry.message.as_deref(),
-        Some("blocked by failed dependency: Paru package manager")
+        Some("blocked by failed dependency: Paru")
     );
 
     let run_log = std::fs::read_to_string(log.log_path().expect("run log path")).unwrap();

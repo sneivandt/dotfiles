@@ -192,7 +192,7 @@ impl InstallPackages {
 
 impl Task for InstallPackages {
     task_metadata! {
-        name: "System packages",
+        name: "Packages",
         selector: "packages",
     }
 
@@ -342,7 +342,7 @@ impl PackageTaskKind {
 impl Task for InstallAurPackages {
     task_metadata! {
         name: "AUR packages",
-        selector: "aur-packages",
+        selector: "aur",
         deps: [
             InstallParu,
         ],
@@ -351,7 +351,7 @@ impl Task for InstallAurPackages {
     fn ordering_dependencies(&self) -> &[crate::engine::TaskId] {
         const DEPS: &[crate::engine::TaskId] =
             &[crate::engine::TaskId::Type(std::any::TypeId::of::<
-                super::arch_recipes::ConfigureParu,
+                super::arch_recipes::PreparePackageRecipes,
             >())];
         DEPS
     }
@@ -413,7 +413,7 @@ fn run_paru_install_with_cache(
 
 impl Task for InstallParu {
     task_metadata! {
-        name: "Paru package manager",
+        name: "Paru",
         selector: "paru",
     }
 

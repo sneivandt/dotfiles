@@ -1,9 +1,9 @@
 ---
-title: Shell completions
+title: Completions
 description: Generate dotfiles tab completion for zsh and PowerShell, load shell registration, and diagnose missing command or task-selector suggestions.
 ---
 
-# Shell completions
+# Completions
 
 Completion lets the shell suggest dotfiles commands, flags, and task selectors
 when you press Tab. The registration connects the shell to the running CLI's
@@ -15,7 +15,7 @@ candidates; it is not a second hand-maintained catalog of task names.
 | Commands | `update` |
 | Availability | Linux (zsh) or Windows (PowerShell) |
 | [Requires success](task-reference.md#scheduling-model) | None |
-| [Runs after](task-reference.md#scheduling-model) | [Dotfiles repository](dotfiles-repository.md) |
+| [Runs after](task-reference.md#scheduling-model) | [Repository](repository.md) |
 | Implementation | [shell/completions.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/shell/completions.rs) |
 
 ## What it does

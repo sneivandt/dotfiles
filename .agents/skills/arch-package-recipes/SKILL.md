@@ -1,8 +1,8 @@
 ---
 name: arch-package-recipes
 description: >
-  Use for packages/*/PKGBUILD and release.json, custom-package-versions,
-  custom-package-repository, disposable PKGBUILD snapshots, or Paru local
+  Use for packages/*/PKGBUILD and release.json, recipe-versions,
+  recipes, disposable PKGBUILD snapshots, or Paru local
   repository cleanup. Not for ordinary conf/packages.toml entries, package
   providers alone, or APM manifests.
 ---
@@ -11,8 +11,8 @@ description: >
 
 See [Custom package recipes](../../../docs/content/development/custom-package-recipes.md)
 for the maintainer workflow and
-[Custom package versions](../../../docs/content/reference/custom-package-versions.md)
-and [Custom package repository](../../../docs/content/reference/custom-package-repository.md)
+[Recipe versions](../../../docs/content/reference/recipe-versions.md)
+and [Package recipes](../../../docs/content/reference/package-recipes.md)
 for runtime release descriptors, snapshots, and generated Paru config; implementation
 lives in [arch_recipes.rs](../../../cli/src/domains/packages/arch_recipes.rs) and
 [snapshots.rs](../../../cli/src/domains/packages/arch_recipes/snapshots.rs).

@@ -22,7 +22,7 @@ output.
 |---|---|---|
 | No CLI starts or a download is rejected | [Wrapper download fails](#wrapper-download-fails) | Terminal error and selected binary publisher |
 | Wrong profile or private configuration | [No profile selected](#no-profile-selected) or [Overlay is ignored](#overlay-is-ignored) | Flags, environment, and repository-local selection |
-| Existing content blocks a link | [Home symlink preview](../reference/home-symlinks.md#preview-and-apply) or [Windows symlink fails](#windows-symlink-fails) | Destination type, current link target, and proposed source |
+| Existing content blocks a link | [Symlinks preview](../reference/symlinks.md#preview-and-apply) or [Windows symlink fails](#windows-symlink-fails) | Destination type, current link target, and proposed source |
 | A task is absent, skipped, or blocked | [Task is missing or skipped](#task-is-missing-or-skipped) | Failed run ID, reason, and selected graph |
 | Applications do not install | [Packages do not install](#packages-do-not-install) | Package task's diagnostics, exact ID, and provider |
 | Some changes applied before failure | [Recover from a partial update](#recover-from-a-partial-update) | Original run and linked child logs |
@@ -56,7 +56,7 @@ private paths and tool output before sharing any excerpt.
 ## Recover from a partial update
 
 If the failure was an interrupted Git merge, follow
-[Recover from an interrupted merge](../reference/dotfiles-repository.md#recover-from-an-interrupted-merge)
+[Recover from an interrupted merge](../reference/repository.md#recover-from-an-interrupted-merge)
 first; narrowing task filters will not bypass its recovery marker.
 
 As an example, if `systemd` failed because a user unit file was missing,
@@ -64,7 +64,7 @@ restore the tracked source and check its symlink entry, then inspect and
 preview a retry with prerequisites on an already-configured machine:
 
 ```sh
-dotfiles list --graph update --only systemd --with-deps --skip repository
+dotfiles list --graph update --only systemd --with-deps --skip repo
 dotfiles update --no-repo-update --only systemd --with-deps --dry-run
 ```
 
@@ -160,13 +160,13 @@ conflicting target declarations, unsafe path, or missing source file.
 Configuration normally loads before task filtering. `--only symlinks` cannot
 skip broken package TOML, even in an inactive category. If a **trusted
 upstream already contains the fix**, a repository-only update is the
-exception: preview `dotfiles update --only repository --dry-run` with no
+exception: preview `dotfiles update --only repo --dry-run` with no
 `--skip` filters. Apply only if you're ready for the checkout and its live
 linked files to advance. This won't bypass an interrupted-merge marker.
 
 Otherwise repair the reported file and retest with `dotfiles check`. It does
 not apply configuration, but writes a log and can save selections.
-`config-diagnostics` fails on warnings too. See
+`diagnostics` fails on warnings too. See
 [Configuration validation](configuration-basics.md#validation) and
 [CLI validation](../development/testing.md#cli-validation).
 
@@ -276,7 +276,7 @@ main repo advanced before the overlay failed, the main repo stays at the new
 commit. A recovery marker in either checkout blocks all subsequent `update` and
 `remove` runs, including previews and `--only` retries.
 
-Follow [Recover from an interrupted merge](../reference/dotfiles-repository.md#recover-from-an-interrupted-merge)
+Follow [Recover from an interrupted merge](../reference/repository.md#recover-from-an-interrupted-merge)
 before clearing the marker. If the launcher itself is broken, use Git directly
 or a verified cached binary instead of bootstrapping from the damaged checkout.
 If Git reports `index.lock`, leave it alone unless you've confirmed it is
@@ -312,7 +312,7 @@ package items rather than skips.
 
 ### Packages do not install
 
-First identify which task failed: `packages`, `paru`, or `aur-packages`. Native
+First identify which task failed: `packages`, `paru`, or `aur`. Native
 Linux packages require pacman (there is no `apt` or `dnf` provider), Windows
 uses WinGet, and AUR packages require Arch with a healthy Paru helper.
 
@@ -324,7 +324,7 @@ If querying installed packages fails, fix the package-manager error before
 retrying (dotfiles never treats a failed query as an empty machine). Check the
 exact package ID, active category, and elevation status.
 
-Remember that `--only packages` excludes AUR entries, and `--only aur-packages`
+Remember that `--only packages` excludes AUR entries, and `--only aur`
 assumes its prerequisites are already met unless you pass `--with-deps`. For
 custom Arch recipe or pin errors, see
 [Package management troubleshooting](package-management.md#logs-and-troubleshooting).
@@ -361,7 +361,7 @@ target root rather than the live ISO environment.
 ### Agent deployment fails
 
 ```bash
-dotfiles update --only agent-packages --dry-run --verbose
+dotfiles update --only apm --dry-run --verbose
 ```
 
 Verify that your selected fragments exist, `apm` is on `PATH`, and any reported

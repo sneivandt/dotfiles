@@ -20,7 +20,7 @@ checkout and saved profile. Before installing the launcher, substitute
 
 | Command | Purpose |
 |---|---|
-| `update` (default) | Sync the repository and apply configuration. Installing a missing Arch package can also [upgrade the system](system-packages.md#what-it-does). |
+| `update` (default) | Sync the repository and apply configuration. Installing a missing Arch package can also [upgrade the system](packages.md#what-it-does). |
 | `remove` | Detach a limited set of integrations (not a full restore to machine defaults) |
 | `check` | Validate configuration and repository files |
 | `list` | Discover task selectors or inspect a dependency graph |
@@ -62,7 +62,7 @@ Available on `update`, `remove`, `check`, `list`, and `explain`:
 | `--restore-missing` | With `remove`, also create source copies at missing configured home targets |
 
 Pass selectors as comma-separated values or repeated flags. Combining
-`--only repository` with `--no-repo-update` is an error.
+`--only repo` with `--no-repo-update` is an error.
 
 ### Execution and output
 
@@ -184,7 +184,7 @@ whether anything will change.
 
 Table output sorts selectors alphabetically within each group, while `plain`
 (tab-separated) and `json` list each selector once with its command membership.
-You can't combine `--graph` with `--all`, and `list` uses `--skip repository`
+You can't combine `--graph` with `--all`, and `list` uses `--skip repo`
 instead of `--no-repo-update`.
 
 The human graph prints one block per task in dependency order (including
@@ -303,7 +303,7 @@ recovery hint to stderr (conflicts with `--verbose` and `--format`).
 For scripted automation, use JSON Lines (`--format jsonl`):
 
 ```bash
-dotfiles check --profile base --only config-diagnostics --format jsonl
+dotfiles check --profile base --only diagnostics --format jsonl
 ```
 
 Wrapper bootstrap logs go to stderr. Each stdout line is a JSON object with
@@ -319,7 +319,7 @@ lines are omitted):
 
 ```json title="JSON Lines (fixture excerpt)"
 {"schema":1,"run_id":"fixture-run","context":"main","type":"run_start","command":"check","parent_run_id":null}
-{"schema":1,"run_id":"fixture-run","context":"fixture-task","type":"task_result","task_id":"fixture-task","selector":"config-diagnostics","name":"Configuration diagnostics","status":"passed","reason":null,"actions":{"applied":0,"planned":0,"skipped":0,"failed":0,"interrupted":0,"not_attempted":0}}
+{"schema":1,"run_id":"fixture-run","context":"fixture-task","type":"task_result","task_id":"fixture-task","selector":"diagnostics","name":"Config diagnostics","status":"passed","reason":null,"actions":{"applied":0,"planned":0,"skipped":0,"failed":0,"interrupted":0,"not_attempted":0}}
 {"schema":1,"run_id":"fixture-run","context":"main","type":"run_finish","outcome":"succeeded","elapsed_us":0,"exit_code":0}
 ```
 

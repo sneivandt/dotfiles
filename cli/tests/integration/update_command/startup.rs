@@ -105,25 +105,22 @@ fn selected_overlay_marker_precedes_config_and_blocks_managed_removal() {
         .unwrap()
         .set_str("dotfiles.overlay", overlay.path().to_str().unwrap())
         .unwrap();
-    let check = run("check", "config-diagnostics")
+    let check = run("check", "diagnostics")
         .arg("--no-symbols")
         .output()
         .unwrap();
     assert!(!check.status.success(), "marked checkout: {check:?}");
     let stdout = String::from_utf8_lossy(&check.stdout);
     let stderr = String::from_utf8_lossy(&check.stderr);
-    assert!(
-        stdout.contains("PASSED Configuration diagnostics"),
-        "{check:?}"
-    );
+    assert!(stdout.contains("PASSED Config diagnostics"), "{check:?}");
     assert!(stderr.contains("Unverified repository merge"), "{check:?}");
     assert!(stderr.contains(marker.to_str().unwrap()), "{check:?}");
     assert!(marker.is_file());
     std::fs::write(root.join("conf/symlinks.toml"), "[broken").unwrap();
-    blocked(&mut run("check", "config-diagnostics"));
+    blocked(&mut run("check", "diagnostics"));
     blocked(&mut run("update", "symlinks"));
     blocked(
-        common::isolated_cli_command(root, home.path(), None, "update", "repository", true)
+        common::isolated_cli_command(root, home.path(), None, "update", "repo", true)
             .arg("--dry-run"),
     );
 }
@@ -319,7 +316,7 @@ fn update_console_separates_tasks_and_keeps_no_op_compact() {
                 home.path(),
                 Some(overlay.path()),
                 "update",
-                "symlinks,file-permissions",
+                "symlinks,permissions",
             );
             if verbose {
                 command.arg("--verbose");
@@ -356,10 +353,7 @@ fn update_console_separates_tasks_and_keeps_no_op_compact() {
                         (false, true) => "○",
                         (false, false) => "UNCHANGED",
                     };
-                    for (block, name) in blocks[1..3]
-                        .iter()
-                        .zip(["Home symlinks", "File permissions"])
-                    {
+                    for (block, name) in blocks[1..3].iter().zip(["Symlinks", "File permissions"]) {
                         assert!(block.starts_with(&format!("{status} {name}")), "{text}");
                     }
                 }

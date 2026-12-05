@@ -4,7 +4,7 @@ use super::*;
 fn missing_selected_paru_base_is_an_explicit_error() {
     let fixture = tempfile::tempdir().unwrap();
     let ctx = ContextBuilder::new(fixture.path().into()).build();
-    let task = ConfigureParu::new(crate::infra::ConfigHandle::new(None));
+    let task = PreparePackageRecipes::new(crate::infra::ConfigHandle::new(None));
     assert!(
         task.run(&ctx)
             .unwrap_err()
@@ -27,7 +27,7 @@ fn selected_paru_base_cannot_escape_its_source_tree() {
         .build()
         .with_home(fixture.path().join("home"))
         .with_env(crate::infra::env::MapEnv::new().into_handle());
-    let task = ConfigureParu::new(crate::infra::ConfigHandle::new(Some(ParuBase {
+    let task = PreparePackageRecipes::new(crate::infra::ConfigHandle::new(Some(ParuBase {
         path: link.clone(),
         root,
     })));

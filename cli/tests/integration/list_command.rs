@@ -3,10 +3,10 @@
 use crate::common;
 
 #[test]
-fn list_displays_agent_packages_with_canonical_selector_and_legacy_alias() {
+fn list_displays_apm_packages_with_canonical_selector_and_legacy_alias() {
     let repo = common::IntegrationTestContext::new();
     let home = tempfile::tempdir().unwrap();
-    for selector in ["", "agent-packages", "apm", "Agent packages"] {
+    for selector in ["", "apm", "agent-packages", "APM packages"] {
         for format in ["json", "plain", "table"] {
             let mut command =
                 common::cli_command(repo.root_path(), home.path(), None, "list", selector);
@@ -21,21 +21,18 @@ fn list_displays_agent_packages_with_canonical_selector_and_legacy_alias() {
             );
             if format == "json" {
                 let rows: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
-                let row = rows
-                    .iter()
-                    .find(|row| row["selector"] == "agent-packages")
-                    .unwrap();
-                assert_eq!(row["task"], "Agent packages");
+                let row = rows.iter().find(|row| row["selector"] == "apm").unwrap();
+                assert_eq!(row["task"], "APM packages");
                 if !selector.is_empty() {
                     assert_eq!(row["selection"], "requested");
                 }
             } else {
                 let stdout = String::from_utf8(output.stdout).unwrap();
-                assert!(stdout.contains("Agent packages"), "{stdout}");
+                assert!(stdout.contains("APM packages"), "{stdout}");
                 assert!(
                     stdout
                         .lines()
-                        .any(|line| line.split_whitespace().next() == Some("agent-packages")),
+                        .any(|line| line.split_whitespace().next() == Some("apm")),
                     "{stdout}"
                 );
             }
@@ -78,7 +75,7 @@ fn list_hides_empty_configuration_and_all_restores_the_catalog() {
                 "symlinks",
                 "registry",
                 "agent-settings",
-                "vscode-extensions",
+                "vscode",
             ] {
                 assert_eq!(
                     selectors.iter().any(|value| value == selector),
@@ -86,7 +83,7 @@ fn list_hides_empty_configuration_and_all_restores_the_catalog() {
                     "{selector}: {format}, all={all}"
                 );
             }
-            for selector in ["agent-packages", "launcher", "apm-plugins"] {
+            for selector in ["apm", "launcher", "apm-plugins"] {
                 assert!(
                     selectors.iter().any(|value| value == selector),
                     "uncertain or unconditional {selector} must remain visible"
@@ -154,8 +151,8 @@ fn list_displays_custom_packages_with_canonical_selectors_and_labels() {
     );
     let rows: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
     for (selector, label) in [
-        ("custom-package-versions", "Custom package versions"),
-        ("custom-package-repository", "Custom package repository"),
+        ("recipe-versions", "Recipe versions"),
+        ("recipes", "Package recipes"),
     ] {
         let row = rows.iter().find(|row| row["selector"] == selector).unwrap();
         assert_eq!(row["task"], label);
@@ -192,10 +189,7 @@ fn list_keeps_configured_work_and_validates_sources_outside_the_profile() {
         String::from_utf8_lossy(&output.stderr)
     );
     let rows: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
-    assert!(
-        rows.iter()
-            .any(|row| row["selector"] == "vscode-extensions")
-    );
+    assert!(rows.iter().any(|row| row["selector"] == "vscode"));
     assert!(rows.iter().any(|row| row["selector"] == "symlink-sources"));
     assert!(!rows.iter().any(|row| row["selector"] == "symlinks"));
     assert!(!home.path().join("logs").exists());
@@ -208,7 +202,7 @@ fn graph_dependency_expansion_is_available_only_for_update() {
     for (graph, selector) in [
         ("update", "symlinks"),
         ("remove", "symlinks"),
-        ("check", "config-diagnostics"),
+        ("check", "diagnostics"),
     ] {
         for with_deps in [false, true] {
             let mut command =
@@ -268,11 +262,30 @@ fn assert_renamed_tasks_for_flag(flag: &str) {
         serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
     };
     let cases: &[(&str, &str, &[&str])] = &[
-        ("update", "agent-packages", &["APM"]),
+        ("update", "repo", &["repository", "Dotfiles repository"]),
+        ("update", "launcher", &["Dotfiles launcher"]),
+        ("update", "path", &["Shell PATH"]),
+        ("update", "completions", &["Shell completions"]),
+        ("update", "symlinks", &["Home symlinks"]),
+        ("update", "permissions", &["file-permissions"]),
+        ("update", "git", &["Git settings", "Global Git settings"]),
+        ("update", "packages", &["System packages"]),
+        ("update", "paru", &["Paru package manager"]),
+        ("update", "aur", &["aur-packages"]),
+        ("update", "vscode", &["vscode-extensions"]),
+        ("update", "system-files", &["System configuration files"]),
         (
             "update",
-            "custom-package-repository",
+            "registry",
+            &["Windows registry", "User registry settings"],
+        ),
+        ("update", "developer-mode", &["Windows Developer Mode"]),
+        ("update", "apm", &["agent-packages"]),
+        (
+            "update",
+            "recipes",
             &[
+                "custom-package-repository",
                 "paru-config",
                 "Paru configuration",
                 "local-package-repository",
@@ -282,20 +295,28 @@ fn assert_renamed_tasks_for_flag(flag: &str) {
         ("update", "login-shell", &["shell", "Default shell"]),
         (
             "update",
-            "custom-package-versions",
+            "recipe-versions",
             &[
+                "custom-package-versions",
                 "local-package-versions",
                 "Local package versions",
                 "Local package updates",
             ],
         ),
-        ("update", "git", &["Git settings"]),
-        ("update", "registry", &["Windows registry"]),
-        ("update", "system-files", &["System files"]),
         (
             "check",
-            "config-diagnostics",
-            &["config-warnings", "Validate config warnings"],
+            "config-files",
+            &["validate-config-files", "Required configuration files"],
+        ),
+        (
+            "check",
+            "diagnostics",
+            &[
+                "config-diagnostics",
+                "Configuration diagnostics",
+                "config-warnings",
+                "Validate config warnings",
+            ],
         ),
     ];
     for &(graph, canonical, legacies) in cases {

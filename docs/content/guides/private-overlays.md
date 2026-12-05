@@ -169,12 +169,12 @@ effective resource key below, not by section header or array index:
 |---|---|
 | Packages | Package name (case-insensitive on Windows) |
 | Symlinks | Normalized home target after glob expansion |
-| Global Git settings | Key (case-insensitive section and variable, case-sensitive subsection) |
+| Git config | Key (case-insensitive section and variable, case-sensitive subsection) |
 | Agent settings | Harness and exact, case-sensitive key |
 | Registry | Case-insensitive key path and value name |
 | Permissions | Normalized home-relative path |
 | Systemd units | Scope and exact unit name |
-| System configuration files | Normalized destination path |
+| System files | Normalized destination path |
 | VS Code extensions | Case-insensitive extension ID |
 
 Unmatched main entries stay in order, followed by new overlay entries. System
@@ -189,7 +189,7 @@ relative to the overlay) rather than merging two symlink files line by line.
 Each repository is validated on its own before replacements are merged.
 
 APM YAML fragments follow their own filename-based
-[fragment merge rules](../reference/agent-packages.md#fragment-merge-rules) rather
+[fragment merge rules](../reference/apm-packages.md#fragment-merge-rules) rather
 than TOML overlay precedence.
 
 ### Conflicting desired state

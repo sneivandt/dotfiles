@@ -12,11 +12,11 @@ are present; it does not pin extension versions or configure their preferences.
 
 | Task detail | Value |
 |---|---|
-| Selector | `vscode-extensions` |
+| Selector | `vscode` |
 | Commands | `update` |
 | Availability | Configured extensions |
 | [Requires success](task-reference.md#scheduling-model) | None |
-| [Runs after](task-reference.md#scheduling-model) | [System packages](system-packages.md) and [AUR packages](aur-packages.md) (conditional); [Systemd units](systemd-units.md) (first-login setup) |
+| [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) and [AUR packages](aur-packages.md) (conditional); [Systemd units](systemd-units.md) (first-login setup) |
 | Implementation | [editors/vscode_extensions.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/editors/vscode_extensions.rs) |
 
 ## What it does
@@ -69,7 +69,7 @@ edition's Extensions view. Editor settings themselves belong in
 Preview missing extensions with your configured launcher:
 
 ```sh
-dotfiles update --only vscode-extensions --dry-run
+dotfiles update --only vscode --dry-run
 ```
 
 Review the missing IDs and pass `--verbose` to confirm which editor CLI was selected.

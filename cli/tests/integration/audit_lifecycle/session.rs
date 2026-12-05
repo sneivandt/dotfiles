@@ -142,7 +142,7 @@ fn extension_deferral_requires_a_configured_enabled_consumer_and_records_the_pro
     let directory = cli.home.path().join(".config/systemd/user");
     let run = |success| {
         output(
-            cli.command(None, "update", "vscode-extensions")
+            cli.command(None, "update", "vscode")
                 .env("DOTFILES_PROVISIONING", "arch-chroot"),
             success,
         )
@@ -211,7 +211,7 @@ fn first_login_replays_the_overlay_and_extensions_recorded_in_its_marker() {
     .unwrap();
     std::os::unix::fs::symlink(unit_dir.join(unit), wants.join(unit)).unwrap();
 
-    let update = || cli.command(None, "update", "vscode-extensions");
+    let update = || cli.command(None, "update", "vscode");
     output(
         update()
             .env("DOTFILES_PROVISIONING", "arch-chroot")

@@ -20,7 +20,7 @@ pub struct ConfigureGit {
     config_path: Option<PathBuf>,
 }
 
-const NAME: &str = "Global Git settings";
+const NAME: &str = "Git config";
 
 impl ConfigureGit {
     /// Create the task with a handle to its configuration slice.

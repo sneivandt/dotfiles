@@ -81,7 +81,7 @@ fn graph_selectors_use_read_only_discovery_and_graph_membership() {
             assert!(!values.is_empty(), "{graph} {flag}");
             assert_eq!(values.contains(&"apm-plugins".to_owned()), graph == "check");
             assert_eq!(values.contains(&"launcher".to_owned()), graph != "check");
-            assert_eq!(values.contains(&"repository".to_owned()), graph == "update");
+            assert_eq!(values.contains(&"repo".to_owned()), graph == "update");
             assert!(!home.path().join("logs").exists());
             assert!(!repo.root_path().join(".git/dotfiles-run.lock").exists());
         }

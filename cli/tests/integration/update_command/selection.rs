@@ -54,7 +54,7 @@ fn update_filters_preview_exactly_the_selected_tasks_without_mutation() {
         (
             "redundant repository skip",
             "symlinks",
-            "repository",
+            "repo",
             &["symlinks"],
         ),
         (
@@ -185,7 +185,7 @@ fn minimal_update_catalog_applicability_is_platform_specific_and_scheduler_indep
 fn update_task_catalog_contains_required_tasks() {
     let tasks = update_tasks();
     let selectors: Vec<&str> = tasks.iter().map(|task| task.selector()).collect();
-    for required in ["repository", "symlinks", "git-hooks", "git", "system-files"] {
+    for required in ["repo", "symlinks", "git-hooks", "git", "system-files"] {
         assert!(
             selectors.contains(&required),
             "update task catalog is missing required selector '{required}'"

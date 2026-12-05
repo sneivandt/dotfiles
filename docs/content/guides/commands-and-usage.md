@@ -104,7 +104,7 @@ checkout, linked settings can change immediately and the CLI reloads the new
 configuration before later tasks run. To use the checkout you reviewed, pass
 `--no-repo-update` to **both** preview and apply. Apply still inspects current
 state; it doesn't replay the preview. If sync fails, inspect the
-[repository task](../reference/dotfiles-repository.md) before retrying.
+[repository task](../reference/repository.md) before retrying.
 
 Package installation ensures declared packages are present, not that every
 application is at its latest version. See
@@ -123,8 +123,8 @@ needed:
 | `DOTFILES_SKIP_SELF_UPDATE=1` | Keeps the current CLI version; wrapper bootstrap can still download a missing binary |
 | `--no-repo-update` | Skips Git sync for the checkout and overlay; the CLI release check still runs |
 | `--only <selectors>` | Runs only the named tasks without disabling startup checks; add `--with-deps` for prerequisites |
-| `--skip agent-packages` | Leaves agent deployments alone; settings fragments and the APM binary are separate |
-| `--skip custom-package-versions` | Keeps existing custom package pins; recipe preparation can still use them |
+| `--skip apm` | Leaves agent deployments alone; settings fragments and the APM binary are separate |
+| `--skip recipe-versions` | Keeps existing custom package pins; recipe preparation can still use them |
 
 There is no single blanket offline switch.
 
@@ -240,7 +240,7 @@ choice or explicit `--overlay`.
 dotfiles check
 ```
 
-The `config-diagnostics` task fails on every configuration diagnostic,
+The `diagnostics` task fails on every configuration diagnostic,
 including warnings. If `apm` is missing, `apm-plugins` skips; passing
 `--fail-on-skip` or running under `CI` turns that skip into a command failure.
 Note that `--only` cannot bypass syntax or schema errors in configuration files
@@ -311,7 +311,7 @@ a rollback:** the copies contain the checkout's current contents, not whatever
 existed before you installed dotfiles. Ordinary files, unrelated links, and
 missing targets are untouched (pass `--restore-missing` to also create copies
 at missing symlink targets). Keep the checkout intact until removal succeeds; see
-[Home symlinks removal](../reference/home-symlinks.md#removal) for metadata,
+[Symlinks removal](../reference/symlinks.md#removal) for metadata,
 permission, and nested-link rules.
 
 Packages, registry values, PATH entries, services, system files, file

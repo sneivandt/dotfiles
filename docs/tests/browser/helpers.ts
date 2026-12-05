@@ -27,26 +27,26 @@ export const validationTaskTitles = sortedTitles(
 );
 export const referenceTaskGroups = [
   ['Repository, shell, and CLI', [
-    'Dotfiles repository', 'Dotfiles launcher', 'Shell PATH',
-    'Shell completions', 'Login shell',
+    'Repository', 'Launcher', 'PATH',
+    'Completions', 'Login shell',
   ]],
   ['Files and Git', [
-    'Home symlinks', 'File permissions', 'Global Git settings', 'Git hooks',
+    'Symlinks', 'File permissions', 'Git config', 'Git hooks',
   ]],
   ['Packages and editors', [
-    'System packages', 'Paru package manager', 'AUR packages',
-    'Custom package versions', 'Custom package repository', 'VS Code extensions',
+    'Packages', 'Paru', 'AUR packages',
+    'Recipe versions', 'Package recipes', 'VS Code extensions',
   ]],
   ['System and Windows', [
-    'System configuration files', 'Systemd units',
-    'User registry settings', 'Windows Developer Mode',
+    'System files', 'Systemd units',
+    'Registry', 'Developer Mode',
   ]],
   ['Agents and overlays', [
-    'Agent settings', 'Agent packages', 'Overlay scripts',
+    'Agent settings', 'APM packages', 'Overlay scripts',
   ]],
   ['Validation', [
-    'Required configuration files', 'Configuration diagnostics',
-    'Symlink sources', 'APM plugin checks',
+    'Config files', 'Config diagnostics',
+    'Symlink sources', 'APM plugins',
   ]],
 ] as const;
 export const referenceTitles = [

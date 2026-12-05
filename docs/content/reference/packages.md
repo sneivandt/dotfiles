@@ -1,9 +1,9 @@
 ---
-title: System packages
+title: Packages
 description: Declare and install missing Arch Linux pacman packages or Windows WinGet IDs, preview provider actions, and understand upgrade and removal behavior.
 ---
 
-# System packages
+# Packages
 
 This task asks the platform's package manager to install declared applications
 that are missing. Arch uses [pacman](https://man.archlinux.org/man/pacman.8.en);

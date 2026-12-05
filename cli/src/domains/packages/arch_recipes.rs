@@ -12,19 +12,19 @@ use crate::engine::Context;
 use crate::engine::{Operation, OperationState, Task, TaskResult};
 use crate::infra::logging::OutputExt as _;
 
-mod paru_config;
-mod release_updates;
+mod prepare;
 mod snapshots;
+mod versions;
 
-pub(crate) use paru_config::{ConfigureParu, ParuBase};
-pub(crate) use release_updates::UpdateCustomPackageVersions;
+pub(crate) use prepare::{ParuBase, PreparePackageRecipes};
+pub(crate) use versions::UpdateRecipeVersions;
 
 #[cfg(test)]
-use paru_config::{ParuConfig, config_path};
-use paru_config::{build_root, paru_config_path, repository_name, repository_section};
-#[cfg(test)]
-use release_updates::{ReleaseUpdates, release_pins};
+use prepare::{ParuConfig, config_path};
+use prepare::{build_root, paru_config_path, repository_name, repository_section};
 use snapshots::Snapshot;
+#[cfg(test)]
+use versions::{ReleaseUpdates, release_pins};
 
 fn preparation_cancelled() -> crate::infra::exec::ExecError {
     crate::infra::exec::ExecError::Cancelled {

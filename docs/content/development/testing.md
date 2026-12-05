@@ -194,7 +194,7 @@ bootstrap:
 ```sh
 cd cli
 cargo run --locked --profile ci -- check --root .. --profile desktop \
-  --only config-diagnostics,symlink-sources,config-files
+  --only diagnostics,symlink-sources,config-files
 ```
 
 This fails on configuration diagnostics, checks symlink and permission sources

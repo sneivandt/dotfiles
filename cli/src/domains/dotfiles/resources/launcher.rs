@@ -1,4 +1,4 @@
-//! CLI wrapper installation resource.
+//! CLI launcher installation resource.
 //!
 //! Installs a small script on the user's `PATH` (`~/.local/bin/dotfiles` on
 //! Unix and `~/.local/bin/dotfiles.cmd` on Windows) that delegates to the
@@ -10,16 +10,16 @@ use crate::engine::{
     IntrinsicState, RemovableResource, Resource, ResourceChange, ResourceResult, ResourceState,
 };
 
-/// Which wrapper script to install on the user's `PATH`.
+/// Which launcher script to install on the user's `PATH`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum WrapperType {
+pub(crate) enum LauncherType {
     /// POSIX shell wrapper (`dotfiles.sh`).
     Sh,
     /// `PowerShell` wrapper (`dotfiles.ps1`).
     Pwsh,
 }
 
-impl WrapperType {
+impl LauncherType {
     /// Select a launcher format the target OS can execute.
     #[must_use]
     pub(crate) const fn detect(platform: crate::infra::platform::Platform) -> Self {
@@ -31,10 +31,10 @@ impl WrapperType {
     }
 }
 
-/// A resource that installs a CLI wrapper script on the user's `PATH`.
+/// A resource that installs a CLI launcher script on the user's `PATH`.
 #[derive(Debug)]
-pub(crate) struct WrapperResource {
-    /// Where the wrapper script will be installed.
+pub(crate) struct LauncherResource {
+    /// Where the launcher script will be installed.
     target: PathBuf,
     /// Home directory used to abbreviate user-facing target paths.
     display_home: PathBuf,
@@ -42,10 +42,10 @@ pub(crate) struct WrapperResource {
     content: String,
 }
 
-impl WrapperResource {
-    /// Create a new wrapper resource.
+impl LauncherResource {
+    /// Create a new launcher resource.
     ///
-    /// `wrapper_type` selects the shell flavour, `dotfiles_root` is the
+    /// `launcher_type` selects the shell flavour, `dotfiles_root` is the
     /// repository root (used to build the path to the real wrapper), and
     /// `home` is the user's home directory (the install target is
     /// `$HOME/.local/bin/`).
@@ -54,11 +54,11 @@ impl WrapperResource {
     /// it produces a `.cmd` shim that directly invokes the repository's
     /// `dotfiles.ps1`.
     #[must_use]
-    pub(crate) fn new(wrapper_type: WrapperType, dotfiles_root: &Path, home: &Path) -> Self {
+    pub(crate) fn new(launcher_type: LauncherType, dotfiles_root: &Path, home: &Path) -> Self {
         let bin_dir = home.join(".local").join("bin");
 
-        let (target, content) = match wrapper_type {
-            WrapperType::Sh => {
+        let (target, content) = match launcher_type {
+            LauncherType::Sh => {
                 let target = bin_dir.join("dotfiles");
                 let root = sh_single_quote(&dotfiles_root.display().to_string());
                 let content = format!(
@@ -72,7 +72,7 @@ impl WrapperResource {
                 );
                 (target, content)
             }
-            WrapperType::Pwsh => {
+            LauncherType::Pwsh => {
                 let target = bin_dir.join("dotfiles.cmd");
                 let root = cmd_set_value_escape(&dotfiles_root.display().to_string());
                 let sep = std::path::MAIN_SEPARATOR;
@@ -346,10 +346,10 @@ fn cmd_set_value_escape(value: &str) -> String {
     value.replace('%', "%%")
 }
 
-impl Resource for WrapperResource {
+impl Resource for LauncherResource {
     fn description(&self) -> String {
         format!(
-            "wrapper \u{2192} {}",
+            "launcher \u{2192} {}",
             crate::infra::logging::abbreviate_home(&self.target, &self.display_home)
         )
     }
@@ -359,7 +359,7 @@ impl Resource for WrapperResource {
     }
 }
 
-impl RemovableResource for WrapperResource {
+impl RemovableResource for LauncherResource {
     fn removal_state(&self) -> ResourceResult<ResourceState> {
         let target_state = self.ownership_state_at(&self.target)?;
         let pending_state = self.pending_removal_state()?;
@@ -375,7 +375,7 @@ impl RemovableResource for WrapperResource {
     }
 }
 
-impl IntrinsicState for WrapperResource {
+impl IntrinsicState for LauncherResource {
     fn current_state(&self) -> ResourceResult<ResourceState> {
         let pending_removal = self.pending_removal_state()?;
         let Some(metadata) = self.target_metadata()? else {
@@ -427,5 +427,5 @@ impl IntrinsicState for WrapperResource {
 }
 
 #[cfg(test)]
-#[path = "tests/wrapper.rs"]
+#[path = "tests/launcher.rs"]
 mod tests;

@@ -16,7 +16,7 @@ test('removed pages render the 404 heading', async ({ page }) => {
 
 test('the first reading path leads from setup through usage to configuration and overlays', async ({ page }) => {
   await page.goto('/getting-started');
-  await expect(page.locator('main pre').filter({ hasText: 'PLANNED Home symlinks' }))
+  await expect(page.locator('main pre').filter({ hasText: 'PLANNED Symlinks' }))
     .toContainText('SKIPPED VS Code extensions');
   for (const [nextLabel, nextRoute] of [
     ['Commands and usage', '/commands-and-usage'],
@@ -41,8 +41,8 @@ test('task lookup starts with reader questions and every task has a dedicated re
   await page.goto('/task-reference');
   const lookup = page.locator('main table').first();
   await expect(lookup).toContainText('What do you want to do?');
-  await lookup.getByRole('link', { name: 'User registry settings', exact: true }).click();
-  await expect(page).toHaveURL('/user-registry-settings');
+  await lookup.getByRole('link', { name: 'Registry', exact: true }).click();
+  await expect(page).toHaveURL('/registry');
 });
 
 test('testing and pre-push lookup expose prerequisites and keep general setup outside the TLS exception', async ({ page }) => {
@@ -103,8 +103,8 @@ test('maintenance procedures link to task references and contributor guides', as
   await page.goto('/agent-configuration');
   await expect(page.locator('main #deployment-maintenance')).toHaveCount(0);
   await page.goto('/package-management');
-  await page.locator('main').getByRole('link', { name: 'Custom package repository', exact: true }).click();
-  await expect(page).toHaveURL('/custom-package-repository');
+  await page.locator('main').getByRole('link', { name: 'Package recipes', exact: true }).click();
+  await expect(page).toHaveURL('/package-recipes');
   await expect(page.locator('main #configuration')).toBeVisible();
   await page.goto('/testing');
   await expect(page.locator('main #prerequisites-and-baseline')).toHaveCount(0);
@@ -141,7 +141,7 @@ test('the terminal illustration matches the CLI progress and action styling', as
   }
   await expect(page.locator('g.checking text').last()).toHaveText('Checking for CLI updates');
   await expect(page.locator('g.updating text').last()).toHaveText('Updating CLI to v2026.01.01-2');
-  await expect(page.locator('g.live-sync text').last()).toHaveText('18 left · Dotfiles repository');
+  await expect(page.locator('g.live-sync text').last()).toHaveText('18 left · Repository');
   const rowY = async (selector: string) => page.locator(selector).first().evaluate((element) =>
     element.getBoundingClientRect().y);
   const headerY = await rowY('.startup text');
@@ -281,7 +281,7 @@ test('site maintenance links point to the repository README, not a published gui
 
 const safetyCalloutGuides = [
   ['package-management', ['Installing a missing package can upgrade the system', 'Preparation executes recipes and replaces Paru preferences']],
-  ['custom-package-repository', ['Review recipes before preparing packages', 'Existing Paru configuration is replaced']],
+  ['package-recipes', ['Review recipes before preparing packages', 'Existing Paru configuration is replaced']],
   ['agent-configuration', ['Packages can do more than provide text', 'Disabling a managed workflow in the App is temporary']],
   ['getting-started', ['Back up existing configuration first', 'A preview is not a sandbox']],
   ['profiles-and-categories', ['Profiles are roles, not safety levels']],
@@ -336,11 +336,11 @@ test('search opens the relevant section of the published guide', async ({ page }
   await page.goto('/');
   await openSearch(page);
   await page.locator('#pagefind-search-input').fill('symlinks');
-  const result = page.locator('.PagefindSearchBox a[href*="/home-symlinks"]').first();
+  const result = page.locator('.PagefindSearchBox a[href*="/symlinks"]').first();
   await expect(result).toBeVisible();
   await result.click();
-  await expect(page).toHaveURL(/\/home-symlinks(?:#.*)?$/);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home symlinks');
+  await expect(page).toHaveURL(/\/symlinks(?:#.*)?$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Symlinks');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.locator('.VPSidebar a')).toHaveText(referenceTitles);
 });
@@ -348,9 +348,9 @@ test('search opens the relevant section of the published guide', async ({ page }
 test('topic discovery uses reader terminology, page descriptions, and section filters', async ({ page }) => {
   await page.goto('/getting-started');
   for (const [query, route, title] of [
-    ['tab completion', 'shell-completions', 'Shell completions'],
+    ['tab completion', 'completions', 'Completions'],
     ['Copilot JSON', 'agent-settings', 'Agent settings'],
-    ['HKEY_CURRENT_USER', 'user-registry-settings', 'User registry settings'],
+    ['HKEY_CURRENT_USER', 'registry', 'Registry'],
     ['retire desktop', 'profiles-and-categories', 'Profiles and categories'],
     ['dry-run', 'commands-and-usage', 'Commands and usage'],
     ['private overlay', 'private-overlays', 'Private overlays'],

@@ -12,10 +12,10 @@ it does not manage file ownership or Windows access-control lists.
 
 | Task detail | Value |
 |---|---|
-| Selector | `file-permissions` |
+| Selector | `permissions` |
 | Commands | `update` |
 | Availability | Supported Unix modes and configured paths |
-| [Requires success](task-reference.md#scheduling-model) | [Home symlinks](home-symlinks.md) |
+| [Requires success](task-reference.md#scheduling-model) | [Symlinks](symlinks.md) |
 | [Runs after](task-reference.md#scheduling-model) | None |
 | Implementation | [files/chmod.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/files/chmod.rs) |
 
@@ -99,7 +99,7 @@ destination.
 Preview the modes and resolved destinations:
 
 ```sh
-dotfiles update --only file-permissions --dry-run
+dotfiles update --only permissions --dry-run
 ```
 
 Check recursive directory entries and any explicit executable descendants.

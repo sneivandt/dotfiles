@@ -331,7 +331,7 @@ class Runner:
                 "--profile",
                 "desktop",
                 "--only",
-                "config-diagnostics,symlink-sources,config-files",
+                "diagnostics,symlink-sources,config-files",
             ]
         )
 

@@ -1,9 +1,9 @@
 ---
-title: Required configuration files
+title: Config files
 description: Check required conf TOML files in the main repository before updates and distinguish missing files from configuration parsing failures.
 ---
 
-# Required configuration files
+# Config files
 
 The main checkout has a required set of configuration files, even when a
 platform has no entries for some domains. Keeping that structure makes an
@@ -32,7 +32,7 @@ If startup fails because a required file is missing, restore the tracked file fi
 `--only config-files` cannot get past the loader, and you should not copy a private
 overlay file into the public checkout as a workaround. Unlike a missing TOML file, a
 missing `hooks/` directory produces only a warning here. Presence checks do not
-validate semantics; run [Configuration diagnostics](configuration-diagnostics.md) for
+validate semantics; run [Config diagnostics](config-diagnostics.md) for
 that.
 
 ## Run the check

@@ -1,9 +1,9 @@
 ---
-title: Custom package repository
+title: Package recipes
 description: Prepare disposable PKGBUILD snapshots for managed Arch packages, inspect recipe metadata, and replace Paru local repository preferences.
 ---
 
-# Custom package repository
+# Package recipes
 
 Paru can build from local Git recipe repositories alongside the public AUR.
 This task prepares disposable recipe snapshots from dotfiles-managed Arch
@@ -12,18 +12,18 @@ disposable recipe snapshot, not a binary pacman repo or your source checkout.)
 
 | Task detail | Value |
 |---|---|
-| Selector | `custom-package-repository` |
+| Selector | `recipes` |
 | Commands | `update` |
 | Availability | Arch/AUR support |
 | [Requires success](task-reference.md#scheduling-model) | None |
-| [Runs after](task-reference.md#scheduling-model) | [Custom package versions](custom-package-versions.md) |
-| Implementation | [packages/arch_recipes.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/packages/arch_recipes.rs) |
+| [Runs after](task-reference.md#scheduling-model) | [Recipe versions](recipe-versions.md) |
+| Implementation | [packages/arch_recipes/prepare.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/packages/arch_recipes/prepare.rs) |
 
 ## What it does
 
 Prepares disposable Git snapshots for every managed Arch recipe under the main
 checkout's `packages/` directory (even recipes not selected by your current
-profile) after `custom-package-versions` finishes, then writes Paru's local
+profile) after `recipe-versions` finishes, then writes Paru's local
 repository configuration.
 
 A broken custom recipe does not block unrelated AUR packages; if a selected
@@ -48,7 +48,7 @@ applying preparation; Paru skips normal recipe review for these local repositori
 Recipes live under
 [packages/](https://github.com/sneivandt/dotfiles/tree/main/packages/), with
 release descriptors marking ownership (see
-[Custom package versions](custom-package-versions.md#configuration)) and
+[Recipe versions](recipe-versions.md#configuration)) and
 `aur = true` entries in [AUR packages](aur-packages.md#configuration) selecting
 what to install.
 
@@ -91,7 +91,7 @@ deleting unfamiliar directories or pointing Paru at your source checkout.
 Preview snapshot and Paru config updates:
 
 ```sh
-dotfiles update --only custom-package-repository --dry-run
+dotfiles update --only recipes --dry-run
 ```
 
 Changed snapshots appear as `refresh <recipe>` (for example `refresh

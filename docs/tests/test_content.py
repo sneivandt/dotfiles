@@ -138,10 +138,10 @@ class FrontmatterTests(unittest.TestCase):
             guide.write_text("# Contributing\n", encoding="utf-8")
             task_ref = root / "docs/content/reference/task-reference.md"
             task_ref.write_text("# Task reference\n", encoding="utf-8")
-            task_doc = root / "docs/content/reference/agent-packages.md"
+            task_doc = root / "docs/content/reference/agent-settings.md"
             task_doc.write_text(
-                "---\ntitle: Agent packages\ndescription: Manage.\n---\n"
-                "| Selector | `agent-packages` |\n| Commands | `update` |\n",
+                "---\ntitle: Agent settings\ndescription: Manage.\n---\n"
+                "| Selector | `agent-settings` |\n| Commands | `update` |\n",
                 encoding="utf-8",
             )
             pages = {
@@ -156,18 +156,18 @@ class FrontmatterTests(unittest.TestCase):
                 ),
                 "/task-reference.html": SITE["Page"](
                     '<div class="vp-doc"><div>'
-                    "<table><tbody><tr><td><code>agent-packages</code></td>"
-                    '<td><a href="./agent-packages">Agent packages</a></td></tr></tbody></table>'
+                    "<table><tbody><tr><td><code>agent-settings</code></td>"
+                    '<td><a href="./agent-settings">Agent settings</a></td></tr></tbody></table>'
                     "</div></div>"
                     '<div class="edit-link"><a href="https://github.com/sneivandt/dotfiles/edit/main/docs/content/reference/task-reference.md">Edit</a></div>'
                 ),
-                "/agent-packages.html": SITE["Page"](
+                "/agent-settings.html": SITE["Page"](
                     '<nav class="VPDocAsideOutline"><a class="outline-link" href="#what-it-does">What</a></nav>'
                     '<div class="vp-doc"><div>'
                     "<table><tbody><tr><td>wrong</td></tr></tbody></table>"
                     '<h2 id="what-it-does">What</h2>'
                     "</div></div>"
-                    '<div class="edit-link"><a href="https://github.com/sneivandt/dotfiles/edit/main/docs/content/reference/agent-packages.md">Edit</a></div>'
+                    '<div class="edit-link"><a href="https://github.com/sneivandt/dotfiles/edit/main/docs/content/reference/agent-settings.md">Edit</a></div>'
                 ),
             }
             errors = []
@@ -178,7 +178,7 @@ class FrontmatterTests(unittest.TestCase):
             self.assertIn("expected edit link", joined)
             self.assertIn("expected #2-find-the-owning-files before #development-setup", joined)
             self.assertIn("expected introductory paragraph immediately before first table", joined)
-            self.assertIn("first table must mention selector 'agent-packages'", joined)
+            self.assertIn("first table must mention selector 'agent-settings'", joined)
             self.assertIn("expected one h2#preview-and-apply", joined)
             self.assertIn("expected one outline link to #removal", joined)
 

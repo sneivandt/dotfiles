@@ -9,9 +9,9 @@ pub(crate) struct ConfigurePath;
 
 impl Task for ConfigurePath {
     task_metadata! {
-        name: "Shell PATH",
+        name: "PATH",
         selector: "path",
-        deps: [crate::domains::dotfiles::wrapper::InstallWrapper],
+        deps: [crate::domains::dotfiles::launcher::InstallLauncher],
     }
 
     fn run(&self, ctx: &Context) -> anyhow::Result<TaskResult> {
@@ -251,12 +251,12 @@ mod tests {
     }
 
     #[test]
-    fn depends_on_install_wrapper() {
+    fn depends_on_install_launcher() {
         let deps = ConfigurePath.dependencies();
         assert_eq!(
             deps,
-            &[crate::domains::dotfiles::wrapper::InstallWrapper.task_id()],
-            "ConfigurePath should depend on InstallWrapper"
+            &[crate::domains::dotfiles::launcher::InstallLauncher.task_id()],
+            "ConfigurePath should depend on InstallLauncher"
         );
     }
 }

@@ -1,9 +1,9 @@
 ---
-title: User registry settings
+title: Registry
 description: Manage Windows HKEY_CURRENT_USER registry preferences, choose DWORD or string types, preserve undeclared values, and plan manual restoration.
 ---
 
-# User registry settings
+# Registry
 
 The [Windows registry](https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry)
 stores typed settings in named keys and values. This task manages only

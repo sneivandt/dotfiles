@@ -8,8 +8,8 @@ use crate::infra::platform::{Os, Platform};
 use crate::test_helpers::{ContextBuilder, make_context, task_batch};
 use std::time::Duration;
 
-fn paru_task(ctx: &Context) -> ConfigureParu {
-    ConfigureParu::new(crate::infra::ConfigHandle::new(Some(ParuBase {
+fn paru_task(ctx: &Context) -> PreparePackageRecipes {
+    PreparePackageRecipes::new(crate::infra::ConfigHandle::new(Some(ParuBase {
         path: ctx.symlinks_dir().join("config/paru/paru.conf.base"),
         root: ctx.symlinks_dir().to_path_buf(),
     })))
@@ -50,8 +50,8 @@ fn fixture() -> tempfile::TempDir {
     dir
 }
 
-fn task() -> UpdateCustomPackageVersions {
-    UpdateCustomPackageVersions
+fn task() -> UpdateRecipeVersions {
+    UpdateRecipeVersions
 }
 
 fn expect_metadata(mock: &mut MockExecutor) {

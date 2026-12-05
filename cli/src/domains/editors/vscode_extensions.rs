@@ -39,7 +39,7 @@ impl InstallVsCodeExtensions {
 impl Task for InstallVsCodeExtensions {
     task_metadata! {
         name: "VS Code extensions",
-        selector: "vscode-extensions",
+        selector: "vscode",
     }
 
     fn should_run(&self, ctx: &Context) -> bool {

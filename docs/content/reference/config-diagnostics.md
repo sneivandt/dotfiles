@@ -1,9 +1,9 @@
 ---
-title: Configuration diagnostics
+title: Config diagnostics
 description: Report semantic conf/ TOML configuration diagnostics during dotfiles check, failing on both error- and warning-severity findings.
 ---
 
-# Configuration diagnostics
+# Config diagnostics
 
 Valid TOML can still contain conflicting, unsupported, or misconfigured
 declarations. This task reports semantic diagnostics across your loaded profile
@@ -12,7 +12,7 @@ apply every declaration).
 
 | Task detail | Value |
 |---|---|
-| Selector | `config-diagnostics` |
+| Selector | `diagnostics` |
 | Commands | `check` |
 | Scope and tools | Loaded configuration |
 | Task dependencies | None; configuration loads before task selection |
@@ -27,7 +27,7 @@ when `update` would allow a warning to continue, so fix the underlying cause
 rather than skipping the check.
 
 Required TOML files must parse before task filtering runs, so `--only
-config-diagnostics` cannot bypass syntax errors (see
+diagnostics` cannot bypass syntax errors (see
 [Loading and reload behavior](../guides/configuration-basics.md#loading-and-reload-behavior)).
 Each finding prints its severity, source, item, diagnostic code, and message so
 you can jump straight to the offending declaration. For missing tracked files
@@ -37,7 +37,7 @@ on disk rather than declaration conflicts, run
 ## Run the check
 
 ```sh
-dotfiles check --only config-diagnostics
+dotfiles check --only diagnostics
 ```
 
 Resolve each reported finding in its source file and rerun. For combined source

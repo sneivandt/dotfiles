@@ -280,7 +280,7 @@ fn unavailable_developer_mode_does_not_block_unprivileged_symlink_work() {
             let entries = log.task_entries();
             let symlink_entry = entries
                 .iter()
-                .find(|entry| entry.name == "Home symlinks")
+                .find(|entry| entry.name == "Symlinks")
                 .unwrap();
             assert_eq!(
                 symlink_entry.status,

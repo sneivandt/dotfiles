@@ -179,7 +179,7 @@ def test_posix_round_trip(binary: Path) -> None:
         "-p",
         "base",
         "--skip",
-        "agent-packages",
+        "apm",
     ]
     run_checked(install_cmd, description="Install command")
 
@@ -267,7 +267,7 @@ def test_windows_round_trip(binary: Path) -> None:
         "-p",
         "base",
         "--skip",
-        "packages,agent-packages,vscode-extensions",
+        "packages,apm,vscode",
     ]
     run_checked(install_cmd, description="Install command")
 

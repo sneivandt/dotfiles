@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn paru_generation_uses_the_selected_overlay_before_links_exist() {
-        use crate::domains::packages::arch_recipes::ConfigureParu;
+        use crate::domains::packages::arch_recipes::PreparePackageRecipes;
         use crate::engine::Task as _;
         use crate::infra::env::MapEnv;
         use crate::test_helpers::{make_linux_context, task_batch};
@@ -188,7 +188,7 @@ mod tests {
             allow_external_target: false,
         }];
         let store = ConfigStore::from_config(config);
-        let task = ConfigureParu::new(store.paru_base);
+        let task = PreparePackageRecipes::new(store.paru_base);
         let ctx = make_linux_context(root, Some(overlay))
             .with_home(home.clone())
             .with_env(MapEnv::new().into_handle());

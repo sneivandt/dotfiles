@@ -6,7 +6,7 @@ use super::{InterruptInstaller, RuntimePolicy};
 use crate::app::cli::CheckOpts;
 use crate::app::filter::apply_task_filters;
 use crate::app::validation::{
-    ValidateApmPlugins, ValidateConfigFiles, ValidateConfigWarnings, ValidateSymlinkSources,
+    ValidateApmPlugins, ValidateConfigDiagnostics, ValidateConfigFiles, ValidateSymlinkSources,
 };
 use crate::engine::Task;
 use crate::infra::logging::Logger;
@@ -40,7 +40,7 @@ pub(crate) fn validation_tasks(
     handle: crate::infra::ConfigHandle<crate::app::config::Config>,
 ) -> Vec<Box<dyn Task>> {
     vec![
-        Box::new(ValidateConfigWarnings::new(handle.clone())),
+        Box::new(ValidateConfigDiagnostics::new(handle.clone())),
         Box::new(ValidateSymlinkSources::new(handle)),
         Box::new(ValidateConfigFiles),
         Box::new(ValidateApmPlugins),

@@ -18,7 +18,7 @@ EnvironmentFile=-%t/dotfiles-first-login/queue.env
 ExecStartPre=/usr/bin/test ! -L %h/.local/state/dotfiles/deferred-vscode-extensions
 ExecStartPre=/usr/bin/test -f %h/.local/state/dotfiles/deferred-vscode-extensions
 ExecStartPre=/usr/bin/install -m 0600 -- %h/.local/state/dotfiles/deferred-vscode-extensions %t/dotfiles-first-login/queue.env
-ExecStart=%h/.local/bin/dotfiles update --non-interactive --only vscode-extensions --fail-on-skip --verbose
+ExecStart=%h/.local/bin/dotfiles update --non-interactive --only vscode --fail-on-skip --verbose
 # The producer locks the marker directory across atomic replacement. Never
 # hold this lock while waiting for the launcher (which takes the CLI locks).
 ExecStartPost=:/bin/sh -ec 'exec 9<"$3"; \

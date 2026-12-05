@@ -33,7 +33,7 @@ The task itself owns eligibility, dependencies, and privilege assessment around
 either model; avoid inventing a new engine abstraction for a single domain.
 
 In the File permissions example, each declared path is an independent resource.
-The task runs on Unix-capable platforms after Home symlinks, the resource owns
+The task runs on Unix-capable platforms after Symlinks, the resource owns
 mode inspection and updates, and removal is unsupported because original file
 modes are not recorded.
 
@@ -52,7 +52,7 @@ permissions = [
 
 It ensures `~/.ssh/config` has owner-only read/write permissions once the file
 exists (extend the existing `permissions` array rather than repeating `[linux]`).
-Creating the file itself belongs to Home symlinks or the user, not File
+Creating the file itself belongs to Symlinks or the user, not File
 permissions.
 
 Here is how that single entry flows through the codebase:
@@ -62,7 +62,7 @@ Here is how that single entry flows through the codebase:
 | Decode and select | The [chmod decoder](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/files/config/chmod.rs) parses `permissions` into `ChmodEntry` values while the shared loader filters active categories |
 | Share the input | The [configuration inventory](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/mod.rs) exposes the selected entries as `store.chmod` |
 | Construct the task | The update catalog registers `ApplyFilePermissions` with `store.chmod`; the remove catalog omits it |
-| Schedule it | Task metadata sets selector `file-permissions` and a blocking dependency on `InstallSymlinks`; `should_run` checks for chmod-capable platforms |
+| Schedule it | Task metadata sets selector `permissions` and a blocking dependency on `InstallSymlinks`; `should_run` checks for chmod-capable platforms |
 | Inspect and apply | Each entry builds a `ChmodResource` via `from_entry` against `ctx.home()`; the adapter passes managed source roots and descendant exclusions into the shared lifecycle |
 
 Here are the core metadata and lifecycle calls from the task adapter (with
@@ -71,7 +71,7 @@ surrounding setup omitted):
 ```rust
 task_metadata! {
     name: NAME,
-    selector: "file-permissions",
+    selector: "permissions",
     deps: [crate::domains::files::symlinks::InstallSymlinks],
 }
 ```
@@ -88,10 +88,10 @@ pattern, since it protects linked checkout files and overlapping rules.
 From `cli/`, inspect the task's update graph without changing any permissions:
 
 ```sh
-cargo run --locked --profile ci -- list --root .. --profile desktop --graph update --only file-permissions --with-deps
+cargo run --locked --profile ci -- list --root .. --profile desktop --graph update --only permissions --with-deps
 ```
 
-You'll see `file-permissions` along with `symlinks` and any transitive
+You'll see `permissions` along with `symlinks` and any transitive
 predecessors. Remember that `list --graph` only inspects metadata and doesn't
 probe runtime chmod support or files on disk; verify native permission behavior
 with an isolated Unix test fixture.
@@ -189,7 +189,7 @@ Catalog order does not control execution order:
 | Conditional ordering wait | Readiness evidence can safely waive an ordering-only wait early |
 
 For example, File permissions declares a same-domain blocking dependency on
-Home symlinks, while Systemd's waits on packages and files are app-owned
+Symlinks, while Systemd's waits on packages and files are app-owned
 ordering waits. Keep those distinctions consistent across tests and task
 reference tables, and remember that `remove` defines its own graph rather than
 inheriting `update` edges.

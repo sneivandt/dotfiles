@@ -12,14 +12,14 @@ use std::sync::Arc;
 use crate::app::config::store::ConfigStore;
 use crate::domains::ai::agent_settings::ConfigureAgentSettings;
 use crate::domains::ai::apm::{ApmPackageMode, InstallApmPackages};
+use crate::domains::dotfiles::launcher::{InstallLauncher, UninstallLauncher};
 use crate::domains::dotfiles::path::ConfigurePath;
-use crate::domains::dotfiles::wrapper::{InstallWrapper, UninstallWrapper};
 use crate::domains::editors::vscode_extensions::InstallVsCodeExtensions;
 use crate::domains::files::chmod::ApplyFilePermissions;
 use crate::domains::files::symlinks::{InstallSymlinks, UninstallSymlinks};
 use crate::domains::git::git_config::ConfigureGit;
 use crate::domains::git::hooks::{InstallGitHooks, UninstallGitHooks};
-use crate::domains::packages::arch_recipes::{ConfigureParu, UpdateCustomPackageVersions};
+use crate::domains::packages::arch_recipes::{PreparePackageRecipes, UpdateRecipeVersions};
 use crate::domains::packages::install::{
     InstallAurPackages, InstallPackages, InstallParu, PacmanInventoryCache,
 };
@@ -72,7 +72,7 @@ pub fn all_remove_tasks(store: &ConfigStore, restore_missing: bool) -> Vec<Box<d
             restore_missing,
         )),
         Box::new(UninstallGitHooks::new()),
-        Box::new(UninstallWrapper),
+        Box::new(UninstallLauncher),
     ]
 }
 
@@ -120,7 +120,7 @@ pub(crate) fn update_tasks_for_run(
             unit.enabled && unit.scope == UnitScope::User && unit.name == FIRST_LOGIN_UNIT
         });
     if enables_first_login {
-        systemd_ordering.push(id::<InstallWrapper>());
+        systemd_ordering.push(id::<InstallLauncher>());
     }
     let mut extension_ordering = vec![id::<InstallPackages>(), id::<InstallAurPackages>()];
     let first_login_profile = (enables_first_login
@@ -151,8 +151,8 @@ pub(crate) fn update_tasks_for_run(
         Box::new(
             InstallAurPackages::new(store.packages.clone()).with_inventory_cache(pacman_inventory),
         ),
-        Box::new(ConfigureParu::new(store.paru_base.clone())),
-        Box::new(UpdateCustomPackageVersions),
+        Box::new(PreparePackageRecipes::new(store.paru_base.clone())),
+        Box::new(UpdateRecipeVersions),
         with_ordering_deps(
             InstallSymlinks::new(store.symlinks.clone()),
             &[id::<EnableDeveloperMode>()],
@@ -185,7 +185,7 @@ pub(crate) fn update_tasks_for_run(
             &[id::<InstallSymlinks>()],
             &[id::<InstallPackages>(), id::<InstallAurPackages>()],
         ),
-        Box::new(InstallWrapper),
+        Box::new(InstallLauncher),
         Box::new(ConfigurePath),
     ]
 }
@@ -215,11 +215,7 @@ mod tests {
                 .ordering_dependencies()
                 .contains(&id::<ApplyFilePermissions>())
         );
-        for name in [
-            "Systemd units",
-            "System configuration files",
-            "Paru package manager",
-        ] {
+        for name in ["Systemd units", "System files", "Paru"] {
             assert!(
                 !find(name).dependencies().contains(&id::<InstallPackages>()),
                 "{name} must not be blocked by unrelated package failures"
@@ -238,19 +234,19 @@ mod tests {
             "systemd must wait for symlinks (app-injected)"
         );
         assert!(
-            find("Home symlinks")
+            find("Symlinks")
                 .ordering_dependencies()
                 .contains(&id::<EnableDeveloperMode>()),
             "symlinks must wait for Developer Mode while assessing their own privilege needs"
         );
         assert!(
-            !find("Home symlinks")
+            !find("Symlinks")
                 .dependencies()
                 .contains(&id::<EnableDeveloperMode>()),
             "unavailable Developer Mode must not block links that need no elevation"
         );
         assert!(
-            find("Shell completions")
+            find("Completions")
                 .ordering_dependencies()
                 .contains(&id::<UpdateRepository>()),
             "completions should wait for repository update without being blocked by it"
@@ -274,13 +270,13 @@ mod tests {
             "VS Code extension installation should recheck launchers after package installation"
         );
         assert!(
-            find("Agent packages")
+            find("APM packages")
                 .dependencies()
                 .contains(&id::<InstallSymlinks>()),
             "APM fragments must be linked before APM convergence"
         );
         assert!(
-            find("Agent packages")
+            find("APM packages")
                 .ordering_dependencies()
                 .contains(&id::<InstallPackages>()),
             "APM should recheck its CLI after package installation without being blocked by unrelated package failures"
@@ -317,7 +313,7 @@ mod tests {
                 .iter()
                 .find(|task| task.selector() == "systemd")
                 .unwrap();
-            let launcher = id::<InstallWrapper>();
+            let launcher = id::<InstallLauncher>();
             assert_eq!(
                 systemd.ordering_dependencies().contains(&launcher),
                 waits,
@@ -332,31 +328,31 @@ mod tests {
         let tasks = all_update_tasks(&test_params());
         let find = |selector: &str| tasks.iter().find(|t| t.selector() == selector).unwrap();
         assert!(
-            find("aur-packages")
+            find("aur")
                 .ordering_dependencies()
-                .contains(&id::<ConfigureParu>())
+                .contains(&id::<PreparePackageRecipes>())
         );
         assert!(
-            find("custom-package-repository")
+            find("recipes")
                 .ordering_dependencies()
-                .contains(&id::<UpdateCustomPackageVersions>())
+                .contains(&id::<UpdateRecipeVersions>())
         );
-        assert!(find("custom-package-versions").update_only());
+        assert!(find("recipe-versions").update_only());
         assert!(
-            find("custom-package-versions")
+            find("recipe-versions")
                 .ordering_dependencies()
                 .contains(&id::<InstallPackages>()),
             "release discovery must wait for packages that supply curl"
         );
         assert!(
-            !find("agent-packages")
+            !find("apm")
                 .dependencies()
-                .contains(&id::<UpdateCustomPackageVersions>())
+                .contains(&id::<UpdateRecipeVersions>())
         );
         assert!(
-            !find("agent-packages")
+            !find("apm")
                 .dependencies()
-                .contains(&id::<ConfigureParu>())
+                .contains(&id::<PreparePackageRecipes>())
         );
     }
 
@@ -384,7 +380,7 @@ mod tests {
             let tasks = all_update_tasks(&ConfigStore::from_config(config));
             let extensions = tasks
                 .iter()
-                .find(|task| task.selector() == "vscode-extensions")
+                .find(|task| task.selector() == "vscode")
                 .unwrap();
             assert_eq!(
                 extensions
@@ -403,17 +399,14 @@ mod tests {
         let tasks = update_tasks_for_run(&store, &repo_updated, ApmPackageMode::UpdatePins);
 
         assert_eq!(
-            tasks
-                .iter()
-                .filter(|task| task.selector() == "agent-packages")
-                .count(),
+            tasks.iter().filter(|task| task.selector() == "apm").count(),
             1,
             "update mode should select one mode-aware APM task"
         );
         assert!(
             tasks
                 .iter()
-                .find(|task| task.selector() == "agent-packages")
+                .find(|task| task.selector() == "apm")
                 .is_some_and(|task| task.update_only()),
             "the update-mode APM task should declare update-only membership"
         );

@@ -151,7 +151,7 @@ The `registry` task applies current-user (`HKCU`) values from
 `conf/registry.toml` while leaving undeclared values alone. Notice that the
 tables in `conf/registry.toml` are logical settings groups rather than profile
 categories, so review them even when using `base`. See
-[User registry settings](../reference/user-registry-settings.md) for value
+[Registry](../reference/registry.md) for value
 types and schema details.
 
 ```powershell
@@ -201,7 +201,7 @@ Test-Path -LiteralPath $PROFILE.CurrentUserCurrentHost
 
 OneDrive-redirected Documents folders or embedded hosts like VS Code can look
 in a different path. If yours differs, update the home-relative destination in
-your [symlink declarations](../reference/home-symlinks.md#configuration) before
+your [symlink declarations](../reference/symlinks.md#configuration) before
 applying (absolute target paths aren't supported, and parent links pointing
 outside your home require explicit external-target permission). Always keep one
 shared tracked profile instead of maintaining a second copy.
@@ -218,7 +218,7 @@ when those commands are available; it preserves read-only and constant aliases.
 
 Open a new PowerShell window to pick up edits. Tab completion for `dotfiles`
 itself is installed separately by the
-[Shell completions task](commands-and-usage.md#shell-completions).
+[Completions task](commands-and-usage.md#shell-completions).
 
 ## Windows Terminal
 

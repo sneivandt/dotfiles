@@ -89,7 +89,7 @@ class ApmDeploymentTests(unittest.TestCase):
         common = ["--root", repo, "--profile", "base", "--non-interactive", "--fail-on-skip"]
         run(binary, "check", *common, "--only", "apm-plugins")
         update = [binary, "update", *common, "--no-repo-update", "--only"]
-        run(*update, "symlinks,agent-packages")
+        run(*update, "symlinks,apm")
         skills = home / ".agents/skills"
         for name in ("agent-customization", "audit", "ship"):
             self.assertTrue(
@@ -101,11 +101,11 @@ class ApmDeploymentTests(unittest.TestCase):
         marker = "Local-only edit for the APM deployment test."
         with source.open("a", encoding="utf-8") as stream:
             stream.write(f"\n{marker}\n")
-        run(*update, "agent-packages")
+        run(*update, "apm")
         self.assertIn(
             marker,
             (skills / "audit/SKILL.md").read_text(encoding="utf-8"),
-            "agent-packages did not redeploy the local edit",
+            "apm did not redeploy the local edit",
         )
         run(apm_bin, "install", "-g", "--frozen")
         run(apm_bin, "audit", "--ci", cwd=home / ".apm")

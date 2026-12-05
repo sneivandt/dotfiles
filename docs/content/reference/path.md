@@ -1,12 +1,12 @@
 ---
-title: Shell PATH
+title: PATH
 description: Add the dotfiles launcher directory to the user PATH on Linux or Windows and distinguish command discovery from launcher installation.
 ---
 
-# Shell PATH
+# PATH
 
 PATH is the list of directories a shell searches for commands. This task
-persists the directory containing the [Dotfiles launcher](dotfiles-launcher.md)
+persists the directory containing the [Launcher](launcher.md)
 so a future shell can find it. It does not install commands, choose the login
 shell, or repair every application's PATH configuration.
 
@@ -15,7 +15,7 @@ shell, or repair every application's PATH configuration.
 | Selector | `path` |
 | Commands | `update` |
 | Availability | Linux or Windows |
-| [Requires success](task-reference.md#scheduling-model) | [Dotfiles launcher](dotfiles-launcher.md) |
+| [Requires success](task-reference.md#scheduling-model) | [Launcher](launcher.md) |
 | [Runs after](task-reference.md#scheduling-model) | None |
 | Implementation | [dotfiles/path.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/dotfiles/path.rs) |
 

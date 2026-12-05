@@ -62,7 +62,7 @@ which links `~/.config/git/config` to the tracked
 [symlinks/config/git/config](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config).
 Read through its Git identity, defaults, and included files. Edit the tracked
 source to change a preference, or edit the declaration to stop managing that
-link (see [Home symlinks](../reference/home-symlinks.md#configuration) for the
+link (see [Symlinks](../reference/symlinks.md#configuration) for the
 full example). Once installed, the link is live: Git reads the tracked file,
 not a snapshot. For settings that should stay private, use a
 [separate overlay](private-overlays.md).
@@ -79,7 +79,7 @@ Before applying for the first time, review these defaults carefully:
   [~/screenshots cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-screenshots.service)
   for files, links, and empty directories last modified at least 31 days ago.
 - **System settings:** either profile can change privileged configuration. Inspect
-  [system files](../reference/system-configuration-files.md#configuration),
+  [system files](../reference/system-files.md#configuration),
   [services](../reference/systemd-units.md#configuration), and Windows
   [registry settings](windows-and-wsl.md#registry-settings).
 - **Agent content:** packages can install executable integrations, and managed
@@ -124,7 +124,7 @@ Update · dry run · base profile · Windows
 
 SKIPPED VS Code extensions · VS Code CLI not found
 
-PLANNED Home symlinks
+PLANNED Symlinks
   link ~/.config/git/config → symlinks/config/git/config
 ```
 
@@ -132,7 +132,7 @@ PLANNED Home symlinks
 extensions won't be installed. Read the **whole plan**, including packages,
 services, system files, failures, and skips. Unchanged items are hidden unless
 you pass `--verbose`. You can [select fewer tasks](commands-and-usage.md#select-tasks),
-but selecting Home symlinks still covers every active link, not just Git.
+but selecting Symlinks still covers every active link, not just Git.
 
 ::: warning Back up existing configuration first
 Dotfiles leaves conflicting files, directories, and unrelated links in place.

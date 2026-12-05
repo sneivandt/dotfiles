@@ -34,12 +34,12 @@ fn discovery_filters_only_proven_inapplicability() {
     ] {
         for selector in [
             "registry",
-            "file-permissions",
+            "permissions",
             "packages",
-            "aur-packages",
+            "aur",
             "system-files",
             "systemd",
-            "vscode-extensions",
+            "vscode",
             "agent-settings",
             "symlinks",
             "symlink-sources",
@@ -50,15 +50,15 @@ fn discovery_filters_only_proven_inapplicability() {
             );
         }
         for selector in [
-            "agent-packages",
-            "repository",
+            "apm",
+            "repo",
             "git",
             "git-hooks",
             "launcher",
             "path",
             "apm-plugins",
             "config-files",
-            "config-diagnostics",
+            "diagnostics",
             "script-example",
             "unknown",
         ] {
@@ -79,7 +79,7 @@ fn discovery_filters_only_proven_inapplicability() {
             potentially_applicable("paru", &config, platform, false),
             platform.uses_pacman()
         );
-        for selector in ["custom-package-repository", "custom-package-versions"] {
+        for selector in ["recipes", "recipe-versions"] {
             assert_eq!(
                 potentially_applicable(selector, &config, platform, false),
                 platform.supports_aur(),
@@ -101,13 +101,8 @@ fn configured_packages_remain_visible_without_tool_probes() {
     }];
     let arch = Platform::new(Os::Linux, true);
     let windows = Platform::new(Os::Windows, false);
-    assert!(potentially_applicable("aur-packages", &config, arch, false));
-    assert!(!potentially_applicable(
-        "aur-packages",
-        &config,
-        windows,
-        false
-    ));
+    assert!(potentially_applicable("aur", &config, arch, false));
+    assert!(!potentially_applicable("aur", &config, windows, false));
     assert!(!potentially_applicable("packages", &config, arch, false));
     config.packages.push(Package {
         name: "native-example".into(),
@@ -164,7 +159,7 @@ fn apm_lists_install_and_update_membership() {
     let listings = collect_listings(&store, None).expect("collect task listings");
     let apm = listings
         .iter()
-        .find(|listing| listing.selector == "agent-packages")
+        .find(|listing| listing.selector == "apm")
         .expect("APM task listing");
 
     assert_eq!(command_membership(apm), "update");

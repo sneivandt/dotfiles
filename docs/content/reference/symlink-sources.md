@@ -24,7 +24,7 @@ Validates symlink declarations, glob expansion, and file-permission sources acro
 both active and inactive categories, catching missing tracked files before another
 profile or platform depends on them.
 
-Review the declaration rules in [Home symlinks](home-symlinks.md#configuration) and
+Review the declaration rules in [Symlinks](symlinks.md#configuration) and
 [File permissions](file-permissions.md#configuration). Passing a source check confirms
 the repository inputs exist; it does not prove that existing home targets can be
 replaced or that the selected applications work.
@@ -34,7 +34,7 @@ repository's source tree, then fix the spelling or add the missing tracked file 
 than creating an installed copy in home. Because permission entries can resolve through
 a declared symlink to its source, moving a parent directory can trigger more than one
 finding. Remember that glob syntax only allows standalone `*` segments, as covered in
-[Glob patterns](home-symlinks.md#glob-patterns).
+[Glob patterns](symlinks.md#glob-patterns).
 
 ## Run the check
 

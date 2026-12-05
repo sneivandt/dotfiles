@@ -9,7 +9,7 @@ use crate::engine::{Context, ProcessOpts, Task, TaskResult, run_resource_task, t
 #[derive(Debug)]
 pub(crate) struct EnableDeveloperMode;
 
-const NAME: &str = "Windows Developer Mode";
+const NAME: &str = "Developer Mode";
 
 impl Task for EnableDeveloperMode {
     task_metadata! {

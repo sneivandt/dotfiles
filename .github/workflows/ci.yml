@@ -312,7 +312,7 @@ jobs:
       - name: Make binary executable
         run: chmod +x bin/dotfiles
       - name: Run typed configuration validation
-        run: ./bin/dotfiles check --root . -p desktop --only config-diagnostics,symlink-sources,config-files
+        run: ./bin/dotfiles check --root . -p desktop --only diagnostics,symlink-sources,config-files
       - name: Set up APM
         if: needs.classify-changes.outputs.run_apm == 'true'
         uses: microsoft/apm-action@64544310be26812256300543071bfbaa8bc93aad # v1.12.0
@@ -584,7 +584,7 @@ jobs:
         run: chmod +x bin/dotfiles
       - name: Dry-run update
         # Test the triggering checkout with no repository sync or external APM installer.
-        run: ./bin/dotfiles update --root . -p ${{ matrix.profile }} -n --no-repo-update --skip agent-packages,vscode-extensions
+        run: ./bin/dotfiles update --root . -p ${{ matrix.profile }} -n --no-repo-update --skip apm,vscode
       - name: Run validation
         # APM is not provisioned in this matrix.
         run: ./bin/dotfiles check --root . -p ${{ matrix.profile }} --skip apm-plugins
@@ -613,7 +613,7 @@ jobs:
       - name: Dry-run update
         # Test the triggering checkout with no repository sync or external APM installer.
         shell: pwsh
-        run: .\bin\dotfiles.exe update --root . -p ${{ matrix.profile }} -n --no-repo-update --skip agent-packages,vscode-extensions
+        run: .\bin\dotfiles.exe update --root . -p ${{ matrix.profile }} -n --no-repo-update --skip apm,vscode
       - name: Run validation
         shell: pwsh
         # APM is not provisioned in this matrix.
@@ -720,7 +720,7 @@ jobs:
       - name: Make binary executable
         run: chmod +x bin/dotfiles
       - name: Install dotfiles with base profile
-        run: ./bin/dotfiles update --root . -p base -v --no-repo-update --skip agent-packages
+        run: ./bin/dotfiles update --root . -p base -v --no-repo-update --skip apm
       - name: Test ${{ matrix.application }} isolated configuration
         if: matrix.config_script != ''
         env:
@@ -761,7 +761,7 @@ jobs:
         # Skip unavailable external installers: winget installs fail inside CI
         # and windows-latest does not provide a VS Code CLI launcher. This job
         # validates the git symlink and config chain instead.
-        run: .\bin\dotfiles.exe update --root . -p base -v --no-repo-update --skip agent-packages,packages,vscode-extensions
+        run: .\bin\dotfiles.exe update --root . -p base -v --no-repo-update --skip apm,packages,vscode
       - name: Test ${{ matrix.application }}
         shell: pwsh
         env:

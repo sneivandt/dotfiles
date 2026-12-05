@@ -4,7 +4,7 @@ mod checks;
 mod discovery;
 
 pub(crate) use checks::{
-    ValidateApmPlugins, ValidateConfigFiles, ValidateConfigWarnings, ValidateSymlinkSources,
+    ValidateApmPlugins, ValidateConfigDiagnostics, ValidateConfigFiles, ValidateSymlinkSources,
 };
 
 use crate::infra::config::Diagnostic;

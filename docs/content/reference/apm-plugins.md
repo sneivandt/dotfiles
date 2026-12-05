@@ -1,9 +1,9 @@
 ---
-title: APM plugin checks
+title: APM plugins
 description: Validate local Agent Package Manager plugins with apm pack in dry-run mode without installing or deploying their content.
 ---
 
-# APM plugin checks
+# APM plugins
 
 Validates local APM plugin packages in the main repository before deployment.
 It checks package structure and manifests via APM itself, not whether an
@@ -26,7 +26,7 @@ overlay scripts. Fix any reported error in the tracked plugin source rather
 than an installed or generated copy.
 
 See the [APM command reference](https://microsoft.github.io/apm/reference/) for
-packaging details, [Agent packages](agent-packages.md) for deployment behavior,
+packaging details, [APM packages](apm-packages.md) for deployment behavior,
 and [Validate, preview, and apply](../guides/agent-configuration.md#validate-preview-and-apply)
 for the maintenance workflow (a clean pack check does not replace reviewing a
 deployment preview).

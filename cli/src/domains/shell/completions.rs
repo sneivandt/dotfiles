@@ -119,7 +119,7 @@ impl GenerateCompletions {
 
 impl Task for GenerateCompletions {
     fn meta(&self) -> TaskMeta<'_> {
-        TaskMeta::new("Shell completions").with_selector("completions")
+        TaskMeta::new("Completions").with_selector("completions")
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {

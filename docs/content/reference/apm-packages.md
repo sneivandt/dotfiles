@@ -1,9 +1,9 @@
 ---
-title: Agent packages
+title: APM packages
 description: Install and update Agent Package Manager (APM) packages, merge YAML dependency fragments, and deploy reusable skills and plugins to supported harnesses.
 ---
 
-# Agent packages
+# APM packages
 
 [Agent Package Manager](https://github.com/microsoft/apm) (APM) resolves and
 deploys reusable agent content such as skills, instructions, and plugins.
@@ -13,11 +13,11 @@ settings, see [Agent settings](agent-settings.md).)
 
 | Task detail | Value |
 |---|---|
-| Selector | `agent-packages` |
+| Selector | `apm` |
 | Commands | `update` |
 | Availability | Active APM fragments |
-| [Requires success](task-reference.md#scheduling-model) | [Home symlinks](home-symlinks.md) |
-| [Runs after](task-reference.md#scheduling-model) | [System packages](system-packages.md), [AUR packages](aur-packages.md), conditional on readiness |
+| [Requires success](task-reference.md#scheduling-model) | [Symlinks](symlinks.md) |
+| [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md), [AUR packages](aur-packages.md), conditional on readiness |
 | Implementation | [ai/apm/install.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/ai/apm/install.rs) |
 
 ## What it does
@@ -92,7 +92,7 @@ it. Exact merge examples and regressions live in
 
 ## Detected integrations
 
-Beyond manifest targets, `agent-packages` runs two host-detected integrations
+Beyond manifest targets, `apm` runs two host-detected integrations
 after primary APM deployment.
 
 ### Copilot App workflows
@@ -176,7 +176,7 @@ invocations.
 Preview deployment from the active APM fragments:
 
 ```sh
-dotfiles update --only agent-packages --dry-run
+dotfiles update --only apm --dry-run
 ```
 
 Check the target harnesses and reported dependency additions, updates, or

@@ -1,9 +1,9 @@
 ---
-title: Global Git settings
+title: Git config
 description: Manage global Git configuration values in .gitconfig from conf/git-config.toml while preserving user-managed settings and private overlay overrides.
 ---
 
-# Global Git settings
+# Git config
 
 Git settings have system, user, and repository scopes. This task manages
 selected user-wide values, so a change can affect repositories other than

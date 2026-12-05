@@ -2,12 +2,12 @@ use super::*;
 use std::path::PathBuf;
 use tempfile::TempDir;
 
-fn make_sh_resource(root: &Path, home: &Path) -> WrapperResource {
-    WrapperResource::new(WrapperType::Sh, root, home)
+fn make_sh_resource(root: &Path, home: &Path) -> LauncherResource {
+    LauncherResource::new(LauncherType::Sh, root, home)
 }
 
-fn make_pwsh_resource(root: &Path, home: &Path) -> WrapperResource {
-    WrapperResource::new(WrapperType::Pwsh, root, home)
+fn make_pwsh_resource(root: &Path, home: &Path) -> LauncherResource {
+    LauncherResource::new(LauncherType::Pwsh, root, home)
 }
 
 // ── Description ──────────────────────────────────────────────────
@@ -15,7 +15,7 @@ fn make_pwsh_resource(root: &Path, home: &Path) -> WrapperResource {
 #[test]
 fn sh_description_includes_target_path() {
     let r = make_sh_resource(Path::new("/repo"), Path::new("/home/user"));
-    assert_eq!(r.description(), "wrapper \u{2192} ~/.local/bin/dotfiles");
+    assert_eq!(r.description(), "launcher \u{2192} ~/.local/bin/dotfiles");
 }
 
 #[test]
@@ -23,7 +23,7 @@ fn pwsh_description_includes_target_path() {
     let r = make_pwsh_resource(Path::new("/repo"), Path::new("/home/user"));
     assert_eq!(
         r.description(),
-        "wrapper \u{2192} ~/.local/bin/dotfiles.cmd"
+        "launcher \u{2192} ~/.local/bin/dotfiles.cmd"
     );
 }
 
@@ -216,10 +216,10 @@ fn apply_sets_executable_permission() {
 
 #[test]
 fn foreign_and_modified_launchers_are_preserved() {
-    for wrapper_type in [WrapperType::Sh, WrapperType::Pwsh] {
+    for launcher_type in [LauncherType::Sh, LauncherType::Pwsh] {
         for installed in [false, true] {
             let home = TempDir::new().unwrap();
-            let r = WrapperResource::new(wrapper_type, Path::new("/repo"), home.path());
+            let r = LauncherResource::new(launcher_type, Path::new("/repo"), home.path());
             if installed {
                 r.apply().unwrap();
             }
@@ -241,11 +241,11 @@ fn foreign_and_modified_launchers_are_preserved() {
 
 #[test]
 fn owned_launchers_upgrade_and_legacy_exact_copies_are_adopted() {
-    for wrapper_type in [WrapperType::Sh, WrapperType::Pwsh] {
+    for launcher_type in [LauncherType::Sh, LauncherType::Pwsh] {
         let home = TempDir::new().unwrap();
-        let old = WrapperResource::new(wrapper_type, Path::new("/old"), home.path());
+        let old = LauncherResource::new(launcher_type, Path::new("/old"), home.path());
         old.apply().unwrap();
-        let new = WrapperResource::new(wrapper_type, Path::new("/new"), home.path());
+        let new = LauncherResource::new(launcher_type, Path::new("/new"), home.path());
         assert!(matches!(
             new.current_state().unwrap(),
             ResourceState::Incorrect { .. }

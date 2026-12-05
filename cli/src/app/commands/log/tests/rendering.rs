@@ -314,30 +314,49 @@ fn colored_log_styles_task_results_warnings_and_actions() {
 }
 
 #[test]
-fn failed_command_and_successful_stderr_are_visible_without_verbose() {
+fn failed_commands_are_visible_without_verbose_while_successful_stderr_requires_verbose() {
     let command = |outcome: &str, stderr: &str| Record::Command {
         command: "example".into(),
         outcome: outcome.into(),
         exit_code: Some(i32::from(outcome == "failed")),
         elapsed_us: 10,
-        stdout: Some("first\n  second\n\nlast".into()),
+        stdout: (outcome == "failed").then(|| "first\n  second\n\nlast".into()),
         stderr: Some(stderr.into()),
         stdout_bytes: 20,
         stderr_bytes: stderr.len(),
     };
     let content = record("task-a", command("failed", "cause"))
-        + &record("task-b", command("succeeded", "warning"));
+        + &record(
+            "task-b",
+            command("succeeded", "POST git-upload-pack (351 bytes)"),
+        );
+
     let mut out = Vec::new();
     write_selected_contents(&content, false, false, None, &mut out).unwrap();
     let output = String::from_utf8(out).unwrap();
-    for expected in ["first\n  second\n\nlast", "cause", "warning", "exit 1"] {
+    for expected in ["first\n  second\n\nlast", "cause", "exit 1"] {
         assert!(output.contains(expected), "{output}");
     }
+    assert!(
+        !output.contains("POST git-upload-pack") && !output.contains("task-b"),
+        "default log must hide successful command stderr noise: {output}"
+    );
+
+    let mut verbose = Vec::new();
+    write_selected_contents(&content, true, false, None, &mut verbose).unwrap();
+    let verbose = String::from_utf8(verbose).unwrap();
+    assert!(
+        verbose.contains("POST git-upload-pack (351 bytes)"),
+        "{verbose}"
+    );
+    assert!(verbose.contains("stdout: 20 bytes omitted"), "{verbose}");
+    assert!(verbose.contains("exit=0"), "{verbose}");
+
     let mut selected = Vec::new();
     write_selected_contents(&content, false, false, Some("task-a"), &mut selected).unwrap();
     let selected = String::from_utf8(selected).unwrap();
     assert!(selected.contains("cause"));
-    assert!(!selected.contains("warning"));
+    assert!(!selected.contains("POST git-upload-pack"));
 }
 
 #[test]
@@ -463,7 +482,7 @@ fn normal_view_hides_plumbing_and_verbose_deduplicates_legacy_facts() {
 }
 
 #[test]
-fn nonzero_probe_diagnostics_are_verbose_unless_stderr_needs_attention() {
+fn nonzero_probe_diagnostics_require_verbose_even_with_stderr() {
     for stderr in ["", "probe warning"] {
         let record = || Record::Command {
             command: "fixture-probe".into(),
@@ -475,10 +494,16 @@ fn nonzero_probe_diagnostics_are_verbose_unless_stderr_needs_attention() {
             stdout_bytes: 9,
             stderr_bytes: stderr.len(),
         };
-        assert_eq!(render_record(record(), false).is_some(), !stderr.is_empty());
+        assert!(
+            render_record(record(), false).is_none(),
+            "unchecked probe should be hidden in default log (stderr={stderr:?})"
+        );
         let (_, verbose) = render_record(record(), true).unwrap();
         assert!(verbose.contains("nonzero exit (unchecked), exit=1"));
         assert!(verbose.contains("disabled\n"));
+        if !stderr.is_empty() {
+            assert!(verbose.contains(stderr), "{verbose}");
+        }
     }
 }
 

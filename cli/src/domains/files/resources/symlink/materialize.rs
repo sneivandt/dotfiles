@@ -237,16 +237,29 @@ fn discard_staged_file_unix(path: &Path) -> Result<()> {
     }
 }
 
-#[cfg(windows)]
-fn discard_staged_file_windows(path: &Path) -> Result<()> {
-    match std::fs::remove_file(path) {
+#[cfg(any(windows, test))]
+fn discard_staged_file_with_readonly_fallback(
+    path: &Path,
+    mut remove_file: impl FnMut(&Path) -> std::io::Result<()>,
+    clear_readonly: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
+    match remove_file(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
-            clear_readonly_if_not_link(path)?;
-            Ok(std::fs::remove_file(path)?)
+            clear_readonly(path)?;
+            Ok(remove_file(path)?)
         }
         result => Ok(result?),
     }
+}
+
+#[cfg(windows)]
+fn discard_staged_file_windows(path: &Path) -> Result<()> {
+    discard_staged_file_with_readonly_fallback(
+        path,
+        |p| std::fs::remove_file(p),
+        clear_readonly_if_not_link,
+    )
 }
 
 #[cfg(not(windows))]
@@ -570,6 +583,99 @@ mod tests {
                     .readonly()
             );
         }
+    }
+
+    #[test]
+    fn discard_staged_file_with_readonly_fallback_retries_only_on_permission_denied() {
+        let sample = Path::new("sample.txt");
+
+        let mut ok_attempts = 0usize;
+        discard_staged_file_with_readonly_fallback(
+            sample,
+            |_| {
+                ok_attempts += 1;
+                Ok(())
+            },
+            |_| panic!("clear_readonly must not run when remove_file succeeds"),
+        )
+        .unwrap();
+        assert_eq!(ok_attempts, 1);
+
+        let mut missing_attempts = 0usize;
+        discard_staged_file_with_readonly_fallback(
+            sample,
+            |_| {
+                missing_attempts += 1;
+                Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+            },
+            |_| panic!("clear_readonly must not run on NotFound"),
+        )
+        .unwrap();
+        assert_eq!(missing_attempts, 1);
+
+        let mut retry_ok_attempts = 0usize;
+        let mut cleared = false;
+        discard_staged_file_with_readonly_fallback(
+            sample,
+            |_| {
+                retry_ok_attempts += 1;
+                if retry_ok_attempts == 1 {
+                    Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+                } else {
+                    Ok(())
+                }
+            },
+            |_| {
+                cleared = true;
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(retry_ok_attempts, 2);
+        assert!(cleared);
+
+        let mut clear_fail_attempts = 0usize;
+        let clear_err = discard_staged_file_with_readonly_fallback(
+            sample,
+            |_| {
+                clear_fail_attempts += 1;
+                Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+            },
+            |_| Err(anyhow::anyhow!("clear failed")),
+        )
+        .unwrap_err();
+        assert_eq!(clear_fail_attempts, 1);
+        assert!(clear_err.to_string().contains("clear failed"));
+
+        let mut retry_fail_attempts = 0usize;
+        let retry_err = discard_staged_file_with_readonly_fallback(
+            sample,
+            |_| {
+                retry_fail_attempts += 1;
+                if retry_fail_attempts == 1 {
+                    Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+                } else {
+                    Err(std::io::Error::other("still locked"))
+                }
+            },
+            |_| Ok(()),
+        )
+        .unwrap_err();
+        assert_eq!(retry_fail_attempts, 2);
+        assert!(retry_err.to_string().contains("still locked"));
+
+        let mut other_attempts = 0usize;
+        let other_err = discard_staged_file_with_readonly_fallback(
+            sample,
+            |_| {
+                other_attempts += 1;
+                Err(std::io::Error::other("sharing violation"))
+            },
+            |_| panic!("clear_readonly must not run on non-PermissionDenied errors"),
+        )
+        .unwrap_err();
+        assert_eq!(other_attempts, 1);
+        assert!(other_err.to_string().contains("sharing violation"));
     }
 
     #[test]

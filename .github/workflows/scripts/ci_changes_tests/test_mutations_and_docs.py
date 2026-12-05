@@ -410,13 +410,13 @@ class DocLinksTests(unittest.TestCase):
             (repo / "guide.md").write_text(
                 "[Unfinished](draft.md\n\n"
                 "[Unfinished angle destination](<draft with spaces.md>\n\n"
-                "[Unfinished title](draft.md \"draft title\"\n\n"
+                '[Unfinished title](draft.md "draft title"\n\n'
                 "[Broken](missing.md)\n"
-                "[Broken with double-quoted title](double.md \"title\")\n"
+                '[Broken with double-quoted title](double.md "title")\n'
                 "[Broken with single-quoted title](single.md 'title')\n"
                 "[Broken with parenthesized title](parenthesized.md (title))\n"
-                "[Broken angle destination](<missing with spaces.md> \"title\")\n"
-                "[Broken with multiline title](multiline.md\n \"one \\\"quote\\\"\n two\"\n)\n",
+                '[Broken angle destination](<missing with spaces.md> "title")\n'
+                '[Broken with multiline title](multiline.md\n "one \\"quote\\"\n two"\n)\n',
                 encoding="utf-8",
             )
             self.assertEqual(

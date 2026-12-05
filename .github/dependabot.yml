@@ -32,6 +32,12 @@ updates:
 
   - package-ecosystem: cargo
     directory: /cli
+    ignore:
+      # winreg, ctrlc, process-wrap (via windows 0.62), and clap's Windows
+      # transitive crates still pin windows-sys 0.61 / windows-link 0.2.
+      # Revisit once upstream consolidates so cargo-deny duplicate bans stay clean.
+      - dependency-name: windows-sys
+        update-types: ["version-update:semver-minor"]
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

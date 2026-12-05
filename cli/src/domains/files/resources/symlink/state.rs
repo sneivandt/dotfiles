@@ -66,20 +66,19 @@ fn read_link_if_link_like_unix(
     })?))
 }
 
-#[cfg(windows)]
-fn read_link_if_link_like_windows(
+#[cfg(any(windows, test))]
+fn read_link_if_link_like_attrs(
     target: &Path,
-    meta: &std::fs::Metadata,
+    is_symlink: bool,
+    file_attributes: u32,
     read_link: impl FnOnce(&Path) -> std::io::Result<PathBuf>,
 ) -> ResourceResult<Option<PathBuf>> {
-    use std::os::windows::fs::MetadataExt as _;
-
-    if meta.file_type().is_symlink() {
+    if is_symlink {
         return Ok(Some(read_link(target).with_context(|| {
             format!("reading symlink {}", target.display())
         })?));
     }
-    if meta.file_attributes() & 0x400 == 0 {
+    if file_attributes & 0x400 == 0 {
         return Ok(None);
     }
     match read_link(target) {
@@ -89,6 +88,22 @@ fn read_link_if_link_like_windows(
             .with_context(|| format!("reading link target {}", target.display()))
             .map_err(Into::into),
     }
+}
+
+#[cfg(windows)]
+fn read_link_if_link_like_windows(
+    target: &Path,
+    meta: &std::fs::Metadata,
+    read_link: impl FnOnce(&Path) -> std::io::Result<PathBuf>,
+) -> ResourceResult<Option<PathBuf>> {
+    use std::os::windows::fs::MetadataExt as _;
+
+    read_link_if_link_like_attrs(
+        target,
+        meta.file_type().is_symlink(),
+        meta.file_attributes(),
+        read_link,
+    )
 }
 
 #[cfg(not(windows))]
@@ -147,6 +162,59 @@ mod tests {
         ] {
             assert!(!is_non_link_reparse_error(&error), "{error:?}");
         }
+    }
+
+    #[test]
+    fn read_link_if_link_like_attrs_handles_regular_symlink_and_reparse_points() {
+        let target = Path::new("entry");
+        // Regular file (non-symlink, no FILE_ATTRIBUTE_REPARSE_POINT bit): must not call read_link.
+        assert_eq!(
+            read_link_if_link_like_attrs(target, false, 0x20, |_| {
+                panic!("regular file must not invoke read_link")
+            })
+            .unwrap(),
+            None
+        );
+
+        // Symlink propagates even InvalidInput instead of treating it as a non-link reparse point.
+        assert_eq!(
+            read_link_if_link_like_attrs(target, true, 0x420, |_| Ok(PathBuf::from("dest")))
+                .unwrap(),
+            Some(PathBuf::from("dest"))
+        );
+        let sym_err = read_link_if_link_like_attrs(target, true, 0x420, |_| {
+            Err(std::io::Error::from(std::io::ErrorKind::InvalidInput))
+        })
+        .unwrap_err();
+        assert!(
+            format!("{sym_err:#}").contains("reading symlink"),
+            "{sym_err:#}"
+        );
+
+        // Non-symlink reparse point (0x400 bit set, is_symlink=false).
+        assert_eq!(
+            read_link_if_link_like_attrs(target, false, 0x400, |_| Ok(PathBuf::from("reparse")))
+                .unwrap(),
+            Some(PathBuf::from("reparse"))
+        );
+        assert_eq!(
+            read_link_if_link_like_attrs(target, false, 0x400, |_| {
+                Err(std::io::Error::from(std::io::ErrorKind::InvalidInput))
+            })
+            .unwrap(),
+            None
+        );
+        let reparse_err = read_link_if_link_like_attrs(target, false, 0x400, |_| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "simulated denial",
+            ))
+        })
+        .unwrap_err();
+        assert!(
+            format!("{reparse_err:#}").contains("reading link target"),
+            "{reparse_err:#}"
+        );
     }
 
     #[cfg(unix)]
@@ -218,24 +286,6 @@ mod tests {
             read_link_if_link_like_windows(&junction, &junction_meta, |_| Ok(target_dir.clone()))
                 .unwrap(),
             Some(target_dir)
-        );
-        assert_eq!(
-            read_link_if_link_like_windows(&junction, &junction_meta, |_| {
-                Err(std::io::Error::from(std::io::ErrorKind::InvalidInput))
-            })
-            .unwrap(),
-            None
-        );
-        let junc_err = read_link_if_link_like_windows(&junction, &junction_meta, |_| {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::PermissionDenied,
-                "simulated denial",
-            ))
-        })
-        .unwrap_err();
-        assert!(
-            format!("{junc_err:#}").contains("reading link target"),
-            "{junc_err:#}"
         );
     }
 }

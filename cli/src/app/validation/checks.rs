@@ -32,23 +32,20 @@ fn effective_chmod_links<'a>(
     expanded: &'a [crate::domains::files::config::symlinks::Symlink],
     repo_root: &Path,
 ) -> Vec<&'a crate::domains::files::config::symlinks::Symlink> {
+    let is_overlay = |link: &&crate::domains::files::config::symlinks::Symlink| {
+        link.origin
+            .as_deref()
+            .is_some_and(|origin| origin != repo_root)
+    };
     let overlay_targets: HashSet<_> = expanded
         .iter()
-        .filter(|link| {
-            link.origin
-                .as_deref()
-                .is_some_and(|origin| origin != repo_root)
-        })
+        .filter(is_overlay)
         .map(crate::domains::files::config::symlinks::target_identity)
         .collect();
     expanded
         .iter()
         .filter(|link| {
-            let is_overlay = link
-                .origin
-                .as_deref()
-                .is_some_and(|origin| origin != repo_root);
-            is_overlay
+            is_overlay(link)
                 || !overlay_targets.contains(
                     &crate::domains::files::config::symlinks::target_identity(link),
                 )

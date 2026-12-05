@@ -53,7 +53,7 @@ fn current_state_with(
 }
 
 #[cfg(not(windows))]
-fn read_link_if_link_like(
+fn read_link_if_link_like_unix(
     target: &Path,
     meta: &std::fs::Metadata,
     read_link: impl FnOnce(&Path) -> std::io::Result<PathBuf>,
@@ -67,7 +67,7 @@ fn read_link_if_link_like(
 }
 
 #[cfg(windows)]
-fn read_link_if_link_like(
+fn read_link_if_link_like_windows(
     target: &Path,
     meta: &std::fs::Metadata,
     read_link: impl FnOnce(&Path) -> std::io::Result<PathBuf>,
@@ -91,7 +91,12 @@ fn read_link_if_link_like(
     }
 }
 
+#[cfg(not(windows))]
+use read_link_if_link_like_unix as read_link_if_link_like;
 #[cfg(windows)]
+use read_link_if_link_like_windows as read_link_if_link_like;
+
+#[cfg(any(windows, test))]
 fn is_non_link_reparse_error(error: &std::io::Error) -> bool {
     // Non-link Windows reparse points (such as cloud placeholders or app
     // execution aliases) report InvalidInput / Unsupported (or Win32
@@ -120,14 +125,36 @@ pub(super) fn invalid_source_reason(
         .then(|| "target aliases the source entry through its parent directory".to_string()))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infra::exec::MockExecutor;
-    use std::sync::Arc;
 
     #[test]
+    fn is_non_link_reparse_error_distinguishes_reparse_errors_from_access_failures() {
+        for error in [
+            std::io::Error::from(std::io::ErrorKind::InvalidInput),
+            std::io::Error::from(std::io::ErrorKind::Unsupported),
+            std::io::Error::from_raw_os_error(4390),
+            std::io::Error::from_raw_os_error(4392),
+            std::io::Error::from_raw_os_error(4393),
+        ] {
+            assert!(is_non_link_reparse_error(&error), "{error:?}");
+        }
+        for error in [
+            std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+            std::io::Error::from(std::io::ErrorKind::NotFound),
+            std::io::Error::from_raw_os_error(5),
+        ] {
+            assert!(!is_non_link_reparse_error(&error), "{error:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn current_state_propagates_read_link_io_and_permission_errors() {
+        use crate::infra::exec::MockExecutor;
+        use std::sync::Arc;
+
         let fixture = tempfile::tempdir_in(".").unwrap();
         let source = fixture.path().join("source");
         let target = fixture.path().join("target");
@@ -145,5 +172,70 @@ mod tests {
         let detail = format!("{error:#}");
         assert!(detail.contains("reading symlink"), "{detail}");
         assert!(detail.contains("simulated read_link denial"), "{detail}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn read_link_if_link_like_windows_handles_files_symlinks_and_junctions() {
+        use crate::infra::exec::ProcessExecutor;
+
+        let fixture = tempfile::tempdir().unwrap();
+        let regular = fixture.path().join("regular.txt");
+        std::fs::write(&regular, "plain").unwrap();
+        let regular_meta = regular.symlink_metadata().unwrap();
+        assert_eq!(
+            read_link_if_link_like_windows(&regular, &regular_meta, |_| {
+                panic!("regular file must not invoke read_link")
+            })
+            .unwrap(),
+            None
+        );
+
+        let symlink = fixture.path().join("symlink.txt");
+        crate::infra::fs::create_native_symlink(&regular, &symlink, false).unwrap();
+        let symlink_meta = symlink.symlink_metadata().unwrap();
+        assert_eq!(
+            read_link_if_link_like_windows(&symlink, &symlink_meta, |_| Ok(regular.clone()))
+                .unwrap(),
+            Some(regular)
+        );
+        let sym_err = read_link_if_link_like_windows(&symlink, &symlink_meta, |_| {
+            Err(std::io::Error::from(std::io::ErrorKind::InvalidInput))
+        })
+        .unwrap_err();
+        assert!(
+            format!("{sym_err:#}").contains("reading symlink"),
+            "{sym_err:#}"
+        );
+
+        let target_dir = fixture.path().join("target-dir");
+        std::fs::create_dir(&target_dir).unwrap();
+        let junction = fixture.path().join("junction-dir");
+        super::super::platform::create_junction(&target_dir, &junction, &ProcessExecutor::system())
+            .unwrap();
+        let junction_meta = junction.symlink_metadata().unwrap();
+        assert_eq!(
+            read_link_if_link_like_windows(&junction, &junction_meta, |_| Ok(target_dir.clone()))
+                .unwrap(),
+            Some(target_dir)
+        );
+        assert_eq!(
+            read_link_if_link_like_windows(&junction, &junction_meta, |_| {
+                Err(std::io::Error::from(std::io::ErrorKind::InvalidInput))
+            })
+            .unwrap(),
+            None
+        );
+        let junc_err = read_link_if_link_like_windows(&junction, &junction_meta, |_| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "simulated denial",
+            ))
+        })
+        .unwrap_err();
+        assert!(
+            format!("{junc_err:#}").contains("reading link target"),
+            "{junc_err:#}"
+        );
     }
 }

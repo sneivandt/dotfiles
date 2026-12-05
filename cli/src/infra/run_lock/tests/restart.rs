@@ -261,6 +261,23 @@ fn restart_lock_probes_reject_symlinks_and_hard_links() {
 
 #[cfg(unix)]
 #[test]
+fn read_legacy_owner_accepts_metadata_up_to_limit_and_rejects_oversized_files() {
+    let fixture = tempfile::tempdir().unwrap();
+    let lock = fixture.path().join("legacy.lock");
+
+    // 2048 bytes exceeds 64 + 1024 (1088) while remaining well within the 64 KiB cap.
+    let valid_payload = vec![b'a'; 2048];
+    std::fs::write(&lock, &valid_payload).unwrap();
+    assert_eq!(read_legacy_owner(&lock).unwrap(), valid_payload);
+
+    let oversized = vec![b'b'; 64 * 1024 + 1];
+    std::fs::write(&lock, &oversized).unwrap();
+    let err = read_legacy_owner(&lock).unwrap_err().to_string();
+    assert!(err.contains("65536-byte limit"), "{err}");
+}
+
+#[cfg(unix)]
+#[test]
 fn unix_legacy_owner_read_enforces_open_in_place_and_size_bound() {
     let fixture = tempfile::tempdir().unwrap();
     let root = fixture.path().join("repository");

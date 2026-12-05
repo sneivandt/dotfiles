@@ -345,6 +345,38 @@ fn interrupted_package_install_with_unavailable_custom_package_reports_failed_co
 }
 
 #[test]
+fn interrupted_package_install_without_prior_failures_reports_interrupted_completion() {
+    let dir = tempfile::tempdir_in(".").unwrap();
+    let mock = native_inventory("existing 1.0\n").command(
+        native_install(PackageManager::Pacman, &["git"]),
+        Err(ExecError::Cancelled {
+            command: "pacman -S".into(),
+            result: ExecResult::failure("", "", None),
+        }),
+    );
+    let ctx = make_package_context(dir.path().into(), None, Os::Linux, true, mock);
+    let operation = PackageInstallOperation::new(
+        packages(&[("existing", false), ("git", false)])
+            .get()
+            .clone(),
+        PackageManager::Pacman,
+    );
+
+    let error = process_operation(&ctx, &operation).unwrap_err();
+    assert!(
+        error
+            .downcast_ref::<ExecError>()
+            .is_some_and(ExecError::is_cancelled),
+        "{error:#}"
+    );
+    let report = error.downcast_ref::<BatchReport>().unwrap();
+    assert_eq!(report.completion(), BatchCompletion::Interrupted);
+    assert_eq!(report.stats().already_ok_count(), 1);
+    assert_eq!(report.stats().failed_count(), 0);
+    assert_eq!(report.interrupted_count(), 1);
+}
+
+#[test]
 fn failed_post_install_inventory_does_not_guess_item_outcomes() {
     use crate::engine::{TaskAssessment, TaskOutcome, task::execute_assessed};
     use crate::infra::logging::TaskStatus;

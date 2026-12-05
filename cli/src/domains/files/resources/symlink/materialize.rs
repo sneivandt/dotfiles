@@ -229,10 +229,18 @@ pub(super) fn copy_dir_into_place(
     result
 }
 
-fn discard_staged_file(path: &Path) -> Result<()> {
+#[cfg(not(windows))]
+fn discard_staged_file_unix(path: &Path) -> Result<()> {
     match std::fs::remove_file(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        #[cfg(windows)]
+        result => Ok(result?),
+    }
+}
+
+#[cfg(windows)]
+fn discard_staged_file_windows(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
             clear_readonly_if_not_link(path)?;
             Ok(std::fs::remove_file(path)?)
@@ -240,6 +248,11 @@ fn discard_staged_file(path: &Path) -> Result<()> {
         result => Ok(result?),
     }
 }
+
+#[cfg(not(windows))]
+use discard_staged_file_unix as discard_staged_file;
+#[cfg(windows)]
+use discard_staged_file_windows as discard_staged_file;
 
 fn discard_staged_tree(path: &Path) -> Result<()> {
     match std::fs::remove_dir_all(path) {
@@ -271,9 +284,12 @@ fn make_staged_tree_removable(path: &Path) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn make_staged_tree_removable(path: &Path) -> Result<()> {
+fn make_staged_tree_removable_windows(path: &Path) -> Result<()> {
     clear_readonly_tree(path)
 }
+
+#[cfg(windows)]
+use make_staged_tree_removable_windows as make_staged_tree_removable;
 
 #[cfg(any(windows, test))]
 #[expect(
@@ -486,6 +502,74 @@ mod tests {
         // Restore write permissions on fixture read-only files so tempdir cleanup succeeds on Windows too.
         clear_readonly_if_not_link(&source).unwrap();
         clear_readonly_if_not_link(&outside).unwrap();
+    }
+
+    #[test]
+    fn discard_staged_file_removes_files_ignores_missing_and_propagates_errors() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path();
+
+        // Missing file is ignored.
+        discard_staged_file(&root.join("does-not-exist")).unwrap();
+
+        // Regular file is removed.
+        let regular = root.join("regular.txt");
+        std::fs::write(&regular, "data").unwrap();
+        discard_staged_file(&regular).unwrap();
+        assert!(!regular.exists());
+
+        // Read-only file is removed cleanly on both Unix and Windows.
+        let readonly = root.join("readonly.txt");
+        std::fs::write(&readonly, "ro").unwrap();
+        let mut perms = std::fs::metadata(&readonly).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&readonly, perms).unwrap();
+        discard_staged_file(&readonly).unwrap();
+        assert!(!readonly.exists());
+
+        // Directory cannot be removed as a file and must surface an error.
+        let dir = root.join("subdir");
+        std::fs::create_dir(&dir).unwrap();
+        assert!(discard_staged_file(&dir).is_err());
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt as _;
+
+            // A read-only file locked with share_mode(0) fails remove_file with a sharing
+            // violation (not PermissionDenied), so discard_staged_file must leave its
+            // read-only bit intact and return an error.
+            let locked = root.join("locked-ro.txt");
+            std::fs::write(&locked, "locked").unwrap();
+            let mut locked_perms = std::fs::metadata(&locked).unwrap().permissions();
+            locked_perms.set_readonly(true);
+            std::fs::set_permissions(&locked, locked_perms).unwrap();
+            let handle = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&locked)
+                .unwrap();
+            assert!(discard_staged_file(&locked).is_err());
+            assert!(std::fs::metadata(&locked).unwrap().permissions().readonly());
+            drop(handle);
+            clear_readonly_if_not_link(&locked).unwrap();
+
+            // make_staged_tree_removable_windows clears read-only attributes on a tree.
+            let staged_tree = root.join("staged-ro-tree");
+            std::fs::create_dir(&staged_tree).unwrap();
+            let tree_file = staged_tree.join("ro.txt");
+            std::fs::write(&tree_file, "ro").unwrap();
+            let mut tree_perms = std::fs::metadata(&tree_file).unwrap().permissions();
+            tree_perms.set_readonly(true);
+            std::fs::set_permissions(&tree_file, tree_perms).unwrap();
+            make_staged_tree_removable_windows(&staged_tree).unwrap();
+            assert!(
+                !std::fs::metadata(&tree_file)
+                    .unwrap()
+                    .permissions()
+                    .readonly()
+            );
+        }
     }
 
     #[test]

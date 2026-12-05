@@ -163,6 +163,19 @@ fn startup_saves_selections_only_after_configuration_loads() {
 }
 
 #[test]
+fn interrupt_installer_debug_reflects_pending_state() {
+    let mut installer = InterruptInstaller::new(|| {});
+    let before = format!("{installer:?}");
+    assert!(before.contains("InterruptInstaller"), "{before}");
+    assert!(before.contains("pending: true"), "{before}");
+
+    installer.install();
+    let after = format!("{installer:?}");
+    assert!(after.contains("InterruptInstaller"), "{after}");
+    assert!(after.contains("pending: false"), "{after}");
+}
+
+#[test]
 fn self_update_child_reuses_handed_off_prompt_profile_without_repeating_header() {
     use super::super::reexec::{
         REEXEC_GUARD_VAR, SELF_UPDATE_HEADER_EMITTED_VAR, SELF_UPDATE_PROFILE_PROMPTED_VAR,

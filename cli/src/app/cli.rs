@@ -144,23 +144,16 @@ fn is_top_level_display(args: &[std::ffi::OsString], command: &clap::Command) ->
     let mut cursor = raw.cursor();
     let mut saw_display = false;
     while let Some(word) = raw.next(&mut cursor) {
-        if word.is_escape() || word.is_stdio() {
-            return false;
-        }
-        if let Some((name, attached)) = word.to_long() {
-            let Ok(name) = name else {
-                return false;
-            };
+        if let Some((Ok(name), attached)) = word.to_long() {
             if matches!(name, "help" | "version") && attached.is_none() {
                 saw_display = true;
                 continue;
             }
-            let Some(arg) = top_level.iter().copied().find(|arg| {
-                arg.get_long() == Some(name)
-                    || arg
-                        .get_all_aliases()
-                        .is_some_and(|aliases| aliases.contains(&name))
-            }) else {
+            let Some(arg) = top_level
+                .iter()
+                .copied()
+                .find(|arg| arg.get_long() == Some(name))
+            else {
                 return false;
             };
             if arg.get_action().takes_values()
@@ -171,27 +164,10 @@ fn is_top_level_display(args: &[std::ffi::OsString], command: &clap::Command) ->
             }
         } else if let Some(mut shorts) = word.to_short() {
             while let Some(short) = shorts.next_flag() {
-                let Ok(short) = short else {
+                if !matches!(short, Ok('h' | 'V')) {
                     return false;
-                };
-                if matches!(short, 'h' | 'V') {
-                    saw_display = true;
-                    continue;
                 }
-                let Some(arg) = top_level.iter().copied().find(|arg| {
-                    arg.get_short() == Some(short)
-                        || arg
-                            .get_all_short_aliases()
-                            .is_some_and(|aliases| aliases.contains(&short))
-                }) else {
-                    return false;
-                };
-                if arg.get_action().takes_values() {
-                    if shorts.next_value_os().is_none() && raw.next(&mut cursor).is_none() {
-                        return false;
-                    }
-                    break;
-                }
+                saw_display = true;
             }
         } else {
             return false;

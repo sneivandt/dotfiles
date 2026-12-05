@@ -85,9 +85,17 @@ fn parallel_fetch_visits_every_repository() {
 
     let ctx = parallel_update_context(&config, mock);
     let repo_updated = UpdateSignal::new();
-    let result = UpdateRepository::new(repo_updated).run(&ctx).unwrap();
+    let task = UpdateRepository::new(repo_updated);
+    assert!(!task.was_updated());
+    let result = task.run(&ctx).unwrap();
 
     assert!(matches!(result, TaskResult::Ok));
+    assert!(!task.was_updated());
+    let signal = UpdateSignal::new();
+    let updated_task = UpdateRepository::new(signal.clone());
+    assert!(!updated_task.was_updated());
+    signal.mark_updated();
+    assert!(updated_task.was_updated());
     let fetched = fetched.lock().unwrap();
     assert_eq!(fetched.len(), 2, "both repositories should be fetched");
     assert!(fetched.contains(&main_root));

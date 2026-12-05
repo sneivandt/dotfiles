@@ -186,6 +186,14 @@ LINUX_EXCLUSIONS = (
         "--exclude-re",
         r"^src/domains/files/resources/symlink/platform\.rs:[0-9]+:[0-9]+: replace (!= with ==|& with [|^]|\|\| with &&|&& with \|\|) in is_link_like$",
     ),
+    (
+        "--exclude-re",
+        r"^src/domains/files/resources/symlink/state\.rs:.*\bread_link_if_link_like_windows\b",
+    ),
+    (
+        "--exclude-re",
+        r"^src/domains/files/resources/symlink/materialize\.rs:.*\b(discard_staged_file_windows|make_staged_tree_removable_windows)\b",
+    ),
 )
 
 WINDOWS_EXCLUSIONS = (
@@ -211,6 +219,8 @@ WINDOWS_EXCLUSIONS = (
 WINDOWS_FILES = (
     *NATIVE_MODULES,
     "src/domains/dotfiles/resources/path_entry.rs",
+    "src/domains/files/resources/symlink/materialize.rs",
+    "src/domains/files/resources/symlink/state.rs",
     "src/domains/system/resources/registry.rs",
     "src/infra/elevation.rs",
     "src/app/commands/execution/elevation.rs",
@@ -219,7 +229,7 @@ WINDOWS_FILES = (
     "src/infra/exec/process.rs",
     "src/domains/system/config/registry.rs",
 )
-WINDOWS_PATTERN = r"(decode_reg_string|encode_reg_string|native::raw_value_to_string|native::raw_value_type|run_elevated_child|prepare_windows_elevation|rename_noreplace_windows|is_dir_like|uppercase_native_registry_name|take_stdout_windows)"
+WINDOWS_PATTERN = r"(decode_reg_string|encode_reg_string|discard_staged_file_windows|make_staged_tree_removable_windows|read_link_if_link_like_windows|native::raw_value_to_string|native::raw_value_type|run_elevated_child|prepare_windows_elevation|rename_noreplace_windows|is_dir_like|uppercase_native_registry_name|take_stdout_windows)"
 WINDOWS_PATTERN += "|^(?:" + "|".join(re.escape(path) for path in NATIVE_MODULES) + "):"
 
 

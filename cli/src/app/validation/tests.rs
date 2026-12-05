@@ -317,6 +317,62 @@ fn configured_source_validation_keeps_overlay_origins_and_unfiltered_sources() {
 }
 
 #[test]
+fn configured_source_validation_replaces_overridden_public_links_and_keeps_non_overridden_ones() {
+    use crate::domains::files::config::symlinks::Symlink;
+
+    let dir = tempfile::tempdir().expect("fixture directory");
+    let root = dir.path().join("main");
+    let overlay = dir.path().join("overlay");
+    std::fs::create_dir_all(root.join("symlinks")).unwrap();
+    std::fs::create_dir_all(overlay.join("symlinks")).unwrap();
+    std::fs::write(root.join("symlinks/public-only.sh"), "").unwrap();
+    std::fs::write(root.join("symlinks/shared.sh"), "").unwrap();
+    std::fs::write(overlay.join("symlinks/overlay-shared.sh"), "").unwrap();
+
+    let mut config = empty_config(root.clone());
+    config.overlay = Some(overlay.clone());
+    config.validation_symlinks = vec![
+        Symlink {
+            source: "public-only.sh".into(),
+            target: Some(".bin/public-only.sh".into()),
+            allow_external_target: false,
+            origin: Some(root.clone()),
+        },
+        Symlink {
+            source: "shared.sh".into(),
+            target: Some(".bin/shared.sh".into()),
+            allow_external_target: false,
+            origin: Some(root.clone()),
+        },
+        Symlink {
+            source: "overlay-shared.sh".into(),
+            target: Some(".bin/shared.sh".into()),
+            allow_external_target: false,
+            origin: Some(overlay.clone()),
+        },
+    ];
+    // Chmod references the non-overridden public target and the overlay-overridden target.
+    config.validation_chmod = vec![
+        ChmodEntry::new("755", "bin/public-only.sh"),
+        ChmodEntry::new("755", "bin/shared.sh"),
+    ];
+    let task = ValidateSymlinkSources::new(ConfigHandle::new(config));
+    let ctx = make_linux_context(root, Some(overlay.clone()));
+    assert!(matches!(
+        task.run(&ctx).unwrap(),
+        crate::engine::TaskResult::CheckPassed
+    ));
+
+    // Removing the overlay target source must fail chmod validation even though the
+    // superseded public source still exists.
+    std::fs::remove_file(overlay.join("symlinks/overlay-shared.sh")).unwrap();
+    let err = task
+        .run(&ctx)
+        .expect_err("overlay-overridden chmod target must resolve against overlay source");
+    assert_eq!(err.to_string(), "2 configured source(s) missing");
+}
+
+#[test]
 fn discovers_apm_plugin_dirs() {
     let dir = tempfile::tempdir().expect("tempdir should create");
     let plugins = dir.path().join("plugins");

@@ -72,11 +72,28 @@ fn top_level_help_and_version_preserve_global_color_option() {
         );
     }
 
-    let update_help = display_output(&["dotfiles", "--dry-run", "--help"], ErrorKind::DisplayHelp);
-    assert!(
-        update_help.contains("Usage: dotfiles update"),
-        "subcommand option with --help must still route to update:\n{update_help}"
-    );
+    for args in [
+        &["dotfiles", "--dry-run", "--help"][..],
+        &["dotfiles", "--help", "--dry-run", "--verbose"][..],
+        &["dotfiles", "--help", "--color"][..],
+        &["dotfiles", "-n", "-h"][..],
+        &["dotfiles", "-nh"][..],
+    ] {
+        let update_help = display_output(args, ErrorKind::DisplayHelp);
+        assert!(
+            update_help.contains("Usage: dotfiles update"),
+            "subcommand option {args:?} must still route to update:\n{update_help}"
+        );
+    }
+
+    for args in [
+        &["dotfiles", "--", "--help"][..],
+        &["dotfiles", "-", "--help"][..],
+    ] {
+        let err = Cli::try_parse_from(args)
+            .expect_err("non-top-level display args must not show top-level help");
+        assert_ne!(err.kind(), ErrorKind::DisplayHelp, "{args:?}: {err}");
+    }
 }
 
 #[test]

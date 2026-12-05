@@ -86,7 +86,7 @@ LINUX_EXCLUSIONS = (
     ),
     (
         "--exclude-re",
-        r"^src/infra/fs/planned\.rs:.*\b(directory_case_sensitive|ordinal_alias|is_within_windows_alias|trees_overlap_non_linux)\b",
+        r"^src/infra/fs/planned\.rs:.*\b(directory_case_sensitive|ordinal_alias|is_within_windows_alias)\b",
     ),
     (
         "--exclude-re",
@@ -137,7 +137,7 @@ LINUX_EXCLUSIONS = (
     ),
     (
         "--exclude-re",
-        r"^src/domains/dotfiles/resources/path_entry\.rs:.*\b(decode_reg_string|encode_reg_string|append_user_path|user_path_contains|broadcast_environment_change)\b",
+        r"^src/domains/dotfiles/resources/path_entry\.rs:.*\b(decode_reg_string|append_user_path|user_path_contains|broadcast_environment_change)\b",
     ),
     ("--exclude-re", r"^src/app/commands/reexec\.rs:.*\bprepare_self_update\b"),
     ("--exclude-re", r"^src/domains/dotfiles/self_update\.rs:.*\bpre_update\b"),
@@ -146,10 +146,6 @@ LINUX_EXCLUSIONS = (
         r"^src/domains/dotfiles/self_update/attestation\.rs:.*\b(available|retry_delay)\b",
     ),
     ("--exclude-re", r"^src/domains/dotfiles/self_update/http\.rs:.*\bretry_delay\b"),
-    (
-        "--exclude-re",
-        r"^src/domains/dotfiles/self_update/install\.rs:.*\bis_windows_transient_busy\b",
-    ),
     (
         "--exclude-re",
         r"^src/domains/dotfiles/self_update/install\.rs:[0-9]+:[0-9]+: replace <impl Drop for UpdateJournal>::drop with \(\)$",
@@ -180,11 +176,7 @@ LINUX_EXCLUSIONS = (
     ),
     (
         "--exclude-re",
-        r"^src/domains/files/resources/symlink/platform\.rs:.*\b(create_symlink_windows|create_junction|command_output)\b",
-    ),
-    (
-        "--exclude-re",
-        r"^src/domains/files/resources/symlink/platform\.rs:[0-9]+:[0-9]+: replace (!= with ==|& with [|^]|\|\| with &&|&& with \|\|) in is_link_like$",
+        r"^src/domains/files/resources/symlink/platform\.rs:.*\b(create_symlink_windows|is_link_like_windows)\b",
     ),
     (
         "--exclude-re",
@@ -229,7 +221,7 @@ WINDOWS_FILES = (
     "src/infra/exec/process.rs",
     "src/domains/system/config/registry.rs",
 )
-WINDOWS_PATTERN = r"(decode_reg_string|encode_reg_string|discard_staged_file_windows|make_staged_tree_removable_windows|read_link_if_link_like_windows|native::raw_value_to_string|native::raw_value_type|run_elevated_child|prepare_windows_elevation|rename_noreplace_windows|is_dir_like|uppercase_native_registry_name|take_stdout_windows)"
+WINDOWS_PATTERN = r"(decode_reg_string|discard_staged_file_windows|make_staged_tree_removable_windows|read_link_if_link_like_windows|native::raw_value_to_string|native::raw_value_type|run_elevated_child|prepare_windows_elevation|rename_noreplace_windows|is_dir_like|uppercase_native_registry_name|take_stdout_windows)"
 WINDOWS_PATTERN += "|^(?:" + "|".join(re.escape(path) for path in NATIVE_MODULES) + "):"
 
 

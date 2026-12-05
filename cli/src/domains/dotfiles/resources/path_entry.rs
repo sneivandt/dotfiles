@@ -12,7 +12,7 @@ use std::sync::Arc;
 use crate::engine::{
     IntrinsicState, RemovableResource, Resource, ResourceChange, ResourceResult, ResourceState,
 };
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 use crate::infra::exec::CommandSpec;
 use crate::infra::exec::Executor;
 
@@ -338,10 +338,8 @@ fn user_path_contains(dir: &str, environment: &dyn crate::infra::env::Env) -> Re
     }
 }
 
-/// Broadcast `WM_SETTINGCHANGE` for the `"Environment"` setting so Explorer
-/// and other top-level windows re-read their environment block.
-#[cfg(windows)]
-fn broadcast_environment_change(executor: &dyn Executor) -> Result<()> {
+#[cfg(any(windows, test))]
+fn run_environment_broadcast(executor: &dyn Executor) -> Result<()> {
     const BROADCAST_SCRIPT: &str = "Add-Type -Namespace Win32 -Name NativeMethods -MemberDefinition '[System.Runtime.InteropServices.DllImport(\"user32.dll\", SetLastError=true, CharSet=System.Runtime.InteropServices.CharSet.Auto)] public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint Msg, System.UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out System.UIntPtr lpdwResult);'; $r = [System.UIntPtr]::Zero; [void][Win32.NativeMethods]::SendMessageTimeout([System.IntPtr]0xffff, 0x001A, [System.UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$r)";
     let shell = if executor.which("pwsh") {
         "pwsh"
@@ -354,6 +352,13 @@ fn broadcast_environment_change(executor: &dyn Executor) -> Result<()> {
         BROADCAST_SCRIPT,
     ]))?;
     Ok(())
+}
+
+/// Broadcast `WM_SETTINGCHANGE` for the `"Environment"` setting so Explorer
+/// and other top-level windows re-read their environment block.
+#[cfg(windows)]
+fn broadcast_environment_change(executor: &dyn Executor) -> Result<()> {
+    run_environment_broadcast(executor)
 }
 
 /// Non-Windows environment broadcast fallback.
@@ -452,17 +457,11 @@ fn normalize_path_entry(entry: &str) -> String {
     unified.trim_end_matches('\\').to_string()
 }
 
-/// Decode a registry string without silently corrupting unsupported or malformed data.
-#[cfg(windows)]
-fn decode_reg_string(value: &winreg::RegValue) -> Result<String> {
-    use winreg::enums::{REG_EXPAND_SZ, REG_SZ};
-
-    anyhow::ensure!(
-        matches!(value.vtype, REG_SZ | REG_EXPAND_SZ),
-        "HKCU\\Environment\\Path has unsupported registry type {:?}",
-        value.vtype
-    );
-    let (pairs, remainder) = value.bytes.as_chunks::<2>();
+/// Decode UTF-16LE registry string bytes, rejecting incomplete code units,
+/// invalid surrogates, and embedded NULs.
+#[cfg(any(windows, test))]
+fn decode_utf16_reg_bytes(bytes: &[u8]) -> Result<String> {
+    let (pairs, remainder) = bytes.as_chunks::<2>();
     anyhow::ensure!(
         remainder.is_empty(),
         "HKCU\\Environment\\Path has an incomplete UTF-16 code unit"
@@ -477,8 +476,21 @@ fn decode_reg_string(value: &winreg::RegValue) -> Result<String> {
     Ok(decoded.to_string())
 }
 
-/// Encode `value` as a NUL-terminated UTF-16LE byte buffer.
+/// Decode a registry string without silently corrupting unsupported or malformed data.
 #[cfg(windows)]
+fn decode_reg_string(value: &winreg::RegValue) -> Result<String> {
+    use winreg::enums::{REG_EXPAND_SZ, REG_SZ};
+
+    anyhow::ensure!(
+        matches!(value.vtype, REG_SZ | REG_EXPAND_SZ),
+        "HKCU\\Environment\\Path has unsupported registry type {:?}",
+        value.vtype
+    );
+    decode_utf16_reg_bytes(&value.bytes)
+}
+
+/// Encode `value` as a NUL-terminated UTF-16LE byte buffer.
+#[cfg(any(windows, test))]
 fn encode_reg_string(value: &str) -> Vec<u8> {
     let mut out: Vec<u8> = value.encode_utf16().flat_map(u16::to_le_bytes).collect();
     out.extend_from_slice(&[0, 0]);

@@ -456,11 +456,25 @@ fn is_link_like(path: &Path, metadata: &std::fs::Metadata) -> bool {
     }
 }
 
+#[cfg(any(windows, test))]
+fn is_reparse_link_attrs(
+    path: &Path,
+    is_symlink: bool,
+    file_attributes: u32,
+    read_link: impl FnOnce(&Path) -> std::io::Result<PathBuf>,
+) -> bool {
+    is_symlink || (file_attributes & 0x400 != 0 && read_link(path).is_ok())
+}
+
 #[cfg(windows)]
 fn is_windows_reparse_link(path: &Path, metadata: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt as _;
-    metadata.is_symlink()
-        || (metadata.file_attributes() & 0x400 != 0 && std::fs::read_link(path).is_ok())
+    is_reparse_link_attrs(
+        path,
+        metadata.is_symlink(),
+        metadata.file_attributes(),
+        |p| std::fs::read_link(p),
+    )
 }
 
 /// Open a copy source without waiting on a FIFO that replaced a regular file.
@@ -699,6 +713,24 @@ mod tests {
             error.to_string(),
             format!("resolving copy destination {}", destination.display())
         );
+    }
+
+    #[test]
+    fn is_reparse_link_attrs_short_circuits_symlinks_and_checks_reparse_points() {
+        let entry = Path::new("entry");
+        assert!(is_reparse_link_attrs(entry, true, 0, |_| {
+            panic!("symlink must not invoke read_link")
+        }));
+        assert!(!is_reparse_link_attrs(entry, false, 0x20, |_| {
+            panic!("non-reparse entry must not invoke read_link")
+        }));
+        assert!(is_reparse_link_attrs(entry, false, 0x400, |p| {
+            assert_eq!(p, entry);
+            Ok(PathBuf::from("dest"))
+        }));
+        assert!(!is_reparse_link_attrs(entry, false, 0x400, |_| {
+            Err(std::io::Error::from(std::io::ErrorKind::InvalidInput))
+        }));
     }
 
     #[cfg(target_os = "linux")]

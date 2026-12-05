@@ -25,7 +25,6 @@ fn profile_publication_preserves_intervening_edits_and_new_files() {
     }
 }
 
-#[cfg(windows)]
 #[test]
 fn registry_path_encoding_is_utf16_little_endian_with_one_terminator() {
     assert_eq!(encode_reg_string(""), [0, 0]);
@@ -33,6 +32,63 @@ fn registry_path_encoding_is_utf16_little_endian_with_one_terminator() {
         encode_reg_string("Aé🦀"),
         [65, 0, 233, 0, 62, 216, 128, 221, 0, 0]
     );
+}
+
+#[test]
+fn registry_path_utf16_bytes_decoding_round_trips_and_rejects_malformed_data() {
+    for content in ["", r"%USERPROFILE%\bin;C:\café", "Aé🦀"] {
+        for terminated in [false, true] {
+            let mut bytes = encode_reg_string(content);
+            if !terminated {
+                bytes.truncate(bytes.len() - 2);
+            }
+            assert_eq!(decode_utf16_reg_bytes(&bytes).unwrap(), content);
+        }
+    }
+    for (bytes, detail) in [
+        (vec![b'C'], "incomplete UTF-16 code unit"),
+        (vec![0, 0xd8, 0, 0], "decoding HKCU"),
+        (encode_reg_string("first\0second"), "embedded NUL"),
+    ] {
+        let error = decode_utf16_reg_bytes(&bytes).unwrap_err();
+        assert!(format!("{error:#}").contains(detail), "{error:#}");
+    }
+}
+
+#[test]
+fn environment_broadcast_prefers_pwsh_falls_back_to_powershell_and_propagates_errors() {
+    for (has_pwsh, expected_shell) in [(true, "pwsh"), (false, "powershell")] {
+        let mut executor = MockExecutor::new();
+        executor
+            .expect_which()
+            .with(mockall::predicate::eq("pwsh"))
+            .once()
+            .returning(move |_| has_pwsh);
+        executor
+            .expect_execute()
+            .once()
+            .withf(move |spec| {
+                spec.program() == expected_shell
+                    && spec.arguments().len() == 3
+                    && spec.arguments()[0] == "-NoProfile"
+                    && spec.arguments()[1] == "-Command"
+                    && spec.arguments()[2]
+                        .to_string_lossy()
+                        .contains("SendMessageTimeout")
+            })
+            .returning(|_| Ok(crate::infra::exec::ExecResult::success("")));
+        run_environment_broadcast(&executor).unwrap();
+    }
+
+    let mut failing = MockExecutor::new();
+    failing.expect_which().returning(|_| true);
+    failing.expect_execute().once().returning(|_| {
+        Err(crate::infra::exec::ExecError::spawn(
+            "pwsh",
+            std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied"),
+        ))
+    });
+    assert!(run_environment_broadcast(&failing).is_err());
 }
 
 #[cfg(windows)]

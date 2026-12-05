@@ -405,9 +405,9 @@ class GateTests(unittest.TestCase):
             "app/commands/execution/elevation": ("prepare_windows_elevation",),
             "domains/dotfiles/resources/path_entry": (
                 "decode_reg_string",
-                "encode_reg_string",
                 "append_user_path",
                 "user_path_contains",
+                "broadcast_environment_change",
             ),
             "domains/system/resources/registry": (
                 "native::raw_value_to_string",
@@ -440,6 +440,9 @@ class GateTests(unittest.TestCase):
                 "PathSource::is_on_path",
                 "PathEntryResource::new",
                 "decode_reg_string_shared",
+                "decode_utf16_reg_bytes",
+                "encode_reg_string",
+                "run_environment_broadcast",
                 "path_contains_entry",
                 "expand_env_vars",
                 "normalize_path_entry",

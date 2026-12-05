@@ -103,7 +103,7 @@ impl PlannedDirectory {
         }
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(any(not(target_os = "linux"), test))]
     fn trees_overlap_non_linux(&self, other: &Self) -> Result<bool> {
         Ok(self.is_within(other)? || other.is_within(self)?)
     }
@@ -135,9 +135,14 @@ impl PlannedDirectory {
         Ok(false)
     }
 
-    #[cfg(windows)]
-    fn is_within_windows_alias(&self, parent: &Self) -> Result<bool> {
-        if directory_case_sensitive(&self.existing)? {
+    #[cfg(any(windows, test))]
+    fn is_within_alias_with(
+        &self,
+        parent: &Self,
+        case_sensitive: impl FnOnce(&Path) -> Result<bool>,
+        mut alias_eq: impl FnMut(&std::ffi::OsStr, &std::ffi::OsStr) -> Result<bool>,
+    ) -> Result<bool> {
+        if case_sensitive(&self.existing)? {
             return Ok(false);
         }
         let mut candidate = self.missing.components();
@@ -145,11 +150,16 @@ impl PlannedDirectory {
             let Some(next) = candidate.next() else {
                 return Ok(false);
             };
-            if !ordinal_alias(part.as_os_str(), next.as_os_str())? {
+            if !alias_eq(part.as_os_str(), next.as_os_str())? {
                 return Ok(false);
             }
         }
         Ok(true)
+    }
+
+    #[cfg(windows)]
+    fn is_within_windows_alias(&self, parent: &Self) -> Result<bool> {
+        self.is_within_alias_with(parent, directory_case_sensitive, ordinal_alias)
     }
 }
 
@@ -273,5 +283,65 @@ mod tests {
         assert!(parent.trees_overlap(&child).unwrap());
         assert!(child.trees_overlap(&parent).unwrap());
         assert!(!child.trees_overlap(&different_parent).unwrap());
+
+        assert!(parent.trees_overlap_non_linux(&child).unwrap());
+        assert!(child.trees_overlap_non_linux(&parent).unwrap());
+        assert!(!child.trees_overlap_non_linux(&different_parent).unwrap());
+    }
+
+    #[test]
+    fn is_within_alias_with_respects_case_sensitivity_length_and_component_matching() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path();
+        let parent = PlannedDirectory::resolve(&root.join("Next/Sub")).unwrap();
+        let child = PlannedDirectory::resolve(&root.join("next/sub/leaf")).unwrap();
+        let shorter = PlannedDirectory::resolve(&root.join("next")).unwrap();
+        let sibling = PlannedDirectory::resolve(&root.join("next/other/leaf")).unwrap();
+
+        let eq_ascii = |a: &std::ffi::OsStr, b: &std::ffi::OsStr| -> Result<bool> {
+            Ok(a.to_string_lossy()
+                .eq_ignore_ascii_case(&b.to_string_lossy()))
+        };
+
+        // Case-sensitive directory stops immediately without comparing components.
+        assert!(
+            !child
+                .is_within_alias_with(
+                    &parent,
+                    |_| Ok(true),
+                    |_, _| { panic!("case-sensitive directory must not compare aliases") }
+                )
+                .unwrap()
+        );
+        // Case-sensitivity probe error propagates.
+        assert!(
+            child
+                .is_within_alias_with(&parent, |_| anyhow::bail!("probe failed"), eq_ascii)
+                .is_err()
+        );
+        // Case-insensitive directory matches descendant aliases.
+        assert!(
+            child
+                .is_within_alias_with(&parent, |_| Ok(false), eq_ascii)
+                .unwrap()
+        );
+        // Shorter candidate cannot be within a deeper parent.
+        assert!(
+            !shorter
+                .is_within_alias_with(&parent, |_| Ok(false), eq_ascii)
+                .unwrap()
+        );
+        // Non-matching component returns false.
+        assert!(
+            !sibling
+                .is_within_alias_with(&parent, |_| Ok(false), eq_ascii)
+                .unwrap()
+        );
+        // Alias comparator error propagates.
+        assert!(
+            child
+                .is_within_alias_with(&parent, |_| Ok(false), |_, _| anyhow::bail!("cmp failed"))
+                .is_err()
+        );
     }
 }

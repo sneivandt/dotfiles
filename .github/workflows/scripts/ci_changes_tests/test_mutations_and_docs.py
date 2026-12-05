@@ -404,6 +404,25 @@ class DocLinksTests(unittest.TestCase):
     def setUp(self):
         self.doc_links = runpy.run_path(str(SCRIPTS / "check-doc-links.py"))
 
+    def test_heading_links_skip_already_used_suffixes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            (repo / "target.md").write_text(
+                "# Setup\n# Setup-1\n# Setup\n# Setup\n# Setup-2\n",
+                encoding="utf-8",
+            )
+            (repo / "guide.md").write_text(
+                "[Third setup](target.md#setup-3)\n"
+                "[Repeated numbered heading]"
+                "(https://github.com/sneivandt/dotfiles/blob/main/target.md#setup-2-1)\n"
+                "[Missing heading](target.md#setup-4)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                self.doc_links["check"](repo),
+                ["guide.md: broken anchor -> target.md#setup-4"],
+            )
+
     def test_heading_links_respect_code_fence_boundaries(self):
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary)

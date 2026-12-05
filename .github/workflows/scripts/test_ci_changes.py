@@ -12,6 +12,7 @@ from ci_changes_tests.test_gate import GateTests
 from ci_changes_tests.test_git_range import GitRangeTests
 from ci_changes_tests.test_linters import SharedLinterScriptTests
 from ci_changes_tests.test_mutations_and_docs import (
+    DocLinksTests,
     DocumentationPublicationTests,
     MutationSelectionTests,
     ReleaseTagTests,
@@ -25,6 +26,7 @@ from ci_changes_tests.test_structured_files import StructuredFileValidationTests
 
 __all__ = [
     "ClassificationTests",
+    "DocLinksTests",
     "DocumentationPublicationTests",
     "GateTests",
     "GitRangeTests",

@@ -61,7 +61,7 @@ def markdown_files(root):
 
 def markdown_anchors(text):
     anchors = set()
-    seen = {}
+    next_suffix = {}
     for line in strip_fenced_code(text).splitlines():
         heading = re.match(r"^#{1,6}\s+(.+)", line)
         if heading is None:
@@ -70,9 +70,13 @@ def markdown_anchors(text):
         slug = re.sub(r"<[^>]*>", "", slug)
         slug = re.sub(r"[`*~]", "", slug)
         slug = re.sub(r"[^\w -]", "", slug).replace(" ", "-")
-        count = seen.get(slug, 0)
-        seen[slug] = count + 1
-        anchors.add(slug if count == 0 else f"{slug}-{count}")
+        anchor = slug
+        suffix = next_suffix.get(slug, 1)
+        while anchor in anchors:
+            anchor = f"{slug}-{suffix}"
+            suffix += 1
+        next_suffix[slug] = suffix
+        anchors.add(anchor)
     return anchors
 
 

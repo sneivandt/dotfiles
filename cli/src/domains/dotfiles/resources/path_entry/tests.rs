@@ -61,7 +61,7 @@ fn environment_broadcast_prefers_pwsh_falls_back_to_powershell_and_propagates_er
         let mut executor = MockExecutor::new();
         executor
             .expect_which()
-            .with(mockall::predicate::eq("pwsh"))
+            .with(crate::infra::exec::mock::eq("pwsh"))
             .once()
             .returning(move |_| has_pwsh);
         executor

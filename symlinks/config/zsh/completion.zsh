@@ -50,33 +50,58 @@ _pwsh_complete() {
   # us for both full path and basename or fall through to _default files.
   _compskip=all
 
-  local -a args entries opts
-  local i output rc line val tip escaped key
+  local -a args entries opts match mbegin mend
+  local i output rc line val tip escaped key cur broadened strip_prefix=""
   key="${HISTNO:-0}:${BUFFER:-}:${CURSOR:-0}"
+
+  for (( i = 1; i < CURRENT; i++ )); do
+    args+=("${(Q)words[i]}")
+  done
+  if [[ -z ${QIPREFIX:-} ]]; then
+    cur="${(Q)PREFIX}"
+  else
+    cur="$PREFIX"
+  fi
+  args+=("$cur")
 
   if (( ${_matcher_num:-1} > 1 )) && [[ ${_PWSH_COMPLETE_LAST_KEY:-} == "$key" ]]; then
     rc=${_PWSH_COMPLETE_LAST_RC:-1}
     output=${_PWSH_COMPLETE_LAST_OUT:-}
-  else
-    for (( i = 1; i < CURRENT; i++ )); do
-      args+=("${(Q)words[i]}")
-    done
-    if [[ -z ${QIPREFIX:-} ]]; then
-      args+=("${(Q)PREFIX}")
-    else
-      args+=("$PREFIX")
+    # When prefix-only TabExpansion2 returns no matches, query the broader
+    # position once so Zsh's partial/substring matchers can match candidates.
+    if (( rc == 0 && ${_PWSH_COMPLETE_LAST_BROADENED:-0} == 0 )) && [[ -z $output && -n $cur ]]; then
+      if [[ $cur =~ '^-[A-Za-z_][A-Za-z0-9_]*:.+' ]]; then
+        broadened="${cur%%:*}:"
+      elif [[ $cur =~ '^-[A-Za-z0-9_]+$' ]]; then
+        broadened="-"
+      else
+        broadened=""
+      fi
+      if [[ $broadened != "$cur" ]]; then
+        args[-1]="$broadened"
+        rc=0
+        output=$(_dotfiles_pwsh_complete_query "${args[@]}") || rc=$?
+        _PWSH_COMPLETE_LAST_RC=$rc
+        _PWSH_COMPLETE_LAST_OUT=$output
+      fi
+      _PWSH_COMPLETE_LAST_BROADENED=1
     fi
-
+  else
     rc=0
     output=$(_dotfiles_pwsh_complete_query "${args[@]}") || rc=$?
     _PWSH_COMPLETE_LAST_KEY=$key
     _PWSH_COMPLETE_LAST_RC=$rc
     _PWSH_COMPLETE_LAST_OUT=$output
+    _PWSH_COMPLETE_LAST_BROADENED=0
   fi
 
   case $rc in
     0)
       [[ -n $output ]] || return 1
+      if [[ -z ${QIPREFIX:-} && $PREFIX =~ '^(-[A-Za-z_][A-Za-z0-9_]*:)' ]]; then
+        strip_prefix=${match[1]}
+        compset -P "${(b)strip_prefix}"
+      fi
       for line in "${(@f)output}"; do
         val=${line%%$'\t'*}
         if [[ $line == *$'\t'* ]]; then
@@ -85,6 +110,9 @@ _pwsh_complete() {
           tip=""
         fi
         [[ -n $val ]] || continue
+        if [[ -n $strip_prefix && ${(L)val} == ${(L)strip_prefix}* ]]; then
+          val=${val:${#strip_prefix}}
+        fi
         escaped=${val//\\/\\\\}
         escaped=${escaped//:/\\:}
         if [[ -n $tip ]]; then
@@ -96,6 +124,9 @@ _pwsh_complete() {
       (( ${#entries} > 0 )) && _describe -t pwsh-completions 'PowerShell completion' entries
       ;;
     2)
+      if [[ -z ${QIPREFIX:-} && $PREFIX =~ '^(-[A-Za-z_][A-Za-z0-9_]*:)' ]]; then
+        compset -P "${(b)match[1]}"
+      fi
       _files
       ;;
     3)
@@ -115,7 +146,7 @@ _pwsh_complete() {
 if [[ -r ~/.config/shell/pwsh-completion.sh ]] && command -v pwsh >/dev/null 2>&1; then
   source ~/.config/shell/pwsh-completion.sh
   compdef _pwsh_complete pwsh pwsh.exe
-  compdef -p _pwsh_complete '*.[pP][sS]1'
+  compdef -p _pwsh_complete '*.[pP][sS]1' '*.[pP][sS]1"' "*.[pP][sS]1'"
 fi
 
 setopt always_to_end

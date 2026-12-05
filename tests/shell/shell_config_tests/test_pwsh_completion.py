@@ -12,6 +12,16 @@ SAMPLE_SCRIPT = """\
 param(
     [ValidateSet("dev", "prod", "staging env", "it's")]
     [string]$Env,
+    [ArgumentCompleter({
+        param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
+        @("apple", "apricot", "banana", "red apple") |
+            Where-Object { $_ -like "$wordToComplete*" }
+    })]
+    [string]$Fruit,
+    [ArgumentCompleter({ @("one", "two", "three") })]
+    [string]$Unfiltered,
+    [ArgumentCompletions("alpha", "beta", "gamma delta")]
+    [string]$Item,
     [string]$Name,
     [string]$Path,
     [switch]$Force
@@ -191,6 +201,51 @@ class PowerShellCompletionTests(ShellConfigTestCase):
             "COMP_CWORD=3\n"
             "_pwsh_bash_default_complete './my\\ script.ps1' d :\n"
             'printf "COLON_VAL:%s\\n" "${COMPREPLY[*]}"\n'
+            # Quoted script path in direct invocation
+            "COMP_WORDS=('\"./my script.ps1\"' -Fo)\n"
+            "COMP_CWORD=1\n"
+            "_pwsh_bash_default_complete '\"./my script.ps1\"' -Fo '\"./my script.ps1\"'\n"
+            'printf "QUOTED_SCRIPT:%s\\n" "${COMPREPLY[*]}"\n'
+            # ArgumentCompleter and ArgumentCompletions with typed prefixes
+            "COMP_WORDS=('./my\\ script.ps1' -Fruit b)\n"
+            "COMP_CWORD=2\n"
+            "_pwsh_bash_default_complete './my\\ script.ps1' b -Fruit\n"
+            'printf "AC_PREFIX:%s\\n" "${COMPREPLY[*]}"\n'
+            "COMP_WORDS=('./my\\ script.ps1' -Fruit \"'red a\")\n"
+            "COMP_CWORD=2\n"
+            "_pwsh_bash_default_complete './my\\ script.ps1' \"'red a\" -Fruit\n"
+            'printf "AC_SPACE:%s\\n" "${COMPREPLY[*]}"\n'
+            "COMP_WORDS=('./my\\ script.ps1' -Fruit : b)\n"
+            "COMP_CWORD=3\n"
+            "_pwsh_bash_default_complete './my\\ script.ps1' b :\n"
+            'printf "AC_COLON:%s\\n" "${COMPREPLY[*]}"\n'
+            "COMP_WORDS=('./my\\ script.ps1' -Item g)\n"
+            "COMP_CWORD=2\n"
+            "_pwsh_bash_default_complete './my\\ script.ps1' g -Item\n"
+            'printf "COMPLETIONS_ATTR:%s\\n" "${COMPREPLY[*]}"\n'
+            # Unfiltered ArgumentCompleter still narrows to matching candidates
+            "COMP_WORDS=('./my\\ script.ps1' -Unfiltered tw)\n"
+            "COMP_CWORD=2\n"
+            "_pwsh_bash_default_complete './my\\ script.ps1' tw -Unfiltered\n"
+            'printf "UNFILTERED:%s\\n" "${COMPREPLY[*]}"\n'
+            # Switch colon values complete cleanly without leaking helper variables
+            "COMP_WORDS=('./my\\ script.ps1' -Force : t)\n"
+            "COMP_CWORD=3\n"
+            "_pwsh_bash_default_complete './my\\ script.ps1' t :\n"
+            'printf "SWITCH_BARE:%s\\n" "${COMPREPLY[*]}"\n'
+            "COMP_WORDS=('./my\\ script.ps1' -Force : '$t')\n"
+            "COMP_CWORD=3\n"
+            "_pwsh_bash_default_complete './my\\ script.ps1' '$t' :\n"
+            'printf "SWITCH_DOLLAR:%s\\n" "${COMPREPLY[*]}"\n'
+            "COMP_WORDS=('./my\\ script.ps1' -Force : '$r')\n"
+            "COMP_CWORD=3\n"
+            "_pwsh_bash_default_complete './my\\ script.ps1' '$r' :\n"
+            'printf "SWITCH_NO_LEAK:%s\\n" "${COMPREPLY[*]}"\n'
+            # Injection payload in current word must also never execute
+            f"COMP_WORDS=('./my\\ script.ps1' -Name '$(touch {quoted_injected})')\n"
+            "COMP_CWORD=2\n"
+            f"_pwsh_bash_default_complete './my\\ script.ps1' '$(touch {quoted_injected})' -Name\n"
+            'printf "INJECT_CUR:%s\\n" "${COMPREPLY[*]}"\n'
             # Invoking bare filename via `pwsh -NoProfile -File bare.ps1`
             "COMP_WORDS=(pwsh -NoProfile -File bare.ps1 -En)\n"
             "COMP_CWORD=4\n"
@@ -204,6 +259,15 @@ class PowerShellCompletionTests(ShellConfigTestCase):
         self.assertEqual(output["QUOTE_VAL"], r"it\'s")
         self.assertEqual(output["INVALID_VAL"], "")
         self.assertEqual(output["COLON_VAL"], "dev")
+        self.assertEqual(output["QUOTED_SCRIPT"], "-Force")
+        self.assertEqual(output["AC_PREFIX"], "banana")
+        self.assertEqual(output["AC_SPACE"], "'red apple'")
+        self.assertEqual(output["AC_COLON"], "banana")
+        self.assertEqual(output["COMPLETIONS_ATTR"], r"gamma\ delta")
+        self.assertEqual(output["UNFILTERED"], "two")
+        self.assertEqual(output["SWITCH_BARE"], "true")
+        self.assertEqual(output["SWITCH_DOLLAR"], r"\$true")
+        self.assertEqual(output["SWITCH_NO_LEAK"], "")
         self.assertEqual(output["PWSH_BARE"], "-Env")
         self.assertFalse(
             injected.exists(),
@@ -233,10 +297,21 @@ class PowerShellCompletionTests(ShellConfigTestCase):
 
         cases = [
             ("./my\\ script.ps1 -Fo", "./my\\ script.ps1 -Force "),
+            ("./my\\ script.ps1 -fo", "./my\\ script.ps1 -Force "),
+            ('"./my script.ps1" -Fo', '"./my script.ps1" -Force '),
             ("./my\\ script.ps1 -Env s", "./my\\ script.ps1 -Env staging\\ env "),
+            ("./my\\ script.ps1 -Env env", "./my\\ script.ps1 -Env staging\\ env "),
             ("./my\\ script.ps1 -Env:d", "./my\\ script.ps1 -Env:dev "),
+            ("./my\\ script.ps1 -Env:env", "./my\\ script.ps1 -Env:staging\\ env "),
             ("./my\\ script.ps1 -Env z", "./my\\ script.ps1 -Env z"),
+            ("./my\\ script.ps1 -Fruit b", "./my\\ script.ps1 -Fruit banana "),
+            ("./my\\ script.ps1 -Fruit 'red a", "./my\\ script.ps1 -Fruit 'red apple' "),
+            ("./my\\ script.ps1 -Item g", "./my\\ script.ps1 -Item gamma\\ delta "),
+            ("./my\\ script.ps1 -Force:t", "./my\\ script.ps1 -Force:true "),
+            ("./my\\ script.ps1 -Force:\\$t", "./my\\ script.ps1 -Force:\\$true "),
+            ("./my\\ script.ps1 -Force:\\$r", "./my\\ script.ps1 -Force:\\$r"),
             ("./my\\ script.ps1 -Path ~/.bash", "./my\\ script.ps1 -Path ~/.bashrc "),
+            ("./my\\ script.ps1 -Path:./ba", "./my\\ script.ps1 -Path:./bare.ps1 "),
             ("pwsh -NoProfile -File bare.ps1 -En", "pwsh -NoProfile -File bare.ps1 -Env "),
         ]
         for typed, expected_buffer in cases:

@@ -113,7 +113,11 @@ _pwsh_bash_complete() {
 
   case "$rc" in
     0)
-      local val formatted
+      local -a raw_vals=() prefix_vals=() substr_vals=() selected_vals=()
+      local val formatted filter_cur=${args[${#args[@]}-1]:-}
+      if [[ -n $strip_prefix && ${filter_cur,,} == "${strip_prefix,,}"* ]]; then
+        filter_cur=${filter_cur:${#strip_prefix}}
+      fi
       while IFS=$'\t' read -r val _; do
         [[ -n $val ]] || continue
         if [[ -n $strip_prefix ]]; then
@@ -121,9 +125,34 @@ _pwsh_bash_complete() {
             val=${val:${#strip_prefix}}
           fi
         fi
+        raw_vals+=("$val")
+      done <<< "$output"
+
+      # Filter candidates for completers that return the full set regardless
+      # of $wordToComplete, preserving prefix > substring > raw order.
+      if [[ -n $filter_cur && ${#raw_vals[@]} -gt 0 ]]; then
+        for val in "${raw_vals[@]}"; do
+          if [[ ${val,,} == "${filter_cur,,}"* ]]; then
+            prefix_vals+=("$val")
+          elif [[ ${val,,} == *"${filter_cur,,}"* ]]; then
+            substr_vals+=("$val")
+          fi
+        done
+        if (( ${#prefix_vals[@]} > 0 )); then
+          selected_vals=("${prefix_vals[@]}")
+        elif (( ${#substr_vals[@]} > 0 )); then
+          selected_vals=("${substr_vals[@]}")
+        else
+          selected_vals=("${raw_vals[@]}")
+        fi
+      else
+        selected_vals=("${raw_vals[@]}")
+      fi
+
+      for val in "${selected_vals[@]}"; do
         formatted=$(_pwsh_bash_format_candidate "$val" "$cur_quote")
         COMPREPLY+=("$formatted")
-      done <<< "$output"
+      done
       ;;
     2)
       compopt -o filenames -o default 2>/dev/null || true
@@ -158,7 +187,8 @@ _pwsh_bash_complete() {
 }
 
 _pwsh_bash_default_complete() {
-  if [[ ${1:-} == *.[pP][sS]1 ]]; then
+  _pwsh_bash_unquote "${1:-}"
+  if [[ $_PWSH_BASH_UNQUOTED == *.[pP][sS]1 ]]; then
     _pwsh_bash_complete "$@"
     return $?
   fi

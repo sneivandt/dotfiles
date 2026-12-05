@@ -28,6 +28,89 @@ function ConvertTo-PowerShellLiteral {
     return "'" + ($Value -replace "'", "''") + "'"
 }
 
+# Escapes a bareword token for PowerShell's ArgumentMode without surrounding
+# quotes so TabExpansion2 passes the raw text to [ArgumentCompleter] and
+# [ArgumentCompletions] while keeping metacharacters inert.
+function ConvertTo-PowerShellBareToken {
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Value)
+
+    if ($Value -eq '') {
+        return ''
+    }
+    if ($Value -match '[\r\n]' -or [char]::IsWhiteSpace($Value[0])) {
+        return ConvertTo-PowerShellLiteral -Value $Value
+    }
+
+    $sb = [System.Text.StringBuilder]::new($Value.Length)
+    for ($i = 0; $i -lt $Value.Length; $i++) {
+        $ch = $Value[$i]
+        $escape = (
+            [char]::IsWhiteSpace($ch) -or
+            $ch -in @(
+                '`', '$', '"', "'", ';', '|', '&', '(', ')', '{', '}', ',', '#', '@', '<', '>',
+                [char]0x2018, [char]0x2019, [char]0x201A, [char]0x201B,
+                [char]0x201C, [char]0x201D, [char]0x201E
+            ) -or
+            (
+                $i -eq 0 -and $ch -in @(
+                    '-', ']',
+                    [char]0x2013, [char]0x2014, [char]0x2015
+                )
+            )
+        )
+        if ($escape) {
+            [void]$sb.Append('`')
+        }
+        [void]$sb.Append($ch)
+    }
+
+    return $sb.ToString()
+}
+
+function Invoke-ScriptTabExpansion {
+    param([Parameter(Mandatory)][string]$ScriptText)
+
+    try {
+        $result = TabExpansion2 -inputScript $ScriptText -cursorColumn $ScriptText.Length
+    } catch {
+        return $null
+    }
+
+    $filtered = [System.Collections.Generic.List[System.Management.Automation.CompletionResult]]::new()
+    if ($null -eq $result) {
+        return ,$filtered
+    }
+
+    foreach ($match in $result.CompletionMatches) {
+        if ($match.ResultType -eq [System.Management.Automation.CompletionResultType]::Variable) {
+            continue
+        }
+        $filtered.Add($match)
+    }
+    return ,$filtered
+}
+
+function Test-BooleanCompletionSet {
+    param([Parameter(Mandatory)][System.Collections.Generic.List[System.Management.Automation.CompletionResult]]$MatchesList)
+
+    if ($MatchesList.Count -ne 2) {
+        return $false
+    }
+    $seenTrue = $false
+    $seenFalse = $false
+    foreach ($match in $MatchesList) {
+        if ($match.ResultType -ne [System.Management.Automation.CompletionResultType]::ParameterValue) {
+            return $false
+        }
+        if ($match.CompletionText -ieq '$true') {
+            $seenTrue = $true
+        } elseif ($match.CompletionText -ieq '$false') {
+            $seenFalse = $true
+        }
+    }
+    return ($seenTrue -and $seenFalse)
+}
+
 function ConvertFrom-PowerShellCompletionText {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
 
@@ -87,40 +170,75 @@ for ($i = 1; $i -lt ($inputTokens.Count - 1); $i++) {
 
 $current = [string]$inputTokens[$inputTokens.Count - 1]
 $valuePrefix = ''
+$completionMatches = $null
+$stripBoolDollar = $false
 
 if ($current -eq '') {
     $inputScript = ($parts -join ' ') + ' '
+    $completionMatches = Invoke-ScriptTabExpansion -ScriptText $inputScript
 } elseif ($current -match '^-[A-Za-z0-9_]*$') {
     $parts.Add($current)
     $inputScript = $parts -join ' '
+    $completionMatches = Invoke-ScriptTabExpansion -ScriptText $inputScript
 } elseif ($current -match '^(-[A-Za-z_][A-Za-z0-9_]*:)(.*)$') {
     $valuePrefix = $Matches[1]
     $partialValue = $Matches[2]
+    $basePrefixScript = (($parts + @($valuePrefix)) -join ' ')
     if ($partialValue -eq '') {
-        $parts.Add($valuePrefix)
-    } elseif ($partialValue -match '^\$[A-Za-z]*$') {
-        $parts.Add($valuePrefix + $partialValue)
+        $completionMatches = Invoke-ScriptTabExpansion -ScriptText $basePrefixScript
+        if ($null -ne $completionMatches -and (Test-BooleanCompletionSet -MatchesList $completionMatches)) {
+            $stripBoolDollar = $true
+        }
+    } elseif ($partialValue.StartsWith('$')) {
+        # Query the empty colon parameter instead of letting TabExpansion2
+        # enter variable completion and leak helper-scope variables.
+        $baseMatches = Invoke-ScriptTabExpansion -ScriptText $basePrefixScript
+        if ($null -ne $baseMatches) {
+            $completionMatches = [System.Collections.Generic.List[System.Management.Automation.CompletionResult]]::new()
+            foreach ($match in $baseMatches) {
+                $unquoted = ConvertFrom-PowerShellCompletionText -Text $match.CompletionText
+                if ($unquoted.StartsWith($partialValue, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $completionMatches.Add($match)
+                }
+            }
+        }
     } else {
-        $parts.Add($valuePrefix + (ConvertTo-PowerShellLiteral -Value $partialValue))
+        $inputScript = ($parts + @($valuePrefix + (ConvertTo-PowerShellBareToken -Value $partialValue))) -join ' '
+        $completionMatches = Invoke-ScriptTabExpansion -ScriptText $inputScript
+        if (
+            $null -ne $completionMatches -and
+            $completionMatches.Count -eq 0 -and
+            $partialValue -match '^(?i:t|tr|tru|true|f|fa|fal|fals|false)$'
+        ) {
+            $baseMatches = Invoke-ScriptTabExpansion -ScriptText $basePrefixScript
+            if ($null -ne $baseMatches -and (Test-BooleanCompletionSet -MatchesList $baseMatches)) {
+                $stripBoolDollar = $true
+                $completionMatches = [System.Collections.Generic.List[System.Management.Automation.CompletionResult]]::new()
+                foreach ($match in $baseMatches) {
+                    $bareBool = $match.CompletionText.TrimStart('$')
+                    if ($bareBool.StartsWith($partialValue, [System.StringComparison]::OrdinalIgnoreCase)) {
+                        $completionMatches.Add($match)
+                    }
+                }
+            }
+        }
     }
-    $inputScript = $parts -join ' '
 } else {
-    $parts.Add((ConvertTo-PowerShellLiteral -Value $current))
+    $parts.Add((ConvertTo-PowerShellBareToken -Value $current))
     $inputScript = $parts -join ' '
+    $completionMatches = Invoke-ScriptTabExpansion -ScriptText $inputScript
 }
 
-try {
-    $result = TabExpansion2 -inputScript $inputScript -cursorColumn $inputScript.Length
-} catch {
+if ($null -eq $completionMatches) {
     exit 1
 }
 
-if ($null -eq $result -or $result.CompletionMatches.Count -eq 0) {
+if ($completionMatches.Count -eq 0) {
     exit 0
 }
 
 $allProviderPaths = $true
-foreach ($match in $result.CompletionMatches) {
+foreach ($match in $completionMatches) {
     if (
         $match.ResultType -ne [System.Management.Automation.CompletionResultType]::ProviderItem -and
         $match.ResultType -ne [System.Management.Automation.CompletionResultType]::ProviderContainer
@@ -134,8 +252,11 @@ if ($allProviderPaths) {
     exit 2
 }
 
-foreach ($match in $result.CompletionMatches) {
+foreach ($match in $completionMatches) {
     $text = ConvertFrom-PowerShellCompletionText -Text $match.CompletionText
+    if ($stripBoolDollar -and $text.StartsWith('$')) {
+        $text = $text.Substring(1)
+    }
     if ($valuePrefix -ne '' -and -not $text.StartsWith($valuePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
         $text = $valuePrefix + $text
     }

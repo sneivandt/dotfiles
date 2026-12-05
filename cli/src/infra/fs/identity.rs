@@ -176,7 +176,10 @@ const fn is_reparse_point_attrs(file_attributes: u32) -> bool {
 fn is_windows_reparse_point(metadata: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt as _;
     use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
-    const _: () = assert!(FILE_ATTRIBUTE_REPARSE_POINT == 0x400);
+    const _: () = assert!(
+        FILE_ATTRIBUTE_REPARSE_POINT == 0x400,
+        "FILE_ATTRIBUTE_REPARSE_POINT must match Win32 constant"
+    );
     is_reparse_point_attrs(metadata.file_attributes())
 }
 

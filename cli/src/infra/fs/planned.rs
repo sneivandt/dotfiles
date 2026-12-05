@@ -176,9 +176,18 @@ fn is_case_sensitivity_unsupported(raw_os_error: Option<i32>) -> bool {
     #[cfg(windows)]
     const _: () = {
         use windows_sys::Win32::Foundation as win;
-        assert!(ERROR_INVALID_FUNCTION == win::ERROR_INVALID_FUNCTION);
-        assert!(ERROR_NOT_SUPPORTED == win::ERROR_NOT_SUPPORTED);
-        assert!(ERROR_INVALID_PARAMETER == win::ERROR_INVALID_PARAMETER);
+        assert!(
+            ERROR_INVALID_FUNCTION == win::ERROR_INVALID_FUNCTION,
+            "ERROR_INVALID_FUNCTION must match Win32 constant"
+        );
+        assert!(
+            ERROR_NOT_SUPPORTED == win::ERROR_NOT_SUPPORTED,
+            "ERROR_NOT_SUPPORTED must match Win32 constant"
+        );
+        assert!(
+            ERROR_INVALID_PARAMETER == win::ERROR_INVALID_PARAMETER,
+            "ERROR_INVALID_PARAMETER must match Win32 constant"
+        );
     };
     matches!(
         raw_os_error.and_then(|code| u32::try_from(code).ok()),

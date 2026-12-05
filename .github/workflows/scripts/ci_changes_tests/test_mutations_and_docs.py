@@ -404,6 +404,26 @@ class DocLinksTests(unittest.TestCase):
     def setUp(self):
         self.doc_links = runpy.run_path(str(SCRIPTS / "check-doc-links.py"))
 
+    def test_heading_links_ignore_trailing_whitespace(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            (repo / "target.md").write_text(
+                "## Setup  \n## Setup\n## Configuration ## \t\n",
+                encoding="utf-8",
+            )
+            (repo / "guide.md").write_text(
+                "[Setup](target.md#setup)\n"
+                "[Repeated setup]"
+                "(https://github.com/sneivandt/dotfiles/blob/main/target.md#setup-1)\n"
+                "[Configuration](target.md#configuration)\n"
+                "[Invalid padded anchor](target.md#setup--)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                self.doc_links["check"](repo),
+                ["guide.md: broken anchor -> target.md#setup--"],
+            )
+
     def test_heading_links_skip_already_used_suffixes(self):
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary)

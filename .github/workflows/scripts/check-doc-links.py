@@ -66,7 +66,7 @@ def markdown_anchors(text):
         heading = re.match(r"^ {0,3}#{1,6}\s+(.+)", line)
         if heading is None:
             continue
-        slug = re.sub(r"\s+#+\s*$", "", heading[1]).lower()
+        slug = re.sub(r"\s+#+\s*$", "", heading[1]).strip(" \t").lower()
         slug = re.sub(r"<[^>]*>", "", slug)
         slug = re.sub(r"[`*~]", "", slug)
         slug = re.sub(r"[^\w -]", "", slug).replace(" ", "-")

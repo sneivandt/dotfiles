@@ -73,11 +73,16 @@ pub(super) use terminate_child_windows as terminate_child;
 
 #[cfg(unix)]
 pub(super) fn wait_after_terminate(child: &mut Child) {
+    wait_after_terminate_with_grace(child, TERMINATION_GRACE);
+}
+
+#[cfg(unix)]
+pub(super) fn wait_after_terminate_with_grace(child: &mut Child, grace: Duration) {
     let started = Instant::now();
     loop {
         match child_exited_without_reaping(child) {
             Ok(true) => break,
-            Ok(false) if started.elapsed() >= TERMINATION_GRACE => break,
+            Ok(false) if started.elapsed() >= grace => break,
             Ok(false) => std::thread::sleep(POLL_INTERVAL),
             Err(err) => {
                 tracing::debug!(target: "dotfiles::exec", "failed waiting after terminate: {err}");

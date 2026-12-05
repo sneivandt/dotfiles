@@ -108,7 +108,7 @@ fn windows_resource(home: &Path, store: MockUserPath) -> PathEntryResource {
         let mut executor = executor;
         executor
             .expect_which()
-            .with(mockall::predicate::eq("pwsh"))
+            .with(crate::infra::exec::mock::eq("pwsh"))
             .returning(|_| true);
         executor
             .expect_execute()
@@ -136,7 +136,7 @@ fn windows_resource(home: &Path, store: MockUserPath) -> PathEntryResource {
 fn transient_runtime_path_does_not_skip_persistence_and_repeated_apply_is_current() {
     let home = tempfile::tempdir().unwrap();
     let mut store = MockUserPath::new();
-    let mut sequence = mockall::Sequence::new();
+    let mut sequence = crate::infra::exec::mock::Sequence::new();
     store
         .expect_contains()
         .once()

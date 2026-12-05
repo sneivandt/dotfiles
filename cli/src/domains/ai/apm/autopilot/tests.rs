@@ -127,7 +127,7 @@ fn id_set(ids: &[&str]) -> HashSet<String> {
 
 fn expect_python3(mock: &mut MockExecutor, times: usize, found: bool) {
     mock.expect_which()
-        .with(mockall::predicate::eq("python3"))
+        .with(crate::infra::exec::mock::eq("python3"))
         .times(times)
         .returning(move |_| found);
 }
@@ -228,8 +228,50 @@ enum WorkflowStep {
 }
 
 impl LocalCron {
-    fn new() -> Option<Self> {
-        let python = python_for_script_tests()?;
+    fn initial_db_bytes(python: &str) -> &'static [u8] {
+        static TEMPLATE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+        TEMPLATE.get_or_init(|| {
+            let dir = tempfile::tempdir().expect("create initial db template dir");
+            let db_path = dir.path().join("data.db");
+            run_python_script(
+                python,
+                r#"
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.execute("CREATE TABLE workflows (id TEXT PRIMARY KEY, name TEXT, prompt TEXT, mode TEXT, enabled INTEGER, interval TEXT, schedule_hour INTEGER, schedule_minute INTEGER, schedule_day INTEGER, next_run_at TEXT, cron_expression TEXT)")
+con.executemany(
+    "INSERT INTO workflows VALUES (?, 'Review', 'prompt', 'interactive', 0, 'manual', 9, 0, 1, NULL, NULL)",
+    [("apm--_local--fixture--review",), ("apm--foreign--fixture--review",)],
+)
+con.commit()
+"#,
+                &[db_path.to_str().unwrap()],
+            );
+            std::fs::read(&db_path).expect("read initial db template")
+        })
+    }
+
+    fn converged_db_bytes(python: &str) -> &'static [u8] {
+        static TEMPLATE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+        TEMPLATE.get_or_init(|| {
+            let dir = tempfile::tempdir().expect("create converged db template dir");
+            let db_path = dir.path().join("data.db");
+            std::fs::write(&db_path, Self::initial_db_bytes(python)).unwrap();
+            run_python_script(
+                python,
+                WORKFLOW_AUTOPILOT_SCRIPT,
+                &[
+                    db_path.to_str().unwrap(),
+                    "--cron-schedules",
+                    r#"{"apm--_local--fixture--review":"15 7,11,15 * * 1-5"}"#,
+                    "apm--_local--fixture--review",
+                ],
+            );
+            std::fs::read(&db_path).expect("read converged db template")
+        })
+    }
+
+    fn with_db_bytes(python: &'static str, db_bytes: &[u8]) -> Self {
         let home = tempfile::tempdir().expect("create cron fixture home");
         let prompts = home
             .path()
@@ -250,28 +292,27 @@ impl LocalCron {
         .unwrap();
         std::fs::create_dir(home.path().join(".copilot")).unwrap();
         let db_path = home.path().join(".copilot").join("data.db");
-        let db = db_path.to_str().unwrap();
-        run_python_script(
-            python,
-            r#"
-import sqlite3, sys
-con = sqlite3.connect(sys.argv[1])
-con.execute("CREATE TABLE workflows (id TEXT PRIMARY KEY, name TEXT, prompt TEXT, mode TEXT, enabled INTEGER, interval TEXT, schedule_hour INTEGER, schedule_minute INTEGER, schedule_day INTEGER, next_run_at TEXT, cron_expression TEXT)")
-con.executemany(
-    "INSERT INTO workflows VALUES (?, 'Review', 'prompt', 'interactive', 0, 'manual', 9, 0, 1, NULL, NULL)",
-    [("apm--_local--fixture--review",), ("apm--foreign--fixture--review",)],
-)
-con.commit()
-"#,
-            &[db],
-        );
+        std::fs::write(&db_path, db_bytes).unwrap();
 
-        Some(Self {
+        Self {
             home,
             python,
             prompt,
             db: db_path,
-        })
+        }
+    }
+
+    fn new() -> Option<Self> {
+        let python = python_for_script_tests()?;
+        Some(Self::with_db_bytes(python, Self::initial_db_bytes(python)))
+    }
+
+    fn converged() -> Option<Self> {
+        let python = python_for_script_tests()?;
+        Some(Self::with_db_bytes(
+            python,
+            Self::converged_db_bytes(python),
+        ))
     }
 
     fn row(&self) -> serde_json::Value {
@@ -310,7 +351,7 @@ assert con.execute(
         use WorkflowStep::{InvalidRepair, Repair, Scope, Snapshot};
         let mut mock = MockExecutor::new();
         expect_python3(&mut mock, steps.len(), true);
-        let mut seq = mockall::Sequence::new();
+        let mut seq = crate::infra::exec::mock::Sequence::new();
         for &operation in steps {
             for step in scope_first.then_some(Scope).into_iter().chain([operation]) {
                 let script = match step {

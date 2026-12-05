@@ -83,7 +83,7 @@ pub(super) fn update_task() -> InstallApmPackages {
 
 pub(super) fn expect_which_apm(mock: &mut MockExecutor, found: bool) {
     mock.expect_which()
-        .with(mockall::predicate::eq("apm"))
+        .with(crate::infra::exec::mock::eq("apm"))
         .once()
         .returning(move |_| found);
 }
@@ -122,20 +122,20 @@ pub(super) const PREVIEW_UPDATE: &[&str] = &["update", "-g", "--dry-run"];
 pub(super) struct ApmRun<'a> {
     pub home: &'a Path,
     pub mock: MockExecutor,
-    pub seq: mockall::Sequence,
+    pub seq: crate::infra::exec::mock::Sequence,
 }
 
 impl<'a> ApmRun<'a> {
     pub(super) fn new(home: &'a Path, apm_probes: usize) -> Self {
         let mut mock = MockExecutor::new();
         mock.expect_which()
-            .with(mockall::predicate::eq("apm"))
+            .with(crate::infra::exec::mock::eq("apm"))
             .times(apm_probes)
             .return_const(true);
         Self {
             home,
             mock,
-            seq: mockall::Sequence::new(),
+            seq: crate::infra::exec::mock::Sequence::new(),
         }
     }
 

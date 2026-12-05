@@ -4,7 +4,7 @@ use super::*;
 fn make_systemd_context(mut executor: MockExecutor) -> Context {
     executor
         .expect_which()
-        .with(mockall::predicate::eq("systemctl"))
+        .with(crate::infra::exec::mock::eq("systemctl"))
         .return_const(true);
     context(executor)
 }
@@ -713,7 +713,7 @@ fn batch_probe_cancellation_propagates_without_fallback() {
 
 #[test]
 fn runtime_drift_plans_elevation_respects_dry_run_and_converges() {
-    use mockall::predicate::eq;
+    use crate::infra::exec::mock::eq;
     use std::sync::atomic::{AtomicBool, Ordering};
     let name = "test.service";
     let sudo = |args: &[&str]| CommandSpec::new("sudo").arg("systemctl").args(args);
@@ -740,7 +740,7 @@ fn runtime_drift_plans_elevation_respects_dry_run_and_converges() {
                     "ActiveState=inactive\n"
                 }))
             });
-        let mut mutations = mockall::Sequence::new();
+        let mut mutations = crate::infra::exec::mock::Sequence::new();
         mock.expect_execute()
             .once()
             .in_sequence(&mut mutations)

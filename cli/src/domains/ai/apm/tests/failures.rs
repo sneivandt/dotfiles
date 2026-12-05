@@ -213,7 +213,7 @@ fn missing_apm_blocks_ordering_and_update_preview_but_not_install_preview() {
     let mut mock = MockExecutor::new();
     mock.expect_which()
         .times(2)
-        .with(mockall::predicate::eq("apm"))
+        .with(crate::infra::exec::mock::eq("apm"))
         .return_const(false);
     let ctx = linux_context(dir.path(), mock).with_dry_run(true);
     let install = install_task();

@@ -33,7 +33,7 @@ fn ext() -> String {
 
 fn expect_code(
     mock: &mut MockExecutor,
-    sequence: &mut mockall::Sequence,
+    sequence: &mut crate::infra::exec::mock::Sequence,
     launcher: &Path,
     args: &[&str],
     output: &'static str,
@@ -49,7 +49,7 @@ fn expect_code(
 
 fn expect_code_result(
     mock: &mut MockExecutor,
-    sequence: &mut mockall::Sequence,
+    sequence: &mut crate::infra::exec::mock::Sequence,
     launcher: &Path,
     args: &[&str],
     result: std::result::Result<ExecResult, ExecError>,
@@ -116,7 +116,7 @@ fn bulk_inventory_deduplicates_case_variants_and_converges() {
             .times(if verified { 2 } else { 1 })
             .withf(move |program| program == command)
             .returning(move |_| Ok(expected_launcher.clone()));
-        let mut sequence = mockall::Sequence::new();
+        let mut sequence = crate::infra::exec::mock::Sequence::new();
         expect_code(
             &mut mock,
             &mut sequence,
@@ -198,7 +198,7 @@ fn bulk_inventory_deduplicates_case_variants_and_converges() {
 struct Editor {
     mock: MockExecutor,
     launcher: PathBuf,
-    seq: mockall::Sequence,
+    seq: crate::infra::exec::mock::Sequence,
 }
 
 impl Editor {
@@ -217,7 +217,7 @@ impl Editor {
         Self {
             mock,
             launcher,
-            seq: mockall::Sequence::new(),
+            seq: crate::infra::exec::mock::Sequence::new(),
         }
     }
 

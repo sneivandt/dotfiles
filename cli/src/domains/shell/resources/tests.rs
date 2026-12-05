@@ -24,7 +24,7 @@ fn root_cannot_set_an_unregistered_login_shell() {
 #[test]
 fn repair_uses_the_registered_system_alias_and_converges_on_the_next_login() {
     let mut mock = MockExecutor::new();
-    let mut sequence = mockall::Sequence::new();
+    let mut sequence = crate::infra::exec::mock::Sequence::new();
     for (installed, mutate) in [(SYSTEM_ZSH, true), ("/bin/zsh", false)] {
         mock.expect_execute()
             .once()
@@ -104,7 +104,7 @@ fn missing_shell_registry_blocks_an_account_write_until_the_file_is_restored() {
 #[test]
 fn non_interactive_authentication_never_invokes_chsh() {
     for (sudo_present, probe_ok) in [(false, false), (true, false), (true, true)] {
-        let mut seq = mockall::Sequence::new();
+        let mut seq = crate::infra::exec::mock::Sequence::new();
         let mut mock = MockExecutor::new();
         mock.expect_which_path()
             .once()
@@ -271,7 +271,7 @@ fn unavailable_account_shell_is_repaired_and_converges() {
 
     for dry_run in [true, false] {
         let mut mock = MockExecutor::new();
-        let mut sequence = mockall::Sequence::new();
+        let mut sequence = crate::infra::exec::mock::Sequence::new();
         mock.expect_execute()
             .once()
             .in_sequence(&mut sequence)
@@ -485,7 +485,7 @@ fn root_install_context_uses_usermod_for_target_user() {
 
 #[test]
 fn non_interactive_install_accepts_command_scoped_sudo_usermod() {
-    let mut seq = mockall::Sequence::new();
+    let mut seq = crate::infra::exec::mock::Sequence::new();
     let mut mock = MockExecutor::new();
     mock.expect_which_path()
         .once()
@@ -522,7 +522,7 @@ fn non_interactive_install_accepts_command_scoped_sudo_usermod() {
 #[test]
 fn interactive_context_falls_back_to_chsh() {
     for probe_ok in [false, true] {
-        let mut seq = mockall::Sequence::new();
+        let mut seq = crate::infra::exec::mock::Sequence::new();
         let mut mock = MockExecutor::new();
         mock.expect_which_path()
             .once()
@@ -659,7 +659,7 @@ fn sudo_usermod_non_auth_failure_returns_error_without_chsh_fallback() {
                 "exit -1",
             ),
         ] {
-            let mut seq = mockall::Sequence::new();
+            let mut seq = crate::infra::exec::mock::Sequence::new();
             let mut mock = MockExecutor::new();
             mock.expect_which_path()
                 .once()
@@ -820,7 +820,7 @@ fn target_user_rejects_option_like_and_malformed_account_names() {
 #[test]
 fn registered_shell_falls_back_to_listed_alias_when_preferred_path_is_missing() {
     let mut mock = MockExecutor::new();
-    let mut seq = mockall::Sequence::new();
+    let mut seq = crate::infra::exec::mock::Sequence::new();
     mock.expect_which_path()
         .once()
         .in_sequence(&mut seq)
@@ -849,7 +849,7 @@ fn registered_shell_falls_back_to_listed_alias_when_preferred_path_is_missing() 
 #[test]
 fn registered_shell_reports_lookup_error_when_all_listed_paths_are_missing() {
     let mut mock = MockExecutor::new();
-    let mut seq = mockall::Sequence::new();
+    let mut seq = crate::infra::exec::mock::Sequence::new();
     mock.expect_which_path()
         .once()
         .in_sequence(&mut seq)

@@ -297,7 +297,7 @@ mod tests {
 
     fn install_with_results(results: impl IntoIterator<Item = ExecResult>) -> ResourceChange {
         let mut mock = MockExecutor::new();
-        let mut sequence = mockall::Sequence::new();
+        let mut sequence = crate::infra::exec::mock::Sequence::new();
         for (index, result) in results.into_iter().enumerate() {
             mock.expect_execute()
                 .once()
@@ -606,7 +606,7 @@ mod tests {
                 let expected = error.to_string();
                 let expected_kind = std::mem::discriminant(&error);
                 let mut mock = MockExecutor::new();
-                let mut sequence = mockall::Sequence::new();
+                let mut sequence = crate::infra::exec::mock::Sequence::new();
                 if retry {
                     mock.expect_execute()
                         .once()

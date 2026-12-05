@@ -17,11 +17,52 @@ use crate::infra::exec::CommandSpec;
 use crate::infra::exec::Executor;
 
 /// Persisted user PATH access; independent of the invoking shell's PATH.
-#[cfg_attr(test, mockall::automock)]
 trait UserPath: std::fmt::Debug + Send + Sync {
     fn contains(&self, dir: &str) -> Result<bool>;
     /// Return whether a new entry was persisted.
     fn append(&self, dir: &str) -> Result<bool>;
+}
+
+#[cfg(test)]
+struct MockUserPath {
+    contains: crate::infra::exec::mock::StrMethod<Result<bool>>,
+    append: crate::infra::exec::mock::StrMethod<Result<bool>>,
+}
+
+#[cfg(test)]
+impl std::fmt::Debug for MockUserPath {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MockUserPath").finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+impl MockUserPath {
+    const fn new() -> Self {
+        Self {
+            contains: crate::infra::exec::mock::StrMethod::new("UserPath::contains"),
+            append: crate::infra::exec::mock::StrMethod::new("UserPath::append"),
+        }
+    }
+
+    fn expect_contains(&mut self) -> &mut crate::infra::exec::mock::StrExpectation<Result<bool>> {
+        self.contains.expect()
+    }
+
+    fn expect_append(&mut self) -> &mut crate::infra::exec::mock::StrExpectation<Result<bool>> {
+        self.append.expect()
+    }
+}
+
+#[cfg(test)]
+impl UserPath for MockUserPath {
+    fn contains(&self, dir: &str) -> Result<bool> {
+        self.contains.call(dir)
+    }
+
+    fn append(&self, dir: &str) -> Result<bool> {
+        self.append.call(dir)
+    }
 }
 
 #[derive(Debug)]

@@ -208,7 +208,7 @@ mod tests {
                 let path = path.clone();
                 executor
                     .expect_which_path()
-                    .with(mockall::predicate::eq(command))
+                    .with(exec::mock::eq(command))
                     .once()
                     .return_once(move |_| Ok(path));
             }
@@ -253,13 +253,13 @@ mod tests {
             let mut executor = MockExecutor::new();
             executor
                 .expect_which()
-                .with(mockall::predicate::eq("code-insiders"))
+                .with(exec::mock::eq("code-insiders"))
                 .once()
                 .return_const(true);
             let resolved = installed.clone();
             executor
                 .expect_which_path()
-                .with(mockall::predicate::eq("code-insiders"))
+                .with(exec::mock::eq("code-insiders"))
                 .once()
                 .return_once(move |_| Ok(resolved));
             let chosen = find_code_command(&executor, |path| {
@@ -338,11 +338,11 @@ mod tests {
         let expected = std::path::PathBuf::from(CODE_COMMANDS[0]);
         mock.expect_which()
             .once()
-            .with(mockall::predicate::eq(CODE_COMMANDS[0]))
+            .with(exec::mock::eq(CODE_COMMANDS[0]))
             .return_const(true);
         mock.expect_which_path()
             .once()
-            .with(mockall::predicate::eq(CODE_COMMANDS[0]))
+            .with(exec::mock::eq(CODE_COMMANDS[0]))
             .return_once({
                 let expected = expected.clone();
                 |_| Ok(expected)
@@ -357,22 +357,22 @@ mod tests {
 
     #[test]
     fn find_code_command_falls_back_to_platform_specific_stable_launcher() {
-        let mut sequence = mockall::Sequence::new();
+        let mut sequence = exec::mock::Sequence::new();
         let mut mock = MockExecutor::new();
         let expected = std::path::PathBuf::from(CODE_COMMANDS[1]);
         mock.expect_which()
             .once()
-            .with(mockall::predicate::eq(CODE_COMMANDS[0]))
+            .with(exec::mock::eq(CODE_COMMANDS[0]))
             .in_sequence(&mut sequence)
             .return_const(false);
         mock.expect_which()
             .once()
-            .with(mockall::predicate::eq(CODE_COMMANDS[1]))
+            .with(exec::mock::eq(CODE_COMMANDS[1]))
             .in_sequence(&mut sequence)
             .return_const(true);
         mock.expect_which_path()
             .once()
-            .with(mockall::predicate::eq(CODE_COMMANDS[1]))
+            .with(exec::mock::eq(CODE_COMMANDS[1]))
             .in_sequence(&mut sequence)
             .return_once({
                 let expected = expected.clone();
@@ -391,11 +391,11 @@ mod tests {
         let mut mock = MockExecutor::new();
         mock.expect_which()
             .once()
-            .with(mockall::predicate::eq(CODE_COMMANDS[0]))
+            .with(exec::mock::eq(CODE_COMMANDS[0]))
             .return_const(true);
         mock.expect_which_path()
             .once()
-            .with(mockall::predicate::eq(CODE_COMMANDS[0]))
+            .with(exec::mock::eq(CODE_COMMANDS[0]))
             .returning(|_| {
                 Err(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,

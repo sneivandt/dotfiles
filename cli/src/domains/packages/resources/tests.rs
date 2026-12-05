@@ -18,7 +18,7 @@ fn expect_sudo_lookup_if_needed(mock: &mut MockExecutor) {
     if pacman_uses_sudo() {
         mock.expect_which()
             .once()
-            .with(mockall::predicate::eq("sudo"))
+            .with(crate::infra::exec::mock::eq("sudo"))
             .returning(|_| true);
     }
 }
@@ -54,14 +54,14 @@ fn native_batch(
     if manager == PackageManager::Pacman {
         expect_sudo_lookup_if_needed(&mut mock);
     }
-    let mut sequence = mockall::Sequence::new();
+    let mut sequence = crate::infra::exec::mock::Sequence::new();
     let steps = std::iter::once((native_install(manager, names), transaction))
         .chain(verification.map(|result| (inventory(), result)));
     for (command, result) in steps {
         mock.expect_execute()
             .once()
             .in_sequence(&mut sequence)
-            .with(mockall::predicate::eq(command))
+            .with(crate::infra::exec::mock::eq(command))
             .return_once(|_| result);
     }
     install_batch(manager, names, mock, &|_| {})
@@ -247,7 +247,10 @@ fn native_apply_returns_applied_on_success() {
         }
         mock.expect_execute()
             .once()
-            .with(mockall::predicate::eq(native_install(manager, &[name])))
+            .with(crate::infra::exec::mock::eq(native_install(
+                manager,
+                &[name],
+            )))
             .returning(|_| Ok(ExecResult::success("")));
         let resource = PackageResource::new(name.into(), manager, Arc::new(mock));
         assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
@@ -564,7 +567,7 @@ fn winget_install_report_continues_after_individual_failures_without_losing_outc
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let names = ["First.App", "Second.App", "Already.Present"];
         let mut mock = MockExecutor::new();
-        let mut sequence = mockall::Sequence::new();
+        let mut sequence = crate::infra::exec::mock::Sequence::new();
         for (name, outcome) in names.into_iter().zip([
             failure,
             Ok(ExecResult::success("")),
@@ -574,7 +577,7 @@ fn winget_install_report_continues_after_individual_failures_without_losing_outc
             mock.expect_execute()
                 .once()
                 .in_sequence(&mut sequence)
-                .with(mockall::predicate::eq(winget_install(name)))
+                .with(crate::infra::exec::mock::eq(winget_install(name)))
                 .return_once(move |_| {
                     recorded.lock().unwrap().push(format!("install:{name}"));
                     outcome

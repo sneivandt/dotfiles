@@ -252,74 +252,82 @@ fn graph_dependency_expansion_is_available_only_for_update() {
     }
 }
 
-#[test]
-fn renamed_tasks_accept_legacy_selectors_and_labels_in_both_filter_flags() {
+fn assert_renamed_tasks_for_flag(flag: &str) {
     let repo = common::IntegrationTestContext::new();
     let home = tempfile::tempdir().unwrap();
-    for (graph, canonical, legacy) in [
-        ("update", "agent-packages", "APM"),
-        ("update", "custom-package-repository", "paru-config"),
-        ("update", "custom-package-repository", "Paru configuration"),
+    let run = |graph: &str, filter: &str| {
+        let output = common::cli_command(repo.root_path(), home.path(), None, "list", "")
+            .args(["--graph", graph, "--format", "json", flag, filter])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{graph} {flag} {filter}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    let cases: &[(&str, &str, &[&str])] = &[
+        ("update", "agent-packages", &["APM"]),
         (
             "update",
             "custom-package-repository",
-            "local-package-repository",
+            &[
+                "paru-config",
+                "Paru configuration",
+                "local-package-repository",
+                "Local package repository",
+            ],
         ),
-        (
-            "update",
-            "custom-package-repository",
-            "Local package repository",
-        ),
-        ("update", "login-shell", "shell"),
-        ("update", "login-shell", "Default shell"),
-        (
-            "update",
-            "custom-package-versions",
-            "local-package-versions",
-        ),
+        ("update", "login-shell", &["shell", "Default shell"]),
         (
             "update",
             "custom-package-versions",
-            "Local package versions",
+            &[
+                "local-package-versions",
+                "Local package versions",
+                "Local package updates",
+            ],
         ),
-        ("update", "custom-package-versions", "Local package updates"),
-        ("update", "git", "Git settings"),
-        ("update", "registry", "Windows registry"),
-        ("update", "system-files", "System files"),
-        ("check", "config-diagnostics", "config-warnings"),
-        ("check", "config-diagnostics", "Validate config warnings"),
-    ] {
-        for flag in ["--only", "--skip"] {
-            let run = |filter: &str| {
-                let output = common::cli_command(repo.root_path(), home.path(), None, "list", "")
-                    .args(["--graph", graph, "--format", "json", flag, filter])
-                    .output()
-                    .unwrap();
-                assert!(
-                    output.status.success(),
-                    "{graph} {flag} {filter}: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                );
-                serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
-            };
-            let expected = run(canonical);
-            assert_eq!(run(legacy), expected, "{graph} {flag} {legacy}");
-            let row = expected
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|row| row["selector"] == canonical)
-                .unwrap();
-            assert_eq!(
-                row["selection"],
-                if flag == "--only" {
-                    "requested"
-                } else {
-                    "skipped"
-                }
-            );
+        ("update", "git", &["Git settings"]),
+        ("update", "registry", &["Windows registry"]),
+        ("update", "system-files", &["System files"]),
+        (
+            "check",
+            "config-diagnostics",
+            &["config-warnings", "Validate config warnings"],
+        ),
+    ];
+    for &(graph, canonical, legacies) in cases {
+        let expected = run(graph, canonical);
+        let row = expected
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["selector"] == canonical)
+            .unwrap();
+        assert_eq!(
+            row["selection"],
+            if flag == "--only" {
+                "requested"
+            } else {
+                "skipped"
+            }
+        );
+        for &legacy in legacies {
+            assert_eq!(run(graph, legacy), expected, "{graph} {flag} {legacy}");
         }
     }
+}
+
+#[test]
+fn renamed_tasks_accept_legacy_selectors_and_labels_with_only_flag() {
+    assert_renamed_tasks_for_flag("--only");
+}
+
+#[test]
+fn renamed_tasks_accept_legacy_selectors_and_labels_with_skip_flag() {
+    assert_renamed_tasks_for_flag("--skip");
 }
 
 #[test]

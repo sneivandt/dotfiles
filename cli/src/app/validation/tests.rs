@@ -423,10 +423,10 @@ fn apm_validation_checks_each_plugin_and_aggregates_findings() {
         let mut executor = MockExecutor::new();
         executor
             .expect_which()
-            .with(mockall::predicate::eq("apm"))
+            .with(crate::infra::exec::mock::eq("apm"))
             .once()
             .return_const(true);
-        let mut sequence = mockall::Sequence::new();
+        let mut sequence = crate::infra::exec::mock::Sequence::new();
         for name in ["dot-a", "dot-b", "dot-c"] {
             let plugin = plugins.join(name);
             executor
@@ -581,10 +581,10 @@ fn apm_validation_discovers_and_validates_overlay_plugins() {
     let mut executor = MockExecutor::new();
     executor
         .expect_which()
-        .with(mockall::predicate::eq("apm"))
+        .with(crate::infra::exec::mock::eq("apm"))
         .once()
         .return_const(true);
-    let mut sequence = mockall::Sequence::new();
+    let mut sequence = crate::infra::exec::mock::Sequence::new();
     for plugin in expected_plugins {
         executor
             .expect_execute()

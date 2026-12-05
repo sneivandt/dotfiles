@@ -6,6 +6,19 @@ use super::super::cache::cache_path;
 use super::super::http::test_support::MockHttpClient;
 
 #[test]
+fn windows_transient_busy_matches_permission_denied_only() {
+    assert!(is_windows_transient_busy(&std::io::Error::from(
+        std::io::ErrorKind::PermissionDenied,
+    )));
+    assert!(!is_windows_transient_busy(&std::io::Error::from(
+        std::io::ErrorKind::NotFound,
+    )));
+    assert!(!is_windows_transient_busy(&std::io::Error::from(
+        std::io::ErrorKind::ResourceBusy,
+    )));
+}
+
+#[test]
 fn smoke_test_retries_transient_busy_with_linear_backoff_and_stops_at_limit() {
     use crate::infra::exec::{ExecError, ExecResult};
     use std::io;

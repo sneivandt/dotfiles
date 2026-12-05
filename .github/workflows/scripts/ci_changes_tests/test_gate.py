@@ -405,9 +405,9 @@ class GateTests(unittest.TestCase):
             "app/commands/execution/elevation": ("prepare_windows_elevation",),
             "domains/dotfiles/resources/path_entry": (
                 "decode_reg_string",
-                "encode_reg_string",
                 "append_user_path",
                 "user_path_contains",
+                "broadcast_environment_change",
             ),
             "domains/system/resources/registry": (
                 "native::raw_value_to_string",
@@ -440,11 +440,23 @@ class GateTests(unittest.TestCase):
                 "PathSource::is_on_path",
                 "PathEntryResource::new",
                 "decode_reg_string_shared",
+                "decode_utf16_reg_bytes",
+                "encode_reg_string",
+                "run_environment_broadcast",
                 "path_contains_entry",
                 "expand_env_vars",
                 "normalize_path_entry",
                 "append_user_path_shared",
                 "user_path_contains_shared",
+            ),
+            "infra/logging/terminal": ("window_columns",),
+            "infra/fs/mod": ("is_dir_like_attrs",),
+            "infra/fs/identity": ("trailing_wide_entry_name", "is_reparse_point_attrs"),
+            "infra/fs/planned": (
+                "trees_overlap_non_linux",
+                "is_within_alias_with",
+                "is_case_sensitive_dir_flags",
+                "is_case_sensitivity_unsupported",
             ),
             "domains/ai/resources/agent_settings": ("AgentSettingResource::apply",),
             "domains/system/resources/registry": (
@@ -463,16 +475,16 @@ class GateTests(unittest.TestCase):
                     with self.subTest(path=path, description=description):
                         self.assertFalse(excluded(path, description))
 
-        settings = "domains/ai/resources/agent_settings"
+        offline = "domains/system/resources/systemd_unit/offline"
         equivalent = (
-            "replace match guard metadata.is_symlink() with true "
-            "in <impl Resource for AgentSettingResource>::apply"
+            "replace match guard error.kind() == std::io::ErrorKind::NotFound with true "
+            "in SystemdUnitResource::reconcile_user_links"
         )
-        self.assertTrue(excluded(settings, equivalent))
+        self.assertTrue(excluded(offline, equivalent))
         for path, description in (
-            (settings, equivalent.replace("with true", "with false")),
-            (settings, equivalent.replace("metadata.is_symlink()", "value_is_finite()")),
-            (settings, equivalent.replace("::apply", "::current_state")),
+            (offline, equivalent.replace("with true", "with false")),
+            (offline, equivalent.replace("NotFound", "PermissionDenied")),
+            (offline, equivalent.replace("::reconcile_user_links", "::enable_offline")),
             ("another_module", equivalent),
         ):
             with self.subTest(path=path, description=description):

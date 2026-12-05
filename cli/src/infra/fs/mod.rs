@@ -214,12 +214,17 @@ pub(crate) fn canonicalize(path: &Path) -> Result<PathBuf> {
 /// for it, so the raw `FILE_ATTRIBUTE_DIRECTORY` (`0x10`) flag is what decides.
 /// On Unix a symlink is always removed as a file, which is exactly what
 /// `is_dir()` reports for symlink metadata.
+#[cfg(any(windows, test))]
+const fn is_dir_like_attrs(file_attributes: u32) -> bool {
+    file_attributes & 0x10 != 0
+}
+
 #[must_use]
 pub(crate) fn is_dir_like(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt as _;
-        meta.file_attributes() & 0x10 != 0
+        is_dir_like_attrs(meta.file_attributes())
     }
     #[cfg(not(windows))]
     {

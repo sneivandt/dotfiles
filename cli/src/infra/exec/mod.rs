@@ -295,7 +295,6 @@ impl CommandSpec {
     /// Return the pre-quoted Windows command line, when this is a `cmd.exe`
     /// request.
     #[cfg(test)]
-    #[cfg(windows)]
     #[must_use]
     pub(crate) fn windows_command_line(&self) -> Option<&str> {
         match &self.command {

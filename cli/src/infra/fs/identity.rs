@@ -21,6 +21,14 @@ pub(crate) fn path_identity(path: &Path) -> Vec<OsString> {
         .collect()
 }
 
+#[cfg(any(windows, test))]
+fn trailing_wide_entry_name(wide: &[u16]) -> Result<&[u16]> {
+    wide.rsplit(|&ch| ch == u16::from(b'\\'))
+        .next()
+        .filter(|name| !name.is_empty())
+        .context("missing stored entry name")
+}
+
 /// Ask the filesystem for the entry's spelling, without following a final
 /// symlink or conflating hard links. Keep native code units, including non-UTF-8.
 #[cfg(windows)]
@@ -59,11 +67,7 @@ pub(crate) fn stored_entry_name(path: &Path) -> Result<Option<OsString>> {
         }
         if length < capacity {
             wide.truncate(usize::try_from(length)?);
-            let name = wide
-                .rsplit(|&ch| ch == u16::from(b'\\'))
-                .next()
-                .filter(|name| !name.is_empty())
-                .context("missing stored entry name")?;
+            let name = trailing_wide_entry_name(&wide)?;
             return Ok(Some(OsString::from_wide(name)));
         }
         wide.resize(usize::try_from(length)?, 0);
@@ -162,11 +166,21 @@ pub(crate) fn link_points_to_source(target: &Path, existing: &Path, source: &Pat
     Ok(route == spelled_route(&declared)? || route == spelled_route(&configured)?)
 }
 
+#[cfg(any(windows, test))]
+const fn is_reparse_point_attrs(file_attributes: u32) -> bool {
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    file_attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
 #[cfg(windows)]
 fn is_windows_reparse_point(metadata: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt as _;
     use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
-    metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    const _: () = assert!(
+        FILE_ATTRIBUTE_REPARSE_POINT == 0x400,
+        "FILE_ATTRIBUTE_REPARSE_POINT must match Win32 constant"
+    );
+    is_reparse_point_attrs(metadata.file_attributes())
 }
 
 /// Compare locations without following the final entry.
@@ -190,6 +204,29 @@ pub(crate) fn paths_equal(a: &Path, b: &Path) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trailing_wide_entry_name_extracts_final_component_and_rejects_empty() {
+        let to_wide = |s: &str| -> Vec<u16> { s.encode_utf16().collect() };
+        assert_eq!(
+            trailing_wide_entry_name(&to_wide(r"\\?\C:\Users\Config\Entry.txt")).unwrap(),
+            to_wide("Entry.txt").as_slice()
+        );
+        assert_eq!(
+            trailing_wide_entry_name(&to_wide("Entry.txt")).unwrap(),
+            to_wide("Entry.txt").as_slice()
+        );
+        assert!(trailing_wide_entry_name(&to_wide(r"\\?\C:\")).is_err());
+        assert!(trailing_wide_entry_name(&[]).is_err());
+    }
+
+    #[test]
+    fn is_reparse_point_attrs_checks_reparse_flag_bit() {
+        assert!(!is_reparse_point_attrs(0));
+        assert!(!is_reparse_point_attrs(0x10));
+        assert!(is_reparse_point_attrs(0x400));
+        assert!(is_reparse_point_attrs(0x410));
+    }
 
     #[test]
     fn checked_join_preserves_relative_path_without_parent_traversal() {

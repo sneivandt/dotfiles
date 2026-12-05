@@ -1,6 +1,14 @@
 use super::*;
 
 #[test]
+fn is_dir_like_attrs_checks_windows_directory_attribute_bit() {
+    assert!(!is_dir_like_attrs(0));
+    assert!(!is_dir_like_attrs(0x20));
+    assert!(is_dir_like_attrs(0x10));
+    assert!(is_dir_like_attrs(0x410));
+}
+
+#[test]
 fn ownership_only_cancels_parent_steps_through_known_plain_directories() {
     let fixture = tempfile::tempdir_in(".").unwrap();
     let root = canonicalize(fixture.path()).unwrap();

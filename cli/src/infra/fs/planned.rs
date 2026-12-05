@@ -103,7 +103,7 @@ impl PlannedDirectory {
         }
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(any(not(target_os = "linux"), test))]
     fn trees_overlap_non_linux(&self, other: &Self) -> Result<bool> {
         Ok(self.is_within(other)? || other.is_within(self)?)
     }
@@ -135,9 +135,14 @@ impl PlannedDirectory {
         Ok(false)
     }
 
-    #[cfg(windows)]
-    fn is_within_windows_alias(&self, parent: &Self) -> Result<bool> {
-        if directory_case_sensitive(&self.existing)? {
+    #[cfg(any(windows, test))]
+    fn is_within_alias_with(
+        &self,
+        parent: &Self,
+        case_sensitive: impl FnOnce(&Path) -> Result<bool>,
+        mut alias_eq: impl FnMut(&std::ffi::OsStr, &std::ffi::OsStr) -> Result<bool>,
+    ) -> Result<bool> {
+        if case_sensitive(&self.existing)? {
             return Ok(false);
         }
         let mut candidate = self.missing.components();
@@ -145,12 +150,49 @@ impl PlannedDirectory {
             let Some(next) = candidate.next() else {
                 return Ok(false);
             };
-            if !ordinal_alias(part.as_os_str(), next.as_os_str())? {
+            if !alias_eq(part.as_os_str(), next.as_os_str())? {
                 return Ok(false);
             }
         }
         Ok(true)
     }
+
+    #[cfg(windows)]
+    fn is_within_windows_alias(&self, parent: &Self) -> Result<bool> {
+        self.is_within_alias_with(parent, directory_case_sensitive, ordinal_alias)
+    }
+}
+
+#[cfg(any(windows, test))]
+const fn is_case_sensitive_dir_flags(flags: u32) -> bool {
+    flags & 1 != 0 // FILE_CS_FLAG_CASE_SENSITIVE_DIR
+}
+
+#[cfg(any(windows, test))]
+fn is_case_sensitivity_unsupported(raw_os_error: Option<i32>) -> bool {
+    const ERROR_INVALID_FUNCTION: u32 = 1;
+    const ERROR_NOT_SUPPORTED: u32 = 50;
+    const ERROR_INVALID_PARAMETER: u32 = 87;
+    #[cfg(windows)]
+    const _: () = {
+        use windows_sys::Win32::Foundation as win;
+        assert!(
+            ERROR_INVALID_FUNCTION == win::ERROR_INVALID_FUNCTION,
+            "ERROR_INVALID_FUNCTION must match Win32 constant"
+        );
+        assert!(
+            ERROR_NOT_SUPPORTED == win::ERROR_NOT_SUPPORTED,
+            "ERROR_NOT_SUPPORTED must match Win32 constant"
+        );
+        assert!(
+            ERROR_INVALID_PARAMETER == win::ERROR_INVALID_PARAMETER,
+            "ERROR_INVALID_PARAMETER must match Win32 constant"
+        );
+    };
+    matches!(
+        raw_os_error.and_then(|code| u32::try_from(code).ok()),
+        Some(ERROR_INVALID_FUNCTION | ERROR_INVALID_PARAMETER | ERROR_NOT_SUPPORTED)
+    )
 }
 
 #[cfg(windows)]
@@ -161,12 +203,9 @@ impl PlannedDirectory {
 fn directory_case_sensitive(path: &Path) -> Result<bool> {
     use anyhow::Context as _;
     use std::os::windows::{fs::OpenOptionsExt as _, io::AsRawHandle as _};
-    use windows_sys::Win32::{
-        Foundation::{ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED},
-        Storage::FileSystem::{
-            FILE_CASE_SENSITIVE_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES,
-            FileCaseSensitiveInfo, GetFileInformationByHandleEx,
-        },
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_CASE_SENSITIVE_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES,
+        FileCaseSensitiveInfo, GetFileInformationByHandleEx,
     };
     let directory = std::fs::File::options()
         .access_mode(FILE_READ_ATTRIBUTES)
@@ -184,17 +223,14 @@ fn directory_case_sensitive(path: &Path) -> Result<bool> {
         )
     };
     if success != 0 {
-        return Ok(info.Flags & 1 != 0); // FILE_CS_FLAG_CASE_SENSITIVE_DIR
+        return Ok(is_case_sensitive_dir_flags(info.Flags));
     }
     let error = std::io::Error::last_os_error();
-    match error
-        .raw_os_error()
-        .and_then(|code| u32::try_from(code).ok())
-    {
+    if is_case_sensitivity_unsupported(error.raw_os_error()) {
         // Volumes/versions without per-directory case sensitivity.
-        Some(ERROR_INVALID_FUNCTION | ERROR_INVALID_PARAMETER | ERROR_NOT_SUPPORTED) => Ok(false),
-        _ => Err(error).with_context(|| format!("checking case sensitivity of {}", path.display())),
+        return Ok(false);
     }
+    Err(error).with_context(|| format!("checking case sensitivity of {}", path.display()))
 }
 
 #[cfg(windows)]
@@ -273,5 +309,80 @@ mod tests {
         assert!(parent.trees_overlap(&child).unwrap());
         assert!(child.trees_overlap(&parent).unwrap());
         assert!(!child.trees_overlap(&different_parent).unwrap());
+
+        assert!(parent.trees_overlap_non_linux(&child).unwrap());
+        assert!(child.trees_overlap_non_linux(&parent).unwrap());
+        assert!(!child.trees_overlap_non_linux(&different_parent).unwrap());
+    }
+
+    #[test]
+    fn is_within_alias_with_respects_case_sensitivity_length_and_component_matching() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path();
+        let parent = PlannedDirectory::resolve(&root.join("Next/Sub")).unwrap();
+        let child = PlannedDirectory::resolve(&root.join("next/sub/leaf")).unwrap();
+        let shorter = PlannedDirectory::resolve(&root.join("next")).unwrap();
+        let sibling = PlannedDirectory::resolve(&root.join("next/other/leaf")).unwrap();
+
+        let eq_ascii = |a: &std::ffi::OsStr, b: &std::ffi::OsStr| -> Result<bool> {
+            Ok(a.to_string_lossy()
+                .eq_ignore_ascii_case(&b.to_string_lossy()))
+        };
+
+        // Case-sensitive directory stops immediately without comparing components.
+        assert!(
+            !child
+                .is_within_alias_with(
+                    &parent,
+                    |_| Ok(true),
+                    |_, _| { panic!("case-sensitive directory must not compare aliases") }
+                )
+                .unwrap()
+        );
+        // Case-sensitivity probe error propagates.
+        assert!(
+            child
+                .is_within_alias_with(&parent, |_| anyhow::bail!("probe failed"), eq_ascii)
+                .is_err()
+        );
+        // Case-insensitive directory matches descendant aliases.
+        assert!(
+            child
+                .is_within_alias_with(&parent, |_| Ok(false), eq_ascii)
+                .unwrap()
+        );
+        // Shorter candidate cannot be within a deeper parent.
+        assert!(
+            !shorter
+                .is_within_alias_with(&parent, |_| Ok(false), eq_ascii)
+                .unwrap()
+        );
+        // Non-matching component returns false.
+        assert!(
+            !sibling
+                .is_within_alias_with(&parent, |_| Ok(false), eq_ascii)
+                .unwrap()
+        );
+        // Alias comparator error propagates.
+        assert!(
+            child
+                .is_within_alias_with(&parent, |_| Ok(false), |_, _| anyhow::bail!("cmp failed"))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn case_sensitive_dir_flags_and_unsupported_errors_are_classified() {
+        assert!(!is_case_sensitive_dir_flags(0));
+        assert!(!is_case_sensitive_dir_flags(2));
+        assert!(is_case_sensitive_dir_flags(1));
+        assert!(is_case_sensitive_dir_flags(3));
+
+        assert!(is_case_sensitivity_unsupported(Some(1)));
+        assert!(is_case_sensitivity_unsupported(Some(50)));
+        assert!(is_case_sensitivity_unsupported(Some(87)));
+        assert!(!is_case_sensitivity_unsupported(Some(5)));
+        assert!(!is_case_sensitivity_unsupported(Some(-1)));
+        assert!(!is_case_sensitivity_unsupported(None));
     }
 }

@@ -221,7 +221,7 @@ fn is_transient_busy(e: &std::io::Error) -> bool {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn is_windows_transient_busy(e: &std::io::Error) -> bool {
     e.kind() == std::io::ErrorKind::PermissionDenied
 }

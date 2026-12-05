@@ -24,7 +24,7 @@ checkout and saved profile. Before installing the launcher, substitute
 | `remove` | Detach a limited set of integrations (not a full restore to machine defaults) |
 | `check` | Validate configuration and repository files |
 | `list` | Discover task selectors or inspect a dependency graph |
-| `explain` | Inspect the declaration and planned actions for a [managed home path or `/etc` system file](#explain) |
+| `explain` | Inspect the declaration and planned actions for a [managed home path or system configuration file](#explain) |
 | `log` | Read saved run logs |
 | `help` | Show general usage, or pass a command name for its flags |
 

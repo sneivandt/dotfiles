@@ -439,6 +439,31 @@ class DocLinksTests(unittest.TestCase):
                 ["guide.md: broken anchor -> target.md#example-heading"],
             )
 
+    def test_heading_links_allow_up_to_three_spaces_of_indentation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            (repo / "target.md").write_text(
+                " ## Setup\n  ## Configuration\n   ## Troubleshooting\n\n"
+                "    ## Space-indented code\n\t## Tab-indented code\n",
+                encoding="utf-8",
+            )
+            (repo / "guide.md").write_text(
+                "[Setup](target.md#setup)\n"
+                "[Configuration](target.md#configuration)\n"
+                "[Troubleshooting]"
+                "(https://github.com/sneivandt/dotfiles/blob/main/target.md#troubleshooting)\n"
+                "[Space-indented code](target.md#space-indented-code)\n"
+                "[Tab-indented code](target.md#tab-indented-code)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                self.doc_links["check"](repo),
+                [
+                    "guide.md: broken anchor -> target.md#space-indented-code",
+                    "guide.md: broken anchor -> target.md#tab-indented-code",
+                ],
+            )
+
     def test_ignores_code_blocks_and_inline_code_spans_and_rejects_root_escape(self):
         with tempfile.TemporaryDirectory() as temporary:
             parent = Path(temporary)

@@ -63,7 +63,7 @@ def markdown_anchors(text):
     anchors = set()
     next_suffix = {}
     for line in strip_fenced_code(text).splitlines():
-        heading = re.match(r"^#{1,6}\s+(.+)", line)
+        heading = re.match(r"^ {0,3}#{1,6}\s+(.+)", line)
         if heading is None:
             continue
         slug = re.sub(r"\s+#+\s*$", "", heading[1]).lower()

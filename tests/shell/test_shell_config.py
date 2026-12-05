@@ -23,8 +23,8 @@ __all__ = [
     "AppConfigTests",
     "CompletionAndToolsTests",
     "ExtractAndLaunchersTests",
-    "ProfileAndEnvTests",
     "PowerShellCompletionTests",
+    "ProfileAndEnvTests",
     "SshPromptAndSystemTests",
 ]
 

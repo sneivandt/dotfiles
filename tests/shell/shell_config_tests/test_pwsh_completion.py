@@ -113,7 +113,7 @@ class PowerShellCompletionTests(ShellConfigTestCase):
             "complete -D -o bashdefault -F _fixture_loader\n"
             'source "$HOME/.config/bash/completion.bash" || exit $?\n'
             'source "$HOME/.config/bash/completion.bash" || exit $?\n'
-            '[[ $_PWSH_BASH_PREV_DEFAULT_FUNC == _fixture_loader ]]\n'
+            "[[ $_PWSH_BASH_PREV_DEFAULT_FUNC == _fixture_loader ]]\n"
             "rc=0\n"
             "_pwsh_bash_default_complete somecmd arg1 somecmd || rc=$?\n"
             'printf "RC=%d\\n" "$rc"\n',

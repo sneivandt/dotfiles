@@ -251,10 +251,7 @@ fn dependency_closure(tasks: &[&dyn Task], boundary: TaskId) -> Result<HashSet<T
     }
 
     let mut closure = HashSet::from([boundary]);
-    graph.extend_dependency_closure(
-        &mut closure,
-        crate::engine::graph::DependencyEdges::Blocking,
-    );
+    graph.extend_dependency_closure(&mut closure);
     Ok(closure)
 }
 

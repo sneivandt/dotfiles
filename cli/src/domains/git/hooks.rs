@@ -197,7 +197,7 @@ impl Task for UninstallGitHooks {
 }
 
 #[cfg(all(test, unix))]
-#[path = "tests/template_hooks.rs"]
+#[path = "tests.rs"]
 mod template_hooks;
 
 #[cfg(test)]

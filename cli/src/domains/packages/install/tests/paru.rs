@@ -309,7 +309,7 @@ fn is_makepkg(build_dir: Arc<OnceLock<PathBuf>>) -> impl Fn(&CommandSpec) -> boo
     }
 }
 
-fn expect_missing_paru_path(mock: &mut MockExecutor, times: usize) {
+pub(super) fn expect_missing_paru_path(mock: &mut MockExecutor, times: usize) {
     mock.expect_which_path()
         .times(times)
         .with(crate::infra::exec::mock::eq("paru"))

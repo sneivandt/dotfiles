@@ -208,5 +208,5 @@ fn script_tasks(
 }
 
 #[cfg(test)]
-#[path = "tests/scripts.rs"]
+#[path = "tests.rs"]
 mod tests;

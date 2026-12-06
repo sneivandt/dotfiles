@@ -14,18 +14,63 @@ use crate::engine::{
 use crate::infra::exec::{CommandSpec, Executor, OutputLog};
 use crate::infra::logging::OutputExt as _;
 
-crate::engine::config_task! {
-    /// Converge configured systemd unit enablement states.
-    pub struct ConfigureSystemd(Vec<SystemdUnit>);
+#[derive(Debug)]
+struct AssessedSystemBatch {
+    executor: Arc<dyn Executor>,
+    batch: HashMap<String, BatchUnitProbe>,
+}
+
+/// Converge configured systemd unit enablement states.
+#[derive(Debug)]
+pub struct ConfigureSystemd {
+    config: crate::infra::ConfigHandle<Vec<SystemdUnit>>,
+    /// Single-use system-scope batch probe shared between `needs_elevation()`
+    /// and `ordering_requirements()` during one phase assessment. Never read by
+    /// `run()`.
+    assessed_system_batch: Mutex<Option<AssessedSystemBatch>>,
 }
 
 impl ConfigureSystemd {
+    /// Create the task with a handle to its configuration slice.
+    #[must_use]
+    pub const fn new(config: crate::infra::ConfigHandle<Vec<SystemdUnit>>) -> Self {
+        Self {
+            config,
+            assessed_system_batch: Mutex::new(None),
+        }
+    }
+
     pub(crate) const fn is_applicable(
         platform: crate::infra::platform::Platform,
         has_declarations: bool,
         is_ci: bool,
     ) -> bool {
         platform.supports_systemd() && has_declarations && !is_ci
+    }
+
+    fn take_assessed_system_batch(
+        &self,
+        executor: &Arc<dyn Executor>,
+    ) -> Option<HashMap<String, BatchUnitProbe>> {
+        let mut slot = self
+            .assessed_system_batch
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.take()
+            .filter(|cached| Arc::ptr_eq(&cached.executor, executor))
+            .map(|cached| cached.batch)
+    }
+
+    fn store_assessed_system_batch(
+        &self,
+        executor: Arc<dyn Executor>,
+        batch: HashMap<String, BatchUnitProbe>,
+    ) {
+        let mut slot = self
+            .assessed_system_batch
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *slot = (!batch.is_empty()).then_some(AssessedSystemBatch { executor, batch });
     }
 }
 
@@ -39,7 +84,9 @@ impl Task for ConfigureSystemd {
     }
 
     fn needs_elevation(&self, ctx: &Context) -> bool {
-        system_unit_needs_change(ctx, self.config.get())
+        let (needs_change, batch) = system_unit_needs_change(ctx, self.config.get());
+        self.store_assessed_system_batch(ctx.executor_arc(), batch.unwrap_or_default());
+        needs_change
     }
 
     fn ordering_requirements(&self) -> Vec<Requirement<'_>> {
@@ -49,14 +96,45 @@ impl Task for ConfigureSystemd {
                 if !systemd_available(ctx)? {
                     return Ok(RequirementState::unsatisfied("systemd unavailable"));
                 }
-                let user_manager = user_manager_available(ctx, self.config.get())?;
-                let graphical_session =
-                    graphical_session_active(ctx, self.config.get(), user_manager)?;
+                let units = self.config.get();
                 let executor = ctx.executor_arc();
-                let resources: Vec<_> = self
-                    .config
-                    .get()
+                let cached_system_batch = self.take_assessed_system_batch(&executor);
+                let non_user_resources: Vec<_> = units
                     .iter()
+                    .filter(|entry| entry.scope != UnitScope::User)
+                    .map(|entry| {
+                        SystemdUnitResource::from_entry(
+                            entry,
+                            Arc::clone(&executor),
+                            ctx.home(),
+                            target_manager_available(ctx, &entry.scope, false),
+                            false,
+                        )
+                    })
+                    .collect();
+                let system_batch = match cached_system_batch {
+                    Some(batch) => batch,
+                    None => batch_probe_scope_resources(
+                        executor.as_ref(),
+                        &UnitScope::System,
+                        &non_user_resources,
+                    )?,
+                };
+                // Check system and invalid units before probing the user manager
+                // so a non-current system unit skips unnecessary user queries.
+                if let Some(state) = check_units_current(&non_user_resources, Some(&system_batch))?
+                {
+                    return Ok(state);
+                }
+
+                if !units.iter().any(|entry| entry.scope == UnitScope::User) {
+                    return Ok(RequirementState::Satisfied(()));
+                }
+                let user_manager = user_manager_available(ctx, units)?;
+                let graphical_session = graphical_session_active(ctx, units, user_manager)?;
+                let user_resources: Vec<_> = units
+                    .iter()
+                    .filter(|entry| entry.scope == UnitScope::User)
                     .map(|entry| {
                         SystemdUnitResource::from_entry(
                             entry,
@@ -67,33 +145,13 @@ impl Task for ConfigureSystemd {
                         )
                     })
                     .collect();
-                let system_batch =
-                    batch_probe_scope_resources(executor.as_ref(), &UnitScope::System, &resources)?;
-                let user_batch =
-                    batch_probe_scope_resources(executor.as_ref(), &UnitScope::User, &resources)?;
-                // Non-current units may still need package-provided inputs.
-                for resource in &resources {
-                    let batch = match resource.scope {
-                        UnitScope::System => Some(&system_batch),
-                        UnitScope::User => Some(&user_batch),
-                        UnitScope::Invalid(_) => None,
-                    };
-                    match resource_state_with_batch(resource, batch)
-                        .with_context(|| format!("checking systemd unit {}", resource.name))?
-                    {
-                        ResourceState::Correct => {}
-                        ResourceState::Unknown { reason } => {
-                            anyhow::bail!("{}: {reason}", resource.name)
-                        }
-                        state @ (ResourceState::Missing
-                        | ResourceState::Incorrect { .. }
-                        | ResourceState::Invalid { .. }) => {
-                            return Ok(RequirementState::unsatisfied(format!(
-                                "{} is {state}",
-                                resource.name
-                            )));
-                        }
-                    }
+                let user_batch = batch_probe_scope_resources(
+                    executor.as_ref(),
+                    &UnitScope::User,
+                    &user_resources,
+                )?;
+                if let Some(state) = check_units_current(&user_resources, Some(&user_batch))? {
+                    return Ok(state);
                 }
                 Ok(RequirementState::Satisfied(()))
             }),
@@ -307,7 +365,40 @@ fn resource_state_with_batch(
     resource.current_state()
 }
 
-fn system_unit_needs_change(ctx: &Context, units: &[SystemdUnit]) -> bool {
+fn check_units_current(
+    resources: &[SystemdUnitResource],
+    batch: Option<&HashMap<String, BatchUnitProbe>>,
+) -> Result<Option<RequirementState<()>>> {
+    // Non-current units may still need package-provided inputs.
+    for resource in resources {
+        let resource_batch = match resource.scope {
+            UnitScope::System | UnitScope::User => batch,
+            UnitScope::Invalid(_) => None,
+        };
+        match resource_state_with_batch(resource, resource_batch)
+            .with_context(|| format!("checking systemd unit {}", resource.name))?
+        {
+            ResourceState::Correct => {}
+            ResourceState::Unknown { reason } => {
+                anyhow::bail!("{}: {reason}", resource.name)
+            }
+            state @ (ResourceState::Missing
+            | ResourceState::Incorrect { .. }
+            | ResourceState::Invalid { .. }) => {
+                return Ok(Some(RequirementState::unsatisfied(format!(
+                    "{} is {state}",
+                    resource.name
+                ))));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn system_unit_needs_change(
+    ctx: &Context,
+    units: &[SystemdUnit],
+) -> (bool, Option<HashMap<String, BatchUnitProbe>>) {
     let executor = ctx.executor_arc();
     let resources: Vec<_> = units
         .iter()
@@ -324,14 +415,15 @@ fn system_unit_needs_change(ctx: &Context, units: &[SystemdUnit]) -> bool {
         .collect();
     let Ok(batch) = batch_probe_scope_resources(executor.as_ref(), &UnitScope::System, &resources)
     else {
-        return false;
+        return (false, None);
     };
-    resources.iter().any(|resource| {
+    let needs_change = resources.iter().any(|resource| {
         matches!(
             resource_state_with_batch(resource, Some(&batch)),
             Ok(ResourceState::Missing | ResourceState::Incorrect { .. })
         )
-    })
+    });
+    (needs_change, Some(batch))
 }
 
 fn systemd_available(ctx: &Context) -> Result<bool> {

@@ -1,12 +1,13 @@
 use anyhow::{Context as _, Result};
 use std::path::{Path, PathBuf};
 
-use crate::domains::packages::resources::package::{PackageManager, get_installed_packages};
+use crate::domains::packages::resources::package::PackageManager;
 use crate::engine::Context;
 use crate::infra::exec::{CommandSpec, ExecError, Executor};
 use crate::infra::logging::OutputExt as _;
 
 use super::super::{PARU_EXECUTABLE, PARU_PACKAGE};
+use super::{InventoryPhase, PacmanInventoryCache, query_installed_with_cache};
 
 /// Default number of parallel jobs for makepkg if nproc detection fails.
 const DEFAULT_NPROC: &str = "4";
@@ -56,6 +57,14 @@ fn missing_or_stale(executor: &dyn Executor, reason: String) -> ParuHealth {
 ///
 /// Query failures and interrupted probes are errors, not rebuild plans.
 pub(super) fn check_paru_health(executor: &dyn Executor) -> Result<ParuHealth> {
+    check_paru_health_with_cache(executor, None, InventoryPhase::Execution)
+}
+
+pub(super) fn check_paru_health_with_cache(
+    executor: &dyn Executor,
+    inventory_cache: Option<&PacmanInventoryCache>,
+    phase: InventoryPhase,
+) -> Result<ParuHealth> {
     let package_result = executor
         .execute(
             CommandSpec::new("pacman")
@@ -66,8 +75,9 @@ pub(super) fn check_paru_health(executor: &dyn Executor) -> Result<ParuHealth> {
     if !package_result.success {
         // A targeted query uses the same failure status for absence and database
         // errors. Only a successful inventory can establish that paru is missing.
-        let installed = get_installed_packages(PackageManager::Pacman, executor)
-            .context("verifying whether the target paru package is missing")?;
+        let installed =
+            query_installed_with_cache(inventory_cache, phase, PackageManager::Pacman, executor)
+                .context("verifying whether the target paru package is missing")?;
         if installed.contains_package(PARU_PACKAGE) {
             return Err(ExecError::non_zero("pacman -Q paru", package_result).into());
         }

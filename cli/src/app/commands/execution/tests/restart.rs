@@ -434,3 +434,32 @@ fn reload_boundary_holds_preparing_tasks_only_for_parallel_continuations() {
         );
     }
 }
+
+#[test]
+fn reload_boundary_runs_ordering_predecessors_in_phase_one() {
+    let fixture = ExecutionFixture::with_parallel(false);
+    let predecessor = fixture.task("predecessor", 1);
+    let predecessor_id = predecessor.task_id();
+    let boundary = crate::engine::TaskWithExtraDeps::boxed(
+        Box::new(fixture.task("boundary", 2)),
+        &[],
+        &[predecessor_id],
+    );
+    let boundary_id = boundary.task_id();
+    let dependent = fixture.task("dependent", 3).depends_on(&[2]);
+
+    fixture
+        .run_with_reload(
+            vec![Box::new(predecessor), boundary, Box::new(dependent)],
+            &boundary_id,
+            || true,
+            || Ok(vec![Box::new(fixture.task("reloaded", 4))]),
+        )
+        .unwrap();
+
+    assert_eq!(
+        fixture.entries(),
+        vec!["predecessor", "boundary", "reloaded"],
+        "ordering predecessor of the reload boundary must run in phase 1 before the boundary and reload"
+    );
+}

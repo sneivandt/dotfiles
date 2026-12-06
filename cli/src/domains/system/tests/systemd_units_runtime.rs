@@ -928,3 +928,101 @@ fn failed_manager_probes_are_not_offline_or_inapplicable() {
         }
     }
 }
+
+#[test]
+fn assessment_reuses_system_batch_probe_and_skips_user_probes_when_system_unit_needs_change() {
+    use crate::domains::system::resources::systemd_unit::BATCH_SHOW_PROPERTIES;
+
+    let prop_arg = format!("--property={BATCH_SHOW_PROPERTIES}");
+    let unit = |name: &str, scope| SystemdUnit {
+        name: name.into(),
+        scope,
+        enabled: true,
+        graphical: false,
+    };
+    let mixed_units = || {
+        ConfigHandle::new(vec![
+            unit("sshd.service", UnitScope::System),
+            unit("docker.service", UnitScope::System),
+            unit("waybar.service", UnitScope::User),
+        ])
+    };
+    let sys_enabled = || systemctl(&["is-enabled", "sshd.service", "docker.service"]);
+    let sys_show = || systemctl(&["show", &prop_arg, "sshd.service", "docker.service"]);
+    let user_enabled = || systemctl(&["--user", "is-enabled", "waybar.service"]);
+
+    // Case 1: a system unit needs change -> `ordering_requirements` reuses the
+    // system batch probe from `needs_elevation` and skips user-manager queries.
+    {
+        let task = ConfigureSystemd::new(mixed_units());
+        let executor = script()
+            .command(
+                sys_enabled(),
+                Ok(ExecResult::failure("disabled\nenabled\n", "", Some(1))),
+            )
+            .command(
+                sys_show(),
+                Ok(ExecResult::success(
+                    "Id=sshd.service\nLoadState=loaded\nActiveState=inactive\n\n\
+                     Id=docker.service\nLoadState=loaded\nActiveState=active\n",
+                )),
+            );
+        let ctx = context(executor);
+        assert!(
+            task.needs_elevation(&ctx),
+            "disabled system unit should require elevation"
+        );
+        assert!(
+            !crate::engine::requirement::ordering_requirements_satisfied(
+                &ctx,
+                &task.ordering_requirements(),
+            ),
+            "non-current system unit must keep ordering dependency unsatisfied"
+        );
+    }
+
+    // Case 2: system units are current -> `ordering_requirements` reuses the
+    // system batch probe once, checks the user unit, and `run()` still probes
+    // live without reusing assessment state.
+    {
+        let all_active_system = "Id=sshd.service\nLoadState=loaded\nActiveState=active\n\n\
+                                 Id=docker.service\nLoadState=loaded\nActiveState=active\n";
+        let task = ConfigureSystemd::new(mixed_units());
+        let executor = script()
+            // Assessment: one shared system batch probe + user probes.
+            .command(sys_enabled(), Ok(ExecResult::success("enabled\nenabled\n")))
+            .command(sys_show(), Ok(ExecResult::success(all_active_system)))
+            .command(user_manager_probe(), Ok(ExecResult::success("")))
+            .command(user_enabled(), Ok(ExecResult::success("enabled\n")))
+            .command(
+                runtime_probe(&UnitScope::User, "waybar.service"),
+                Ok(ExecResult::success("ActiveState=active\n")),
+            )
+            // Execution: `run()` must always probe live (never reuse assessment).
+            .command(user_manager_probe(), Ok(ExecResult::success("")))
+            .command(sys_enabled(), Ok(ExecResult::success("enabled\nenabled\n")))
+            .command(sys_show(), Ok(ExecResult::success(all_active_system)))
+            .command(user_reload(), Ok(ExecResult::success("")))
+            .command(user_enabled(), Ok(ExecResult::success("enabled\n")))
+            .command(
+                runtime_probe(&UnitScope::User, "waybar.service"),
+                Ok(ExecResult::success("ActiveState=active\n")),
+            );
+        let ctx = context(executor);
+        assert!(
+            !task.needs_elevation(&ctx),
+            "current system units should not require elevation"
+        );
+        assert!(
+            crate::engine::requirement::ordering_requirements_satisfied(
+                &ctx,
+                &task.ordering_requirements(),
+            ),
+            "current system and user units should satisfy ordering"
+        );
+        let result = task.run(&ctx).unwrap();
+        let stats = crate::test_helpers::task_batch(&result);
+        assert_eq!(stats.already_ok_count(), 3, "all three units are current");
+        assert_eq!(stats.changed_count(), 0, "no units should change");
+    }
+}

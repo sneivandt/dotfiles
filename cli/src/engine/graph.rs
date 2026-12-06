@@ -55,15 +55,6 @@ pub(crate) struct ResolvedTaskGraph {
     execution_order: Vec<usize>,
 }
 
-/// Dependency edges followed by a graph traversal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DependencyEdges {
-    /// Follow only failure-blocking dependencies.
-    Blocking,
-    /// Follow blocking and ordering-only dependencies.
-    All,
-}
-
 impl ResolvedTaskGraph {
     /// Build and validate the graph for `tasks`.
     ///
@@ -145,23 +136,15 @@ impl ResolvedTaskGraph {
         self.id_to_idx.contains_key(task_id)
     }
 
-    /// Add every reachable dependency of the selected tasks.
-    pub(crate) fn extend_dependency_closure(
-        &self,
-        selected: &mut HashSet<TaskId>,
-        edges: DependencyEdges,
-    ) {
+    /// Add every reachable blocking and ordering dependency of the selected tasks.
+    pub(crate) fn extend_dependency_closure(&self, selected: &mut HashSet<TaskId>) {
         let mut pending = selected
             .iter()
             .filter_map(|task_id| self.id_to_idx.get(task_id).copied())
             .collect::<Vec<_>>();
 
         while let Some(task_idx) = pending.pop() {
-            let dependencies = match edges {
-                DependencyEdges::Blocking => self.blocking_dependencies(task_idx),
-                DependencyEdges::All => self.dependencies(task_idx),
-            };
-            for &dependency_idx in dependencies {
+            for &dependency_idx in self.dependencies(task_idx) {
                 let dependency_id = &self.ids[dependency_idx];
                 if selected.insert(dependency_id.clone()) {
                     pending.push(dependency_idx);
@@ -483,7 +466,7 @@ mod tests {
         assert!(graph.blocks_on_failure(2, 0));
         // Selection still follows the full static graph.
         let mut selected = HashSet::from([task.task_id()]);
-        static_graph.extend_dependency_closure(&mut selected, DependencyEdges::All);
+        static_graph.extend_dependency_closure(&mut selected);
         assert!(selected.contains(&TaskB.task_id()));
     }
 }

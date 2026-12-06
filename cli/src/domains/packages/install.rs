@@ -23,7 +23,10 @@ use crate::infra::logging::OutputExt as _;
 mod paru;
 mod planning;
 
-use paru::{ParuHealth, build_paru, check_paru_health, check_prerequisites, clone_paru_from_aur};
+use paru::{
+    ParuHealth, build_paru, check_paru_health, check_paru_health_with_cache as probe_paru_health,
+    check_prerequisites, clone_paru_from_aur,
+};
 use planning::{
     PackageInstallPlan, build_install_plan, native_manager_requirement, predict_sudo,
     select_packages,
@@ -42,15 +45,22 @@ pub(super) enum InventoryPhase {
     Execution,
 }
 
-/// Shared per-run cache for `pacman -Q` installed-package snapshots.
+#[derive(Debug, Default)]
+struct PacmanInventoryState {
+    installed: Option<(InventoryPhase, InstalledPackages)>,
+    paru_health: Option<(InventoryPhase, ParuHealth)>,
+}
+
+/// Shared per-run cache for `pacman -Q` installed-package snapshots and `paru`
+/// health probes.
 ///
 /// Shared across `InstallPackages`, `InstallParu`, `InstallAurPackages`, and
 /// package-stability requirements within one command run. Assessment probes
 /// share one snapshot; entering execution refreshes once so external changes
 /// made after assessment are visible, and any package mutation invalidates
-/// the snapshot immediately before running.
+/// both snapshots immediately before running.
 #[derive(Debug, Default, Clone)]
-pub(crate) struct PacmanInventoryCache(Arc<Mutex<Option<(InventoryPhase, InstalledPackages)>>>);
+pub(crate) struct PacmanInventoryCache(Arc<Mutex<PacmanInventoryState>>);
 
 impl PacmanInventoryCache {
     /// Create an empty cache for a single command run.
@@ -75,6 +85,7 @@ impl PacmanInventoryCache {
             .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .installed
             .as_ref()
             .filter(|(cached_phase, _)| *cached_phase == phase)
             .map(|(_, installed)| installed.clone());
@@ -82,19 +93,44 @@ impl PacmanInventoryCache {
             return Ok(cached);
         }
         let queried = get_installed_packages(PackageManager::Pacman, executor)?;
-        *self
-            .0
+        self.0
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((phase, queried.clone()));
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .installed = Some((phase, queried.clone()));
         Ok(queried)
     }
 
-    /// Drop any cached snapshot so the next query reads live pacman state.
-    pub(crate) fn invalidate(&self) {
-        *self
+    /// Return the cached `paru` health status for `phase`, probing once on a
+    /// miss or phase transition without holding the mutex across subprocess
+    /// execution. Probe errors are never cached.
+    fn paru_health(&self, phase: InventoryPhase, executor: &dyn Executor) -> Result<ParuHealth> {
+        let cached = self
             .0
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .paru_health
+            .as_ref()
+            .filter(|(cached_phase, _)| *cached_phase == phase)
+            .map(|(_, health)| health.clone());
+        if let Some(cached) = cached {
+            return Ok(cached);
+        }
+        let probed = probe_paru_health(executor, Some(self), phase)?;
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .paru_health = Some((phase, probed.clone()));
+        Ok(probed)
+    }
+
+    /// Drop cached snapshots so the next query reads live pacman and `paru` state.
+    pub(crate) fn invalidate(&self) {
+        let mut state = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.installed = None;
+        state.paru_health = None;
     }
 }
 
@@ -107,6 +143,17 @@ pub(super) fn query_installed_with_cache(
     cache.map_or_else(
         || get_installed_packages(manager, executor),
         |cache| cache.query(phase, manager, executor),
+    )
+}
+
+fn check_paru_health_with_cache(
+    cache: Option<&PacmanInventoryCache>,
+    phase: InventoryPhase,
+    executor: &dyn Executor,
+) -> Result<ParuHealth> {
+    cache.map_or_else(
+        || check_paru_health(executor),
+        |cache| cache.paru_health(phase, executor),
     )
 }
 
@@ -153,12 +200,18 @@ fn check_package_stability(
             "configured packages still need installation",
         ));
     }
-    Ok(match check_paru_health(ctx.executor())? {
-        ParuHealth::Healthy { .. } => RequirementState::Satisfied(()),
-        ParuHealth::Missing { reason } | ParuHealth::Broken { reason, .. } => {
-            RequirementState::unsatisfied(reason)
-        }
-    })
+    Ok(
+        match check_paru_health_with_cache(
+            inventory_cache,
+            InventoryPhase::Assessment,
+            ctx.executor(),
+        )? {
+            ParuHealth::Healthy { .. } => RequirementState::Satisfied(()),
+            ParuHealth::Missing { reason } | ParuHealth::Broken { reason, .. } => {
+                RequirementState::unsatisfied(reason)
+            }
+        },
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -315,7 +368,11 @@ impl PackageTaskKind {
             // that the preceding bootstrap task only *planned* to install.
             Self::Aur if ctx.dry_run() => PackageManager::Paru,
             Self::Aur => {
-                let path = match check_paru_health(ctx.executor())? {
+                let path = match check_paru_health_with_cache(
+                    inventory_cache,
+                    InventoryPhase::Execution,
+                    ctx.executor(),
+                )? {
                     ParuHealth::Healthy { path, .. } => path,
                     ParuHealth::Missing { reason } => anyhow::bail!(
                         "paru became unavailable after bootstrap validation: {reason}"
@@ -433,7 +490,11 @@ impl Task for InstallParu {
         // makepkg -si calls sudo internally to install the built package
         ctx.platform().uses_pacman()
             && matches!(
-                check_paru_health(ctx.executor()),
+                check_paru_health_with_cache(
+                    self.inventory_cache.as_ref(),
+                    InventoryPhase::Assessment,
+                    ctx.executor(),
+                ),
                 Ok(ParuHealth::Missing { .. } | ParuHealth::Broken { .. })
             )
     }
@@ -480,7 +541,11 @@ impl Operation for ParuInstallOperation<'_> {
     type Plan = ParuInstallPlan;
 
     fn current_state(&self, ctx: &Context) -> Result<OperationState<Self::Plan>> {
-        match check_paru_health(ctx.executor())? {
+        match check_paru_health_with_cache(
+            self.inventory_cache,
+            InventoryPhase::Execution,
+            ctx.executor(),
+        )? {
             ParuHealth::Missing { reason } => {
                 ctx.log().debug(format!("paru status: missing · {reason}"));
                 Ok(OperationState::needs_run(ParuInstallPlan::Install {
@@ -553,7 +618,11 @@ impl Operation for ParuInstallOperation<'_> {
         build_paru(ctx, guard.path())
             .with_context(|| format!("paru {} attempt failed", plan.action()))?;
 
-        match check_paru_health(ctx.executor())? {
+        match check_paru_health_with_cache(
+            self.inventory_cache,
+            InventoryPhase::Execution,
+            ctx.executor(),
+        )? {
             ParuHealth::Healthy {
                 path,
                 package,

@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 
-use crate::engine::graph::{DependencyEdges, GraphError, ResolvedTaskGraph};
+use crate::engine::graph::{GraphError, ResolvedTaskGraph};
 use crate::engine::{Context, Task, TaskId, TaskMeta, TaskResult};
 use crate::test_helpers::numeric_task_id;
 
@@ -320,21 +320,16 @@ fn closures_and_blocking_preserve_edge_kinds_after_deduplication() {
     assert!(graph.contains(&numeric_task_id(3)));
     assert!(!graph.contains(&numeric_task_id(99)));
 
-    for (edges, expected) in [
-        (DependencyEdges::Blocking, vec![0, 1, 3, 99]),
-        (DependencyEdges::All, vec![0, 1, 2, 3, 99]),
-    ] {
-        let mut selected = HashSet::from([numeric_task_id(3), numeric_task_id(99)]);
-        graph.extend_dependency_closure(&mut selected, edges);
-        assert_eq!(
-            selected,
-            expected.into_iter().map(numeric_task_id).collect(),
-            "{edges:?}: only reachable dependencies belong in the closure"
-        );
-        let once = selected.clone();
-        graph.extend_dependency_closure(&mut selected, edges);
-        assert_eq!(selected, once, "dependency closure must be idempotent");
-    }
+    let mut selected = HashSet::from([numeric_task_id(3), numeric_task_id(99)]);
+    graph.extend_dependency_closure(&mut selected);
+    assert_eq!(
+        selected,
+        [0, 1, 2, 3, 99].into_iter().map(numeric_task_id).collect(),
+        "only reachable blocking and ordering dependencies belong in the closure"
+    );
+    let once = selected.clone();
+    graph.extend_dependency_closure(&mut selected);
+    assert_eq!(selected, once, "dependency closure must be idempotent");
 
     let roots = HashMap::from([(numeric_task_id(0), "root unavailable")]);
     assert_eq!(

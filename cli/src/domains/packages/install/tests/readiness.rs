@@ -328,16 +328,19 @@ fn shared_pacman_inventory_cache_avoids_duplicate_queries_and_invalidates_on_ins
         make_package_context(PathBuf::from("/tmp"), None, Os::Linux, true, steady_mock);
 
     let native_task = InstallPackages::new(configured.clone()).with_inventory_cache(cache.clone());
+    let paru_task = InstallParu::new().with_inventory_cache(cache.clone());
     let aur_task = InstallAurPackages::new(configured.clone()).with_inventory_cache(cache.clone());
     let stability = package_stability_requirement_with_cache(configured, Some(cache));
 
     assert!(!native_task.needs_elevation(&steady_ctx));
+    assert!(!paru_task.needs_elevation(&steady_ctx));
     assert!(!aur_task.needs_elevation(&steady_ctx));
     assert!(matches!(
         stability.check(&steady_ctx, crate::engine::RequirementStage::Ordering),
         RequirementState::Satisfied(())
     ));
     assert_task_ok(&native_task.run(&steady_ctx).unwrap());
+    assert_task_ok(&paru_task.run(&steady_ctx).unwrap());
     assert_task_ok(&aur_task.run(&steady_ctx).unwrap());
 
     // Mutation: entering execution refreshes, and installing invalidates the
@@ -413,4 +416,60 @@ fn execution_refreshes_pacman_inventory_after_external_change_between_assessment
     assert!(!install_task.needs_elevation(&ctx));
     // Execution refreshes the cache, detects external removal, and installs it.
     assert_task_changed(&install_task.run(&ctx).unwrap());
+}
+
+#[test]
+fn missing_paru_health_check_reuses_cached_pacman_inventory_and_respects_invalidation() {
+    let cache = PacmanInventoryCache::new();
+    let configured = packages(&[("native-tool", false), ("aur-tool", true)]);
+
+    let mut mock = MockExecutor::new();
+    mock.expect_which().return_const(true);
+    // One `pacman -Q` for the entire Assessment phase (shared between the
+    // missing-paru verification fallback, `InstallPackages::needs_elevation`,
+    // and `package_stability`), plus one fresh query after `invalidate()`.
+    mock.expect_execute()
+        .times(2)
+        .withf(is_native_inventory)
+        .returning(|_| Ok(ExecResult::success("native-tool 1.0\naur-tool 1.0\n")));
+    // One `pacman -Q paru` before invalidation, one after.
+    let paru_queries = Arc::new(AtomicUsize::new(0));
+    let paru_queries_for_mock = Arc::clone(&paru_queries);
+    mock.expect_execute()
+        .times(2)
+        .withf(is_paru_package_query)
+        .returning(move |_| {
+            if paru_queries_for_mock.fetch_add(1, Ordering::SeqCst) == 0 {
+                Ok(ExecResult::failure(
+                    "",
+                    "error: package 'paru' was not found",
+                    Some(1),
+                ))
+            } else {
+                Ok(ExecResult::success("paru 2.1.0-1\n"))
+            }
+        });
+    paru::expect_missing_paru_path(&mut mock, 1);
+    expect_healthy_paru(&mut mock, 1);
+
+    let ctx = make_package_context(PathBuf::from("/tmp"), None, Os::Linux, true, mock);
+    let paru_task = InstallParu::new().with_inventory_cache(cache.clone());
+    let native_task = InstallPackages::new(configured.clone()).with_inventory_cache(cache.clone());
+    let stability = package_stability_requirement_with_cache(configured, Some(cache.clone()));
+
+    // Missing `paru` populates both `paru_health` and `installed` in Assessment.
+    assert!(paru_task.needs_elevation(&ctx));
+    assert!(!native_task.needs_elevation(&ctx));
+    assert!(matches!(
+        stability.check(&ctx, crate::engine::RequirementStage::Ordering),
+        RequirementState::Unsatisfied { .. }
+    ));
+
+    // Invalidation clears both cached `paru` health and cached pacman inventory.
+    cache.invalidate();
+    assert!(!paru_task.needs_elevation(&ctx));
+    assert!(matches!(
+        stability.check(&ctx, crate::engine::RequirementStage::Ordering),
+        RequirementState::Satisfied(())
+    ));
 }

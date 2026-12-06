@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
 
-use crate::engine::graph::{DependencyEdges, ResolvedTaskGraph};
+use crate::engine::graph::ResolvedTaskGraph;
 use crate::engine::{Task, TaskId};
 use crate::infra::logging::OutputExt as _;
 use crate::infra::logging::{Logger, Output};
@@ -98,8 +98,7 @@ pub(crate) fn selected_task_ids(
         requested
     };
     if with_dependencies {
-        ResolvedTaskGraph::resolve(tasks)?
-            .extend_dependency_closure(&mut selected, DependencyEdges::All);
+        ResolvedTaskGraph::resolve(tasks)?.extend_dependency_closure(&mut selected);
     }
     selected.retain(|id| !excluded.contains(id));
     if selected.is_empty() && (!only.is_empty() || !skip.is_empty()) {

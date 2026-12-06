@@ -24,6 +24,7 @@ DEFAULT_QUOTES = (
     ("MSFT", "MSFT", "Microsoft", "$"),
     ("TSLA", "TSLA", "Tesla", "$"),
     ("GOOG", "GOOG", "Alphabet", "$"),
+    ("SPCX", "SPCX", "SpaceX", "$"),
     ("BTC-USD", "BTC", "Bitcoin", "$"),
 )
 QUOTES = DEFAULT_QUOTES

@@ -268,7 +268,7 @@ class StocksCacheTests(unittest.TestCase):
 
     def test_removing_and_reordering_symbols_updates_fresh_cache_without_fetching(self):
         self.write_cache(stale=False)
-        reordered = (stocks.QUOTES[3], stocks.QUOTES[0], stocks.QUOTES[2], stocks.QUOTES[1])
+        reordered = tuple(reversed(stocks.QUOTES))
         result = stocks.quotes(self.cache, self.fetch, configured=reordered)
         self.fetch.assert_not_called()
         self.assertEqual([q["symbol"] for q in result["quotes"]], [s[1] for s in reordered])
@@ -284,7 +284,8 @@ class StocksCacheTests(unittest.TestCase):
 
     def test_fallback_cache_filters_and_orders_for_configured_symbols(self):
         self.write_cache(stale=True)
-        subset = (stocks.QUOTES[3], stocks.QUOTES[0])
+        by_symbol = {spec[1]: spec for spec in stocks.QUOTES}
+        subset = (by_symbol["BTC"], by_symbol["MSFT"])
         unmatched = (("AAPL", "AAPL", "Apple", "$"),)
 
         # Lock contention returns only configured symbols in configured order.

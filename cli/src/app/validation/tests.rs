@@ -85,6 +85,32 @@ fn required_configuration_passes_only_when_all_files_are_present() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn required_configuration_propagates_filesystem_probe_errors() {
+    let fixture = tempfile::tempdir().unwrap();
+    let ctx = make_linux_context(fixture.path().into(), None);
+    let conf = fixture.path().join("conf");
+    std::fs::create_dir(&conf).unwrap();
+    for file in crate::app::config::REQUIRED_CONFIG_FILES {
+        std::fs::write(conf.join(file), "").unwrap();
+    }
+    let broken = conf.join(crate::app::config::REQUIRED_CONFIG_FILES[0]);
+    std::fs::remove_file(&broken).unwrap();
+    std::os::unix::fs::symlink(&broken, &broken).unwrap();
+
+    let error = ValidateConfigFiles.run(&ctx).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("checking required config file"),
+        "expected filesystem probe error, got: {message}"
+    );
+    assert!(
+        !message.contains("required config file(s) missing"),
+        "probe error must not degrade into missing config: {message}"
+    );
+}
+
 #[test]
 fn display_diagnostics_formats_severity_and_code() {
     use crate::infra::config::DiagnosticCode;

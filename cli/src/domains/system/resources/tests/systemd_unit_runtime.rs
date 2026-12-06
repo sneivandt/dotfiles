@@ -437,21 +437,51 @@ fn disabling_a_static_unit_converges_after_stopping_it() {
 
 #[test]
 fn current_state_unknown_for_ambiguous_or_failed_static_probes() {
-    for (scope, enabled, stdout, stderr) in [
-        (UnitScope::User, true, "", "Failed to connect to bus"),
-        (UnitScope::System, false, "static\n", "probe failed"),
+    for (scope, enabled, stdout, stderr, code) in [
+        (
+            UnitScope::User,
+            true,
+            "",
+            "Failed to connect to bus",
+            Some(1),
+        ),
+        (
+            UnitScope::System,
+            false,
+            "static\n",
+            "probe failed",
+            Some(1),
+        ),
+        // Signal termination must never degrade into Missing or Correct.
+        (UnitScope::User, true, "disabled\n", "", None),
+        (UnitScope::User, false, "disabled\n", "", None),
+        (UnitScope::System, false, "not-found\n", "", None),
+        // Unexpected exit codes and stderr-only state words must fail closed.
+        (UnitScope::User, true, "disabled\n", "", Some(2)),
+        (UnitScope::System, false, "not-found\n", "", Some(2)),
+        (
+            UnitScope::System,
+            false,
+            "",
+            "Unit dunst.service could not be found.",
+            Some(2),
+        ),
+        (UnitScope::User, true, "", "disabled\n", Some(1)),
     ] {
         let resource = queried_unit(
             "dunst.service",
             scope,
             enabled,
-            ExecResult::failure(stdout, stderr, Some(1)),
+            ExecResult::failure(stdout, stderr, code),
             None,
         );
-        assert!(matches!(
-            resource.current_state().unwrap(),
-            ResourceState::Unknown { .. }
-        ));
+        assert!(
+            matches!(
+                resource.current_state().unwrap(),
+                ResourceState::Unknown { .. }
+            ),
+            "expected Unknown for enabled={enabled} code={code:?} stdout={stdout:?} stderr={stderr:?}"
+        );
     }
 }
 

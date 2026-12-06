@@ -347,6 +347,94 @@ sys.exit(7)
     }
 }
 
+function Test-DanglingSymlinkAndApiError {
+    Write-TestStage "Testing dangling symlink rejection and release API error diagnostics"
+    $fixture = [System.IO.Path]::GetFullPath(
+        (Join-Path (Get-RepoRoot) ".wrapper-dangling-$([guid]::NewGuid())"))
+    $isWindowsPlatform = ($IsWindows -or ($null -eq $IsWindows -and $env:OS -eq 'Windows_NT'))
+    $binaryName = if ($isWindowsPlatform) { 'dotfiles.exe' } else { 'dotfiles' }
+    $savedEnvironment = @{}
+    foreach ($name in @('DOTFILES_ROOT', 'DOTFILES_WRAPPER', 'DOTFILES_RELEASE_REPO')) {
+        $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
+    }
+    try {
+        $binDir = Join-Path $fixture 'bin'
+        [void][System.IO.Directory]::CreateDirectory($binDir)
+        $wrapper = Join-Path $fixture 'dotfiles.ps1'
+        Copy-Item -LiteralPath (Get-WrapperPath) -Destination $wrapper
+        $env:DOTFILES_RELEASE_REPO = 'fixture/releases'
+
+        # Verify Resolve-ReleaseTag forwards HTTP/network exception messages to stderr.
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($wrapper, [ref]$tokens, [ref]$errors)
+        if ($errors.Count -ne 0) { throw "Wrapper parse failed: $errors" }
+        $resolveFn = $ast.Find({ param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq 'Resolve-ReleaseTag'
+        }, $true)
+        if (-not $resolveFn) { throw 'Resolve-ReleaseTag function missing from dotfiles.ps1' }
+        $stderrFile = Join-Path $fixture 'api-stderr.txt'
+        $probeScript = @"
+function Invoke-GitHubRequest { param([string]`$Uri, [hashtable]`$Headers) throw [System.InvalidOperationException]::new('HTTP 403 rate limit exceeded') }
+$($resolveFn.Extent.Text)
+`$tag = Resolve-ReleaseTag -Repo 'fixture/releases'
+if (`$null -ne `$tag) { throw "Expected null tag, got `$tag" }
+"@
+        $nativeShell = (Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)
+        if (-not $nativeShell) {
+            $nativeShell = (Get-Command powershell -CommandType Application | Select-Object -First 1)
+        }
+        & $nativeShell.Source -NoProfile -Command $probeScript 2> $stderrFile
+        if ($LASTEXITCODE -ne 0) { throw "Resolve-ReleaseTag diagnostic probe failed (exit $LASTEXITCODE)" }
+        $apiStderr = Get-Content -LiteralPath $stderrFile -Raw
+        if ($apiStderr -notmatch '403 rate limit exceeded') {
+            throw "Resolve-ReleaseTag did not forward API error details to stderr: '$apiStderr'"
+        }
+
+        # Verify a dangling symlink at the cache binary path is rejected without downloading.
+        $binary = Join-Path $binDir $binaryName
+        $createdSymlink = $false
+        try {
+            New-Item -ItemType SymbolicLink -Path $binary -Target (Join-Path $fixture 'missing-target') | Out-Null
+            $createdSymlink = $true
+        } catch [System.UnauthorizedAccessException] {
+            Write-Information "Skipping symlink creation on unprivileged Windows host" -InformationAction Continue
+        }
+        if ($createdSymlink) {
+            $downloadMarker = Join-Path $fixture 'download-called'
+            Set-Item Function:Invoke-WebRequest -Value {
+                Set-Content -LiteralPath $downloadMarker -Value 'called'
+                throw 'unexpected download'
+            }.GetNewClosure()
+            $rejected = $false
+            try {
+                & $wrapper --version | Out-Null
+            } catch {
+                if ($_ -notmatch 'not a regular file') { throw }
+                $rejected = $true
+            } finally {
+                Remove-Item Function:Invoke-WebRequest -ErrorAction SilentlyContinue
+            }
+            if (-not $rejected) { throw 'Wrapper accepted a dangling cache symlink' }
+            if (Test-Path -LiteralPath $downloadMarker) {
+                throw 'Wrapper attempted to download over a dangling cache symlink'
+            }
+        }
+
+        Write-TestPass "Dangling symlink rejection and release API diagnostics verified"
+        return $true
+    } catch {
+        Write-TestFail "Dangling symlink / API diagnostic test failed: $_"
+        return $false
+    } finally {
+        foreach ($name in $savedEnvironment.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name])
+        }
+        Remove-Item -LiteralPath $fixture -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Test-NativeExitCode {
     Write-TestStage 'Testing native arguments and exit codes with caller preferences'
     $fixture = Join-Path (Get-RepoRoot) ".wrapper-native-exit-$([guid]::NewGuid())"

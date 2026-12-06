@@ -28,6 +28,7 @@ function Invoke-TestSuite {
     $results += Test-CliStartupCompletionEnv
     $results += Test-UpdateRecovery
     $results += Test-ErrorHandling
+    $results += Test-DanglingSymlinkAndApiError
     $results += Test-IsolatedWrapperPath
     $results += Test-NativeExitCode
     $results += Test-CargoArtifactPath

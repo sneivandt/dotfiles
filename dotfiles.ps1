@@ -227,6 +227,10 @@ function Resolve-ReleaseTag
     }
     catch
     {
+        if ($_.Exception -and -not [string]::IsNullOrWhiteSpace($_.Exception.Message))
+        {
+            [Console]::Error.WriteLine($_.Exception.Message)
+        }
         return $null
     }
 }
@@ -249,7 +253,7 @@ function Get-ChecksumForAsset
         }
 
         $name = $fields[1].TrimStart('*')
-        if ($name -eq $AssetName)
+        if ($name -ceq $AssetName)
         {
             return $fields[0].Trim().ToLower()
         }
@@ -358,15 +362,65 @@ function Resolve-ReleaseRepo
     return $repo
 }
 
-function Test-UsableCache
+function Test-CacheEntryPresent([string]$Path)
 {
-    if (-not (Test-Path -LiteralPath $Binary -PathType Leaf) -or
-        (Get-Item -Force -LiteralPath $Binary).Length -eq 0) { return $false }
+    return ($null -ne (Get-Item -Force -LiteralPath $Path -ErrorAction SilentlyContinue))
+}
+
+function Test-RegularCacheFile([string]$Path)
+{
     if ($IsLinux -or $IsMacOS) {
-        & test -x $Binary
+        & test -f $Path
         return ($LASTEXITCODE -eq 0)
     }
+    $item = Get-Item -Force -LiteralPath $Path -ErrorAction SilentlyContinue
+    if ($null -eq $item -or $item.PSIsContainer) { return $false }
+    if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+        if ($item.PSObject.Methods['ResolveLinkTarget']) {
+            try {
+                $target = $item.ResolveLinkTarget($true)
+                return ($null -ne $target -and $target.Exists -and -not ($target -is [System.IO.DirectoryInfo]))
+            } catch {
+                return $false
+            }
+        }
+        try {
+            $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+            $stream.Dispose()
+            return $true
+        } catch {
+            return $false
+        }
+    }
     return $true
+}
+
+function Test-UsableCache
+{
+    if ($IsLinux -or $IsMacOS) {
+        & test -f $Binary -a -x $Binary -a -s $Binary
+        return ($LASTEXITCODE -eq 0)
+    }
+    if (-not (Test-RegularCacheFile $Binary)) { return $false }
+    $item = Get-Item -Force -LiteralPath $Binary -ErrorAction SilentlyContinue
+    if ($null -eq $item) { return $false }
+    if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+        if ($item.PSObject.Methods['ResolveLinkTarget']) {
+            try {
+                $target = $item.ResolveLinkTarget($true)
+                return ($null -ne $target -and $target.Exists -and $target.Length -gt 0)
+            } catch {
+                return $false
+            }
+        }
+        try {
+            $stream = [System.IO.File]::Open($Binary, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+            try { return ($stream.Length -gt 0) } finally { $stream.Dispose() }
+        } catch {
+            return $false
+        }
+    }
+    return ($item.Length -gt 0)
 }
 
 function Get-Binary
@@ -450,7 +504,7 @@ function Get-Binary
                 exit 1
             }
             $actual = (Get-FileHash -LiteralPath $stagedBinary -Algorithm SHA256).Hash.ToLower()
-            if ($expected -ne $actual)
+            if ($expected -cne $actual)
             {
                 Write-Error "Checksum verification failed!"
                 exit 1
@@ -492,7 +546,7 @@ function Get-Binary
                 $publishLock = [IO.File]::Open($statePath, 'OpenOrCreate', 'ReadWrite', 'None')
                 try {
                     if ($publishLock.Length -ne 0) { throw 'CLI update recovery is pending; retry.' }
-                    if ((Test-Path -LiteralPath $Binary) -and -not (Test-Path -LiteralPath $Binary -PathType Leaf)) {
+                    if ((Test-CacheEntryPresent $Binary) -and -not (Test-RegularCacheFile $Binary)) {
                         throw "CLI cache path is not a regular file: $Binary"
                     }
                     if ($repairCached) {
@@ -581,7 +635,7 @@ if ((Test-Path -LiteralPath $statePath -PathType Leaf) -and (Get-Item -Force -Li
     } finally {
         $state.Dispose()
     }
-} elseif (-not (Test-Path -LiteralPath $Binary) -and (Test-Path -LiteralPath $backup -PathType Leaf)) {
+} elseif (-not (Test-CacheEntryPresent $Binary) -and (Test-RegularCacheFile $backup)) {
     # Do not move the running image of a pre-journal updater.
     if (-not (Test-CliStartup $backup)) { throw "Previous CLI failed its startup check: $backup" }
     [Console]::Error.WriteLine("Using previous CLI; restore $backup to $Binary when no update is running.")
@@ -590,12 +644,12 @@ if ((Test-Path -LiteralPath $statePath -PathType Leaf) -and (Get-Item -Force -Li
 }
 
 # Bootstrap when no usable binary is cached.
-if ((Test-Path -LiteralPath $Binary) -and -not (Test-Path -LiteralPath $Binary -PathType Leaf))
+if ((Test-CacheEntryPresent $Binary) -and -not (Test-RegularCacheFile $Binary))
 {
     Write-Error "CLI cache path is not a regular file: $Binary"
     exit 1
 }
-$repairCached = Test-Path -LiteralPath $Binary -PathType Leaf
+$repairCached = Test-RegularCacheFile $Binary
 if (-not (Test-UsableCache))
 {
     Get-Binary

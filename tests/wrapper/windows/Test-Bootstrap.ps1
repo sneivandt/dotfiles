@@ -90,6 +90,7 @@ function Test-ChecksumVerification {
         foreach ($case in @(
             @{ Name = 'exact asset'; Content = "abc123  dotfiles-linux-x86_64`nbad999  dotfiles-windows-x86_64.exe.sig`ndef456  dotfiles-windows-x86_64.exe"; Expected = 'def456' },
             @{ Name = 'binary marker and CRLF'; Content = "invalid`r`n`tDEF456`t*dotfiles-windows-x86_64.exe`r`n"; Expected = 'def456' },
+            @{ Name = 'case mismatch rejected'; Content = 'def456  DOTFILES-WINDOWS-X86_64.EXE'; Expected = $null },
             @{ Name = 'only a suffix match'; Content = 'bad999  dotfiles-windows-x86_64.exe.sig'; Expected = $null },
             @{ Name = 'different platform'; Content = 'abc123  dotfiles-linux-x86_64'; Expected = $null },
             @{ Name = 'malformed lines'; Content = "single-field`n `n"; Expected = $null }

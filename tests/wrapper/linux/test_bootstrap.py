@@ -484,6 +484,92 @@ class WrapperBootstrapTests(unittest.TestCase):
             self.assertIn('header = "Authorization: Bearer fixture-tok"', stdin_lines)
             self.assertRegex(res.stderr, re.escape("403"))
 
+        with tempfile.TemporaryDirectory(prefix="wrapper-api-wget-") as tmp_str:
+            fixture = Path(tmp_str)
+            wrapper = copy_wrapper(fixture)
+            fake_bin = fixture / "fake-bin"
+            fake_bin.mkdir()
+            symlink_system_tools(fake_bin, _SYSTEM_TOOLS)
+            write_executable(
+                fake_bin / "wget",
+                "#!/bin/sh\n"
+                'printf \'%s\\n\' "$@" > "$DOTFILES_ROOT/argv"\n'
+                'cfg=""\n'
+                'for arg in "$@"; do\n'
+                '  case "$arg" in\n'
+                '    --config=*) cfg=${arg#--config=} ;;\n'
+                "  esac\n"
+                "done\n"
+                'if [ -n "$cfg" ]; then\n'
+                '  printf \'%s\\n\' "$cfg" > "$DOTFILES_ROOT/cfg-path"\n'
+                '  cat "$cfg" > "$DOTFILES_ROOT/cfg-content"\n'
+                '  stat -c "%a" "$cfg" > "$DOTFILES_ROOT/cfg-mode"\n'
+                "fi\n"
+                'echo "wget: server returned error: HTTP/1.1 403 Forbidden" >&2\n'
+                "exit 8\n",
+            )
+            symlink_system_tools(fake_bin, ("stat",))
+            env = dict(
+                os.environ,
+                PATH=str(fake_bin),
+                DOTFILES_RELEASE_REPO="fixture/releases",
+                GH_TOKEN="fixture-tok",
+                GITHUB_TOKEN="",
+            )
+            res = run([str(wrapper), "--version"], cwd=fixture, env=env)
+            self.assertNotEqual(res.returncode, 0)
+            argv_lines = (fixture / "argv").read_text(encoding="utf-8").splitlines()
+            self.assertIn("--header=Accept: application/vnd.github+json", argv_lines)
+            self.assertFalse(any("fixture-tok" in line for line in argv_lines))
+            cfg_lines = (fixture / "cfg-content").read_text(encoding="utf-8").splitlines()
+            self.assertIn("header = Authorization: Bearer fixture-tok", cfg_lines)
+            self.assertEqual((fixture / "cfg-mode").read_text(encoding="utf-8").strip(), "600")
+            cfg_path = Path((fixture / "cfg-path").read_text(encoding="utf-8").strip())
+            self.assertFalse(cfg_path.exists(), "Temporary wget auth config file was not removed")
+            self.assertRegex(res.stderr, re.escape("403"))
+
+    def test_wrapper_checksum_handles_crlf_uppercase_and_duplicate_entries(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="wrapper-checksum-norm-") as tmp_str:
+            fixture = Path(tmp_str).resolve()
+            wrapper = copy_wrapper(fixture)
+            fake_bin = fixture / "fake-bin"
+            write_executable(
+                fake_bin / "curl",
+                "#!/bin/sh\n"
+                "set -eu\n"
+                'out=""\n'
+                'url=""\n'
+                'while [ "$#" -gt 0 ]; do\n'
+                '  case "$1" in\n'
+                "    -o) shift; out=$1 ;;\n"
+                "    http*) url=$1 ;;\n"
+                "  esac\n"
+                "  shift\n"
+                "done\n"
+                'case "$url" in\n'
+                '  */releases/latest) printf \'{"tag_name":"v9.9.9"}\\n\' ;;\n'
+                "  */checksums.sha256)\n"
+                '    sum=$(sha256sum < "$(cat "$DOTFILES_ROOT/download-path")" | awk \'{print toupper($1)}\')\n'
+                '    printf \'%s  *dotfiles-linux-x86_64\\r\\n0000  dotfiles-linux-x86_64\\r\\n\' "$sum" > "$out"\n'
+                "    ;;\n"
+                "  */dotfiles-linux-x86_64)\n"
+                '    printf \'#!/bin/sh\\nprintf "dotfiles v9.9.9\\\\n"\\n\' > "$out"\n'
+                '    printf \'%s\\n\' "$out" > "$DOTFILES_ROOT/download-path"\n'
+                "    ;;\n"
+                "  *) exit 1 ;;\n"
+                "esac\n",
+            )
+            write_executable(fake_bin / "uname", '#!/bin/sh\nprintf "x86_64\\n"\n')
+            env = dict(
+                os.environ,
+                PATH=f"{fake_bin}:{os.environ.get('PATH', '')}",
+                DOTFILES_RELEASE_REPO="fixture/releases",
+                DOTFILES_SKIP_ATTESTATION="1",
+            )
+            res = run([str(wrapper), "--version"], cwd=fixture, env=env)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout.strip(), "dotfiles v9.9.9")
+
     def test_wrapper_rejects_dangling_symlink_without_downloading(self) -> None:
         with tempfile.TemporaryDirectory(prefix="wrapper-dangling-") as tmp_str:
             fixture = Path(tmp_str).resolve()

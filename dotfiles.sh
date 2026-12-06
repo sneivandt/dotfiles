@@ -158,13 +158,15 @@ download_file() {
 
 # Resolve the latest release tag from the GitHub API.
 # Prints the tag (e.g. "v0.2.0") on success, or an empty string on failure.
-resolve_release_tag() {
+resolve_release_tag() {(
   _api_url="https://api.github.com/repos/$REPO/releases/latest"
   _token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
   case "$_token" in
     *[!A-Za-z0-9_+/=.-]*) _token="" ;;
   esac
-  _rt_err=$(mktemp) || return 1
+  _rt_err=$(mktemp) || exit 1
+  _rt_cfg=""
+  trap 'rm -f "$_rt_err" ${_rt_cfg:+"$_rt_cfg"}' EXIT
   _rt_rc=0
   if command -v curl >/dev/null 2>&1; then
     if [ -n "$_token" ]; then
@@ -178,9 +180,12 @@ resolve_release_tag() {
     fi
   elif command -v wget >/dev/null 2>&1; then
     if [ -n "$_token" ]; then
-      _release_json=$(wget -qO- --connect-timeout="$CONNECT_TIMEOUT" --timeout="$TRANSFER_TIMEOUT" \
+      # Pass Authorization via a 0600 config file so the token does not appear in argv.
+      _rt_cfg=$(umask 077 && mktemp) || exit 1
+      printf 'header = Authorization: Bearer %s\n' "$_token" > "$_rt_cfg"
+      _release_json=$(wget -qO- --config="$_rt_cfg" \
+           --connect-timeout="$CONNECT_TIMEOUT" --timeout="$TRANSFER_TIMEOUT" \
            --header="Accept: application/vnd.github+json" \
-           --header="Authorization: Bearer $_token" \
            "$_api_url" 2>"$_rt_err") || _rt_rc=$?
     else
       _release_json=$(wget -qO- --connect-timeout="$CONNECT_TIMEOUT" --timeout="$TRANSFER_TIMEOUT" \
@@ -188,17 +193,14 @@ resolve_release_tag() {
            "$_api_url" 2>"$_rt_err") || _rt_rc=$?
     fi
   else
-    rm -f "$_rt_err"
-    return 1
+    exit 1
   fi
   if [ "$_rt_rc" -ne 0 ]; then
     if [ -s "$_rt_err" ]; then
       cat "$_rt_err" >&2
     fi
-    rm -f "$_rt_err"
-    return 1
+    exit 1
   fi
-  rm -f "$_rt_err"
   printf '%s\n' "$_release_json" | awk '
     match($0, /"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"/) {
       tag = substr($0, RSTART, RLENGTH)
@@ -208,7 +210,7 @@ resolve_release_tag() {
       exit
     }
   '
-}
+)}
 
 # Verify checksum in a subshell to scope the trap safely.
 _verify_checksum() {
@@ -223,12 +225,33 @@ _verify_checksum() {
     echo "ERROR: Failed to download checksum file." >&2
     return 1
   fi
-  expected=$(awk -v fname="$_vc_asset" '{ name=$2; sub(/^\*/, "", name); if (name == fname) print $1 }' "$tmpfile")
+  expected=$(awk -v fname="$_vc_asset" '
+    {
+      sub(/\r$/, "")
+      if (NF < 2) next
+      name = $2
+      sub(/^\*/, "", name)
+      if (name == fname) {
+        print tolower($1)
+        exit
+      }
+    }
+  ' "$tmpfile")
   if [ -z "$expected" ]; then
     echo "ERROR: Checksum not found in checksum file for $_vc_asset." >&2
     return 1
   fi
-  actual=$(sha256sum < "$_vc_binary" | awk '{print $1}')
+  case "$expected" in
+    *[!0-9a-f]*)
+      echo "ERROR: Invalid checksum format for $_vc_asset." >&2
+      return 1
+      ;;
+  esac
+  if [ "${#expected}" -ne 64 ]; then
+    echo "ERROR: Invalid checksum format for $_vc_asset." >&2
+    return 1
+  fi
+  actual=$(sha256sum < "$_vc_binary" | awk '{print tolower($1)}')
   if [ "$expected" != "$actual" ]; then
     echo "ERROR: Checksum verification failed!" >&2
     return 1

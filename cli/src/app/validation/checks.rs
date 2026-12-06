@@ -242,7 +242,10 @@ impl Task for ValidateConfigFiles {
         let mut errors = 0u32;
         for config_file in required {
             let path = conf.join(config_file);
-            if path.exists() {
+            if path
+                .try_exists()
+                .with_context(|| format!("checking required config file conf/{config_file}"))?
+            {
                 ctx.debug_fmt(|| format!("found conf/{config_file}"));
             } else {
                 ctx.log()
@@ -252,7 +255,10 @@ impl Task for ValidateConfigFiles {
         }
 
         let hooks_dir = root.join("hooks");
-        if hooks_dir.exists() {
+        if hooks_dir
+            .try_exists()
+            .with_context(|| format!("checking hooks directory {}", hooks_dir.display()))?
+        {
             ctx.log().debug("found hooks directory");
         } else {
             ctx.log().warn("hooks directory missing");

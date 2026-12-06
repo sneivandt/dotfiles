@@ -69,6 +69,7 @@
       "linux": [
         "test_wrapper_bootstrap_downloads_verified_binary_and_forwards_args",
         "test_wrapper_chmod_after_checksum",
+        "test_wrapper_checksum_handles_crlf_uppercase_and_duplicate_entries",
         "test_wrapper_failed_bootstrap_preserves_cached_binary",
         "test_wrapper_recovers_truncated_cli"
       ],
@@ -105,11 +106,13 @@
     "runtime_context_and_errors": {
       "linux": [
         "test_wrapper_preserves_runtime_context",
-        "test_wrapper_api_headers_and_error_diagnostics"
+        "test_wrapper_api_headers_and_error_diagnostics",
+        "test_wrapper_rejects_dangling_symlink_without_downloading"
       ],
       "windows": [
         "Test-IsolatedWrapperPath",
         "Test-ErrorHandling",
+        "Test-DanglingSymlinkAndApiError",
         "Test-NativeExitCode"
       ]
     }

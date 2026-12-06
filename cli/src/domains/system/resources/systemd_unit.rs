@@ -327,7 +327,17 @@ impl SystemdUnitResource {
 
     fn state_from_is_enabled(&self, result: &crate::infra::exec::ExecResult) -> ResourceState {
         let output = command_output(result);
-        if !self.enabled && result.stdout.trim() == "masked-runtime" {
+        if result.code.is_none() {
+            return ResourceState::Unknown {
+                reason: format!(
+                    "systemctl is-enabled {} failed ({}): {}",
+                    self.name,
+                    exit_status(result),
+                    output_if_present(&output)
+                ),
+            };
+        }
+        if !self.enabled && result.code == Some(1) && result.stdout.trim() == "masked-runtime" {
             return ResourceState::Unknown {
                 reason: "a temporary mask hides persistent enablement; retry after the mask expires or is lifted"
                     .into(),
@@ -386,12 +396,13 @@ impl SystemdUnitResource {
             };
         }
 
-        let disabled = output.lines().map(str::trim).any(|state| {
-            matches!(
-                state,
-                "disabled" | "linked" | "linked-runtime" | "masked" | "masked-runtime"
-            )
-        });
+        let disabled = result.code == Some(1)
+            && result.stdout.lines().map(str::trim).any(|state| {
+                matches!(
+                    state,
+                    "disabled" | "linked" | "linked-runtime" | "masked" | "masked-runtime"
+                )
+            });
         if disabled {
             return if self.enabled {
                 ResourceState::Missing
@@ -400,8 +411,7 @@ impl SystemdUnitResource {
             };
         }
 
-        if !self.enabled && (output.contains("not-found") || output.contains("could not be found"))
-        {
+        if !self.enabled && is_not_found_result(result) {
             return ResourceState::Correct;
         }
 
@@ -528,6 +538,16 @@ fn command_output(result: &crate::infra::exec::ExecResult) -> String {
         (true, false) => stderr.to_string(),
         (false, false) => format!("{stdout}; {stderr}"),
     }
+}
+
+fn is_not_found_result(result: &crate::infra::exec::ExecResult) -> bool {
+    matches!(result.code, Some(1 | 4))
+        && (result
+            .stdout
+            .lines()
+            .map(str::trim)
+            .any(|line| line == "not-found")
+            || command_output(result).contains("could not be found"))
 }
 
 fn exit_status(result: &crate::infra::exec::ExecResult) -> String {
@@ -677,9 +697,7 @@ impl IntrinsicState for SystemdUnitResource {
         if !self.manager_available
             || !matches!(enablement, ResourceState::Correct)
             || (self.enabled && !self.start)
-            || (!self.enabled
-                && (command_output(&result).contains("not-found")
-                    || command_output(&result).contains("could not be found")))
+            || (!self.enabled && is_not_found_result(&result))
         {
             return Ok(enablement);
         }

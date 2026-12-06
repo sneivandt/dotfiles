@@ -231,9 +231,9 @@ Output fields in human mode (with equivalent keys in `--format json`) are:
 | `Declaration` | Owning `conf/symlinks.toml` or `conf/system-files.toml` path and `[section]` |
 | `Source` | Tracked source file or directory |
 | `Target` | Declared home link or `/etc` destination |
-| `Strategy` | Merge strategy for `/etc` system files (`toml`, `ini`, `pam`, or `create-only`) |
-| `Permissions` | Matching `conf/chmod.toml` mode for home paths, when declared |
 | `Resolved target` / `Target blocked` | Verified target path for active home links, or why target resolution is blocked |
+| `Merge strategy` | Merge strategy for `/etc` system files (`toml`, `json`, `ini`, `pam`, or `create-only`) |
+| `Permissions` | Matching `conf/chmod.toml` mode for home paths, when declared |
 | `Update` | Planned update action, or `blocked (...)` when custom `XDG_CONFIG_HOME` blocks installation |
 | `Remove` | Planned removal action (`replace link with an independent copy`, `leave target as it is`, `not removed by dotfiles remove`, or `blocked (...)`) |
 

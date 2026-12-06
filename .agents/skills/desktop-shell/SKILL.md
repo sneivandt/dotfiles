@@ -1,7 +1,7 @@
 ---
 name: desktop-shell
 description: >
-  Use for the Quickshell QML/JavaScript UI and Python helper under
+  Use for the Quickshell QML/JavaScript UI and Python helpers under
   symlinks/config/quickshell/: bars, menus/popups, media controls, tray,
   workspace layout, shared state, idle polling, and network actions. Not for
   Rust CLI output, shell bootstrap, or Hyprland/session configuration (use
@@ -19,7 +19,7 @@ and user documentation in [Arch desktop](../../../docs/content/guides/arch-deskt
 
 - Reuse shared state objects in `shell.qml` rather than spawning per-screen or
   per-popup pollers. Keep expensive detail queries on-demand (e.g., Wi-Fi details
-  only while `NetworkMenu` is open, market data only while `MarketMenu` is open)
+  only while `NetworkMenu` is open, market data only while `StocksMenu` is open)
   and guard lifecycle behavior in `tests/desktop/quickshell/qml/tst_ServiceLifecycle.qml`.
 - Keep media controls tracking the actively playing player (`MediaPlayer.js`),
   not the first registered player.

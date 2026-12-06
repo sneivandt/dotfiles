@@ -26,10 +26,11 @@ description: >
   [preflight.rs](../../../cli/src/app/config/preflight.rs).
 - Use `config_section!`, `SectionLoader`, and
   [`merge::OverlayEntry`](../../../cli/src/app/config/merge.rs) rather than
-  hand-written merges: active overlay entries replace matching base identities
-  (preserving base order, except system files where replacements keep their
-  original position) and stamp source `origin`. Use `collect_views` when both
-  active and unfiltered validation views are needed.
+  hand-written merges: active overlay entries remove matching base identities
+  and append at the end (keeping unmatched base order, except system files
+  where replacements stay in their original base position) and stamp source
+  `origin`. Use `collect_views` when both active and unfiltered validation
+  views are needed.
 
 ## Profile resolution
 
@@ -50,10 +51,13 @@ description: >
   aggregated by `Config::validate`. Keep them read-only, deterministic, and
   focused on schema/data integrity (never run external tools or mutate host
   state).
-- `Validator` helpers (`check`, `check_with_hint`, `require_non_empty`,
-  `require_relative_path`, `require_within_root`) take an **invalid** predicate
-  (`true` records a diagnostic). `reject_conflicts` checks key/name collisions
-  only; validate individual items before deduplicating.
+- [`validation.rs`](../../../cli/src/infra/config/validation.rs) helpers
+  (`Validator::warn_if`, `check`, `check_error`) take an **invalid** predicate
+  (`true` records a diagnostic). `Validator::check_conflicts` reports
+  conflicting desired values for the same target identity (identical duplicates
+  are harmless), and `app/config/error.rs::reject_conflicts` turns those
+  conflicts into a fatal load error; validate individual items before
+  deduplicating.
 - Validate unfiltered cross-platform views (including inactive categories and
   both base and overlay sources) so disabled profiles cannot hide broken data.
 - Keep real `conf/*.toml` and `symlinks/` aligned with

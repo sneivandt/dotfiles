@@ -5,7 +5,9 @@ description: >
   cli/src/engine/ and cli/src/domains/: Task/Resource/RemovableResource/Operation
   contracts, Requirement probes, resource-task adapters, dependencies,
   AccessClaim exclusion, RuntimePolicy, reload boundaries, ProcessMode, or
-  parallelism.
+  parallelism. Not for TOML config/validation (use toml-configuration),
+  subprocess error policy (use error-handling-patterns), console/log rendering
+  (use logging-patterns), or data-only changes owned by a domain skill.
 ---
 
 # Engine Orchestration and Resources

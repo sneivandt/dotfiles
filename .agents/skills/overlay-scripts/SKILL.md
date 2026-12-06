@@ -28,10 +28,12 @@ implementation lives in [resolution.rs](../../../cli/src/domains/overlay/resolut
 
 - Script paths are overlay-relative: reject absolute paths and `..`, and
   preserve canonical containment checks against symlink escapes.
-- Scripts implement apply, `--check`, `--dryrun`, and `--remove`. `--check`
-  exits `0` (correct), `1` (apply needed), or other non-zero (error); every
-  mode propagates failures. Shell scripts use POSIX `sh`; PowerShell runs
-  non-interactively.
+- Scripts implement apply, `--check`, `--dryrun`, and `--remove` (plus
+  optional `check_remove = true` / `--check-remove` for scripts that can leave
+  partial state behind). `--check` exits `0` (correct), `1` (apply needed), or
+  other non-zero (error); `--check-remove` exits `0` (cleanup needed) or `1`
+  (absent); every mode propagates failures. Shell scripts use POSIX `sh`;
+  PowerShell runs non-interactively.
 - Dry-run is cooperative: `--check` and `--dryrun` execute overlay code and
   cannot sandbox a misbehaving script.
 - Build one `OverlayScriptTask` per active entry from the immutable startup

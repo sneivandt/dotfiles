@@ -142,7 +142,7 @@ Dotfiles resolves the overlay path in this order:
 Relative paths resolve from your **current working directory**, and the target
 must be an existing directory. Passing `--overlay` to `update`, `remove`, or
 `check` persists its absolute path once configuration loads (`update --only
-repository` saves it at startup without loading TOML). `DOTFILES_OVERLAY`,
+repo` saves it at startup without loading TOML). `DOTFILES_OVERLAY`,
 `list`, and `explain` affect only the current invocation.
 
 <details>

@@ -108,20 +108,22 @@ fn checked_join(base: &Path, path: &Path) -> Result<Option<PathBuf>> {
     }
     let mut route = std::path::absolute(".")?;
     for part in parts {
-        if part == Component::ParentDir {
-            let metadata = route
-                .symlink_metadata()
-                .with_context(|| format!("inspect parent traversal at {}", route.display()))?;
-            if !metadata.is_dir() {
-                return Ok(None);
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                let metadata = route
+                    .symlink_metadata()
+                    .with_context(|| format!("inspect parent traversal at {}", route.display()))?;
+                if !metadata.is_dir() {
+                    return Ok(None);
+                }
+                #[cfg(windows)]
+                if is_windows_reparse_point(&metadata) {
+                    return Ok(None);
+                }
+                route.pop();
             }
-            #[cfg(windows)]
-            if is_windows_reparse_point(&metadata) {
-                return Ok(None);
-            }
-            route.pop();
-        } else {
-            route.push(part);
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => route.push(part),
         }
     }
     Ok(Some(route))

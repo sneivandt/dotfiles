@@ -45,6 +45,13 @@ pub(super) struct OutputPipe<R> {
     stop: AtomicFlag,
 }
 
+fn check_poll(result: rustix::io::Result<usize>) -> io::Result<()> {
+    match result {
+        Ok(_) | Err(rustix::io::Errno::INTR) => Ok(()),
+        Err(error) => Err(io::Error::from(error)),
+    }
+}
+
 impl<R: Read + AsFd> Read for OutputPipe<R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let pipe = self
@@ -57,8 +64,12 @@ impl<R: Read + AsFd> Read for OutputPipe<R> {
         });
         while !self.stop.get() {
             match pipe.read(buffer) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    poll(&mut [PollFd::new(pipe, PollFlags::IN)], Some(&timeout))?;
+                    check_poll(poll(
+                        &mut [PollFd::new(pipe, PollFlags::IN)],
+                        Some(&timeout),
+                    ))?;
                 }
                 result => return result,
             }
@@ -119,6 +130,49 @@ mod tests {
         assert_eq!(
             pipe.read(&mut [0]).unwrap_err().kind(),
             io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
+    fn interrupted_reads_and_polls_retry_without_failing() {
+        struct InterruptedOnce {
+            stream: UnixStream,
+            interrupted: bool,
+        }
+
+        impl AsFd for InterruptedOnce {
+            fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+                self.stream.as_fd()
+            }
+        }
+
+        impl Read for InterruptedOnce {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                if !self.interrupted {
+                    self.interrupted = true;
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+                self.stream.read(buffer)
+            }
+        }
+
+        let (mut writer, reader) = UnixStream::pair().unwrap();
+        writer.write_all(b"x").unwrap();
+        let shutdown = ReaderShutdown::default();
+        let mut pipe = shutdown.reader(InterruptedOnce {
+            stream: reader,
+            interrupted: false,
+        });
+        let mut buf = [0; 1];
+        assert_eq!(pipe.read(&mut buf).unwrap(), 1);
+        assert_eq!(&buf, b"x");
+
+        assert!(check_poll(Err(rustix::io::Errno::INTR)).is_ok());
+        assert_eq!(
+            check_poll(Err(rustix::io::Errno::BADF))
+                .unwrap_err()
+                .raw_os_error(),
+            Some(rustix::io::Errno::BADF.raw_os_error())
         );
     }
 }

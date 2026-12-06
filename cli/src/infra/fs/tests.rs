@@ -24,8 +24,14 @@ fn ownership_only_cancels_parent_steps_through_known_plain_directories() {
     let target = root.join("link");
     assert!(link_points_to_source(&target, Path::new("plain/../item"), &source).unwrap());
     assert!(link_points_to_source(&plain.join("link"), Path::new("../item"), &source).unwrap());
+    assert!(link_points_to_source(&plain.join("link"), Path::new("./../item"), &source).unwrap());
     assert!(!link_points_to_source(&target, Path::new("alias/../item"), &source).unwrap());
+    assert!(!link_points_to_source(&alias.join("link"), Path::new("../item"), &source).unwrap());
+    assert!(!link_points_to_source(&alias.join("link"), Path::new("./../item"), &source).unwrap());
     assert!(link_points_to_source(&target, Path::new("missing/../item"), &source).is_err());
+    assert!(
+        link_points_to_source(&root.join("missing/link"), Path::new("./../item"), &source).is_err()
+    );
     assert_eq!(std::fs::read(&source).unwrap(), b"preserve");
     assert_eq!(std::fs::read_link(&alias).unwrap(), original_alias);
     assert!(!target.try_exists().unwrap());

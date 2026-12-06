@@ -497,7 +497,7 @@ class WrapperBootstrapTests(unittest.TestCase):
                 'cfg=""\n'
                 'for arg in "$@"; do\n'
                 '  case "$arg" in\n'
-                '    --config=*) cfg=${arg#--config=} ;;\n'
+                "    --config=*) cfg=${arg#--config=} ;;\n"
                 "  esac\n"
                 "done\n"
                 'if [ -n "$cfg" ]; then\n'

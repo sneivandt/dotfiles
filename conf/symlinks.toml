@@ -124,8 +124,8 @@ symlinks = [
   "config/shell/code-insiders.sh",
   "config/shell/profile-desktop.sh",
   "local/bin/code-insiders",
-  "local/share/applications/code-insiders-url-handler.desktop",
-  "local/share/applications/code-insiders.desktop",
+  "local/share/applications/com.microsoft.VSCodeInsiders.desktop",
+  "local/share/applications/com.microsoft.VSCodeInsiders.UrlHandler.desktop",
   "local/share/applications/GitHub Copilot.desktop",
 ]
 

@@ -6,7 +6,7 @@ Exec=code-insiders --password-store=gnome-libsecret %F
 Icon=vscode-insiders
 Type=Application
 StartupNotify=false
-StartupWMClass=Code - Insiders
+StartupWMClass=com.microsoft.VSCodeInsiders
 Categories=TextEditor;Development;IDE;
 MimeType=text/plain;text/markdown;application/x-code-insiders-workspace;
 Actions=new-empty-window;

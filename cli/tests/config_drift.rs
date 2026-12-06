@@ -276,7 +276,10 @@ fn vscode_remote_settings_cover_stable_and_insiders_servers() {
 fn vscode_insiders_desktop_launchers_use_gnome_libsecret() {
     let applications = repo_root().join("symlinks/local/share/applications");
 
-    for file in ["code-insiders.desktop", "code-insiders-url-handler.desktop"] {
+    for file in [
+        "com.microsoft.VSCodeInsiders.desktop",
+        "com.microsoft.VSCodeInsiders.UrlHandler.desktop",
+    ] {
         let content =
             std::fs::read_to_string(applications.join(file)).expect("read VS Code launcher");
         let commands: Vec<&str> = content
@@ -293,6 +296,25 @@ fn vscode_insiders_desktop_launchers_use_gnome_libsecret() {
                 "{file} Exec entry does not select gnome-libsecret: {command}"
             );
         }
+    }
+}
+
+#[test]
+fn mimeapps_list_uses_semicolon_terminated_entries() {
+    let mimeapps = std::fs::read_to_string(repo_root().join("symlinks/config/mimeapps.list"))
+        .expect("read mimeapps.list");
+    let assignments: Vec<&str> = mimeapps
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with('['))
+        .collect();
+
+    assert!(!assignments.is_empty(), "mimeapps.list has no assignments");
+    for line in assignments {
+        assert!(
+            line.ends_with(';'),
+            "mimeapps.list entry must end with ';': {line}"
+        );
     }
 }
 

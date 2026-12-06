@@ -2,22 +2,12 @@
 # shellcheck disable=SC2034
 # Maintained here; dotfiles update generates ignored version.sh release pins.
 pkgname=apm-dotfiles
-pkgrel=2
+pkgrel=3
 pkgdesc='Agent Package Manager for AI coding agents'
 arch=('x86_64' 'aarch64')
 url='https://github.com/microsoft/apm'
 license=('MIT')
-depends=(
-  'bzip2'
-  'glibc'
-  'libffi'
-  'openssl'
-  'readline'
-  'sqlite'
-  'util-linux-libs'
-  'xz'
-  'zlib'
-)
+depends=('glibc' 'zlib')
 optdepends=('git: Git-based agent packages' 'github-cli: GitHub authentication')
 conflicts=('apm' 'apm-bin')
 options=('!strip' '!debug')

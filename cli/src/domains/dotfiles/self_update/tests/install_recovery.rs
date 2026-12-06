@@ -416,6 +416,64 @@ fn download_and_install_restores_on_smoke_test_failure() {
         !cache_path(dir.path()).exists(),
         "cache should not be written after a failed update"
     );
+    assert_eq!(
+        fs::metadata(journal_path(&bin)).unwrap().len(),
+        0,
+        "update journal must be cleared after rollback so future updates are not wedged"
+    );
+    assert!(
+        !old_binary_path(dir.path()).exists(),
+        "backup binary should be restored rather than left behind after rollback"
+    );
+
+    // Verify a subsequent update succeeds cleanly after rollback cleared the journal.
+    let good_binary = b"dotfiles v1.0.1\n";
+    let good_hash = super::super::super::hex_encode(&Sha256::digest(good_binary));
+    let good_checksums = format!("{good_hash}  {}\n", asset_name());
+    let retry_client = MockHttpClient::new(vec![
+        Ok(good_checksums.into_bytes()),
+        Ok(good_binary.to_vec()),
+    ]);
+    install_release(
+        dir.path(),
+        "v1.0.1",
+        &retry_client,
+        &StubGh { verified: true },
+        Policy::Required,
+        |path| Ok(fs::read_to_string(path)?),
+    )
+    .unwrap();
+    assert_eq!(fs::read(&bin).unwrap(), good_binary);
+}
+
+#[test]
+fn install_release_rejects_multi_line_version_output() {
+    let dir = tempfile::tempdir_in(".").unwrap();
+    let bin = binary_path(dir.path());
+    fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    let original = b"old-binary";
+    fs::write(&bin, original).unwrap();
+
+    let extra_lines = b"dotfiles v1.0.0\nextra unexpected line\n";
+    let hash = super::super::super::hex_encode(&Sha256::digest(extra_lines));
+    let checksums = format!("{hash}  {}\n", asset_name());
+    let client = MockHttpClient::new(vec![Ok(checksums.into_bytes()), Ok(extra_lines.to_vec())]);
+
+    let error = install_release(
+        dir.path(),
+        "v1.0.0",
+        &client,
+        &StubGh { verified: true },
+        Policy::Required,
+        |path| Ok(fs::read_to_string(path)?),
+    )
+    .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("did not report the expected release"),
+        "expected version mismatch error, got: {error:#}"
+    );
+    assert_eq!(fs::read(&bin).unwrap(), original);
+    assert!(!journal_path(&bin).exists());
 }
 
 fn journal_path(bin: &Path) -> PathBuf {

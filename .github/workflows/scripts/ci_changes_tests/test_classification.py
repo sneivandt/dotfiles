@@ -33,14 +33,17 @@ class ClassificationTests(unittest.TestCase):
             ("tests/desktop/quickshell/test_desktop_session.py", {"desktop_qml", "lint"}),
             ("docs/content/development/testing.md", {"docs_site", "docs_contracts"}),
             ("docs/.vitepress/config.mts", {"docs_site"}),
-            ("docs/package-lock.json", {"docs_site"}),
+            ("docs/package-lock.json", {"docs_site", "lint"}),
             ("docs/.vitepress/theme/style.css", {"docs_site"}),
-            (".github/workflows/pages.yml", {"docs_site"}),
+            (".github/workflows/pages.yml", {"docs_site", "lint"}),
             (".agents/skills/ci-cd-patterns/SKILL.md", set()),
+            (".agents/skills/skill-maintenance/scripts/check_skills.py", {"lint"}),
             ("cli/README.md", set()),
             ("symlinks/vim/README.md", set()),
             (".github/dependabot.yml", {"lint"}),
+            (".github/workflows/dependency-security.yml", {"audit", "deny", "lint"}),
             (".vscode/settings.json", {"lint"}),
+            (".codex/config.toml", {"lint"}),
             ("LICENSE", set()),
             (
                 "cli/src/main.rs",
@@ -186,6 +189,7 @@ class ClassificationTests(unittest.TestCase):
                 config | desktop_scripts | {"app_tests", "lint"},
             ),
             ("symlinks/config/powershell/Module.psd1", config | {"lint", "prompt"}),
+            ("symlinks/config/powershell/complete-script.ps1", config | {"app_tests", "lint"}),
             ("symlinks/config/wgetrc", config | {"app_tests"}),
             ("symlinks/config/user-dirs.dirs", config | {"app_tests"}),
             (
@@ -388,6 +392,7 @@ class ClassificationTests(unittest.TestCase):
     def test_full_ci_and_empty_diff(self):
         for path in (
             ".github/workflows/ci.yml",
+            ".gitattributes",
             SCRIPTS_PREFIX + "ci_metadata.py",
             SCRIPTS_PREFIX + "classify-ci-changes.py",
             "unknown-build-input",
@@ -398,6 +403,7 @@ class ClassificationTests(unittest.TestCase):
                     all(outputs[name] for name in POLICY["FLAGS"] if name != "run_release")
                 )
         self.assertFalse(classify([".github/workflows/ci.yml"])["run_release"])
+        self.assertFalse(classify([".gitattributes"])["run_release"])
         self.assertTrue(classify(["unknown-build-input"])["run_release"])
         self.assertFalse(classify([], full=True)["run_release"])
         self.assertEqual(
@@ -447,6 +453,14 @@ class ClassificationTests(unittest.TestCase):
             (["packages/example/example.install"], ["ShellCheck"], []),
             (["packages/powershell/package.install"], ["ShellCheck"], ["zsh"]),
             (["symlinks/config/powershell/Module.psd1"], ["PSScriptAnalyzer"], []),
+            (["symlinks/config/powershell/complete-script.ps1"], ["PSScriptAnalyzer"], ["zsh"]),
+            (
+                [".agents/skills/skill-maintenance/scripts/check_skills.py"],
+                ["Python (Ruff)"],
+                [],
+            ),
+            ([".github/workflows/pages.yml"], ["Structured files (JSON/TOML/YAML/XML)"], []),
+            ([".codex/config.toml"], ["Structured files (JSON/TOML/YAML/XML)"], []),
             (
                 ["symlinks/config/zsh/prompt.zsh", "symlinks/config/git/config"],
                 ["Zsh syntax"],

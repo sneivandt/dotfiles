@@ -252,6 +252,7 @@ fn failed_install_preserves_target_without_user_staging_and_can_be_retried() {
         let expected_target = crate::infra::fs::resolve_target_entry(&target).unwrap();
         let expected_fragment =
             dunce::canonicalize(root.path().join("system/fragment.toml")).unwrap();
+        let expected_target_root = root.path().to_path_buf();
         let expected_staging = staging.clone();
         executor
             .expect_execute()
@@ -273,6 +274,7 @@ fn failed_install_preserves_target_without_user_staging_and_can_be_retried() {
                 );
                 assert_eq!(spec.arguments()[7], expected_target.as_os_str());
                 assert_eq!(spec.arguments()[8], expected_fragment.as_os_str());
+                assert_eq!(spec.arguments()[9], expected_target_root.as_os_str());
                 assert_eq!(spec.arguments()[10], "toml");
                 assert_eq!(
                     spec.arguments()[11],
@@ -326,4 +328,33 @@ fn failed_install_preserves_target_without_user_staging_and_can_be_retried() {
     let content = fs::read_to_string(target).unwrap();
     assert!(content.contains("unmanaged = 'keep'"));
     assert!(content.contains("enabled = true"));
+}
+
+#[test]
+fn apply_rejects_unexpected_helper_stdout() {
+    let root = tempfile::tempdir_in(".").unwrap();
+    fs::create_dir(root.path().join("system")).unwrap();
+    fs::write(
+        root.path().join("system/fragment.toml"),
+        "[managed]\nenabled = true\n",
+    )
+    .unwrap();
+    let target = root.path().join("target.toml");
+    fs::write(&target, "unmanaged = 'keep'\n").unwrap();
+
+    let mut executor = MockExecutor::new();
+    executor
+        .expect_execute()
+        .once()
+        .returning(|_| Ok(ExecResult::success("unexpected-token\n")));
+    let resource = fixture_resource(
+        entry(root.path(), &target, "fragment.toml", MergeStrategy::Toml),
+        Arc::new(executor),
+    );
+
+    let error = resource.apply().unwrap_err();
+    assert!(
+        format!("{error:#}").contains("invalid system file installation response"),
+        "{error:#}"
+    );
 }

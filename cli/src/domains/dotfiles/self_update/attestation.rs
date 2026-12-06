@@ -403,6 +403,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn classify_result_handles_success_stdout_fallback_and_missing_exit_code() {
+        use crate::infra::exec::ExecResult;
+
+        assert_eq!(
+            classify_result(&ExecResult::success("verified\n")),
+            Verification::Verified
+        );
+        assert_eq!(
+            classify_result(&ExecResult::failure("stdout diagnostic\n", "  \n", Some(1))),
+            Verification::Unverified(
+                "gh attestation verify failed with exit 1: stdout diagnostic".to_string()
+            )
+        );
+        assert_eq!(
+            classify_result(&ExecResult::failure("", "stderr detail\n", None)),
+            Verification::Unverified(
+                "gh attestation verify failed with no exit code: stderr detail".to_string()
+            )
+        );
+        assert_eq!(
+            classify_result(&ExecResult::failure("   ", "   ", Some(2))),
+            Verification::Unverified("gh attestation verify failed with exit 2".to_string())
+        );
+        assert_eq!(
+            classify_result(&ExecResult::failure("", "", None)),
+            Verification::Unverified("gh attestation verify failed with no exit code".to_string())
+        );
+    }
+
     #[derive(Debug)]
     struct FlakyGh {
         attempts: AtomicUsize,

@@ -104,17 +104,7 @@ fn protected_targets_and_parents_remain_unknown_without_executor_calls_or_previe
             &ctx,
             [resource],
             &(),
-            |resource, ()| {
-                resource.current_state().map(|state| match state {
-                    ResourceState::Unknown { reason } => {
-                        ResourceState::Incorrect { current: reason }
-                    }
-                    unchanged @ (ResourceState::Missing
-                    | ResourceState::Correct
-                    | ResourceState::Incorrect { .. }
-                    | ResourceState::Invalid { .. }) => unchanged,
-                })
-            },
+            |resource, ()| resource.installation_state(),
             &ProcessOpts::strict("configure"),
         )
         .unwrap();
@@ -179,6 +169,30 @@ fn dry_run_preview_emits_unified_diff_for_readable_targets_and_skips_unreadable(
     // Already-converged target returns None.
     fs::write(&target, "[section]\nkeep = true\nmanaged = 2\n").unwrap();
     assert_eq!(resource.dry_run_preview(), None);
+
+    // Missing target emits an additive unified diff.
+    fs::remove_file(&target).unwrap();
+    let missing_preview = resource.dry_run_preview().unwrap();
+    assert!(
+        missing_preview.iter().any(|line| line == "+managed = 2"),
+        "{missing_preview:?}"
+    );
+
+    // Non-regular targets (directories or symlinks) skip diff preview.
+    fs::create_dir(&target).unwrap();
+    assert_eq!(resource.dry_run_preview(), None);
+    fs::remove_dir(&target).unwrap();
+
+    #[cfg(unix)]
+    if !rustix::process::geteuid().is_root() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        fs::write(&target, "[section]\nmanaged = 1\n").unwrap();
+        let original_mode = fs::metadata(&target).unwrap().permissions();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(resource.dry_run_preview(), None);
+        fs::set_permissions(&target, original_mode).unwrap();
+    }
 }
 
 #[test]

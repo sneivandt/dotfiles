@@ -124,6 +124,7 @@ FULL_CI_EXACT = frozenset(
         "tests/check.py",
         "tests/runner.py",
         SCRIPTS + "pre-push.py",
+        ".gitattributes",
     }
 )
 
@@ -159,7 +160,7 @@ NOOP_EXACT = frozenset(
     }
 )
 
-NOOP_PREFIXES = (SCRIPTS + "ci_changes_tests/", ".vscode/")
+NOOP_PREFIXES = (SCRIPTS + "ci_changes_tests/", ".vscode/", ".codex/")
 
 ALL_LINTER_CONFIG_FILES = frozenset().union(*LINTER_CONFIG_FILES.values())
 
@@ -252,6 +253,10 @@ DISPATCH_RULES: tuple[PathRule, ...] = (
     ),
     PathRule(exact=frozenset({"cli/deny.toml"}), flags=("deny",)),
     PathRule(
+        exact=frozenset({".github/workflows/dependency-security.yml"}),
+        flags=("audit", "deny"),
+    ),
+    PathRule(
         exact=frozenset({"cli/rustfmt.toml", "rustfmt.toml", ".rustfmt.toml"}),
         flags=("rust_fmt",),
     ),
@@ -318,6 +323,7 @@ SYMLINK_RULES: tuple[PathRule, ...] = (
                 "symlinks/config/uwsm/env-hyprland.d/session.sh",
                 "symlinks/config/tmux/tmux.conf",
                 "symlinks/config/readline/inputrc",
+                "symlinks/config/powershell/complete-script.ps1",
             }
         ),
         prefixes=(
@@ -330,7 +336,13 @@ SYMLINK_RULES: tuple[PathRule, ...] = (
         apps=("zsh",),
     ),
     PathRule(prefixes=("symlinks/vim/",), apps=("vim", "nvim")),
-    PathRule(prefixes=("symlinks/config/powershell/",), flags=("prompt",)),
+    PathRule(
+        predicate=lambda p: (
+            p.startswith("symlinks/config/powershell/")
+            and p != "symlinks/config/powershell/complete-script.ps1"
+        ),
+        flags=("prompt",),
+    ),
     PathRule(
         exact=frozenset({"symlinks/config/powershell/Microsoft.PowerShell_profile.ps1"}),
         predicate=lambda p: (
@@ -465,14 +477,6 @@ def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
             enable("docs_site")
         if contract_input(path):
             enable("docs_contracts")
-        if documentation(path):
-            continue
-        if path.startswith(APM_PREFIX_INPUTS) or path in APM_EXACT_INPUTS:
-            enable("apm")
-        if path.startswith(APM_WINDOWS_PREFIX_INPUTS) or path in APM_EXACT_INPUTS:
-            enable("apm_windows")
-        if binary_input(path):
-            enable("release")
         if shell_script(path):
             linters.add("shell")
         if zsh_script(path):
@@ -485,6 +489,14 @@ def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
             linters.add("lua")
         if structured_file(path) or path in LINTER_CONFIG_FILES["structured"]:
             linters.add("structured")
+        if documentation(path):
+            continue
+        if path.startswith(APM_PREFIX_INPUTS) or path in APM_EXACT_INPUTS:
+            enable("apm")
+        if path.startswith(APM_WINDOWS_PREFIX_INPUTS) or path in APM_EXACT_INPUTS:
+            enable("apm_windows")
+        if binary_input(path):
+            enable("release")
 
         if path in FULL_CI_EXACT:
             full = True

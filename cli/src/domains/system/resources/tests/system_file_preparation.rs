@@ -180,3 +180,94 @@ fn preparation_refuses_public_or_linked_staging_and_sanitizes_target_parse_error
     assert_eq!(fixture.target_contents(), invalid);
     assert!(fixture.stage_is_empty());
 }
+
+#[cfg(unix)]
+#[test]
+fn preparation_validates_parent_permissions_ownership_paths_strategy_and_missing_original() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+
+    // Missing target stages input without writing an original snapshot.
+    let missing = PrivateStage::new("missing.toml");
+    assert_eq!(
+        missing.prepare("managed = true\n", "toml").unwrap(),
+        "prepared"
+    );
+    assert!(missing.stage.join("input").is_file());
+    assert_eq!(
+        fs::metadata(missing.stage.join("input")).unwrap().mode() & 0o777,
+        0o600
+    );
+    assert!(
+        !missing.stage.join("original").exists(),
+        "missing target must not stage an original snapshot"
+    );
+
+    // Group-writable parent violates the 0o022 parent safety check.
+    let bad_parent = PrivateStage::new("target.toml");
+    bad_parent.write_target("managed = false\n");
+    let orig_parent_perms = fs::metadata(bad_parent.root.path()).unwrap().permissions();
+    fs::set_permissions(bad_parent.root.path(), fs::Permissions::from_mode(0o775)).unwrap();
+    assert!(bad_parent.prepare("managed = true\n", "toml").is_err());
+    assert!(bad_parent.stage_is_empty());
+    fs::set_permissions(bad_parent.root.path(), orig_parent_perms).unwrap();
+
+    // Owner mismatch is rejected.
+    assert!(
+        prepare_in_private_stage(
+            &bad_parent.target,
+            "managed = true\n",
+            "toml",
+            &bad_parent.stage,
+            bad_parent.owner.wrapping_add(1),
+        )
+        .is_err()
+    );
+    assert!(bad_parent.stage_is_empty());
+
+    // Stage outside target parent is rejected.
+    let other_dir = tempfile::tempdir_in(fs::canonicalize(".").unwrap()).unwrap();
+    let outside_stage = other_dir.path().join("stage");
+    fs::create_dir(&outside_stage).unwrap();
+    fs::set_permissions(&outside_stage, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(
+        prepare_in_private_stage(
+            &bad_parent.target,
+            "managed = true\n",
+            "toml",
+            &outside_stage,
+            bad_parent.owner,
+        )
+        .is_err()
+    );
+    assert!(fs::read_dir(&outside_stage).unwrap().next().is_none());
+
+    // Symlinked parent directory is rejected.
+    let symlink_parent = other_dir.path().join("parent-link");
+    std::os::unix::fs::symlink(bad_parent.root.path(), &symlink_parent).unwrap();
+    assert!(
+        prepare_in_private_stage(
+            &symlink_parent.join("target.toml"),
+            "managed = true\n",
+            "toml",
+            &symlink_parent.join("stage"),
+            bad_parent.owner,
+        )
+        .is_err()
+    );
+
+    // Relative target path is rejected.
+    assert!(
+        prepare_in_private_stage(
+            Path::new("relative/target.toml"),
+            "managed = true\n",
+            "toml",
+            &bad_parent.stage,
+            bad_parent.owner,
+        )
+        .is_err()
+    );
+
+    // Unknown merge strategy is rejected cleanly without staging files.
+    assert!(bad_parent.prepare("managed = true\n", "unknown").is_err());
+    assert!(bad_parent.stage_is_empty());
+}

@@ -659,4 +659,76 @@ mod tests {
             "expected 'invalid checksum format' in: {msg}"
         );
     }
+
+    #[test]
+    fn verify_checksum_accepts_binary_mode_asterisk_prefix() {
+        let data = b"binary payload";
+        let hash = super::super::hex_encode(&Sha256::digest(data));
+        let checksums = format!("{hash} *test-asset\n");
+        let client = MockHttpClient::new(vec![Ok(checksums.into_bytes())]);
+
+        verify_checksum(&client, "v1.0.0", "test-asset", data).unwrap();
+    }
+
+    #[test]
+    fn transient_ureq_and_io_error_classification_covers_all_retryable_kinds() {
+        for status in [408, 425, 500, 502, 503, 504] {
+            assert!(
+                is_transient_ureq_error(&ureq::Error::StatusCode(status)),
+                "HTTP {status} must be transient"
+            );
+        }
+        for status in [400, 401, 403, 404, 429] {
+            assert!(
+                !is_transient_ureq_error(&ureq::Error::StatusCode(status)),
+                "HTTP {status} must not be transient"
+            );
+        }
+        for transient in [
+            ureq::Error::HostNotFound,
+            ureq::Error::Timeout(ureq::Timeout::Global),
+            ureq::Error::ConnectionFailed,
+            ureq::Error::Io(std::io::Error::from(std::io::ErrorKind::ConnectionReset)),
+        ] {
+            assert!(
+                is_transient_ureq_error(&transient),
+                "{transient:?} must be transient"
+            );
+        }
+        assert!(!is_transient_ureq_error(&ureq::Error::Io(
+            std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+        )));
+
+        for kind in [
+            std::io::ErrorKind::BrokenPipe,
+            std::io::ErrorKind::ConnectionAborted,
+            std::io::ErrorKind::ConnectionRefused,
+            std::io::ErrorKind::ConnectionReset,
+            std::io::ErrorKind::TimedOut,
+            std::io::ErrorKind::UnexpectedEof,
+            std::io::ErrorKind::NetworkUnreachable,
+            std::io::ErrorKind::HostUnreachable,
+        ] {
+            assert!(
+                is_transient_io_error(&std::io::Error::from(kind)),
+                "{kind:?} must be transient"
+            );
+        }
+        for kind in [
+            std::io::ErrorKind::NotFound,
+            std::io::ErrorKind::PermissionDenied,
+            std::io::ErrorKind::InvalidData,
+        ] {
+            assert!(
+                !is_transient_io_error(&std::io::Error::from(kind)),
+                "{kind:?} must not be transient"
+            );
+        }
+        assert!(is_transient_io_error(&std::io::Error::other(
+            ureq::Error::StatusCode(502),
+        )));
+        assert!(!is_transient_io_error(&std::io::Error::other(
+            ureq::Error::StatusCode(404),
+        )));
+    }
 }

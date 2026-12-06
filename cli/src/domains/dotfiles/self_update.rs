@@ -468,6 +468,72 @@ mod tests {
     }
 
     #[test]
+    fn raw_version_without_v_prefix_is_normalized_for_comparison() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("bin")).unwrap();
+        let client = MockHttpClient::new(vec![Ok(br#"{"tag_name": "v2026.07.25-2"}"#.to_vec())]);
+
+        let available = check_for_update_with_current(
+            dir.path(),
+            &client,
+            "2026.07.25-1",
+            None,
+            false,
+            "example/dotfiles",
+        );
+        assert!(matches!(
+            available,
+            UpdateCheck::UpdateAvailable {
+                ref latest,
+                ref current
+            } if latest == "v2026.07.25-2" && current == "v2026.07.25-1"
+        ));
+
+        let current_dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(current_dir.path().join("bin")).unwrap();
+        let current_client =
+            MockHttpClient::new(vec![Ok(br#"{"tag_name": "v2026.07.25-1"}"#.to_vec())]);
+        let current = check_for_update_with_current(
+            current_dir.path(),
+            &current_client,
+            "2026.07.25-1",
+            None,
+            false,
+            "example/dotfiles",
+        );
+        assert!(matches!(current, UpdateCheck::AlreadyCurrent));
+    }
+
+    #[test]
+    fn malformed_or_non_release_github_responses_return_offline_without_caching() {
+        for body in [
+            b"not-json".as_slice(),
+            b"{}".as_slice(),
+            br#"{"tag_name": 42}"#.as_slice(),
+            br#"{"tag_name": "dev-1"}"#.as_slice(),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            fs::create_dir_all(dir.path().join("bin")).unwrap();
+            let client = MockHttpClient::new(vec![Ok(body.to_vec())]);
+
+            let result = check_for_update_with_current(
+                dir.path(),
+                &client,
+                "v2026.07.25-1",
+                None,
+                false,
+                "example/dotfiles",
+            );
+            assert!(
+                matches!(result, UpdateCheck::Offline),
+                "body={:?}: expected Offline",
+                String::from_utf8_lossy(body)
+            );
+            assert!(!cache_path(dir.path()).exists());
+        }
+    }
+
+    #[test]
     fn non_newer_network_tag_is_cached_as_latest() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir_all(dir.path().join("bin")).unwrap();

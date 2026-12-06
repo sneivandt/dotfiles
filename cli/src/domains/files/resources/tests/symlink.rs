@@ -983,3 +983,74 @@ fn missing_managed_source_legacy_source_and_removal_description_contracts() {
         "removed legacy source should be eligible for migration"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn symlink_removal_state_and_remove_enforce_validation_recovery_and_legacy_boundaries() {
+    use base64::Engine as _;
+    use sha2::{Digest as _, Sha256};
+
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    let source = root.join("source");
+    let legacy = root.join("legacy");
+    let other = root.join("other");
+    let target = root.join("target");
+    std::fs::write(&source, "managed").unwrap();
+    std::fs::write(&other, "unrelated").unwrap();
+
+    // 1. Validation error causes remove() to skip without replacing the existing symlink.
+    std::os::unix::fs::symlink(&source, &target).unwrap();
+    let invalid = SymlinkResource::new(source.clone(), target.clone(), system_executor())
+        .with_validation_error(Some("git symlink placeholder".into()));
+    assert!(matches!(
+        invalid.remove().unwrap(),
+        ResourceChange::Skipped { .. }
+    ));
+    assert!(
+        target.symlink_metadata().unwrap().is_symlink(),
+        "invalid resource must leave existing symlink untouched on remove"
+    );
+    std::fs::remove_file(&target).unwrap();
+
+    // 2. removal_state() rejects a regular file and an unmanaged symlink as Incorrect.
+    let resource = SymlinkResource::new(source, target.clone(), system_executor())
+        .with_legacy_source(Some(legacy.clone()));
+    std::fs::write(&target, "user file").unwrap();
+    assert!(matches!(
+        resource.removal_state().unwrap(),
+        ResourceState::Incorrect { ref current } if current == "target is not a managed link"
+    ));
+    std::fs::remove_file(&target).unwrap();
+
+    std::os::unix::fs::symlink(&other, &target).unwrap();
+    assert!(matches!(
+        resource.removal_state().unwrap(),
+        ResourceState::Incorrect { ref current } if current == "target is not a managed link"
+    ));
+    std::fs::remove_file(&target).unwrap();
+
+    // 3. removal_state() treats a retired legacy link as Correct (removable),
+    //    but rejects it when the legacy source still exists.
+    std::fs::write(&legacy, "old").unwrap();
+    std::os::unix::fs::symlink(&legacy, &target).unwrap();
+    assert!(matches!(
+        resource.removal_state().unwrap(),
+        ResourceState::Incorrect { ref current } if current == "target is not a managed link"
+    ));
+    std::fs::remove_file(&legacy).unwrap();
+    assert_eq!(resource.removal_state().unwrap(), ResourceState::Correct);
+
+    // 4. removal_state() fails closed when a leftover recovery directory exists.
+    let name = target.file_name().unwrap();
+    let digest = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(Sha256::digest(name.as_encoded_bytes()));
+    let recovery = target.with_file_name(format!(".dotfiles-materialize-link-{digest}"));
+    std::fs::create_dir(&recovery).unwrap();
+    let error = resource.removal_state().unwrap_err();
+    assert!(
+        format!("{error:#}").contains("unfinished removal"),
+        "{error:#}"
+    );
+    std::fs::remove_dir(&recovery).unwrap();
+}

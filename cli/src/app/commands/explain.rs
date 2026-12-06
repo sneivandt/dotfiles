@@ -531,6 +531,24 @@ mod tests {
     }
 
     #[test]
+    fn permissions_match_either_path_and_only_show_each_mode_once() {
+        let home = Path::new("home");
+        let entries = [
+            ("alias", "600"),
+            ("resolved", "600"),
+            ("resolved", "640"),
+            ("unrelated", "644"),
+        ]
+        .map(|(path, mode)| ChmodEntry::new(mode, path));
+        let target = config::path_identity(&home.join("alias"));
+        let resolved = config::path_identity(&home.join("resolved"));
+        assert_eq!(
+            matching_chmod_modes(&entries, home, &target, Some(&resolved)),
+            ["600", "640"]
+        );
+    }
+
+    #[test]
     fn explanation_rows_align_labels_in_plain_and_colored_modes() {
         let rows = [
             ("Profile:", "desktop".to_string()),

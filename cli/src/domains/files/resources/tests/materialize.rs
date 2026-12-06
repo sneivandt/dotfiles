@@ -262,7 +262,11 @@ fn discard_staged_tree_does_not_chmod_on_non_permission_error_and_stays_in_tree_
     let file = root.join("regular-file");
     std::fs::write(&file, "keep").unwrap();
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
-    assert!(discard_staged_tree(&file).is_err());
+    let error = discard_staged_tree(&file).unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<std::io::Error>().unwrap().kind(),
+        std::io::ErrorKind::NotADirectory
+    );
     assert_eq!(
         std::fs::symlink_metadata(&file)
             .unwrap()

@@ -235,11 +235,9 @@ fn legacy_task_filters(selector: &str) -> &'static [&'static str] {
         "completions" => &["shell-completions"],
         "login-shell" => &["shell", "default-shell"],
         "symlinks" => &["home-symlinks"],
-        "permissions" => &["file-permissions"],
         "git" => &["git-settings", "global-git-settings"],
         "packages" => &["system-packages"],
         "paru" => &["paru-package-manager"],
-        "aur" => &["aur-packages"],
         "recipe-versions" => &[
             "custom-package-versions",
             "local-package-versions",

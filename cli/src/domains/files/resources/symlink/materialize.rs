@@ -283,7 +283,9 @@ fn make_staged_tree_removable(path: &Path) -> Result<()> {
     use rustix::fs::{Mode, OFlags, fchmod, open};
     let dir = open(
         path,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW,
+        OFlags::RDONLY
+            .union(OFlags::DIRECTORY)
+            .union(OFlags::NOFOLLOW),
         Mode::empty(),
     )?;
     fchmod(&dir, Mode::RWXU)?;

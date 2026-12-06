@@ -69,6 +69,11 @@ NATIVE_MODULES = (
 LINUX_EXCLUSIONS = (
     *(("--exclude", path) for path in NATIVE_MODULES),
     (
+        # serde_json::Value::default() is Value::Null, the required result here.
+        "--exclude-re",
+        r"^src/domains/system/resources/system_file/merge_json\.rs:.*\bvisit_unit\b",
+    ),
+    (
         "--exclude-re",
         r"^src/infra/fs/copy\.rs:.*\b(verify_link_creation_access|is_windows_reparse_link|preserve_link_attributes)\b",
     ),

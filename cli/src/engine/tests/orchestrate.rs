@@ -267,6 +267,14 @@ fn dry_run_and_cancellation_never_mutate_any_pipeline() {
 }
 
 #[test]
+fn a_resource_without_a_preview_supplies_no_dry_run_details() {
+    assert_eq!(
+        MockResource::new(ResourceState::Missing).dry_run_preview(),
+        None
+    );
+}
+
+#[test]
 fn dry_run_keeps_current_resources_current() {
     for parallel in [false, true] {
         for pipeline in [Pipeline::Intrinsic, Pipeline::Precomputed] {

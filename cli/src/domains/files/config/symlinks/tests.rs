@@ -484,4 +484,10 @@ symlinks = [
         .unwrap(),
         None
     );
+    assert_eq!(
+        declaring_section_any(&symlink("shared", Some(".second")), dir.path())
+            .unwrap()
+            .as_deref(),
+        Some("desktop")
+    );
 }

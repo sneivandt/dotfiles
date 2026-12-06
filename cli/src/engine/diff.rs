@@ -73,23 +73,26 @@ fn diff_lines<'a>(old_lines: &[&'a str], new_lines: &[&'a str]) -> Vec<DiffOp<'a
 fn lcs_diff<'a>(old_lines: &[&'a str], new_lines: &[&'a str], out: &mut Vec<DiffOp<'a>>) {
     let rows = old_lines.len();
     let cols = new_lines.len();
-    let stride = cols + 1;
-    let mut table = vec![0usize; (rows + 1) * stride];
+    let stride = cols.saturating_add(1);
+    let index = |row: usize, col: usize| (row * stride).saturating_add(col);
+    let mut table = vec![0usize; index(rows, cols).saturating_add(1)];
 
     for i in (0..rows).rev() {
         for j in (0..cols).rev() {
+            let next_row = i.saturating_add(1);
+            let next_col = j.saturating_add(1);
             let value = if old_lines.get(i) == new_lines.get(j) {
                 table
-                    .get((i + 1) * stride + (j + 1))
+                    .get(index(next_row, next_col))
                     .copied()
                     .unwrap_or(0)
                     .saturating_add(1)
             } else {
-                let down = table.get((i + 1) * stride + j).copied().unwrap_or(0);
-                let right = table.get(i * stride + (j + 1)).copied().unwrap_or(0);
+                let down = table.get(index(next_row, j)).copied().unwrap_or(0);
+                let right = table.get(index(i, next_col)).copied().unwrap_or(0);
                 down.max(right)
             };
-            if let Some(cell) = table.get_mut(i * stride + j) {
+            if let Some(cell) = table.get_mut(index(i, j)) {
                 *cell = value;
             }
         }
@@ -97,33 +100,31 @@ fn lcs_diff<'a>(old_lines: &[&'a str], new_lines: &[&'a str], out: &mut Vec<Diff
 
     let mut i = 0;
     let mut j = 0;
-    while i < rows && j < cols {
-        let old_line = old_lines.get(i).copied().unwrap_or_default();
-        let new_line = new_lines.get(j).copied().unwrap_or_default();
+    while let (Some(&old_line), Some(&new_line)) = (old_lines.get(i), new_lines.get(j)) {
         if old_line == new_line {
             out.push(DiffOp::Context(old_line));
-            i += 1;
-            j += 1;
+            i = i.saturating_add(1);
+            j = j.saturating_add(1);
         } else {
-            let down = table.get((i + 1) * stride + j).copied().unwrap_or(0);
-            let right = table.get(i * stride + (j + 1)).copied().unwrap_or(0);
+            let down = table
+                .get(index(i.saturating_add(1), j))
+                .copied()
+                .unwrap_or(0);
+            let right = table
+                .get(index(i, j.saturating_add(1)))
+                .copied()
+                .unwrap_or(0);
             if down >= right {
                 out.push(DiffOp::Remove(old_line));
-                i += 1;
+                i = i.saturating_add(1);
             } else {
                 out.push(DiffOp::Add(new_line));
-                j += 1;
+                j = j.saturating_add(1);
             }
         }
     }
-    while let Some(line) = old_lines.get(i) {
-        out.push(DiffOp::Remove(line));
-        i += 1;
-    }
-    while let Some(line) = new_lines.get(j) {
-        out.push(DiffOp::Add(line));
-        j += 1;
-    }
+    out.extend(old_lines.iter().skip(i).map(|line| DiffOp::Remove(line)));
+    out.extend(new_lines.iter().skip(j).map(|line| DiffOp::Add(line)));
 }
 
 fn format_hunks(ops: &[DiffOp<'_>]) -> Vec<String> {
@@ -227,6 +228,67 @@ mod tests {
     }
 
     #[test]
+    fn keeps_internal_common_lines_across_insertions_and_removals() {
+        let before = "first\nold\nkeep1\nkeep2\nkeep3\nremove\nlast\n";
+        let after = "first\nnew1\nnew2\nkeep1\nkeep2\nkeep3\nlast\n";
+        assert_eq!(
+            preview_diff(before, after),
+            [
+                "@@ -1,3 +1,4 @@",
+                " first",
+                "-old",
+                "+new1",
+                "+new2",
+                " keep1",
+                "@@ -5,3 +6,2 @@",
+                " keep3",
+                "-remove",
+                " last",
+            ]
+        );
+        assert_eq!(
+            preview_diff(after, before),
+            [
+                "@@ -1,4 +1,3 @@",
+                " first",
+                "-new1",
+                "-new2",
+                "+old",
+                " keep1",
+                "@@ -6,2 +5,3 @@",
+                " keep3",
+                "+remove",
+                " last",
+            ]
+        );
+    }
+
+    #[test]
+    fn uses_the_lcs_at_the_cell_limit_and_falls_back_above_it() {
+        let before = format!("{}shared\n{}", "old\n".repeat(399), "old\n".repeat(100));
+        let at_limit = format!("new\nshared\n{}", "new\n".repeat(398));
+        let above_limit = format!("{at_limit}new\n");
+        assert_eq!(
+            diff_lines(
+                &before.lines().collect::<Vec<_>>(),
+                &at_limit.lines().collect::<Vec<_>>()
+            )
+            .iter()
+            .filter(|op| matches!(op, DiffOp::Context(_)))
+            .count(),
+            1
+        );
+        assert!(
+            diff_lines(
+                &before.lines().collect::<Vec<_>>(),
+                &above_limit.lines().collect::<Vec<_>>()
+            )
+            .iter()
+            .all(|op| !matches!(op, DiffOp::Context(_)))
+        );
+    }
+
+    #[test]
     fn new_file_preview_starts_at_zero_and_truncates_large_diffs() {
         let new_small = preview_diff("", "alpha\nbeta\n");
         assert_eq!(new_small, vec!["@@ -0,0 +1,2 @@", "+alpha", "+beta"]);
@@ -235,6 +297,8 @@ mod tests {
             .map(|n| format!("line-{n}"))
             .collect::<Vec<_>>()
             .join("\n");
+        let exact = "line\n".repeat(MAX_PREVIEW_LINES - 1);
+        assert_eq!(preview_diff("", &exact).len(), MAX_PREVIEW_LINES);
         let truncated = preview_diff("", &many);
         assert_eq!(truncated.len(), MAX_PREVIEW_LINES + 1);
         assert_eq!(

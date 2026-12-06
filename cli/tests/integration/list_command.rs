@@ -579,3 +579,68 @@ fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
     assert_eq!(sys_json["section"], "desktop");
     assert_eq!(sys_json["merge_strategy"], "create-only");
 }
+
+#[cfg(unix)]
+#[test]
+fn explain_human_output_identifies_status_permissions_and_active_system_declaration() {
+    let repo = common::TestContextBuilder::new()
+        .with_config_file(
+            "symlinks.toml",
+            "[base]\nsymlinks=['secret']\n[desktop]\nsymlinks=[{source='secret', target='alias/desktop-only'}]\n",
+        )
+        .with_config_file("chmod.toml", "[base]\npermissions=[{mode='600', path='.secret'}]\n")
+        .with_config_file(
+            "system-files.toml",
+            "[base]\nfiles=[{source='decoy.conf', target='/etc/dotfiles-explain-decoy.conf', merge='create-only'}, {source='probe.conf', target='/etc/dotfiles-explain-probe.conf', merge='create-only'}]\n",
+        )
+        .with_symlink_source_content("secret", "content")
+        .build();
+    let system_dir = repo.root_path().join("system");
+    std::fs::create_dir_all(&system_dir).unwrap();
+    for source in ["decoy.conf", "probe.conf"] {
+        std::fs::write(system_dir.join(source), "probe=1\n").unwrap();
+    }
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join("real")).unwrap();
+    std::os::unix::fs::symlink("real", home.path().join("alias")).unwrap();
+
+    let explain = |path: &str| {
+        let output = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+            .args(["--color", "never", path])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{path}: {output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let active = explain(".secret");
+    assert!(
+        active.lines().any(|line| line
+            .strip_prefix("Permissions:")
+            .is_some_and(|value| value.trim() == "600")),
+        "{active}"
+    );
+    assert!(!active.contains("Status:"), "{active}");
+
+    let inactive = explain("real/desktop-only");
+    assert!(
+        inactive
+            .lines()
+            .any(|line| line.starts_with("Status:") && line.contains("inactive")),
+        "{inactive}"
+    );
+    assert!(!inactive.contains("Permissions:"), "{inactive}");
+
+    let system = explain("/etc/dotfiles-explain-probe.conf");
+    assert!(
+        system
+            .lines()
+            .any(|line| line.starts_with("Source:") && line.ends_with("probe.conf")),
+        "{system}"
+    );
+    assert!(
+        system
+            .lines()
+            .any(|line| line.starts_with("Declaration:") && line.ends_with("[base]")),
+        "{system}"
+    );
+}

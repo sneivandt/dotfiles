@@ -154,9 +154,12 @@ pub(super) fn child_exited_without_reaping(child: &Child) -> rustix::io::Result<
     };
     let status = waitid(
         WaitId::Pid(pid),
-        WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT,
+        WaitIdOptions::EXITED
+            .union(WaitIdOptions::NOHANG)
+            .union(WaitIdOptions::NOWAIT),
     )?;
-    Ok(status.is_some_and(|status| status.exited() || status.killed() || status.dumped()))
+    // EXITED requests only terminal child states, including signal termination.
+    Ok(status.is_some())
 }
 
 #[cfg(all(

@@ -1,6 +1,20 @@
 use super::*;
 
 #[test]
+fn json_merge_preserves_numbers_and_null_with_their_original_types() {
+    let merged = merge_json(
+        r#"{"fraction": 1.25, "text": "old"}"#,
+        r#"{"negative": -12, "empty": null, "text": "escaped\ntext"}"#,
+    )
+    .unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&merged).unwrap();
+    assert_eq!(
+        parsed,
+        serde_json::json!({"fraction": 1.25, "negative": -12, "empty": null, "text": "escaped\ntext"})
+    );
+}
+
+#[test]
 fn json_merge_merges_objects_recursively_and_preserves_unmanaged_keys() {
     let original = "{\n\
         \"Unmanaged\": \"keep\",\n\

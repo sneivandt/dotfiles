@@ -321,6 +321,43 @@ mod tests {
         );
     }
 
+    #[test]
+    fn finds_declaration_by_both_source_and_target_in_selected_categories() {
+        let dir = tempfile::tempdir().unwrap();
+        let conf = dir.path().join("conf");
+        std::fs::create_dir(&conf).unwrap();
+        std::fs::write(
+            conf.join(SYSTEM_FILES_TOML),
+            r"
+[base]
+files = [
+    { target = '/etc/probe', source = 'other', merge = 'toml' },
+    { target = '/etc/other', source = 'probe', merge = 'toml' },
+]
+[desktop]
+files = [{ target = '/etc/probe', source = 'probe', merge = 'toml' }]
+",
+        )
+        .unwrap();
+        let entry = file("/etc/probe", "probe");
+        assert_eq!(
+            declaring_section(&entry, dir.path(), &[Category::Base]).unwrap(),
+            None
+        );
+        assert_eq!(
+            declaring_section(&entry, dir.path(), &[Category::Desktop])
+                .unwrap()
+                .as_deref(),
+            Some("desktop")
+        );
+        assert_eq!(
+            declaring_section_any(&entry, dir.path())
+                .unwrap()
+                .as_deref(),
+            Some("desktop")
+        );
+    }
+
     rejects_toml! {
         "test.toml", |path| load(path, &[Category::Base]);
         rejects_unknown_entry_keys:

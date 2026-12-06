@@ -47,10 +47,6 @@ impl<'de> DeserializeSeed<'de> for UniqueJsonValue {
                 Ok(Value::String(value.to_owned()))
             }
 
-            fn visit_string<E>(self, value: String) -> Result<Value, E> {
-                Ok(Value::String(value))
-            }
-
             fn visit_none<E>(self) -> Result<Value, E> {
                 Ok(Value::Null)
             }
@@ -118,41 +114,24 @@ fn merge_object(current: &mut Map<String, Value>, desired: &Map<String, Value>) 
     }
 }
 
-fn json_object_matches(
-    current: &Map<String, Value>,
-    desired: &Map<String, Value>,
-    allow_extra_keys: bool,
-) -> bool {
-    (allow_extra_keys || current.len() == desired.len())
-        && desired.iter().all(|(key, desired_value)| {
-            current
-                .get(key)
-                .is_some_and(|value| json_value_matches(value, desired_value, allow_extra_keys))
-        })
-}
-
-fn json_value_matches(current: &Value, desired: &Value, allow_extra_keys: bool) -> bool {
-    match (current, desired) {
-        (Value::Object(current), Value::Object(desired)) => {
-            json_object_matches(current, desired, allow_extra_keys)
-        }
-        (Value::Array(current), Value::Array(desired)) => {
-            // A fragment owns the whole array, including objects inside it.
-            current.len() == desired.len()
-                && current
-                    .iter()
-                    .zip(desired)
-                    .all(|(current, desired)| json_value_matches(current, desired, false))
-        }
-        _ => current == desired,
-    }
+fn json_object_matches(current: &Map<String, Value>, desired: &Map<String, Value>) -> bool {
+    desired.iter().all(|(key, desired_value)| {
+        current
+            .get(key)
+            .is_some_and(|value| match (value, desired_value) {
+                (Value::Object(current_object), Value::Object(desired_object)) => {
+                    json_object_matches(current_object, desired_object)
+                }
+                // Equality checks entire arrays, including any objects inside them.
+                _ => value == desired_value,
+            })
+    })
 }
 
 pub(super) fn contains_json(current: &str, fragment: &str) -> anyhow::Result<bool> {
     Ok(json_object_matches(
         &parse_json(current, true)?,
         &parse_json(fragment, false)?,
-        true,
     ))
 }
 
@@ -164,4 +143,18 @@ pub(super) fn merge_json(current: &str, fragment: &str) -> anyhow::Result<String
         .context("rendering JSON system file")?;
     rendered.push('\n');
     Ok(rendered)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unsupported_serde_values_report_the_expected_json_type() {
+        use serde::de::value::{BytesDeserializer, Error};
+
+        let input = BytesDeserializer::<Error>::new(b"not JSON bytes");
+        let error = UniqueJsonValue.deserialize(input).unwrap_err();
+        assert!(error.to_string().contains("expected any valid JSON value"));
+    }
 }

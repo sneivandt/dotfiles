@@ -6,10 +6,11 @@
 [ -r ~/.config/shell/path.sh ] && . ~/.config/shell/path.sh
 
 # gpg
-if tty -s; then
-  GPG_TTY="$(tty)"
+if _gpg_tty=$(tty 2>/dev/null) && [ -n "$_gpg_tty" ]; then
+  GPG_TTY="$_gpg_tty"
   export GPG_TTY
 fi
+unset _gpg_tty
 
 # xdg
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"

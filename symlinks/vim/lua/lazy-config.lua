@@ -30,11 +30,11 @@ local plugins = {
       "TmuxNavigateRight", "TmuxNavigatePrevious", "TmuxNavigatorProcessList",
     },
     keys = {
-      { "<c-h>", "<cmd><C-U>TmuxNavigateLeft<cr>" },
-      { "<c-j>", "<cmd><C-U>TmuxNavigateDown<cr>" },
-      { "<c-k>", "<cmd><C-U>TmuxNavigateUp<cr>" },
-      { "<c-l>", "<cmd><C-U>TmuxNavigateRight<cr>" },
-      { "<c-\\>", "<cmd><C-U>TmuxNavigatePrevious<cr>" },
+      { "<c-h>", "<cmd>TmuxNavigateLeft<cr>" },
+      { "<c-j>", "<cmd>TmuxNavigateDown<cr>" },
+      { "<c-k>", "<cmd>TmuxNavigateUp<cr>" },
+      { "<c-l>", "<cmd>TmuxNavigateRight<cr>" },
+      { "<c-\\>", "<cmd>TmuxNavigatePrevious<cr>" },
     },
   },
 
@@ -43,7 +43,7 @@ local plugins = {
     "junegunn/vim-easy-align",
     cmd = "EasyAlign",
     keys = {
-      { "<Enter>", "<Plug>(EasyAlign)", mode = "v" },
+      { "<Enter>", "<Plug>(EasyAlign)", mode = "x" },
       { "ga", "<Plug>(EasyAlign)", mode = "n" },
     },
   },
@@ -149,6 +149,7 @@ local plugins = {
       }
       if vim.treesitter and vim.treesitter.language and vim.treesitter.language.register then
         vim.treesitter.language.register("bash", "sh")
+        vim.treesitter.language.register("json", "jsonc")
         vim.treesitter.language.register("qmljs", "qml")
         vim.treesitter.language.register("powershell", "ps1")
       end
@@ -161,8 +162,8 @@ local plugins = {
         group = group,
         pattern = {
           "python", "javascript", "typescript", "lua", "vim", "vimdoc", "help",
-          "rust", "go", "c", "cpp", "java", "haskell", "sh",
-          "json", "yaml", "toml", "markdown",
+          "rust", "go", "c", "cpp", "java", "haskell", "bash", "sh",
+          "json", "jsonc", "yaml", "toml", "markdown",
           "qml", "qmljs", "ps1", "dockerfile", "diff", "gitcommit",
         },
         callback = function(args)
@@ -279,19 +280,19 @@ local plugins = {
           -- Actions
           map("n", "<leader>hs", gs.stage_hunk)
           map("n", "<leader>hr", gs.reset_hunk)
-          map("v", "<leader>hs", function() gs.stage_hunk {vim.fn.line("."), vim.fn.line("v")} end)
-          map("v", "<leader>hr", function() gs.reset_hunk {vim.fn.line("."), vim.fn.line("v")} end)
+          map("x", "<leader>hs", function() gs.stage_hunk {vim.fn.line("."), vim.fn.line("v")} end)
+          map("x", "<leader>hr", function() gs.reset_hunk {vim.fn.line("."), vim.fn.line("v")} end)
           map("n", "<leader>hS", gs.stage_buffer)
           -- stage_hunk toggles the hunk under the cursor, including staged hunks.
           map("n", "<leader>hu", gs.stage_hunk)
           map("n", "<leader>hR", gs.reset_buffer)
           map("n", "<leader>hp", gs.preview_hunk)
           map("n", "<leader>hb", function() gs.blame_line{full=true} end)
-          map("n", "<leader>tb", gs.toggle_current_line_blame)
+          map("n", "<leader>hB", gs.toggle_current_line_blame)
           map("n", "<leader>hd", gs.diffthis)
           map("n", "<leader>hD", function() gs.diffthis("~") end)
           -- Preview only the current hunk inline; moving the cursor closes it.
-          map("n", "<leader>td", gs.preview_hunk_inline)
+          map("n", "<leader>hi", gs.preview_hunk_inline)
         end
       })
     end,

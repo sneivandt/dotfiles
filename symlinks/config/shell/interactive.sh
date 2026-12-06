@@ -7,8 +7,8 @@ _dotfiles_init_history() {
   _dih_shell="$1"
   _dih_label="$2"
   _dih_legacy="${XDG_CACHE_HOME:-$HOME/.cache}/$_dih_shell/history"
-  HISTFILE="${XDG_STATE_HOME:-$HOME/.local/state}/$_dih_shell/history"
-  _dih_dir=$(dirname -- "$HISTFILE")
+  _dih_dir="${XDG_STATE_HOME:-$HOME/.local/state}/$_dih_shell"
+  HISTFILE="$_dih_dir/history"
   if [ -d "$_dih_dir" ] || mkdir -p "$_dih_dir"; then
     # Seed persistent state once. Keep the old file for shells still using it.
     if [ ! -e "$HISTFILE" ] && [ -f "$_dih_legacy" ]; then

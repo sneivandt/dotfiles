@@ -559,10 +559,13 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
         for shell, rc in (("bash", "bashrc"), ("zsh", "zshrc")):
             for has_tty in (True, False):
                 with self.subTest(shell=shell, has_tty=has_tty):
+                    tty_log = self.fixture / f"tty-calls-{shell}-{has_tty}"
+                    tty_log.unlink(missing_ok=True)
                     tty = (
-                        'tty() { [ "$1" = -s ] || printf "/dev/pts/current\\n"; }\n'
+                        f'tty() {{ printf "x\\n" >> "{tty_log}"; '
+                        '[ "${1:-}" = -s ] || printf "/dev/pts/current\\n"; }\n'
                         if has_tty
-                        else "tty() { return 1; }\n"
+                        else f'tty() {{ printf "x\\n" >> "{tty_log}"; return 1; }}\n'
                     )
                     expected = "/dev/pts/current" if has_tty else "/dev/pts/inherited"
                     self.run_shell(
@@ -570,3 +573,21 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
                         shell=shell,
                         interactive=True,
                     )
+                    # A single tty invocation must suffice (no separate tty -s probe).
+                    if tty_log.exists():
+                        self.assertLessEqual(len(tty_log.read_text().splitlines()), 1)
+
+    def test_bashrc_prompt_command_handles_unset_and_empty_under_nounset(self):
+        for initial in ("unset PROMPT_COMMAND", 'PROMPT_COMMAND=""'):
+            with self.subTest(initial=initial):
+                result = self.run_shell(
+                    f"set -u\n{initial}\n"
+                    '. "$ROOT/symlinks/bashrc"\n'
+                    'printf "COUNT=%s\\n" "${#PROMPT_COMMAND[@]}"\n'
+                    'printf "%s\\n" "${PROMPT_COMMAND[@]}"\n',
+                    shell="bash",
+                    interactive=True,
+                )
+                lines = result.stdout.splitlines()
+                self.assertNotIn("", lines[1:])
+                self.assertIn("__bash_history_append", lines[1:])

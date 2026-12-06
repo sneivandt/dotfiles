@@ -8,7 +8,7 @@ if [ -n "${SSH_CONNECTION:-}" ] || [ -e /.dockerenv ]; then
 fi
 
 _BASH_PROMPT_SHELL=""
-if [ "$(readlink -f "$(command -v bash)")" != "$(readlink -f "${SHELL:-}")" ]; then
+if [[ ! ${BASH:-} -ef ${SHELL:-} ]]; then
   _BASH_PROMPT_SHELL="bash "
 fi
 
@@ -58,7 +58,7 @@ __bash_prompt_has_precmd()
 
 # Run first in PROMPT_COMMAND so $? is captured before history hooks.
 if ! __bash_prompt_has_precmd; then
-  if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+  if [[ ${PROMPT_COMMAND+x} == x && ${PROMPT_COMMAND@a} == *a* ]]; then
     PROMPT_COMMAND=(__bash_prompt_precmd ${PROMPT_COMMAND[@]+"${PROMPT_COMMAND[@]}"})
   elif [ -n "${PROMPT_COMMAND:-}" ]; then
     PROMPT_COMMAND="__bash_prompt_precmd;${PROMPT_COMMAND}"

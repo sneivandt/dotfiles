@@ -260,5 +260,4 @@ typeset -gaU hosts
     fi
   fi
 }
-typeset -gaU hosts
 zstyle ':completion:*:hosts' hosts $hosts

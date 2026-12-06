@@ -43,6 +43,24 @@ assert(specs_by_name["tpope/vim-fugitive"].cmd ~= nil, "vim-fugitive should lazy
 assert(specs_by_name["junegunn/fzf.vim"].cmd ~= nil, "fzf.vim should lazy-load on commands")
 assert(specs_by_name["junegunn/fzf.vim"].dependencies ~= nil, "fzf.vim must declare junegunn/fzf dependency")
 
+local tmux_nav = specs_by_name["christoomey/vim-tmux-navigator"]
+assert(tmux_nav and tmux_nav.keys and #tmux_nav.keys == 5, "vim-tmux-navigator must define 5 lazy keys")
+for _, key in ipairs(tmux_nav.keys) do
+  assert(type(key[2]) == "string" and key[2]:match("^<cmd>TmuxNavigate%a+<cr>$"),
+    "vim-tmux-navigator <cmd> mapping must not embed <C-U>: " .. tostring(key[2]))
+end
+
+local easy_align = specs_by_name["junegunn/vim-easy-align"]
+assert(easy_align and easy_align.keys, "vim-easy-align must define lazy keys")
+local saw_enter_visual = false
+for _, key in ipairs(easy_align.keys) do
+  if key[1] == "<Enter>" then
+    assert(key.mode == "x", "EasyAlign <Enter> must bind visual mode (x), not select mode (v)")
+    saw_enter_visual = true
+  end
+end
+assert(saw_enter_visual, "EasyAlign must map <Enter> in visual mode")
+
 local treesitter = specs_by_name["nvim-treesitter/nvim-treesitter"]
 assert(treesitter, "Tree-sitter plugin must be configured")
 assert(treesitter.build == ":TSUpdate", "Plugin updates must update installed parsers")
@@ -61,9 +79,11 @@ for _, autocmd in ipairs(vim.api.nvim_get_autocmds({ group = "TreesitterConfig",
   ts_patterns[autocmd.pattern] = true
 end
 assert(ts_patterns["help"], "Tree-sitter FileType autocmd must match Neovim's help filetype")
-for _, ft in ipairs({ "qml", "qmljs", "ps1", "dockerfile", "diff", "gitcommit" }) do
+for _, ft in ipairs({ "bash", "jsonc", "qml", "qmljs", "ps1", "dockerfile", "diff", "gitcommit" }) do
   assert(ts_patterns[ft], "Tree-sitter FileType autocmd must match " .. ft)
 end
+assert(vim.treesitter.language.get_lang("jsonc") == "json",
+  "jsonc filetype must resolve to json parser")
 
 -- Verify Tree-sitter falls back silently when parsers/queries are missing or fail.
 local notifications = {}
@@ -355,6 +375,16 @@ for _, case in ipairs({ { "]c", "next" }, { "[c", "prev" } }) do
 end
 mapping(",hu")()
 assert(vim.deep_equal(table.remove(calls), { "stage" }))
-mapping(",td")()
+mapping(",hB")()
+assert(vim.deep_equal(table.remove(calls), { "toggle_blame" }))
+mapping(",hi")()
 assert(vim.deep_equal(table.remove(calls), { "inline" }))
+assert(vim.fn.maparg(",tb", "n") == "" and vim.fn.maparg(",td", "n") == "",
+  "Gitsigns must not collide with the <leader>t terminal mapping")
+for _, lhs in ipairs({ ",hs", ",hr" }) do
+  local xmap = vim.fn.maparg(lhs, "x", false, true)
+  local smap = vim.fn.maparg(lhs, "s", false, true)
+  assert(xmap.buffer == 1 and type(xmap.callback) == "function", "Missing visual mapping: " .. lhs)
+  assert(smap.buffer == nil, "Gitsigns mapping must not bind select mode: " .. lhs)
+end
 print("Gitsigns mappings passed")

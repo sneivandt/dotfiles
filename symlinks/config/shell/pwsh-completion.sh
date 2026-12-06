@@ -38,9 +38,12 @@ _dotfiles_pwsh_complete_query() {
     return 1
   fi
 
-  local cmd=$1
+  # shellcheck disable=SC3043 # Sourced only by Bash and Zsh.
+  local cmd="$1"
   shift
+  # shellcheck disable=SC3043 # Sourced only by Bash and Zsh.
   local helper="${DOTFILES_PWSH_COMPLETER:-$HOME/.config/powershell/complete-script.ps1}"
+  # shellcheck disable=SC3043 # Sourced only by Bash and Zsh.
   local expect_value=0 expect_file=0 found=0 script="" tok="" cur="" rc=0
 
   case "$cmd" in

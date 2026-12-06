@@ -22,11 +22,17 @@ class ProfileAndEnvTests(ShellConfigTestCase):
                     '[ "$PATH" = "$initial_path" ] || exit 1\n'
                     '[ "$EDITOR" = nvim ] || exit 1\n'
                     '[ "$(command -v nvim)" = "$HOME/.local/bin/nvim" ] || exit 1\n'
+                    # Changing PATH or target directory overrides must invalidate the fast path.
+                    'PATH="/usr/bin:$PATH"\n'
+                    'GOBIN="$HOME/custom-go-bin"\n'
+                    '. "$HOME/.config/shell/path.sh"\n'
+                    'case ":$PATH:" in *":$HOME/custom-go-bin:"*) ;; *) exit 1 ;; esac\n'
+                    'case "$PATH" in "$HOME/.local/bin:"*) ;; *) exit 1 ;; esac\n'
                     'printf "%s\\n" "$PATH"\n',
                     shell=shell,
                 )
                 paths = result.stdout.strip().split(":")
-                for suffix in (".local/bin", ".bin", "src/go/bin", ".cargo/bin"):
+                for suffix in (".local/bin", ".bin", "custom-go-bin", ".cargo/bin"):
                     self.assertEqual(paths.count(str(self.home / suffix)), 1)
 
     def test_path_prepend_drops_empty_path_entries(self):

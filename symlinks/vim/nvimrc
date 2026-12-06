@@ -28,7 +28,7 @@ tnoremap <M-Esc> <C-\><C-n><C-w><C-p>
 nnoremap <bs> :<c-u>TmuxNavigateLeft<cr>
 
 " Open terminal
-noremap <leader>t :terminal<cr>
+nnoremap <leader>t :terminal<cr>
 
 " Plugin loading: lazy.nvim for Neovim
 lua << EOF

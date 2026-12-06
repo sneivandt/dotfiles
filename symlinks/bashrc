@@ -11,10 +11,11 @@
 BASHRC_LOADED=1
 
 # A new terminal or tmux pane must not retain the parent shell's GPG tty.
-if tty -s; then
-  GPG_TTY="$(tty)"
+if _gpg_tty=$(tty 2>/dev/null) && [ -n "$_gpg_tty" ]; then
+  GPG_TTY="$_gpg_tty"
   export GPG_TTY
 fi
+unset _gpg_tty
 
 # Shared interactive helpers
 # shellcheck source=config/shell/interactive.sh
@@ -36,7 +37,13 @@ shopt -s globstar
 
 # Save each completed command without replacing history from other shells.
 __bash_history_append() { history -a; }
-PROMPT_COMMAND=("${PROMPT_COMMAND[@]}" __bash_history_append)
+if [[ ${PROMPT_COMMAND+x} == x && ${PROMPT_COMMAND@a} == *a* ]]; then
+  PROMPT_COMMAND=(${PROMPT_COMMAND[@]+"${PROMPT_COMMAND[@]}"} __bash_history_append)
+elif [ -n "${PROMPT_COMMAND:-}" ]; then
+  PROMPT_COMMAND=("$PROMPT_COMMAND" __bash_history_append)
+else
+  PROMPT_COMMAND=(__bash_history_append)
+fi
 
 # Path
 # shellcheck source=config/shell/path.sh

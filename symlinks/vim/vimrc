@@ -144,56 +144,69 @@ augroup END
 " }}}
 " Mappings ---------------------------------------------------------------- {{{
 
-noremap ; :
-noremap j gj
-noremap k gk
-noremap * *<c-o>
-noremap / /\v
-noremap ? ?\v
-noremap H ^
+nnoremap ; :
+xnoremap ; :
+nnoremap j gj
+xnoremap j gj
+onoremap j gj
+nnoremap k gk
+xnoremap k gk
+onoremap k gk
+nnoremap * *<c-o>
+nnoremap / /\v
+xnoremap / /\v
+onoremap / /\v
+nnoremap ? ?\v
+xnoremap ? ?\v
+onoremap ? ?\v
+nnoremap H ^
+xnoremap H ^
+onoremap H ^
 nnoremap J L
 nnoremap K H
-noremap L g_
+nnoremap L g_
+xnoremap L g_
+onoremap L g_
 
 " Tabs (prefixed with <c-t> to leave normal-mode <c-r> redo intact)
-noremap <c-t>n :tabnew<cr>
-noremap <c-t><c-t> :tabnext<cr>
-noremap <c-t>1 1gt
-noremap <c-t>2 2gt
-noremap <c-t>3 3gt
-noremap <c-t>4 4gt
-noremap <c-t>5 5gt
-noremap <c-t>6 6gt
-noremap <c-t>7 7gt
-noremap <c-t>8 8gt
-noremap <c-t>9 9gt
+nnoremap <c-t>n :tabnew<cr>
+nnoremap <c-t><c-t> :tabnext<cr>
+nnoremap <c-t>1 1gt
+nnoremap <c-t>2 2gt
+nnoremap <c-t>3 3gt
+nnoremap <c-t>4 4gt
+nnoremap <c-t>5 5gt
+nnoremap <c-t>6 6gt
+nnoremap <c-t>7 7gt
+nnoremap <c-t>8 8gt
+nnoremap <c-t>9 9gt
 
 " Center search results while navigating
 nnoremap n nzzzv
 nnoremap N Nzzzv
 
 " Clear all highlights
-noremap <space> :noh<cr>
+nnoremap <space> :noh<cr>
 
 " Toggle spell check
-noremap <leader>k :set spell! spelllang=en_us<cr>
+nnoremap <leader>k :set spell! spelllang=en_us<cr>
 
 " Open vimrc (works for both vim and neovim)
-noremap <leader>v :e $MYVIMRC<cr>
+nnoremap <leader>v :e $MYVIMRC<cr>
 
 " Toggle line wrap
-noremap <leader>w :set wrap!<cr>
+nnoremap <leader>w :set wrap!<cr>
 
 " Search and replace the word under the cursor
-noremap <leader>r :%s/\<<c-r><c-w>\>/<c-r><c-w>/g<left><left>
+nnoremap <leader>r :%s/\<<c-r><c-w>\>/<c-r><c-w>/g<left><left>
 
 " Search for a string in the current directory
 if executable('rg')
   set grepprg=rg\ --vimgrep\ --smart-case\ --hidden\ --glob\ '!.git/*'
   set grepformat=%f:%l:%c:%m,%f:%l:%m
-  noremap <leader>g :silent grep! '' <bar> cw<left><left><left><left><left><left>
+  nnoremap <leader>g :silent grep! '' <bar> cw<left><left><left><left><left><left>
 else
-  noremap <leader>g :vimgrep //j ** <bar> cw<left><left><left><left><left><left><left><left><left><left>
+  nnoremap <leader>g :vimgrep //j ** <bar> cw<left><left><left><left><left><left><left><left><left><left>
 endif
 
 " Jump to matching element
@@ -202,9 +215,17 @@ nmap <tab> %
 " <C-h> fix (non-recursive for safety)
 nnoremap <BS> <C-W>h
 
+" Split navigation parity with Neovim's vim-tmux-navigator (tmux forwards C-h/j/k/l)
+if !has('nvim')
+  nnoremap <C-h> <C-w>h
+  nnoremap <C-j> <C-w>j
+  nnoremap <C-k> <C-w>k
+  nnoremap <C-l> <C-w>l
+endif
+
 " Uniform Copy/Paste (GUI-like behavior)
 " Copy selection to system clipboard with Ctrl+C
-vnoremap <C-c> "+y
+xnoremap <C-c> "+y
 " Paste from system clipboard with Ctrl+V (Insert/Command modes)
 inoremap <C-v> <C-r>+
 cnoremap <C-v> <C-r>+
@@ -217,7 +238,7 @@ cnoremap <C-v> <C-r>+
 nnoremap <leader>f za
 
 " Focus the current fold
-noremap <leader>z zMzvzz
+nnoremap <leader>z zMzvzz
 
 set foldmethod=marker
 set foldtext=FoldText()
@@ -344,6 +365,12 @@ nnoremap <f5> :Dispatch<CR>
 " Disable go version warning and template autocreation
 let g:go_version_warning=0
 let g:go_template_autocreate=0
+
+" Let native Neovim LSP (gopls in lua/lsp.lua) handle LSP, completion, and navigation
+let g:go_gopls_enabled=0
+let g:go_def_mapping_enabled=0
+let g:go_doc_keywordprg_enabled=0
+let g:go_code_completion_enabled=0
 
 " Autorun gofmt and goimports
 let g:go_fmt_autosave=1

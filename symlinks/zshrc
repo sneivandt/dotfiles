@@ -10,10 +10,11 @@ ZSHRC_LOADED=1
 # Use the new pane's controlling terminal only when it is also stdin.
 if [[ -t 0 && ${TTY:-} -ef /dev/fd/0 ]]; then
   export GPG_TTY="$TTY"
-elif tty -s; then
-  GPG_TTY="$(tty)"
+elif _gpg_tty=$(tty 2>/dev/null) && [ -n "$_gpg_tty" ]; then
+  GPG_TTY="$_gpg_tty"
   export GPG_TTY
 fi
+unset _gpg_tty
 
 # Quiet
 setopt no_beep

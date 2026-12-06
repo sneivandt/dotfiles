@@ -587,6 +587,71 @@ class VimConfigTests(unittest.TestCase):
     def test_neovim_grep_configuration(self):
         self.check_grep_configuration("nvim")
 
+    def test_vim_and_neovim_keymap_modes_and_parity(self):
+        for editor in ("vim", "nvim"):
+            executable = shutil.which(editor)
+            if executable is None:
+                continue
+            with (
+                self.subTest(editor=editor),
+                tempfile.TemporaryDirectory(prefix=".vim-keymap-test-", dir=Path.cwd()) as directory,
+            ):
+                root = Path(directory)
+                home = root / "home"
+                home.mkdir()
+                env = {
+                    "PATH": os.defpath,
+                    "LC_ALL": "C.UTF-8",
+                    "HOME": str(home),
+                    "TMPDIR": str(root),
+                    "DOTFILES_VIM_CONFIG": str(CONFIG / "vimrc"),
+                }
+                base = [executable, "-u", "NONE", "-i", "NONE", "-n", "--noplugin"]
+                base += ["--headless"] if editor == "nvim" else ["-N", "-es"]
+                checks = [
+                    "execute 'source ' . fnameescape($DOTFILES_VIM_CONFIG)",
+                    # Normal-only command mappings must not leak into Visual, Select, or Operator-pending modes.
+                    "for lhs in ['<Space>', ',k', ',v', ',w', ',r', ',g', ',z', '<C-t>n'] | "
+                    "  if empty(maparg(lhs, 'n')) | cquit | endif | "
+                    "  for m in ['x', 's', 'o'] | "
+                    "    if !empty(maparg(lhs, m)) | cquit | endif | "
+                    "  endfor | "
+                    "endfor",
+                    # Normal-only * must not overwrite Neovim's built-in visual * or bind Select/Operator-pending.
+                    "if tolower(maparg('*', 'n')) !=# '*<c-o>' | cquit | endif",
+                    "if tolower(maparg('*', 'x')) ==# '*<c-o>' | cquit | endif",
+                    "if !empty(maparg('*', 's')) || !empty(maparg('*', 'o')) | cquit | endif",
+                    # Visual/motion mappings must not hijack Select mode (LSP snippets).
+                    "for lhs in ['<C-c>', ';', 'j', 'k', 'H', 'L', '/', '?'] | "
+                    "  if !empty(maparg(lhs, 's')) | cquit | endif | "
+                    "endfor",
+                    "if empty(maparg('<C-c>', 'x')) || empty(maparg(';', 'x')) | cquit | endif",
+                ]
+                if editor == "vim":
+                    checks.append(
+                        "for [k, w] in [['<C-h>', '<C-w>h'], ['<C-j>', '<C-w>j'], "
+                        "['<C-k>', '<C-w>k'], ['<C-l>', '<C-w>l']] | "
+                        "  if tolower(maparg(k, 'n')) !=# tolower(w) | cquit | endif | "
+                        "endfor"
+                    )
+                else:
+                    checks.append(
+                        "for opt in ['go_gopls_enabled', 'go_def_mapping_enabled', "
+                        "'go_doc_keywordprg_enabled', 'go_code_completion_enabled'] | "
+                        "  if get(g:, opt, 1) != 0 | cquit | endif | "
+                        "endfor"
+                    )
+                args = [arg for cmd in checks for arg in ("-c", cmd)]
+                result = subprocess.run(
+                    base + args + ["-c", "qa!"],
+                    cwd=root,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_neovim_startup_and_terminal_navigation(self):
         executable = shutil.which("nvim")
         if executable is None:

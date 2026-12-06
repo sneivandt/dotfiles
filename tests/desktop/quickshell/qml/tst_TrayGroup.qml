@@ -240,12 +240,16 @@ Item {
                 x: 40,
                 y: 5
             });
+            scene.dismissals = 0;
             mouseClick(button, 14, 14, Qt.LeftButton);
             compare(app.activations, 1);
+            compare(scene.dismissals, 1);
             mouseClick(button, 14, 14, Qt.MiddleButton);
             compare(app.secondaryActivations, 1);
+            compare(scene.dismissals, 2);
             mouseClick(button, 14, 14, Qt.RightButton);
             compare(app.menus, 1);
+            compare(scene.dismissals, 3);
             compare(app.menuWindow, scene);
             compare(app.menuPoint, Qt.point(40, 33));
             mouseWheel(button, 14, 14, 0, 120);

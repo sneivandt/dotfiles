@@ -33,12 +33,14 @@ AbstractButton {
     }
 
     onClicked: {
-        if (customActivation)
+        if (customActivation) {
             activationRequested();
-        else if (trayItem.onlyMenu)
+        } else if (trayItem.onlyMenu) {
             showMenu();
-        else
+        } else {
+            menuController.dismiss();
             trayItem.activate();
+        }
     }
     Keys.onMenuPressed: showMenu()
     Keys.onReturnPressed: clicked()
@@ -62,10 +64,12 @@ AbstractButton {
         anchors.fill: parent
         acceptedButtons: Qt.MiddleButton | Qt.RightButton
         onClicked: event => {
-            if (event.button === Qt.MiddleButton)
+            if (event.button === Qt.MiddleButton) {
+                root.menuController.dismiss();
                 root.trayItem.secondaryActivate();
-            else
+            } else {
                 root.showMenu();
+            }
         }
         onWheel: event => root.trayItem.scroll(event.angleDelta.y, false)
     }

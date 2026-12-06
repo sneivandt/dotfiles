@@ -30,10 +30,14 @@ Item {
                 property string actionLabel: ""
                 property string error: ""
                 property string requestedUuid: ""
+                property string requestedSsid: ""
                 property string disconnectedDevice: ""
 
                 signal credentialsRequested(var accessPoint)
-                function connectNetwork(accessPoint, password, ssid) { requestedUuid = accessPoint.uuid; }
+                function connectNetwork(accessPoint, password, ssid) {
+                    requestedUuid = accessPoint.uuid || "";
+                    requestedSsid = ssid || "";
+                }
                 function disconnectNetwork(accessPoint) { disconnectedDevice = accessPoint.device; }
             }
         }
@@ -191,6 +195,45 @@ Item {
             compare(menu.closing, false);
             keyClick(Qt.Key_Escape);
             tryCompare(menu, "visible", false);
+        }
+
+        function test_credentials_cancel_guards_deferred_focus_and_ssid_enter() {
+            const menu = createTemporaryObject(menuComponent, parent);
+            const protectedHidden = {name: "Hidden", uuid: "", device: "wlan0", active: false,
+                                     available: true, signal: 70, protected: true, requiresSsid: true,
+                                     saved: false, advanced: false};
+            const openHidden = {name: "HiddenOpen", uuid: "", device: "wlan0", active: false,
+                                available: true, signal: 70, protected: false, requiresSsid: true,
+                                saved: false, advanced: false};
+            menu.visible = true;
+            tryCompare(menu, "reveal", 1);
+
+            const ssidField = findChild(menu, "networkSsidField");
+            const passwordField = findChild(menu, "networkPasswordField");
+            verify(ssidField !== null && passwordField !== null);
+
+            // Cancelling credentials before Qt.callLater runs must not focus hidden fields.
+            menu.requestCredentials(protectedHidden);
+            menu.clearCredentials();
+            wait(50);
+            compare(ssidField.activeFocus, false);
+            compare(passwordField.activeFocus, false);
+
+            // Pressing Enter in SSID advances to password when protected.
+            menu.requestCredentials(protectedHidden);
+            tryCompare(ssidField, "activeFocus", true);
+            ssidField.text = "CorpHidden";
+            keyClick(Qt.Key_Return);
+            tryCompare(passwordField, "activeFocus", true);
+            compare(menu.network.requestedSsid, "");
+
+            // Pressing Enter in SSID submits directly for an open hidden network.
+            menu.requestCredentials(openHidden);
+            tryCompare(ssidField, "activeFocus", true);
+            ssidField.text = "GuestHidden";
+            keyClick(Qt.Key_Return);
+            compare(menu.network.requestedSsid, "GuestHidden");
+            compare(menu.enteringCredentials, false);
         }
     }
 }

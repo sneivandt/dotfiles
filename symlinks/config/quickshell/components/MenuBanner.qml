@@ -49,7 +49,7 @@ Rectangle {
                 to: 360
                 duration: 1200
                 loops: Animation.Infinite
-                running: root.visible && root.spinning
+                running: root.visible && (!root.Window.window || root.Window.window.visible) && root.spinning
                 onRunningChanged: {
                     if (!running)
                         bannerIcon.rotation = 0;

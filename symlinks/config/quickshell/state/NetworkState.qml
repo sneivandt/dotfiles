@@ -62,6 +62,7 @@ Scope {
             // A late result from this menu visit must not enable choices on the next.
             _detailQuery = false;
             _hasMenuSnapshot = false;
+            scanSettled.stop();
         }
     }
 
@@ -260,7 +261,7 @@ Scope {
             const scanned = root.operation === "scan";
             root.operation = "";
             root.refresh();
-            if (scanned)
+            if (scanned && root.menuOpen)
                 scanSettled.restart();
         }
 
@@ -327,6 +328,7 @@ Scope {
 
     Timer {
         id: scanSettled
+        objectName: "networkScanSettled"
 
         interval: 2500
         onTriggered: root.refresh()

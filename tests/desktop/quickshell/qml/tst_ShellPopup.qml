@@ -62,5 +62,62 @@ Item {
             popup.close();
             tryCompare(popup, "visible", false);
         }
+
+        function test_spinners_do_not_animate_in_hidden_windows() {
+            const win = createTemporaryObject(hiddenSpinnerWindowComponent, parent);
+            verify(win !== null);
+            compare(win.visible, false);
+            const banner = findChild(win, "hiddenBanner");
+            const iconButton = findChild(win, "hiddenIconButton");
+            verify(banner !== null && iconButton !== null);
+            verify(banner.visible && iconButton.visible);
+
+            wait(80);
+            compare(iconButton.contentItem.rotation, 0);
+            for (const child of banner.children) {
+                for (const grandchild of child.children) {
+                    if (grandchild instanceof Text && grandchild.rotation !== undefined)
+                        compare(grandchild.rotation, 0);
+                }
+            }
+
+            const visibleButton = createTemporaryObject(visibleIconButtonComponent, parent);
+            verify(visibleButton !== null);
+            tryVerify(() => visibleButton.contentItem.rotation > 0);
+        }
+    }
+
+    Component {
+        id: hiddenSpinnerWindowComponent
+
+        Window {
+            visible: false
+            width: 240
+            height: 160
+
+            Components.MenuBanner {
+                objectName: "hiddenBanner"
+                visible: true
+                spinning: true
+                text: "Loading..."
+            }
+
+            Components.MenuIconButton {
+                objectName: "hiddenIconButton"
+                visible: true
+                spinning: true
+                glyph: "X"
+            }
+        }
+    }
+
+    Component {
+        id: visibleIconButtonComponent
+
+        Components.MenuIconButton {
+            visible: true
+            spinning: true
+            glyph: "X"
+        }
     }
 }

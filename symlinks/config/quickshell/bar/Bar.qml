@@ -71,12 +71,18 @@ PanelWindow {
             activeToplevel: Hyprland.activeToplevel
             maximumWorkspaceWidth: Math.max(68, bar.width - controls.implicitWidth - clockGroup.implicitWidth - Math.min(112, trayGroup.naturalWidth) - 48)
             titleWidthBudget: Math.max(0, bar.width - controls.implicitWidth - clockGroup.implicitWidth - workspaceWidth - trayGroup.implicitWidth - 160)
-            onWorkspaceRequested: number => Hyprland.dispatch("hl.dsp.focus({ workspace = " + number + " })")
+            onWorkspaceRequested: number => {
+                bar.menuController.dismiss();
+                Hyprland.dispatch("hl.dsp.focus({ workspace = " + number + " })");
+            }
         }
 
         Item {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
+            TapHandler {
+                onTapped: bar.menuController.dismiss()
+            }
         }
 
         BarGroup {
@@ -92,6 +98,7 @@ PanelWindow {
                 textColor: bar.player && bar.player.isPlaying ? Theme.purple : Theme.mutedStrong
                 tooltip: bar.track + "\nClick: play/pause | Middle: previous | Right: next"
                 onActivated: button => {
+                    bar.menuController.dismiss();
                     if (!bar.player)
                         return;
                     if (button === Qt.MiddleButton && bar.player.canGoPrevious)

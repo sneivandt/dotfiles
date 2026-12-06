@@ -60,7 +60,7 @@ PanelWindow {
         const output = Quickshell.screens.find(screen => focused && screen.name === focused.name);
         if (output)
             root.screen = output;
-        else if (!root.screen && Quickshell.screens.length > 0)
+        else if ((!root.screen || !Quickshell.screens.includes(root.screen)) && Quickshell.screens.length > 0)
             root.screen = Quickshell.screens[0];
 
         content.kind = normalizedKind;

@@ -22,7 +22,7 @@ PanelWindow {
         });
         if (output)
             root.screen = output;
-        else if (!root.screen && Quickshell.screens.length > 0)
+        else if ((!root.screen || !Quickshell.screens.includes(root.screen)) && Quickshell.screens.length > 0)
             root.screen = Quickshell.screens[0];
         errorMessage = errorString || "";
         errorScroll.contentY = 0;

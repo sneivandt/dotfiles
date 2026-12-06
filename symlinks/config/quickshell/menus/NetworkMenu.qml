@@ -40,6 +40,8 @@ ShellPopup {
         clearCredentials();
         selectedNetwork = accessPoint;
         Qt.callLater(() => {
+            if (!root.visible || root.closing || root.selectedNetwork !== accessPoint)
+                return;
             if (accessPoint.requiresSsid)
                 ssidField.forceActiveFocus();
             else
@@ -329,6 +331,7 @@ ShellPopup {
 
                         TextField {
                             id: ssidField
+                            objectName: "networkSsidField"
 
                             Layout.fillWidth: true
                             visible: root.selectedNetwork !== null && Boolean(root.selectedNetwork.requiresSsid)
@@ -341,6 +344,12 @@ ShellPopup {
                             placeholderTextColor: Theme.mutedStrong
                             padding: 10
                             Accessible.name: "Hidden network name, SSID"
+                            onAccepted: {
+                                if (passwordField.visible)
+                                    passwordField.forceActiveFocus();
+                                else if (connectButton.enabled)
+                                    root.submitCredentials();
+                            }
 
                             background: Rectangle {
                                 color: Theme.menuBackground
@@ -359,6 +368,7 @@ ShellPopup {
 
                         TextField {
                             id: passwordField
+                            objectName: "networkPasswordField"
 
                             Layout.fillWidth: true
                             visible: root.selectedNetwork !== null && root.selectedNetwork.protected

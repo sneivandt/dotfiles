@@ -431,6 +431,38 @@ Item {
             compare(poll.running, false);
         }
 
+        function test_network_scan_settled_timer_stops_when_menu_closes() {
+            const network = make(networkComponent);
+            const query = process(network, "networkStatusProcess");
+            const action = process(network, "networkActionProcess");
+            const settled = findChild(network, "networkScanSettled");
+            verify(settled !== null);
+
+            query.finish(0, JSON.stringify({ ok: true, state: { connected: true, connectionName: "Wired", connectionType: "ethernet" } }));
+            network.menuOpen = true;
+            query.finish(0, statusResult());
+            compare(action.running, true);
+            compare(network.operation, "scan");
+
+            // Finishing a scan while menu is open arms scanSettled; closing cancels it.
+            action.started();
+            action.finish(0, JSON.stringify({ ok: true }));
+            compare(settled.running, true);
+            query.finish(0, statusResult());
+            network.menuOpen = false;
+            compare(settled.running, false);
+
+            // Finishing a scan after the menu closes does not arm scanSettled.
+            network.lastScan = 0;
+            network.menuOpen = true;
+            query.finish(0, statusResult());
+            compare(action.running, true);
+            network.menuOpen = false;
+            action.started();
+            action.finish(0, JSON.stringify({ ok: true }));
+            compare(settled.running, false);
+        }
+
         function test_market_stays_idle_until_menu_opens_and_stops_polling_when_closed() {
             const market = make(marketComponent);
             const query = process(market, "marketQueryProcess");

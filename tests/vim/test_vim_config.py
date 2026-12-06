@@ -594,7 +594,9 @@ class VimConfigTests(unittest.TestCase):
                 continue
             with (
                 self.subTest(editor=editor),
-                tempfile.TemporaryDirectory(prefix=".vim-keymap-test-", dir=Path.cwd()) as directory,
+                tempfile.TemporaryDirectory(
+                    prefix=".vim-keymap-test-", dir=Path.cwd()
+                ) as directory,
             ):
                 root = Path(directory)
                 home = root / "home"

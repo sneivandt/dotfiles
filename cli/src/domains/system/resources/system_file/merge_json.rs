@@ -47,10 +47,6 @@ impl<'de> DeserializeSeed<'de> for UniqueJsonValue {
                 Ok(Value::String(value.to_owned()))
             }
 
-            fn visit_none<E>(self) -> Result<Value, E> {
-                Ok(Value::Null)
-            }
-
             fn visit_unit<E>(self) -> Result<Value, E> {
                 Ok(Value::Null)
             }

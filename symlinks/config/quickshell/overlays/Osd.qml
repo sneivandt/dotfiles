@@ -117,9 +117,6 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     exclusiveZone: 0
     mask: Region {}
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.namespace: "dotfiles-osd"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     anchors {
         bottom: true
@@ -129,7 +126,14 @@ PanelWindow {
         bottom: 56
     }
 
-    Component.onCompleted: syncAudioBaseline()
+    Component.onCompleted: {
+        if (root.WlrLayershell) {
+            root.WlrLayershell.layer = WlrLayer.Overlay;
+            root.WlrLayershell.namespace = "dotfiles-osd";
+            root.WlrLayershell.keyboardFocus = WlrKeyboardFocus.None;
+        }
+        syncAudioBaseline();
+    }
 
     Connections {
         target: Quickshell
@@ -157,6 +161,7 @@ PanelWindow {
 
     Timer {
         id: hideTimer
+        objectName: "osdHideTimer"
         interval: 1600
         onTriggered: root.hide()
     }
@@ -201,6 +206,7 @@ PanelWindow {
 
         OsdContent {
             id: content
+            objectName: "osdContent"
             anchors.centerIn: parent
         }
     }

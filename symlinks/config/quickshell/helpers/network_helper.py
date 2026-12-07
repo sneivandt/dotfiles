@@ -449,6 +449,142 @@ def password_file_value(password):
     return "".join(f"\\{byte:03o}" for byte in password.encode("utf-8"))
 
 
+def _action_result(result):
+    return {
+        "ok": result.returncode == 0,
+        "error": "" if result.returncode == 0 else action_error(result.returncode),
+    }
+
+
+def _action_wifi(request):
+    if not isinstance(request.get("enabled"), bool):
+        raise NetworkError("The Wi-Fi enabled value must be true or false.")
+    invalidate_profiles()
+    return _action_result(
+        nmcli(["--wait", "10", "radio", "wifi", "on" if request["enabled"] else "off"])
+    )
+
+
+def _action_scan():
+    devices = query(["-f", "DEVICE,TYPE,STATE", "device", "status"], 3)
+    adapters = [
+        device
+        for device, kind, state in devices
+        if kind == "wifi" and state not in ("unmanaged", "unavailable")
+    ]
+    if not adapters:
+        raise NetworkError(
+            "No available, managed Wi-Fi adapter can scan. Check Wi-Fi or Advanced settings."
+        )
+    failures = []
+    for device in adapters:
+        try:
+            result = nmcli(["--wait", "10", "device", "wifi", "rescan", "ifname", device])
+        except NetworkError as error:
+            failures.append(f"{device} ({error})")
+            continue
+        if result.returncode:
+            failures.append(device)
+    if failures:
+        raise NetworkError(
+            "Rescan failed on " + ", ".join(failures) + ". Cached networks are still shown."
+        )
+    return {"ok": True}
+
+
+def _action_disconnect(request):
+    network = request.get("network")
+    if not isinstance(network, dict):
+        raise NetworkError("A disconnect request must include a network object.")
+    device = request_string(network, "device")
+    if not device:
+        raise NetworkError("Choose a Wi-Fi adapter to disconnect.")
+    invalidate_profiles()
+    result = nmcli(["--wait", "15", "device", "disconnect", device], timeout=25)
+    invalidate_profiles()
+    return _action_result(result)
+
+
+def _action_connect(request):
+    network = request.get("network")
+    if not isinstance(network, dict):
+        raise NetworkError("A connection request must include a network object.")
+    network = {
+        **network,
+        **{
+            field: request_string(network, field)
+            for field in ("device", "uuid", "bssid", "ssid")
+        },
+    }
+    for field in ("advanced", "hidden", "requiresSsid", "protected"):
+        if not isinstance(network.get(field, False), bool):
+            raise NetworkError(f"Network request field '{field}' must be true or false.")
+    password = request_string(request, "password")
+    submitted_ssid = request_string(request, "ssid")
+    request.pop("password", None)
+    if network.get("advanced"):
+        raise NetworkError(
+            "This network needs Advanced settings for enterprise or legacy security."
+        )
+    ssid = submitted_ssid if network.get("requiresSsid") else network["ssid"]
+    if any(char in password for char in "\n\r"):
+        raise NetworkError("Passwords cannot contain line breaks.")
+    if not network.get("device"):
+        raise NetworkError("Choose a Wi-Fi adapter first.")
+    stdin = None
+    if network.get("uuid"):
+        args = [
+            "--wait",
+            "45",
+            "connection",
+            "up",
+            "uuid",
+            network["uuid"],
+            "ifname",
+            network["device"],
+        ]
+        if network.get("bssid"):
+            args.extend(["ap", network["bssid"]])
+        if password:
+            args.extend(["passwd-file", "/dev/stdin"])
+            stdin = "802-11-wireless-security.psk:" + password_file_value(password) + "\n"
+    else:
+        if not ssid:
+            raise NetworkError("Enter the hidden network's name.")
+        if not network.get("hidden") and not network["bssid"]:
+            raise NetworkError("The network access point is missing. Refresh and try again.")
+        if network.get("protected") and not password:
+            raise NetworkError("Enter the Wi-Fi password.")
+        args = ["--wait", "45"]
+        if password:
+            args.append("--ask")
+            stdin = password + "\n"
+        args.extend(
+            [
+                "device",
+                "wifi",
+                "connect",
+                ssid if network.get("hidden") else network["bssid"],
+                "ifname",
+                network["device"],
+            ]
+        )
+        if network.get("hidden"):
+            if network.get("bssid"):
+                args.extend(["bssid", network["bssid"]])
+            args.extend(["hidden", "yes"])
+    # Secrets only cross anonymous stdin pipes. Never emit nmcli's interactive
+    # output or diagnostics: some failure paths may contain user input.
+    invalidate_profiles()
+    result = nmcli(args, timeout=55, stdin=stdin)
+    invalidate_profiles()
+    password = stdin = ""
+    return {
+        **_action_result(result),
+        "needsPassword": result.returncode in (4, 7) and network.get("protected", False),
+    }
+
+
 def action(request):
     if not isinstance(request, dict):
         raise NetworkError("The network request must be a JSON object.")
@@ -456,130 +592,14 @@ def action(request):
     if not isinstance(operation, str):
         raise NetworkError("The network request must specify an operation as text.")
     if operation == "wifi":
-        if not isinstance(request.get("enabled"), bool):
-            raise NetworkError("The Wi-Fi enabled value must be true or false.")
-        invalidate_profiles()
-        result = nmcli(["--wait", "10", "radio", "wifi", "on" if request["enabled"] else "off"])
-    elif operation == "scan":
-        devices = query(["-f", "DEVICE,TYPE,STATE", "device", "status"], 3)
-        adapters = [
-            device
-            for device, kind, state in devices
-            if kind == "wifi" and state not in ("unmanaged", "unavailable")
-        ]
-        if not adapters:
-            raise NetworkError(
-                "No available, managed Wi-Fi adapter can scan. Check Wi-Fi or Advanced settings."
-            )
-        failures = []
-        for device in adapters:
-            try:
-                result = nmcli(["--wait", "10", "device", "wifi", "rescan", "ifname", device])
-            except NetworkError as error:
-                failures.append(f"{device} ({error})")
-                continue
-            if result.returncode:
-                failures.append(device)
-        if failures:
-            raise NetworkError(
-                "Rescan failed on " + ", ".join(failures) + ". Cached networks are still shown."
-            )
-        return {"ok": True}
-    elif operation == "disconnect":
-        network = request.get("network")
-        if not isinstance(network, dict):
-            raise NetworkError("A disconnect request must include a network object.")
-        device = request_string(network, "device")
-        if not device:
-            raise NetworkError("Choose a Wi-Fi adapter to disconnect.")
-        invalidate_profiles()
-        result = nmcli(["--wait", "15", "device", "disconnect", device], timeout=25)
-        invalidate_profiles()
-    elif operation == "connect":
-        network = request.get("network")
-        if not isinstance(network, dict):
-            raise NetworkError("A connection request must include a network object.")
-        network = {
-            **network,
-            **{
-                field: request_string(network, field)
-                for field in ("device", "uuid", "bssid", "ssid")
-            },
-        }
-        for field in ("advanced", "hidden", "requiresSsid", "protected"):
-            if not isinstance(network.get(field, False), bool):
-                raise NetworkError(f"Network request field '{field}' must be true or false.")
-        password = request_string(request, "password")
-        submitted_ssid = request_string(request, "ssid")
-        request.pop("password", None)
-        if network.get("advanced"):
-            raise NetworkError(
-                "This network needs Advanced settings for enterprise or legacy security."
-            )
-        ssid = submitted_ssid if network.get("requiresSsid") else network["ssid"]
-        if any(char in password for char in "\n\r"):
-            raise NetworkError("Passwords cannot contain line breaks.")
-        if not network.get("device"):
-            raise NetworkError("Choose a Wi-Fi adapter first.")
-        stdin = None
-        if network.get("uuid"):
-            args = [
-                "--wait",
-                "45",
-                "connection",
-                "up",
-                "uuid",
-                network["uuid"],
-                "ifname",
-                network["device"],
-            ]
-            if network.get("bssid"):
-                args.extend(["ap", network["bssid"]])
-            if password:
-                args.extend(["passwd-file", "/dev/stdin"])
-                stdin = "802-11-wireless-security.psk:" + password_file_value(password) + "\n"
-        else:
-            if not ssid:
-                raise NetworkError("Enter the hidden network's name.")
-            if not network.get("hidden") and not network["bssid"]:
-                raise NetworkError("The network access point is missing. Refresh and try again.")
-            if network.get("protected") and not password:
-                raise NetworkError("Enter the Wi-Fi password.")
-            args = ["--wait", "45"]
-            if password:
-                args.append("--ask")
-                stdin = password + "\n"
-            args.extend(
-                [
-                    "device",
-                    "wifi",
-                    "connect",
-                    ssid if network.get("hidden") else network["bssid"],
-                    "ifname",
-                    network["device"],
-                ]
-            )
-            if network.get("hidden"):
-                if network.get("bssid"):
-                    args.extend(["bssid", network["bssid"]])
-                args.extend(["hidden", "yes"])
-        # Secrets only cross anonymous stdin pipes. Never emit nmcli's interactive
-        # output or diagnostics: some failure paths may contain user input.
-        invalidate_profiles()
-        result = nmcli(args, timeout=55, stdin=stdin)
-        invalidate_profiles()
-        password = stdin = ""
-        return {
-            "ok": result.returncode == 0,
-            "error": "" if result.returncode == 0 else action_error(result.returncode),
-            "needsPassword": result.returncode in (4, 7) and network.get("protected", False),
-        }
-    else:
-        raise NetworkError("Unknown network operation.")
-    return {
-        "ok": result.returncode == 0,
-        "error": "" if result.returncode == 0 else action_error(result.returncode),
-    }
+        return _action_wifi(request)
+    if operation == "scan":
+        return _action_scan()
+    if operation == "disconnect":
+        return _action_disconnect(request)
+    if operation == "connect":
+        return _action_connect(request)
+    raise NetworkError("Unknown network operation.")
 
 
 def main():

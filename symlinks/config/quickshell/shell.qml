@@ -42,13 +42,16 @@ ShellRoot {
 
     AudioState {
         id: audioState
+        objectName: "shellAudioState"
     }
     NetworkState {
         id: networkState
+        objectName: "shellNetworkState"
         menuOpen: shell.openMenu instanceof NetworkMenu && shell.openMenu.visible
     }
     MarketState {
         id: marketState
+        objectName: "shellMarketState"
         menuOpen: shell.openMenu instanceof StocksMenu && shell.openMenu.visible
     }
     SystemClock {
@@ -57,13 +60,16 @@ ShellRoot {
     }
     ReloadNotice {
         id: reloadNotice
+        objectName: "shellReloadNotice"
     }
     Osd {
         id: osd
+        objectName: "shellOsd"
         audio: audioState
         suppressAudio: shell.openMenu instanceof VolumeMenu && shell.openMenu.visible
     }
     IpcHandler {
+        objectName: "shellOsdIpc"
         target: "osd"
         function display(kind: string, percent: string, muted: string): void {
             osd.show(kind, percent, muted);
@@ -85,6 +91,7 @@ ShellRoot {
     }
 
     Variants {
+        objectName: "shellBars"
         model: Quickshell.screens
 
         Bar {

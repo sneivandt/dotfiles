@@ -39,12 +39,18 @@ PanelWindow {
     }
 
     screen: modelData
+    visible: false
     implicitHeight: Theme.barHeight
     exclusiveZone: Theme.barHeight
     color: "transparent"
     // Reserve tiled space, but let floating, dragged, and fullscreen windows cover the bar.
-    WlrLayershell.layer: WlrLayer.Bottom
-    WlrLayershell.namespace: "dotfiles-bar"
+    Component.onCompleted: {
+        if (bar.WlrLayershell) {
+            bar.WlrLayershell.layer = WlrLayer.Bottom;
+            bar.WlrLayershell.namespace = "dotfiles-bar";
+        }
+        visible = true;
+    }
     onHasFullscreenChanged: {
         if (hasFullscreen && menuController.openMenu && menuController.openMenu.anchorWindow === bar)
             menuController.dismiss();
@@ -70,6 +76,7 @@ PanelWindow {
 
         WorkspaceGroup {
             id: workspaceGroup
+            objectName: "barWorkspaceGroup"
             workspaces: Hyprland.workspaces.values
             activeWorkspace: bar.activeWorkspace
             activeToplevel: Hyprland.activeToplevel
@@ -91,11 +98,13 @@ PanelWindow {
 
         BarGroup {
             id: mediaGroup
+            objectName: "barMediaGroup"
             readonly property real room: bar.width - workspaceGroup.width - controls.implicitWidth - clockGroup.implicitWidth - trayGroup.implicitWidth - 64
             visible: bar.player !== null && room >= 44
             Layout.preferredWidth: Math.max(36, Math.min(mediaBlock.implicitWidth, 340, room))
             BarBlock {
                 id: mediaBlock
+                objectName: "barMediaBlock"
                 anchors.fill: parent
                 glyph: bar.player && bar.player.isPlaying ? "\uf001" : "\uf04c"
                 text: mediaGroup.room >= 140 ? bar.track : ""
@@ -117,6 +126,7 @@ PanelWindow {
 
         TrayGroup {
             id: trayGroup
+            objectName: "barTrayGroup"
             maximumWidth: Math.max(68, bar.width - controls.implicitWidth - clockGroup.implicitWidth - workspaceGroup.workspaceWidth - 48)
             items: SystemTray.items.values
             anchorWindow: bar
@@ -130,6 +140,7 @@ PanelWindow {
                 id: controlRow
                 BarBlock {
                     id: stocksButton
+                    objectName: "barStocksButton"
                     glyph: "\uf201"
                     tooltip: "Markets"
                     selected: stocksMenu.visible && !stocksMenu.closing
@@ -137,6 +148,7 @@ PanelWindow {
                 }
                 BarBlock {
                     id: networkButton
+                    objectName: "barNetworkButton"
                     glyph: bar.network.icon
                     tooltip: !bar.network.available ? "Network status unavailable" : (bar.network.connected ? (bar.network.connectionName || "Connected") : "Network")
                     textColor: !bar.network.available ? Theme.yellow : (bar.network.connected ? Theme.foreground : Theme.mutedStrong)
@@ -152,6 +164,7 @@ PanelWindow {
                 }
                 BarBlock {
                     id: volumeButton
+                    objectName: "barVolumeButton"
                     glyph: bar.audio.muted ? "\uf6a9" : "\uf028"
                     tooltip: bar.audio.available ? (bar.audio.muted ? "Muted" : "Volume " + Math.round(bar.audio.volume * 100) + "%") + "\nScroll: volume | Middle click: mute" : "No audio output"
                     textColor: bar.audio.available && !bar.audio.muted ? Theme.foreground : Theme.mutedStrong
@@ -166,6 +179,7 @@ PanelWindow {
                 }
                 BarBlock {
                     id: powerButton
+                    objectName: "barPowerButton"
                     glyph: "\uf011"
                     tooltip: "Power and session"
                     selected: powerMenu.visible && !powerMenu.closing
@@ -173,6 +187,7 @@ PanelWindow {
                 }
                 BarBlock {
                     id: batteryButton
+                    objectName: "barBatteryButton"
                     visible: bar.hasBattery
                     glyph: bar.batteryIcon
                     tooltip: Math.round(bar.charge * 100) + "% battery" + (bar.charging ? " - Charging" : (bar.fullyCharged ? " - Fully charged" : ""))
@@ -188,6 +203,7 @@ PanelWindow {
             implicitWidth: clockButton.implicitWidth
             BarBlock {
                 id: clockButton
+                objectName: "barClockButton"
                 text: Qt.formatDateTime(bar.currentDate, bar.width < 800 ? "HH:mm" : "ddd MMM dd  HH:mm")
                 tooltip: Qt.formatDate(bar.currentDate, "dddd, MMMM d")
                 selected: calendarMenu.visible && !calendarMenu.closing
@@ -198,18 +214,24 @@ PanelWindow {
 
     VolumeMenu {
         id: volumeMenu
+        objectName: "barVolumeMenu"
         anchorItem: volumeButton
+        explicitAnchorWindow: bar
         audio: bar.audio
     }
     BatteryMenu {
         id: batteryMenu
+        objectName: "barBatteryMenu"
         anchorItem: batteryButton
+        explicitAnchorWindow: bar
         battery: bar.battery
         devices: UPower.devices.values
     }
     StocksMenu {
         id: stocksMenu
+        objectName: "barStocksMenu"
         anchorItem: stocksButton
+        explicitAnchorWindow: bar
         quotes: bar.markets.quotes
         missingSymbols: bar.markets.missingSymbols
         updated: bar.markets.updated
@@ -220,7 +242,9 @@ PanelWindow {
     }
     NetworkMenu {
         id: networkMenu
+        objectName: "barNetworkMenu"
         anchorItem: networkButton
+        explicitAnchorWindow: bar
         network: bar.network
         onOpenEditorRequested: {
             bar.menuController.dismiss();
@@ -229,15 +253,20 @@ PanelWindow {
     }
     PowerMenu {
         id: powerMenu
+        objectName: "barPowerMenu"
         anchorItem: powerButton
+        explicitAnchorWindow: bar
     }
     CalendarMenu {
         id: calendarMenu
+        objectName: "barCalendarMenu"
         anchorItem: clockButton
+        explicitAnchorWindow: bar
         currentDate: bar.currentDate
     }
     Process {
         id: networkEditor
+        objectName: "barNetworkEditorProcess"
         command: ["sh", "-c", "if command -v uwsm >/dev/null 2>&1 && uwsm check is-active >/dev/null 2>&1; then exec uwsm app -t service -- nm-connection-editor; fi; exec nm-connection-editor"]
     }
 }

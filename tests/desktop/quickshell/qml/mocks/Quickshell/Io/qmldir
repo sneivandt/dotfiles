@@ -1,4 +1,5 @@
 module Quickshell.Io
+IpcHandler 1.0 IpcHandler.qml
 Process 1.0 Process.qml
 SplitParser 1.0 SplitParser.qml
 StdioCollector 1.0 StdioCollector.qml

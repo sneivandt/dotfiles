@@ -1,7 +1,12 @@
 module Quickshell
 singleton Quickshell 1.0 Quickshell.qml
 Scope 1.0 Scope.qml
+ShellRoot 1.0 ShellRoot.qml
+PanelWindow 1.0 PanelWindow.qml
 PopupWindow 1.0 PopupWindow.qml
 Region 1.0 Region.qml
+SystemClock 1.0 SystemClock.qml
+Variants 1.0 Variants.qml
 Edges 1.0 Constants.qml
+ExclusionMode 1.0 Constants.qml
 PopupAdjustment 1.0 Constants.qml

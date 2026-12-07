@@ -66,9 +66,6 @@ PanelWindow {
     implicitHeight: Math.min(content.implicitHeight + Theme.padding * 2, availableHeight)
     exclusionMode: ExclusionMode.Ignore
     exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.namespace: "quickshell-reload-notice"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
 
     anchors {
         top: true
@@ -78,6 +75,14 @@ PanelWindow {
     margins {
         top: Theme.barHeight + Theme.windowGapTop
         right: Theme.windowGap
+    }
+
+    Component.onCompleted: {
+        if (root.WlrLayershell) {
+            root.WlrLayershell.layer = WlrLayer.Overlay;
+            root.WlrLayershell.namespace = "quickshell-reload-notice";
+            root.WlrLayershell.keyboardFocus = WlrKeyboardFocus.OnDemand;
+        }
     }
 
     Connections {
@@ -90,6 +95,7 @@ PanelWindow {
 
     Timer {
         id: autoHide
+        objectName: "reloadAutoHideTimer"
 
         interval: 3000
         onTriggered: root.visible = false
@@ -110,6 +116,7 @@ PanelWindow {
 
             MenuHeader {
                 id: header
+                objectName: "reloadNoticeHeader"
 
                 Layout.fillWidth: true
                 title: root.hasError ? "Reload failed" : "Quickshell reloaded"
@@ -120,6 +127,7 @@ PanelWindow {
                 showDivider: root.hasError
 
                 trailingItem: MenuIconButton {
+                    objectName: "reloadNoticeCloseButton"
                     glyph: "\uf00d"
                     tooltip: "Close reload notice"
                     onTriggered: root.dismiss()
@@ -129,6 +137,7 @@ PanelWindow {
 
             Text {
                 id: explanation
+                objectName: "reloadNoticeExplanation"
 
                 Layout.fillWidth: true
                 visible: root.hasError
@@ -141,6 +150,7 @@ PanelWindow {
 
             Flickable {
                 id: errorScroll
+                objectName: "reloadNoticeErrorScroll"
 
                 Layout.fillWidth: true
                 visible: root.hasError
@@ -155,6 +165,7 @@ PanelWindow {
 
                 TextEdit {
                     id: errorText
+                    objectName: "reloadNoticeErrorText"
 
                     width: Math.max(0, errorScroll.width - Theme.spacing)
                     text: root.errorMessage
@@ -188,6 +199,7 @@ PanelWindow {
 
             MenuButton {
                 id: retry
+                objectName: "reloadNoticeRetryButton"
 
                 Layout.fillWidth: true
                 visible: root.hasError

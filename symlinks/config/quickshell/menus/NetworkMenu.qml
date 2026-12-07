@@ -11,7 +11,7 @@ ShellPopup {
 
     required property var network
     property var selectedNetwork: null
-    property bool passwordVisible: false
+    property alias passwordVisible: credentialsForm.passwordVisible
     readonly property bool enteringCredentials: selectedNetwork !== null
     readonly property var extraConnections: root.network.connections.filter(connection => {
         return connection.type !== "wifi" || root.enteringCredentials || !root.network.wifiEnabled || !root.network.networks.some(accessPoint => {
@@ -24,9 +24,7 @@ ShellPopup {
     dismissOnEscape: !enteringCredentials
 
     function clearCredentials() {
-        passwordField.text = "";
-        ssidField.text = "";
-        passwordVisible = false;
+        credentialsForm.clear();
         selectedNetwork = null;
     }
 
@@ -42,10 +40,7 @@ ShellPopup {
         Qt.callLater(() => {
             if (!root || !root.visible || root.closing || root.selectedNetwork !== accessPoint)
                 return;
-            if (accessPoint.requiresSsid)
-                ssidField.forceActiveFocus();
-            else
-                passwordField.forceActiveFocus();
+            credentialsForm.focusInitialField();
         });
     }
 
@@ -62,14 +57,7 @@ ShellPopup {
     }
 
     function submitCredentials() {
-        if (!selectedNetwork || network.working)
-            return;
-
-        const accessPoint = selectedNetwork;
-        const password = passwordField.text;
-        const ssid = ssidField.text;
-        clearCredentials();
-        network.connectNetwork(accessPoint, password, ssid);
+        credentialsForm.submit();
     }
 
     onEscapePressed: clearCredentials()
@@ -212,38 +200,18 @@ ShellPopup {
                     objectName: "networkChoices"
                     model: !root.enteringCredentials && root.network.wifiEnabled ? root.network.networks : []
 
-                    delegate: MenuButton {
+                    delegate: NetworkRow {
                         id: networkButton
 
                         required property var modelData
 
                         Layout.fillWidth: true
-                        label: modelData.name
-                        detail: {
-                            const parts = [];
-                            if (modelData.profileLabel)
-                                parts.push(modelData.profileLabel);
-                            if (modelData.advanced)
-                                parts.push("Opens Advanced settings");
-                            else if (modelData.saved && !modelData.active && modelData.available)
-                                parts.push("Saved");
-                            if (root.network.adapters.length > 1)
-                                parts.push(modelData.device);
-                            return parts.join(" · ");
-                        }
-                        trailing: modelData.active ? (root.network.detailsAvailable ? "Connected" : "Last known") : modelData.available ? modelData.signal + "%" : "Saved"
-                        trailingDetail: !modelData.available && !modelData.active ? (modelData.hidden ? "Hidden" : "Not in range") : ""
-                        glyph: "\uf1eb"
-                        glyphColor: modelData.active ? Theme.blue : (!modelData.available ? Theme.muted : (modelData.signal >= 70 ? Theme.foreground : (modelData.signal >= 40 ? Theme.mutedStrong : Theme.yellow)))
-                        badgeGlyph: modelData.protected || modelData.advanced ? "\uf023" : ""
-                        badgeColor: modelData.active ? Theme.blue : Theme.mutedStrong
-                        selected: modelData.active
-                        enabled: root.network.detailsAvailable && !root.network.working
-                        clickable: !modelData.active
-                        hoverEnabled: clickable || !!modelData.profileLabel
-                        focusPolicy: hoverEnabled || activeFocus ? Qt.StrongFocus : Qt.NoFocus
-                        showChevron: !modelData.active
+                        accessPoint: modelData
+                        detailsAvailable: root.network.detailsAvailable
+                        working: root.network.working
+                        showDevice: root.network.adapters.length > 1
                         onTriggered: root.selectNetwork(modelData)
+                        onDisconnectRequested: accessPoint => root.network.disconnectNetwork(accessPoint)
                         onActiveFocusChanged: {
                             if (!activeFocus)
                                 return;
@@ -255,188 +223,22 @@ ShellPopup {
                             else if (networkButton.y + height > viewport.contentY + viewport.height)
                                 viewport.contentY = networkButton.y + height - viewport.height;
                         }
-
-                        trailingItem: MenuIconButton {
-                            objectName: "networkDisconnectButton"
-                            visible: Boolean(networkButton.modelData.active && networkButton.modelData.device)
-                            implicitWidth: 28
-                            implicitHeight: 28
-                            glyph: "\uf127"
-                            tooltip: "Disconnect"
-                            accentColor: Theme.red
-                            accentBackground: Theme.redSoft
-                            enabled: root.network.detailsAvailable && !root.network.working
-                            onTriggered: root.network.disconnectNetwork(networkButton.modelData)
-                        }
-
-                        ShellToolTip {
-                            text: networkButton.detail
-                            visible: !!networkButton.modelData.profileLabel && (networkButton.hovered || networkButton.visualFocus)
-                        }
                     }
                 }
 
-                Rectangle {
+                NetworkCredentialsForm {
+                    id: credentialsForm
+
                     Layout.fillWidth: true
                     visible: root.enteringCredentials
-                    implicitHeight: credentialsColumn.implicitHeight + 24
-                    radius: Theme.itemRadius
-                    color: Theme.raised
-                    border.width: 1
-                    border.color: Theme.borderSubtle
-
-                    ColumnLayout {
-                        id: credentialsColumn
-
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: Theme.spacing
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacing
-
-                            MenuIconButton {
-                                objectName: "networkCredentialsBack"
-                                implicitWidth: 28
-                                implicitHeight: 28
-                                glyph: "\uf104"
-                                tooltip: "Back to networks"
-                                onTriggered: root.clearCredentials()
-                            }
-
-                            Text {
-                                objectName: "networkCredentialsTitle"
-                                Layout.fillWidth: true
-                                text: root.selectedNetwork ? "Connect to " + root.selectedNetwork.name : ""
-                                textFormat: Text.PlainText
-                                font.family: Theme.font
-                                font.pixelSize: Theme.textBody
-                                font.weight: Font.DemiBold
-                                color: Theme.foreground
-                                wrapMode: Text.Wrap
-                            }
-                        }
-
-                        Label {
-                            visible: ssidField.visible
-                            text: "Hidden network name (SSID)"
-                            font.family: Theme.font
-                            font.pixelSize: Theme.textSmall
-                            color: Theme.mutedStrong
-                        }
-
-                        TextField {
-                            id: ssidField
-                            objectName: "networkSsidField"
-
-                            Layout.fillWidth: true
-                            visible: root.selectedNetwork !== null && Boolean(root.selectedNetwork.requiresSsid)
-                            font.family: Theme.font
-                            font.pixelSize: Theme.textBody
-                            color: Theme.foreground
-                            selectionColor: Theme.selected
-                            selectedTextColor: Theme.foreground
-                            placeholderText: "Exact network name"
-                            placeholderTextColor: Theme.mutedStrong
-                            padding: 10
-                            Accessible.name: "Hidden network name, SSID"
-                            onAccepted: {
-                                if (passwordField.visible)
-                                    passwordField.forceActiveFocus();
-                                else if (connectButton.enabled)
-                                    root.submitCredentials();
-                            }
-
-                            background: Rectangle {
-                                color: Theme.menuBackground
-                                radius: Theme.controlRadius
-                                border.color: ssidField.activeFocus ? Theme.blue : Theme.border
-                            }
-                        }
-
-                        Label {
-                            visible: passwordField.visible
-                            text: "Wi-Fi password"
-                            font.family: Theme.font
-                            font.pixelSize: Theme.textSmall
-                            color: Theme.mutedStrong
-                        }
-
-                        TextField {
-                            id: passwordField
-                            objectName: "networkPasswordField"
-
-                            Layout.fillWidth: true
-                            visible: root.selectedNetwork !== null && root.selectedNetwork.protected
-                            font.family: Theme.font
-                            font.pixelSize: Theme.textBody
-                            color: Theme.foreground
-                            selectionColor: Theme.selected
-                            selectedTextColor: Theme.foreground
-                            echoMode: root.passwordVisible ? TextInput.Normal : TextInput.Password
-                            inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                            placeholderText: "Password"
-                            placeholderTextColor: Theme.mutedStrong
-                            padding: 10
-                            rightPadding: 38
-                            Accessible.name: "Wi-Fi password"
-                            onAccepted: {
-                                if (connectButton.enabled)
-                                    root.submitCredentials();
-                            }
-
-                            background: Rectangle {
-                                color: Theme.menuBackground
-                                radius: Theme.controlRadius
-                                border.color: passwordField.activeFocus ? Theme.blue : Theme.border
-                            }
-
-                            MenuIconButton {
-                                objectName: "networkRevealPassword"
-                                anchors.right: parent.right
-                                anchors.rightMargin: 4
-                                anchors.verticalCenter: parent.verticalCenter
-                                implicitWidth: 28
-                                implicitHeight: 28
-                                glyph: root.passwordVisible ? "\uf070" : "\uf06e"
-                                tooltip: root.passwordVisible ? "Hide password" : "Show password"
-                                selected: root.passwordVisible
-                                onTriggered: root.passwordVisible = !root.passwordVisible
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 2
-                            spacing: Theme.spacing
-
-                            MenuButton {
-                                Layout.fillWidth: true
-                                implicitHeight: 40
-                                label: "Cancel"
-                                centerLabel: true
-                                showChevron: false
-                                onTriggered: root.clearCredentials()
-                            }
-
-                            MenuButton {
-                                id: connectButton
-
-                                Layout.fillWidth: true
-                                implicitHeight: 40
-                                label: "Connect"
-                                selected: true
-                                centerLabel: true
-                                showSelectionIndicator: false
-                                showChevron: false
-                                enabled: root.network.detailsAvailable && root.network.wifiEnabled && !root.network.working && (!ssidField.visible || ssidField.text.length > 0) && (!passwordField.visible || passwordField.text.length > 0)
-                                onTriggered: root.submitCredentials()
-                            }
-                        }
+                    selectedNetwork: root.selectedNetwork
+                    canSubmit: root.network.detailsAvailable && root.network.wifiEnabled && !root.network.working
+                    onCancelled: root.clearCredentials()
+                    onSubmitted: (password, ssid) => {
+                        const accessPoint = root.selectedNetwork;
+                        root.clearCredentials();
+                        if (accessPoint)
+                            root.network.connectNetwork(accessPoint, password, ssid);
                     }
                 }
             }

@@ -10,6 +10,7 @@ PopupWindow {
     id: root
 
     required property Item anchorItem
+    property var explicitAnchorWindow: null
     property int panelWidth: 368
     property bool alignToWindowFrame: false
     property bool dismissOnEscape: true
@@ -18,7 +19,7 @@ PopupWindow {
     readonly property int shadowMargin: 9
     readonly property int topOffset: Theme.windowGap
     readonly property int screenInset: Theme.windowGap + shadowMargin
-    readonly property var anchorWindow: anchorItem ? anchorItem.QsWindow.window : null
+    readonly property var anchorWindow: explicitAnchorWindow || (anchorItem ? anchorItem.QsWindow.window : null)
     readonly property int availableContentHeight: Math.max(96, (anchorWindow && anchorWindow.screen ? anchorWindow.screen.height : 720) - (anchorWindow ? anchorWindow.height : Theme.barHeight) - topOffset - Theme.windowGap - Theme.padding * 2 - shadowMargin * 2)
     readonly property bool closing: closeAnimation.running
     default property alias contentData: body.data

@@ -8,6 +8,7 @@ QtObject {
     property QtObject stderr
     property string input: ""
     property int attempts: 0
+    property int detachedStarts: 0
 
     signal started
     signal exited(int code)
@@ -20,6 +21,10 @@ QtObject {
     function exec(arguments) {
         command = arguments;
         running = true;
+    }
+
+    function startDetached() {
+        detachedStarts++;
     }
 
     function write(text) {

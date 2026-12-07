@@ -348,6 +348,66 @@ fn terminal_failure_preserves_successful_items_without_inventing_failed_items() 
     let message = entry.message.unwrap();
     assert!(message.contains("1 already ok"));
     assert!(message.contains("post-install hook failed"));
+    assert!(
+        !message.contains("resource batch did not complete"),
+        "stopped batch status row must omit internal BatchReport carrier wording: {message}"
+    );
+}
+
+#[test]
+fn concise_failure_unwraps_batch_report_and_resource_error_variants() {
+    use crate::engine::concise_failure;
+    use crate::engine::resource::ResourceError;
+
+    let report = BatchReport::new(
+        crate::engine::TaskStats::from_counts(1, 0, 0, 1),
+        BatchCompletion::Failed,
+        0,
+        1,
+    );
+    let make_exec = || {
+        ExecError::non_zero(
+            "sudo install",
+            ExecResult::failure("", "first line\nsecond line", Some(1)),
+        )
+    };
+
+    // Direct ExecError inside ResourceError::Other must stay concise, not dump multi-line stderr.
+    let wrapped_other = anyhow::Error::new(ResourceError::from(anyhow::Error::new(make_exec())))
+        .context("failed to configure /etc/demo.conf")
+        .context(report);
+    let concise = concise_failure(&wrapped_other);
+    assert!(
+        concise.contains("failed to configure /etc/demo.conf"),
+        "{concise}"
+    );
+    assert!(concise.contains("first line"), "{concise}");
+    assert!(!concise.contains("second line"), "{concise}");
+    assert!(
+        !concise.contains("resource batch did not complete"),
+        "{concise}"
+    );
+
+    // Helper context inside ResourceError::Other around ExecError must be preserved.
+    let helper_wrapped = anyhow::Error::new(ResourceError::from(
+        anyhow::Error::new(make_exec()).context("publishing /etc/demo.conf"),
+    ))
+    .context("failed to configure /etc/demo.conf");
+    let concise_helper = concise_failure(&helper_wrapped);
+    assert!(
+        concise_helper.contains("publishing /etc/demo.conf"),
+        "{concise_helper}"
+    );
+    assert!(concise_helper.contains("first line"), "{concise_helper}");
+    assert!(!concise_helper.contains("second line"), "{concise_helper}");
+
+    // ResourceError::Io must not duplicate its inner I/O message.
+    let io_err = anyhow::Error::new(ResourceError::from(std::io::Error::other("disk full")))
+        .context("failed to write /etc/demo.conf");
+    assert_eq!(
+        concise_failure(&io_err),
+        "failed to write /etc/demo.conf: I/O error: disk full"
+    );
 }
 
 #[test]

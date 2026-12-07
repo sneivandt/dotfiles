@@ -85,6 +85,29 @@ fn debug_format_and_non_create_only_invalid_installation_state() {
     ));
 }
 
+#[test]
+fn validate_installation_target_reports_offending_path_and_reason() {
+    let root = PathBuf::from("/etc");
+    for (target, expected_reason) in [
+        (PathBuf::from("/tmp/outside.conf"), "must be inside"),
+        (PathBuf::from("/etc"), "not the root directory itself"),
+        (
+            PathBuf::from("/etc/sub/../escape.conf"),
+            "must not contain '.' or '..'",
+        ),
+    ] {
+        let res = SystemFileResource::new(
+            entry(&root, &target, "probe.conf", MergeStrategy::CreateOnly),
+            Arc::new(MockExecutor::new()),
+        );
+        let err = res.validate_installation_target().unwrap_err();
+        let message = format!("{err:#}");
+        assert!(message.contains("unsafe system file target"), "{message}");
+        assert!(message.contains(&target.display().to_string()), "{message}");
+        assert!(message.contains(expected_reason), "{message}");
+    }
+}
+
 #[path = "system_file_assessment.rs"]
 mod assessment;
 #[path = "system_file_ini.rs"]

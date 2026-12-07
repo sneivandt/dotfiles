@@ -342,7 +342,7 @@ fn sudo_unavailable_does_not_check_credentials_or_prompt() {
     assert_eq!(
         plan,
         ElevationPlan::Unavailable {
-            reason: "sudo credentials unavailable",
+            reason: "sudo not found on PATH",
         }
     );
 }

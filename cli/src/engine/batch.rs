@@ -21,7 +21,7 @@ pub(crate) enum BatchCompletion {
 /// attached as typed `anyhow` context so callers can downcast both the report
 /// and the original error without discarding completed work.
 #[derive(Debug, thiserror::Error)]
-#[error("resource batch did not complete")]
+#[error("{}", Self::DISPLAY)]
 pub(crate) struct BatchReport {
     stats: TaskStats,
     completion: BatchCompletion,
@@ -30,6 +30,7 @@ pub(crate) struct BatchReport {
 }
 
 impl BatchReport {
+    pub(crate) const DISPLAY: &'static str = "resource batch did not complete";
     pub(crate) const fn new(
         stats: TaskStats,
         completion: BatchCompletion,

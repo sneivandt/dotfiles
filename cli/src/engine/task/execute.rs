@@ -321,26 +321,44 @@ fn classify_result(result: &TaskResult, dry_run: bool, require_complete: bool) -
 
 /// Keep the task context and first useful child diagnostic on the console.
 /// The full chain has already been persisted by the caller.
-fn concise_failure(error: &anyhow::Error) -> String {
+pub(crate) fn concise_failure(error: &anyhow::Error) -> String {
     let mut context = Vec::new();
-    for cause in error.chain() {
-        if let Some(exec) = cause.downcast_ref::<ExecError>() {
-            return context
-                .into_iter()
-                .chain([exec.concise_message()])
-                .collect::<Vec<_>>()
-                .join(": ");
-        }
-        // Resource errors wrap ExecError and repeat its Display; stop before
-        // collecting that wrapper and use its source instead.
-        if cause
-            .downcast_ref::<crate::engine::resource::ResourceError>()
-            .is_none()
-        {
-            context.push(cause.to_string());
-        }
+    concise_failure_into(error, &mut context);
+    if context.is_empty() {
+        format!("{error:#}")
+    } else {
+        context.join(": ")
     }
-    format!("{error:#}")
+}
+
+fn concise_failure_into(error: &anyhow::Error, context: &mut Vec<String>) {
+    use crate::engine::resource::ResourceError;
+
+    let has_batch_report = error.downcast_ref::<BatchReport>().is_some();
+    for cause in error.chain() {
+        if cause.downcast_ref::<BatchReport>().is_some()
+            || (has_batch_report && cause.to_string() == BatchReport::DISPLAY)
+        {
+            continue;
+        }
+        if let Some(exec) = cause.downcast_ref::<ExecError>() {
+            context.push(exec.concise_message());
+            return;
+        }
+        if let Some(resource) = cause.downcast_ref::<ResourceError>() {
+            match resource {
+                ResourceError::Exec { source } => context.push(source.concise_message()),
+                ResourceError::Io { source } => context.push(format!("I/O error: {source}")),
+                ResourceError::Other { source } => concise_failure_into(source, context),
+                ResourceError::CommandFailed { .. }
+                | ResourceError::PermissionDenied { .. }
+                | ResourceError::ConflictingState { .. }
+                | ResourceError::NotSupported { .. } => context.push(resource.to_string()),
+            }
+            return;
+        }
+        context.push(cause.to_string());
+    }
 }
 
 fn batch_actions(stats: &TaskStats, dry_run: bool) -> ActionCounts {

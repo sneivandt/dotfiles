@@ -289,7 +289,7 @@ fn prepare_sudo_elevation(
         log.separate_from_startup();
         log.warn("sudo not found on PATH");
         return ElevationPlan::Unavailable {
-            reason: "sudo credentials unavailable",
+            reason: "sudo not found on PATH",
         };
     }
     log.debug("priming sudo credential cache");

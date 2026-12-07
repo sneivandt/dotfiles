@@ -210,8 +210,12 @@ pub(super) fn write_selected_log(
             wrote_line = true;
         }
     }
-    if task.is_some() && !wrote_line {
-        anyhow::bail!("No records match the requested task selector or identity");
+    if let Some(requested) = task
+        && !wrote_line
+    {
+        anyhow::bail!(
+            "No records match task '{requested}' in this run (omit --task to see all tasks, or run `dotfiles list` to see task names)"
+        );
     }
     Ok(())
 }
@@ -307,5 +311,31 @@ mod tests {
             verbose_text.contains("applying symlink"),
             "verbose view must retain completed resource_apply attempts: {verbose_text}"
         );
+    }
+
+    #[test]
+    fn write_selected_log_names_unmatched_task_selector_with_guidance() {
+        let startup = serde_json::to_string(&StoredRecord::new(
+            "run",
+            Record::Message {
+                event: "startup".into(),
+                text: "Update · desktop".into(),
+            },
+        ))
+        .unwrap();
+        let log_content = format!("00:00:00.000 [run] [record] {startup}\n");
+        let mut out = Vec::new();
+        let err = write_selected_log(
+            &mut std::io::Cursor::new(log_content.as_bytes()),
+            false,
+            false,
+            Some("missing-task"),
+            StyleChoice::plain(),
+            &mut out,
+        )
+        .unwrap_err();
+        let message = format!("{err:#}");
+        assert!(message.contains("missing-task"), "{message}");
+        assert!(message.contains("dotfiles list"), "{message}");
     }
 }

@@ -201,7 +201,7 @@ where
             let category = e.category();
             ctx.log().run_event(
                 LogEvent::ResourceResult,
-                &format!("{} error [{category}]: {e}", mutation.description),
+                &format!("{} error [{category}]: {e:#}", mutation.description),
             );
             if mutation.bail_on_error {
                 // Keep the failing resource identifiable once the error leaves
@@ -212,8 +212,9 @@ where
                     mutation.verb, mutation.description
                 )));
             }
+            let summary = super::task::concise_failure(&anyhow::Error::new(e));
             ctx.log().warn(format!(
-                "failed to {} {}: {e}",
+                "failed to {} {}: {summary}",
                 mutation.verb, mutation.description
             ));
             delta.record(ItemOutcome::Failed);

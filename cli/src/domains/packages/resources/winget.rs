@@ -240,9 +240,7 @@ impl PackageProvider for WingetProvider {
         match classify_install(result.code) {
             InstallVerdict::PendingReboot => Ok((ResourceChange::Applied, true)),
             InstallVerdict::AlreadyInstalled => Ok((ResourceChange::AlreadyCorrect, false)),
-            InstallVerdict::Skipped(reason) => {
-                Ok((ResourceChange::unusable(format!("{name}: {reason}")), false))
-            }
+            InstallVerdict::Skipped(reason) => Ok((ResourceChange::unusable(reason), false)),
             InstallVerdict::RetryWithoutScope | InstallVerdict::Failed => {
                 let status = match result.code {
                     Some(code) if code < 0 => format!("exit {code}, {code:#010X}"),
@@ -517,10 +515,7 @@ mod tests {
             kind.is_failure(),
             "an admin-required skip must count as a failure"
         );
-        assert!(
-            reason.starts_with("Git.Git: requires administrator"),
-            "{reason}"
-        );
+        assert!(reason.starts_with("requires administrator"), "{reason}");
         assert!(reason.contains("--only packages"), "{reason}");
     }
 
@@ -575,7 +570,7 @@ mod tests {
                 "",
                 Some(exit_code::INSTALL_CANCELLED_BY_USER),
             )),
-            ResourceChange::unusable("Git.Git: installer elevation was declined"),
+            ResourceChange::unusable("installer elevation was declined"),
         );
     }
 
@@ -646,7 +641,7 @@ mod tests {
                 "",
                 Some(exit_code::INSTALL_BLOCKED_BY_POLICY),
             )),
-            ResourceChange::unusable("Git.Git: blocked by system policy"),
+            ResourceChange::unusable("blocked by system policy"),
         );
     }
 }

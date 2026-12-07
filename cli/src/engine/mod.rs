@@ -60,7 +60,8 @@ pub(crate) use task::{
 };
 pub use task::{Task, TaskId, TaskMeta, execute};
 pub(crate) use task::{
-    TaskOutcome, config_task, run_batch_resource_task, run_resource_task, task_deps, task_metadata,
+    TaskOutcome, concise_failure, config_task, run_batch_resource_task, run_resource_task,
+    task_deps, task_metadata,
 };
 
 #[cfg(test)]

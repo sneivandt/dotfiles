@@ -26,6 +26,12 @@ impl Output for OrderedEventLog {
             self.events.lock().unwrap().push(format!("warn: {msg}"));
         }
     }
+
+    fn run_event(&self, event: crate::infra::logging::LogEvent, msg: &str) {
+        if event == crate::infra::logging::LogEvent::ResourceResult {
+            self.events.lock().unwrap().push(format!("result: {msg}"));
+        }
+    }
 }
 
 impl TaskRecorder for OrderedEventLog {
@@ -539,4 +545,92 @@ fn process_single_uses_resource_description() {
             )]
         );
     }
+}
+
+#[test]
+fn lenient_apply_preserves_cause_chain_and_keeps_exec_warnings_concise() {
+    struct CustomErrResource {
+        desc: &'static str,
+        error: fn() -> crate::engine::resource::ResourceError,
+    }
+
+    impl Resource for CustomErrResource {
+        fn description(&self) -> String {
+            self.desc.to_string()
+        }
+
+        fn apply(&self) -> ResourceResult<ResourceChange> {
+            Err((self.error)())
+        }
+    }
+
+    let run_lenient_failure =
+        |desc: &'static str, error: fn() -> crate::engine::resource::ResourceError| {
+            let (ctx, _) = test_context("/fixture".into(), None);
+            let events = Arc::new(Mutex::new(Vec::new()));
+            let ctx = ctx.with_log(Arc::new(OrderedEventLog {
+                events: Arc::clone(&events),
+            }));
+            let resource = CustomErrResource { desc, error };
+            let stats =
+                apply::process_single(&ctx, &resource, &ResourceState::Missing, &default_opts())
+                    .unwrap();
+            assert_eq!(counts(&stats), (0, 0, 0, 1));
+            events.lock().unwrap().clone()
+        };
+
+    // 1. Nested anyhow cause chain must survive in both console warning and persistent log.
+    let nested_events = run_lenient_failure("~/.config/app.json", || {
+        anyhow::anyhow!("permission denied (os error 13)")
+            .context("writing managed config")
+            .into()
+    });
+    assert!(
+        nested_events.iter().any(|line| {
+            line.starts_with("warn: failed to install ~/.config/app.json:")
+                && line.contains("writing managed config")
+                && line.contains("permission denied (os error 13)")
+        }),
+        "console warning must preserve full cause chain: {nested_events:?}"
+    );
+    assert!(
+        nested_events.iter().any(|line| {
+            line.starts_with("result: ~/.config/app.json error [unknown]:")
+                && line.contains("writing managed config")
+                && line.contains("permission denied (os error 13)")
+        }),
+        "persistent resource_result must preserve full cause chain: {nested_events:?}"
+    );
+
+    // 2. Multi-line ExecError must stay concise on console while keeping full stderr in log.
+    let exec_events = run_lenient_failure("demo.service", || {
+        anyhow::Error::new(crate::infra::exec::ExecError::non_zero(
+            "systemctl --user enable demo.service",
+            crate::infra::exec::ExecResult::failure(
+                "",
+                "first stderr line\nsecond verbose line\nthird verbose line",
+                Some(1),
+            ),
+        ))
+        .context("enabling user unit")
+        .into()
+    });
+    let warn = exec_events
+        .iter()
+        .find(|line| line.starts_with("warn: "))
+        .expect("expected console warning");
+    assert!(warn.contains("enabling user unit"), "{warn}");
+    assert!(warn.contains("first stderr line"), "{warn}");
+    assert!(
+        !warn.contains("second verbose line"),
+        "console warning must stay concise for multi-line ExecError: {warn}"
+    );
+    let result_log = exec_events
+        .iter()
+        .find(|line| line.starts_with("result: "))
+        .expect("expected persistent resource_result");
+    assert!(
+        result_log.contains("second verbose line"),
+        "persistent resource_result must keep full stderr: {result_log}"
+    );
 }

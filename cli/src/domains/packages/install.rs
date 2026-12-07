@@ -767,7 +767,13 @@ impl Operation for PackageInstallOperation {
                         0,
                     )));
                 }
-                let reason = format!("{} install failed: {e:#}", self.manager);
+                ctx.log()
+                    .debug(format!("{} install error details: {e:#}", self.manager));
+                let reason = format!(
+                    "{} install failed: {}",
+                    self.manager,
+                    crate::engine::concise_failure(&e)
+                );
                 ctx.log().warn(&reason);
                 let stats = TaskStats::from_counts(
                     0,

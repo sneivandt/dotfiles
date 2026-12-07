@@ -460,7 +460,7 @@ fn explain_rechecks_aliases_and_rejects_collisions_after_a_match() {
     assert!(
         String::from_utf8(unknown.stderr)
             .unwrap()
-            .contains("no active symlink manages")
+            .contains("no configured symlink manages")
     );
 
     std::fs::rename(&alias, home.path().join("old-alias")).unwrap();

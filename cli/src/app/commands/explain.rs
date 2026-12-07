@@ -151,7 +151,7 @@ fn explain_symlink(
         return Ok(inactive);
     }
 
-    anyhow::bail!("no active symlink manages {}", requested.display());
+    anyhow::bail!("no configured symlink manages {}", requested.display());
 }
 
 fn build_active_symlink_explanation(
@@ -360,7 +360,7 @@ fn explain_system_file(
         });
     }
 
-    anyhow::bail!("no active system file manages {}", requested.display());
+    anyhow::bail!("no configured system file manages {}", requested.display());
 }
 
 fn matching_chmod_modes(

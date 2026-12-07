@@ -155,30 +155,46 @@ impl ReleaseSource {
     fn validate(&self) -> Result<()> {
         ensure!(
             safe_component(&self.package_base),
-            "invalid custom package base"
+            "invalid custom package base: {:?}",
+            self.package_base
         );
         ensure!(
             !self.package_names().is_empty(),
-            "Arch package recipe has no package names"
+            "Arch package recipe '{}' has no package names",
+            self.package_base
         );
         for name in self.package_names() {
-            ensure!(safe_component(name), "invalid custom package name");
+            ensure!(
+                safe_component(name),
+                "invalid custom package name: {name:?}"
+            );
         }
         let components: Vec<_> = self.repository.split('/').collect();
         ensure!(
             components.len() == 2 && components.iter().all(|part| safe_component(part)),
-            "invalid GitHub repository"
+            "invalid GitHub repository {:?} (expected 'owner/repo')",
+            self.repository
         );
         if let Some(prefix) = &self.tag_prefix {
-            ensure!(safe_component(prefix), "invalid release tag prefix");
+            ensure!(
+                safe_component(prefix),
+                "invalid release tag prefix: {prefix:?}"
+            );
         }
-        ensure!(!self.assets.is_empty(), "release descriptor has no assets");
+        ensure!(
+            !self.assets.is_empty(),
+            "release descriptor for '{}' has no assets",
+            self.package_base
+        );
         for (arch, asset) in &self.assets {
             ensure!(
                 !arch.is_empty() && arch.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'),
-                "invalid package architecture"
+                "invalid package architecture: {arch:?}"
             );
-            ensure!(!asset.is_empty(), "release asset name is empty");
+            ensure!(
+                !asset.is_empty(),
+                "release asset name for architecture '{arch}' is empty"
+            );
         }
         Ok(())
     }
@@ -215,7 +231,8 @@ fn recipes(ctx: &Context) -> Result<Vec<(PathBuf, ReleaseSource)>> {
     let mut repos = std::collections::HashSet::new();
     let mut names = std::collections::HashSet::new();
     for directory in recipe_directories(ctx)? {
-        let Some(raw) = read_optional(&directory.join("release.json"))? else {
+        let release_path = directory.join("release.json");
+        let Some(raw) = read_optional(&release_path)? else {
             ensure!(
                 !directory.join("PKGBUILD").try_exists()?,
                 "Arch package recipe is missing release.json: {}",
@@ -224,20 +241,27 @@ fn recipes(ctx: &Context) -> Result<Vec<(PathBuf, ReleaseSource)>> {
             continue;
         };
         let source: ReleaseSource = serde_json::from_str(&raw)
-            .with_context(|| format!("parsing {}", directory.join("release.json").display()))?;
-        source.validate()?;
+            .with_context(|| format!("parsing {}", release_path.display()))?;
+        source
+            .validate()
+            .with_context(|| format!("validating {}", release_path.display()))?;
         ensure!(
             bases.insert(source.package_base.clone()),
-            "duplicate custom package base"
+            "duplicate custom package base '{}' in {}",
+            source.package_base,
+            release_path.display()
         );
+        let repo_section = repository_name(&source.package_base);
         ensure!(
-            repos.insert(repository_name(&source.package_base)),
-            "duplicate custom package repository section"
+            repos.insert(repo_section.clone()),
+            "duplicate custom package repository section '{repo_section}' in {}",
+            release_path.display()
         );
         for name in source.package_names() {
             ensure!(
                 names.insert(name.clone()),
-                "duplicate custom package name: {name}"
+                "duplicate custom package name '{name}' in {}",
+                release_path.display()
             );
         }
         recipes.push((directory, source));

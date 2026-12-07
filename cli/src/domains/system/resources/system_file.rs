@@ -124,15 +124,23 @@ impl SystemFileResource {
         // The private boundary is absolute, so this also excludes relative targets.
         anyhow::ensure!(
             target.starts_with(&self.target_root),
-            "unsafe system file target"
+            "unsafe system file target {}: must be inside {}",
+            target.display(),
+            self.target_root.display()
         );
-        anyhow::ensure!(target != &self.target_root, "unsafe system file target");
+        anyhow::ensure!(
+            target != &self.target_root,
+            "unsafe system file target {}: must be a file beneath {}, not the root directory itself",
+            target.display(),
+            self.target_root.display()
+        );
         anyhow::ensure!(
             !target.components().any(|component| matches!(
                 component,
                 std::path::Component::ParentDir | std::path::Component::CurDir
             )),
-            "unsafe system file target"
+            "unsafe system file target {}: must not contain '.' or '..' path segments",
+            target.display()
         );
         Ok(())
     }

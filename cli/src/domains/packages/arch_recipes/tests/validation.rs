@@ -33,22 +33,25 @@ fn tracked_recipe_descriptors_validate_without_network_or_generated_pins() {
 
 #[test]
 fn invalid_descriptors_do_not_query_or_publish_snapshots() {
-    for (label, field, value) in [
+    for (label, field, value, expected_detail) in [
         (
             "repository path",
             "repository",
             serde_json::json!("example/tool/extra"),
+            "example/tool/extra",
         ),
-        ("empty assets", "assets", serde_json::json!({})),
+        ("empty assets", "assets", serde_json::json!({}), "tool-bin"),
         (
             "architecture shell syntax",
             "assets",
             serde_json::json!({"x86_64;echo":"tool.tar.gz"}),
+            "x86_64;echo",
         ),
         (
             "empty asset name",
             "assets",
             serde_json::json!({"x86_64":""}),
+            "x86_64",
         ),
     ] {
         let f = SnapshotFixture::new();
@@ -57,12 +60,20 @@ fn invalid_descriptors_do_not_query_or_publish_snapshots() {
         let mut descriptor: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         descriptor[field] = value;
-        std::fs::write(path, descriptor.to_string()).unwrap();
+        std::fs::write(&path, descriptor.to_string()).unwrap();
         // The executor has no process expectations: discovery must reject
         // invalid metadata before making a network request.
-        assert!(
-            task().run(ctx).is_err(),
+        let task_err = task().run(ctx).expect_err(&format!(
             "{label}: release discovery accepted invalid input"
+        ));
+        let task_msg = format!("{task_err:#}");
+        assert!(
+            task_msg.contains(&path.display().to_string()),
+            "{label}: error must name release.json path: {task_msg}"
+        );
+        assert!(
+            task_msg.contains(expected_detail),
+            "{label}: error must name offending value '{expected_detail}': {task_msg}"
         );
         assert!(
             configure_paru(ctx).is_err(),

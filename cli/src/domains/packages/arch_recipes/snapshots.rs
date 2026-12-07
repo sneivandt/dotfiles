@@ -80,10 +80,14 @@ impl Snapshot {
         source: &Path,
         preview: bool,
     ) -> Result<Self> {
-        ensure!(safe_component(package_base), "invalid custom package base");
+        ensure!(
+            safe_component(package_base),
+            "invalid custom package base: {package_base:?}"
+        );
         let path = build_root.join(package_base);
-        let recipe =
-            std::fs::read_to_string(source.join("PKGBUILD")).context("reading Arch PKGBUILD")?;
+        let pkgbuild_path = source.join("PKGBUILD");
+        let recipe = std::fs::read_to_string(&pkgbuild_path)
+            .with_context(|| format!("reading {}", pkgbuild_path.display()))?;
         let pins = read_optional(&source.join("version.sh"))?;
         ensure!(
             preview || pins.is_some(),

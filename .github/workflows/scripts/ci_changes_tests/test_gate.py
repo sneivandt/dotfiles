@@ -654,14 +654,35 @@ class GateTests(unittest.TestCase):
                         self.assertEqual(name, mutation)
                         self.assertIn("run process --exact", MUTATION_REPORT["replay"](suite, name))
 
+    def test_mutation_exclusion_paths_exist_in_cli(self):
+        cli_root = CONTRACT["WORKFLOW"].parents[2] / "cli"
+        referenced: set[str] = set(MUTATION_RUN["NATIVE_MODULES"])
+        referenced.update(MUTATION_RUN["WINDOWS_FILES"])
+        for files, _, _ in MUTATION_RUN["FOCUSED"].values():
+            referenced.update(files)
+        path_re = re.compile(r"^\^(src/[A-Za-z0-9_./\\-]+\.rs):")
+        for table in ("LINUX_EXCLUSIONS", "WINDOWS_EXCLUSIONS"):
+            for option, value in MUTATION_RUN[table]:
+                if option == "--exclude":
+                    referenced.add(value)
+                elif option == "--exclude-re":
+                    match = path_re.match(value)
+                    self.assertIsNotNone(
+                        match, f"{table} regex must anchor a src/*.rs path: {value}"
+                    )
+                    referenced.add(match.group(1).replace(r"\.", "."))
+        missing = sorted(path for path in referenced if not (cli_root / path).is_file())
+        self.assertEqual(missing, [], f"Stale mutation paths in run-mutations.py: {missing}")
+
     def test_linux_shards_cover_inventory_without_empty_jobs(self):
         for lib_count, app_count, expected_lib, expected_app in (
             (0, 0, 0, 0),
             (1, 0, 1, 0),
+            (0, 750, 0, 3),
             (300, 250, 1, 1),
             (301, 251, 2, 2),
-            (3900, 750, 13, 3),
-            (20881, 2000, 13, 3),
+            (3900, 750, 12, 2),
+            (20881, 2000, 12, 2),
         ):
             with self.subTest(lib_count=lib_count, app_count=app_count):
                 shards = MUTATION_RUN["linux_matrix"](
@@ -684,7 +705,16 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(sum(shard["count"] for shard in app_shards), app_count)
                 self.assertEqual(sum(shard["count"] for shard in lib_shards), lib_count)
                 self.assertTrue(all(shard["count"] > 0 for shard in shards))
-                self.assertLessEqual(len(shards), 17)
+                self.assertLessEqual(len(lib_shards) + len(app_shards), 14)
+                self.assertLessEqual(len(shards), 15)
+                if lib_shards and app_shards:
+                    last_lib = max(
+                        i for i, shard in enumerate(shards) if shard["suite"] == "linux-lib"
+                    )
+                    first_app = min(
+                        i for i, shard in enumerate(shards) if shard["suite"] == "linux-app"
+                    )
+                    self.assertLess(last_lib, first_app)
 
     def test_focused_merge_preserves_subsuite_replay_and_completeness(self):
         with tempfile.TemporaryDirectory() as temporary:

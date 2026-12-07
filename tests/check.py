@@ -16,6 +16,7 @@ Usage:
 """
 
 from collections.abc import Callable
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -27,105 +28,44 @@ import tomllib
 sys.dont_write_bytecode = True
 os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
 
-CARGO_PROFILE = "ci"
 
-LINUX_DEFAULT_STAGES = (
-    "fmt",
-    "clippy",
-    "test",
-    "rustdoc",
-    "config",
-    "docs",
-    "ci",
-    "shell",
-    "zsh",
-    "powershell",
-    "python",
-    "lua",
-    "qmllint",
-    "structured",
-    "audit",
-    "deny",
-    "hooks",
-    "hook-inputs",
-    "wrapper",
-    "prompt",
-    "shell-config",
-    "vim-config",
-    "desktop-hypr",
-    "desktop-python",
-)
-LINUX_OPTIONAL_STAGES = ("msrv", "qml")
-LINUX_TEST_STAGES = (
-    "test",
-    "ci",
-    "hooks",
-    "hook-inputs",
-    "wrapper",
-    "prompt",
-    "shell-config",
-    "vim-config",
-    "desktop-hypr",
-    "desktop-python",
-    "qml",
-)
-LINUX_LINT_STAGES = (
-    "fmt",
-    "clippy",
-    "rustdoc",
-    "config",
-    "shell",
-    "zsh",
-    "powershell",
-    "python",
-    "lua",
-    "qmllint",
-    "structured",
-    "audit",
-    "deny",
-)
+def _load_ci_metadata():
+    """Load shared stage/tool metadata when running inside a full repository checkout."""
+    path = Path(__file__).resolve().parents[1] / ".github/workflows/scripts/ci_metadata.py"
+    if not path.is_file():
+        return None
+    if "ci_metadata" in sys.modules:
+        return sys.modules["ci_metadata"]
+    spec = importlib.util.spec_from_file_location("ci_metadata", path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
-WINDOWS_DEFAULT_STAGES = (
-    "fmt",
-    "clippy",
-    "test",
-    "rustdoc",
-    "config",
-    "docs",
-    "ci",
-    "powershell",
-    "python",
-    "structured",
-    "audit",
-    "deny",
-    "wrapper",
-    "prompt",
-)
-WINDOWS_OPTIONAL_STAGES = ("shell", "msrv")
-WINDOWS_TEST_STAGES = ("test", "ci", "wrapper", "prompt")
-WINDOWS_LINT_STAGES = (
-    "fmt",
-    "clippy",
-    "rustdoc",
-    "config",
-    "powershell",
-    "python",
-    "structured",
-    "audit",
-    "deny",
-)
+
+_META = _load_ci_metadata()
+CARGO_PROFILE = _META.CARGO_PROFILE if _META is not None else "ci"
+LINUX_DEFAULT_STAGES = _META.LINUX_DEFAULT_STAGES if _META is not None else ()
+LINUX_OPTIONAL_STAGES = _META.LINUX_OPTIONAL_STAGES if _META is not None else ()
+LINUX_TEST_STAGES = _META.LINUX_TEST_STAGES if _META is not None else ()
+LINUX_LINT_STAGES = _META.LINUX_LINT_STAGES if _META is not None else ()
+WINDOWS_DEFAULT_STAGES = _META.WINDOWS_DEFAULT_STAGES if _META is not None else ()
+WINDOWS_OPTIONAL_STAGES = _META.WINDOWS_OPTIONAL_STAGES if _META is not None else ()
+WINDOWS_TEST_STAGES = _META.WINDOWS_TEST_STAGES if _META is not None else ()
+WINDOWS_LINT_STAGES = _META.WINDOWS_LINT_STAGES if _META is not None else ()
 
 
 def platform_stages() -> tuple[tuple[str, ...], tuple[str, ...]]:
-    if sys.platform == "win32":
-        return WINDOWS_DEFAULT_STAGES, WINDOWS_OPTIONAL_STAGES
-    return LINUX_DEFAULT_STAGES, LINUX_OPTIONAL_STAGES
+    if _META is not None:
+        return _META.platform_check_stages()
+    return Runner.STAGE_NAMES, ()
 
 
 def platform_groups() -> dict[str, tuple[str, ...]]:
-    if sys.platform == "win32":
-        return {"--tests": WINDOWS_TEST_STAGES, "--lint": WINDOWS_LINT_STAGES}
-    return {"--tests": LINUX_TEST_STAGES, "--lint": LINUX_LINT_STAGES}
+    if _META is not None:
+        return _META.platform_check_groups()
+    return {"--tests": (), "--lint": ()}
 
 
 class Console:
@@ -146,6 +86,35 @@ class Console:
 
 
 class Runner:
+    STAGE_NAMES = (
+        "fmt",
+        "clippy",
+        "test",
+        "rustdoc",
+        "config",
+        "docs",
+        "ci",
+        "shell",
+        "zsh",
+        "powershell",
+        "python",
+        "lua",
+        "qmllint",
+        "structured",
+        "audit",
+        "deny",
+        "msrv",
+        "qml",
+        "hooks",
+        "hook-inputs",
+        "wrapper",
+        "prompt",
+        "shell-config",
+        "vim-config",
+        "desktop-hypr",
+        "desktop-python",
+    )
+
     def __init__(self, repo_root: Path, console: Console, *, strict: bool = False) -> None:
         self.repo_root = repo_root
         self.cli_root = repo_root / "cli"
@@ -488,30 +457,9 @@ class Runner:
         return self._run_lint("lua", required_tools=("luacheck",))
 
     def has_qt6_qmllint(self) -> bool:
-        qt_root = os.environ.get("QT_ROOT_DIR")
-        if qt_root:
-            candidate = Path(qt_root) / "bin/qmllint"
-            if candidate.is_file() and os.access(candidate, os.X_OK):
-                return True
-        qt6_path = Path("/usr/lib/qt6/bin/qmllint")
-        if qt6_path.is_file() and os.access(qt6_path, os.X_OK):
-            return True
-        if self.have("qmllint6"):
-            return True
-        resolved = shutil.which("qmllint")
-        if resolved is None:
-            return False
-        try:
-            probe = subprocess.run(
-                [resolved, "--help"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                check=False,
-            )
-        except OSError:
-            return False
-        return "--ignore-settings" in probe.stdout
+        if _META is not None:
+            return _META.has_qt6_qmllint()
+        return self.have("qmllint6") or self.have("qmllint")
 
     def stage_qmllint(self) -> str:
         if not self.has_qt6_qmllint():

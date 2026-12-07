@@ -172,6 +172,34 @@ class PrePushPlanTests(unittest.TestCase):
         self.assertIn("qmllint", module.LINUX_DEFAULT_STAGES)
         self.assertIn("qmllint", module.LINUX_LINT_STAGES)
 
+    def test_check_runner_and_pre_push_share_stage_metadata(self):
+        meta_spec = importlib.util.spec_from_file_location(
+            "ci_metadata_check", SCRIPTS / "ci_metadata.py"
+        )
+        meta = importlib.util.module_from_spec(meta_spec)
+        meta_spec.loader.exec_module(meta)
+        check_spec = importlib.util.spec_from_file_location(
+            "dotfiles_check_runner_meta", REPO_ROOT / "tests/check.py"
+        )
+        check_mod = importlib.util.module_from_spec(check_spec)
+        check_spec.loader.exec_module(check_mod)
+        runner = check_mod.Runner(REPO_ROOT, check_mod.Console())
+        implemented = set(runner.stage_map())
+        self.assertEqual(implemented, set(check_mod.Runner.STAGE_NAMES))
+        self.assertEqual(check_mod.CARGO_PROFILE, meta.CARGO_PROFILE)
+        for platform in ("linux", "win32"):
+            defaults, optional = meta.platform_check_stages(platform)
+            groups = meta.platform_check_groups(platform)
+            known = set(defaults) | set(optional)
+            self.assertLessEqual(known, implemented)
+            for group_stages in groups.values():
+                self.assertLessEqual(set(group_stages), known)
+        linux_known = set(meta.LINUX_DEFAULT_STAGES) | set(meta.LINUX_OPTIONAL_STAGES)
+        for _, stage in meta.PRE_PUSH_FLAG_STAGES:
+            self.assertIn(stage, linux_known)
+        for stage in meta.LINTER_STAGES.values():
+            self.assertIn(stage, linux_known)
+
 
 class PrePushCoordinatorTests(unittest.TestCase):
     def test_native_docs_only_do_not_run_rust_or_wrappers(self):

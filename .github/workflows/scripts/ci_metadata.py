@@ -1,13 +1,141 @@
 """Shared CI workflow metadata consumed by classification, contract, and pre-push scripts."""
 
+import importlib.util
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
 SCRIPTS = ".github/workflows/scripts/"
 LINUX = SCRIPTS + "linux/"
 WINDOWS = SCRIPTS + "windows/"
+
+CARGO_PROFILE = "ci"
+CONFIG_DRIFT_ARGS = (
+    "cargo",
+    "test",
+    "--locked",
+    "--profile",
+    CARGO_PROFILE,
+    "--test",
+    "config_drift",
+)
+DOCS_NPM_CI_ARGS = ("ci", "--no-audit", "--no-fund")
+
+LINUX_DEFAULT_STAGES = (
+    "fmt",
+    "clippy",
+    "test",
+    "rustdoc",
+    "config",
+    "docs",
+    "ci",
+    "shell",
+    "zsh",
+    "powershell",
+    "python",
+    "lua",
+    "qmllint",
+    "structured",
+    "audit",
+    "deny",
+    "hooks",
+    "hook-inputs",
+    "wrapper",
+    "prompt",
+    "shell-config",
+    "vim-config",
+    "desktop-hypr",
+    "desktop-python",
+)
+LINUX_OPTIONAL_STAGES = ("msrv", "qml")
+LINUX_TEST_STAGES = (
+    "test",
+    "ci",
+    "hooks",
+    "hook-inputs",
+    "wrapper",
+    "prompt",
+    "shell-config",
+    "vim-config",
+    "desktop-hypr",
+    "desktop-python",
+    "qml",
+)
+LINUX_LINT_STAGES = (
+    "fmt",
+    "clippy",
+    "rustdoc",
+    "config",
+    "shell",
+    "zsh",
+    "powershell",
+    "python",
+    "lua",
+    "qmllint",
+    "structured",
+    "audit",
+    "deny",
+)
+
+WINDOWS_DEFAULT_STAGES = (
+    "fmt",
+    "clippy",
+    "test",
+    "rustdoc",
+    "config",
+    "docs",
+    "ci",
+    "powershell",
+    "python",
+    "structured",
+    "audit",
+    "deny",
+    "wrapper",
+    "prompt",
+)
+WINDOWS_OPTIONAL_STAGES = ("shell", "msrv")
+WINDOWS_TEST_STAGES = ("test", "ci", "wrapper", "prompt")
+WINDOWS_LINT_STAGES = (
+    "fmt",
+    "clippy",
+    "rustdoc",
+    "config",
+    "powershell",
+    "python",
+    "structured",
+    "audit",
+    "deny",
+)
+
+PRE_PUSH_FLAG_STAGES = (
+    ("rust_fmt", "fmt"),
+    ("rust_checks", "clippy"),
+    ("rust_checks", "test"),
+    ("rust_checks", "rustdoc"),
+    ("rust_checks", "msrv"),
+    ("validate_config", "config"),
+    ("audit", "audit"),
+    ("deny", "deny"),
+    ("desktop_qml", "qml"),
+)
+
+PRE_PUSH_DEFERRED_FLAGS = (
+    "run_build_windows",
+    "run_profile_linux",
+    "run_profile_windows",
+    "run_roundtrip_linux",
+    "run_roundtrip_windows",
+    "run_app_tests",
+    "run_app_windows",
+    "run_wrapper_linux",
+    "run_wrapper_windows",
+    "run_release",
+    "run_apm",
+    "run_apm_windows",
+)
 
 INFORMATIONAL_JOBS = frozenset({"coverage"})
 
@@ -299,6 +427,8 @@ CI_CONTRACT_GUARD_PATHS = frozenset(
         SCRIPTS + "workflow_yaml.py",
         SCRIPTS + "classify-ci-changes.py",
         SCRIPTS + "check-ci-contract.py",
+        SCRIPTS + "ci_contract_pages.py",
+        SCRIPTS + "ci_contract_mutations.py",
     }
 )
 
@@ -351,6 +481,65 @@ GUARD_MATCHERS = {
     "doc-links": doc_links_guard_path,
     "skills": skills_guard_path,
 }
+
+
+def load_sibling(name: str, directory: Path | None = None):
+    """Load a sibling Python module by stem without relying on sys.path."""
+    if name in sys.modules:
+        return sys.modules[name]
+    base = Path(__file__).resolve().parent if directory is None else directory
+    path = base / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load sibling module {name} from {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def platform_check_stages(
+    platform: str | None = None,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return (default_stages, optional_stages) for the given platform."""
+    target = sys.platform if platform is None else platform
+    if target == "win32":
+        return WINDOWS_DEFAULT_STAGES, WINDOWS_OPTIONAL_STAGES
+    return LINUX_DEFAULT_STAGES, LINUX_OPTIONAL_STAGES
+
+
+def platform_check_groups(platform: str | None = None) -> dict[str, tuple[str, ...]]:
+    """Return group-flag stage mappings (--tests, --lint) for the given platform."""
+    target = sys.platform if platform is None else platform
+    if target == "win32":
+        return {"--tests": WINDOWS_TEST_STAGES, "--lint": WINDOWS_LINT_STAGES}
+    return {"--tests": LINUX_TEST_STAGES, "--lint": LINUX_LINT_STAGES}
+
+
+def has_qt6_qmllint() -> bool:
+    """Return whether a Qt 6 qmllint executable is available on this host."""
+    qt_root = os.environ.get("QT_ROOT_DIR")
+    if qt_root:
+        candidate = Path(qt_root) / "bin" / "qmllint"
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return True
+    qt6_path = Path("/usr/lib/qt6/bin/qmllint")
+    if qt6_path.is_file() and os.access(qt6_path, os.X_OK):
+        return True
+    if shutil.which("qmllint6") is not None:
+        return True
+    resolved = shutil.which("qmllint")
+    if resolved is None:
+        return False
+    try:
+        probe = subprocess.run(
+            [resolved, "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    return "--ignore-settings" in (probe.stdout + probe.stderr)
 
 
 def is_python_shebang(path: Path) -> bool:

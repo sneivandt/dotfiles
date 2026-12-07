@@ -543,3 +543,82 @@ def job_blocks(workflow: str) -> dict[str, str]:
         end = spans[idx + 1][1] if idx + 1 < len(spans) else len(lines)
         blocks[name] = "".join(lines[start + 1 : end])
     return blocks
+
+
+def as_job(block: str | dict[str, object]) -> dict[str, object]:
+    """Return a parsed job mapping from a dict or raw YAML job block."""
+    if isinstance(block, dict):
+        return block
+    parsed = parse_workflow(block, "job")
+    if not isinstance(parsed, dict):
+        raise ValueError("job block must be a YAML mapping")
+    return parsed
+
+
+def job_condition(block: str | dict[str, object]) -> str | None:
+    """Return a job's `if` condition as a string, or None when omitted."""
+    value = as_job(block).get("if")
+    return str(value) if value is not None else None
+
+
+def job_needs(block: str | dict[str, object]) -> set[str]:
+    """Return a job's normalized `needs` set."""
+    return normalize_needs(as_job(block).get("needs"))
+
+
+def job_steps(
+    job: dict[str, object], workflow_name: str, job_name: str
+) -> list[dict[str, object]]:
+    """Validate and return a job's steps sequence as mapping dicts."""
+    steps = job.get("steps")
+    if steps is None:
+        return []
+    if not isinstance(steps, list):
+        raise ValueError(f"{workflow_name} job {job_name!r} steps must be a YAML sequence")
+    result: list[dict[str, object]] = []
+    for index, step in enumerate(steps, start=1):
+        if not isinstance(step, dict):
+            raise ValueError(
+                f"{workflow_name} job {job_name!r} step {index} must be a YAML mapping"
+            )
+        result.append(step)
+    return result
+
+
+def job_run_text(job: dict[str, object]) -> str:
+    """Concatenate all `run:` step bodies within a job."""
+    steps = job.get("steps")
+    if not isinstance(steps, list):
+        return ""
+    return "\n".join(str(step.get("run", "")) for step in steps if isinstance(step, dict))
+
+
+def check_checkout_steps(workflow: str, workflow_name: str = "workflow") -> None:
+    """Validate YAML structure, duplicate keys, and checkout persist-credentials."""
+    parsed = parse_workflow(workflow, workflow_name)
+    jobs = parsed.get("jobs")
+    if not isinstance(jobs, dict) or not jobs:
+        raise ValueError(f"{workflow_name} has no jobs")
+    for job_name, job in jobs.items():
+        if not isinstance(job, dict):
+            raise ValueError(f"{workflow_name} job {job_name!r} must be a YAML mapping")
+        for step_index, step in enumerate(job_steps(job, workflow_name, job_name), start=1):
+            with_block = step.get("with")
+            if isinstance(with_block, dict) and "with" in with_block:
+                raise ValueError(
+                    f"{workflow_name} job {job_name!r} step {step_index} has nested 'with:' "
+                    "inside 'with:'"
+                )
+            uses = step.get("uses")
+            if (
+                isinstance(uses, str)
+                and uses.startswith("actions/checkout@")
+                and (
+                    not isinstance(with_block, dict)
+                    or with_block.get("persist-credentials") != "false"
+                )
+            ):
+                raise ValueError(
+                    f"{workflow_name} job {job_name!r} step {step_index} checkout must set "
+                    "persist-credentials: false in a properly nested with block"
+                )

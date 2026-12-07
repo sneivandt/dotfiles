@@ -16,7 +16,8 @@ CLI = Path(__file__).resolve().parents[3] / "cli"
 PLAN = CLI / "mutation-plan.json"
 DIFF = "mutants.diff"
 LIB_SHARD_TARGET = 300
-MAX_LIB_SHARDS = 13
+MAX_LINUX_PARALLEL = 14
+MAX_LIB_SHARDS = 12
 APP_SHARD_TARGET = 250
 MAX_APP_SHARDS = 3
 WINDOWS_SHARDS = 2
@@ -332,7 +333,7 @@ def linux_matrix(counts):
     focused_total = sum(counts[suite] for suite in FOCUSED)
     if focused_total:
         # Schedule focused first so it finishes quickly and frees a concurrency
-        # slot when a full baseline spans all 15 shards under max-parallel: 14.
+        # slot when a full baseline spans 15 shards under max-parallel: 14.
         shards.append(
             {
                 "id": "focused",
@@ -341,24 +342,30 @@ def linux_matrix(counts):
                 "count": focused_total,
             }
         )
-    shards.extend(
-        round_robin_shards(
-            "app",
-            "linux-app",
-            counts.get("linux-app", 0),
-            APP_SHARD_TARGET,
-            MAX_APP_SHARDS,
-        )
+    lib_shards = round_robin_shards(
+        "lib",
+        "linux-lib",
+        counts.get("linux-lib", 0),
+        LIB_SHARD_TARGET,
+        MAX_LIB_SHARDS,
     )
-    shards.extend(
-        round_robin_shards(
-            "lib",
-            "linux-lib",
-            counts.get("linux-lib", 0),
-            LIB_SHARD_TARGET,
-            MAX_LIB_SHARDS,
-        )
+    # Keep lib + app within MAX_LINUX_PARALLEL and schedule long-running lib
+    # shards before app shards so only at most one app shard waits for focused
+    # instead of queuing late lib shards behind app shards.
+    app_budget = (
+        min(MAX_APP_SHARDS, MAX_LINUX_PARALLEL - len(lib_shards))
+        if lib_shards
+        else MAX_APP_SHARDS
     )
+    app_shards = round_robin_shards(
+        "app",
+        "linux-app",
+        counts.get("linux-app", 0),
+        APP_SHARD_TARGET,
+        app_budget,
+    )
+    shards.extend(lib_shards)
+    shards.extend(app_shards)
     return shards
 
 

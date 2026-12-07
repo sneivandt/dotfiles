@@ -37,22 +37,14 @@ GIB = 1024**3
 MIN_CACHE_FREE = 10 * GIB
 
 
-def plan(selection, docs_checked=False, windows_checked=False, linter_stages=None):
+def plan(selection, docs_checked=False, windows_checked=False, linter_stages=None, meta=None):
     """Return safe local commands and selected coverage reserved for CI."""
+    if meta is None:
+        meta = _load_sibling("ci_metadata")
     if linter_stages is None:
-        linter_stages = _load_sibling("ci_metadata").LINTER_STAGES
+        linter_stages = meta.LINTER_STAGES
     stages = ["ci"] if docs_checked else ["docs", "ci"]
-    for flag, stage in (
-        ("rust_fmt", "fmt"),
-        ("rust_checks", "clippy"),
-        ("rust_checks", "test"),
-        ("rust_checks", "rustdoc"),
-        ("rust_checks", "msrv"),
-        ("validate_config", "config"),
-        ("audit", "audit"),
-        ("deny", "deny"),
-        ("desktop_qml", "qml"),
-    ):
+    for flag, stage in meta.PRE_PUSH_FLAG_STAGES:
         if selection["run_" + flag]:
             stages.append(stage)
     for item in selection["lint_matrix"]["include"]:
@@ -82,9 +74,7 @@ def plan(selection, docs_checked=False, windows_checked=False, linter_stages=Non
 
     commands = []
     if not docs_checked:
-        commands.append(
-            ("documentation dependencies", "docs", ["npm", "ci", "--no-audit", "--no-fund"])
-        )
+        commands.append(("documentation dependencies", "docs", ["npm", *meta.DOCS_NPM_CI_ARGS]))
     commands.append(
         (
             "core checks",
@@ -93,13 +83,7 @@ def plan(selection, docs_checked=False, windows_checked=False, linter_stages=Non
         )
     )
     if selection["run_config_drift"] and not selection["run_rust_checks"]:
-        commands.append(
-            (
-                "configuration drift",
-                "cli",
-                ["cargo", "test", "--locked", "--profile", "ci", "--test", "config_drift"],
-            )
-        )
+        commands.append(("configuration drift", "cli", list(meta.CONFIG_DRIFT_ARGS)))
     if selection["run_rust_checks"] and not windows_checked:
         commands.append(
             (
@@ -110,7 +94,7 @@ def plan(selection, docs_checked=False, windows_checked=False, linter_stages=Non
                     "clippy",
                     "--locked",
                     "--profile",
-                    "ci",
+                    meta.CARGO_PROFILE,
                     "--target",
                     "x86_64-pc-windows-gnu",
                     "--all-targets",
@@ -121,37 +105,20 @@ def plan(selection, docs_checked=False, windows_checked=False, linter_stages=Non
             )
         )
     deferred = [
-        name.removeprefix("run_")
-        for name in (
-            "run_build_windows",
-            "run_profile_linux",
-            "run_profile_windows",
-            "run_roundtrip_linux",
-            "run_roundtrip_windows",
-            "run_app_tests",
-            "run_app_windows",
-            "run_wrapper_linux",
-            "run_wrapper_windows",
-            "run_release",
-            "run_apm",
-            "run_apm_windows",
-        )
-        if selection[name]
+        name.removeprefix("run_") for name in meta.PRE_PUSH_DEFERRED_FLAGS if selection[name]
     ]
     return commands, deferred
 
 
-def windows_plan(selection, docs_checked=False):
+def windows_plan(selection, docs_checked=False, meta=None):
     """Run native fixtures, leaving platform-independent stages to Linux."""
+    if meta is None:
+        meta = _load_sibling("ci_metadata")
     commands = []
     if not docs_checked:
         commands.extend(
             [
-                (
-                    "documentation dependencies",
-                    "docs",
-                    ["npm.cmd", "ci", "--no-audit", "--no-fund"],
-                ),
+                ("documentation dependencies", "docs", ["npm.cmd", *meta.DOCS_NPM_CI_ARGS]),
                 ("native documentation", ".", [sys.executable, "-B", "docs/check.py"]),
             ]
         )
@@ -181,13 +148,7 @@ def windows_plan(selection, docs_checked=False):
             )
         )
     if selection["run_config_drift"] and not selection["run_rust_checks"]:
-        commands.append(
-            (
-                "native configuration drift",
-                "cli",
-                ["cargo", "test", "--locked", "--profile", "ci", "--test", "config_drift"],
-            )
-        )
+        commands.append(("native configuration drift", "cli", list(meta.CONFIG_DRIFT_ARGS)))
     return commands
 
 
@@ -310,12 +271,13 @@ def committed_policy(root, head):
         raise RuntimeError(f"Could not read classify-ci-changes.py from {head}")
     sentinel = object()
     previous = sys.modules.get("ci_metadata", sentinel)
+    meta_module = None
     try:
         if meta_path is not None and meta_source is not None:
             meta_module = types.ModuleType("ci_metadata")
             exec(compile(meta_source, meta_path, "exec"), meta_module.__dict__)
             sys.modules["ci_metadata"] = meta_module
-        namespace = {"__name__": "committed_ci_policy"}
+        namespace = {"__name__": "committed_ci_policy", "_ci_metadata": meta_module}
         exec(compile(policy_source, policy_path, "exec"), namespace)
         return namespace
     finally:
@@ -534,15 +496,17 @@ def main():
     full = args.full or recovery
     selection = policy["classify"](paths, full=full)
     omit_docs = bool(args.docs_checked or args.npm_tls_unavailable)
+    committed_meta = policy.get("_ci_metadata")
     commands, deferred = plan(
         selection,
         omit_docs,
         bool(args.windows_checked),
         linter_stages=policy.get("LINTER_STAGES"),
+        meta=committed_meta,
     )
     linux = None
     if sys.platform == "win32":
-        commands = windows_plan(selection, omit_docs)
+        commands = windows_plan(selection, omit_docs, meta=committed_meta)
         if not selection["docs_only"]:
             linux = wsl_command(
                 base, head, full, npm_tls_unavailable=bool(args.npm_tls_unavailable)

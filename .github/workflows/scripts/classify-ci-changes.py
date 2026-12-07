@@ -67,6 +67,8 @@ SITE_EXACT_INPUTS = frozenset(
         ".github/workflows/pages.yml",
         SCRIPTS + "check_docs.py",
         SCRIPTS + "check-doc-site.py",
+        SCRIPTS + "doc_site_parser.py",
+        SCRIPTS + "doc_site_structure.py",
         SCRIPTS + "docs-publication-base.py",
     }
 )
@@ -132,6 +134,8 @@ NOOP_EXACT = frozenset(
     {
         # Always executed by classify-changes.
         SCRIPTS + "check-ci-contract.py",
+        SCRIPTS + "ci_contract_pages.py",
+        SCRIPTS + "ci_contract_mutations.py",
         SCRIPTS + "workflow_yaml.py",
         SCRIPTS + "test_ci_changes.py",
         SCRIPTS + "select-mutations.py",
@@ -147,6 +151,8 @@ NOOP_EXACT = frozenset(
         SCRIPTS + "check_docs.py",
         SCRIPTS + "check-doc-links.py",
         SCRIPTS + "check-doc-site.py",
+        SCRIPTS + "doc_site_parser.py",
+        SCRIPTS + "doc_site_structure.py",
         SCRIPTS + "docs-publication-base.py",
         # Known repository/editor metadata does not ship in the binary.
         ".github/CODEOWNERS",

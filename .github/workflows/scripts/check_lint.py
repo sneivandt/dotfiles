@@ -67,23 +67,7 @@ def _prefixed_rel(files: list[str]) -> list[str]:
 
 
 def _has_qt6_qmllint() -> bool:
-    qt_root = os.environ.get("QT_ROOT_DIR")
-    if qt_root and os.access(Path(qt_root) / "bin" / "qmllint", os.X_OK):
-        return True
-    if os.access(Path("/usr/lib/qt6/bin/qmllint"), os.X_OK):
-        return True
-    if shutil.which("qmllint6") is not None:
-        return True
-    candidate = shutil.which("qmllint")
-    if candidate is None:
-        return False
-    result = subprocess.run(
-        [candidate, "--help"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return "--ignore-settings" in (result.stdout + result.stderr)
+    return _load_ci_metadata().has_qt6_qmllint()
 
 
 def check_shell(

@@ -257,9 +257,9 @@ checks matching what you staged:
 
 | Staged change | Default check |
 |---|---|
-| Rust source, Cargo inputs, or compiler pin | Whole-crate formatting and host Clippy using the staged toolchain pin |
-| Present PowerShell files | PSScriptAnalyzer on staged files |
-| Only TOML data, shell, or workflow files | Sensitive scan; additional guards require full mode |
+| Rust source, Cargo inputs, or compiler pin | Whole-crate formatting and host Clippy using the staged toolchain pin, plus wildcard dependency guards |
+| Config, scripts, structured files, wrappers, docs, skills, or workflows | Fast staged guards matching the changed paths (typed config validation, installed linters such as ShellCheck, PSScriptAnalyzer, Ruff, Luacheck, `qmllint`, and `actionlint`, structured file checks, wrapper parity, doc links, skill metadata, and workflow contracts) |
+| Heavier cross-file checks (`config_drift`, `cargo-deny`, full Rust tests, Linux wrapper tests) | Opt-in via `DOTFILES_HOOKS_FULL=1` |
 
 Hooks never stage fixes or stash edits for you, so fixing a working-tree file
 without restaging it will still fail on the index. Missing tools are skipped

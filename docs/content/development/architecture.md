@@ -61,11 +61,13 @@ The Rust CLI is organized into four layers:
 | [infra/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/infra) | Filesystem, subprocesses, environment, platform capabilities, and logging |
 
 Desired-state data lives outside Rust: `conf/` holds declarations, `symlinks/`
-holds managed home content, and `system/` holds `/etc` fragments. Application,
-shell, desktop, wrapper, hook, and integration tests live under
+holds managed home content, `system/` holds `/etc` fragments, and `packages/`
+holds custom Arch package recipes. Application, shell, desktop, wrapper, hook,
+and integration tests live under
 [tests/](https://github.com/sneivandt/dotfiles/tree/main/tests/), while CI
 orchestration scripts stay under `.github/workflows/scripts/`. Most preference
-edits stay in `conf/`, `symlinks/`, or `system/` rather than in Rust.
+edits stay in `conf/`, `symlinks/`, `system/`, or `packages/` rather than in
+Rust.
 
 Sibling domains never import each other directly to coordinate work; cross-domain
 edges live in the application catalog. The
@@ -98,8 +100,8 @@ handling, and elevation all follow one consistent decision:
 - Running non-interactively does **not** by itself turn skips into failures:
   locally, unmet prerequisites show as skipped unless you pass `--fail-on-skip`,
   whereas genuine task failures always fail the command.
-- The binary self-update restart guard checks environment-variable presence; the
-  elevated-child marker requires a nonempty value.
+- Both the binary self-update restart guard (which carries a runner-verified
+  restart lease marker) and the elevated-child marker require nonempty values.
 - Structured JSON Lines output disables interactive prompts, while terminal
   exit pauses on Windows and signal handling remain separate.
 
@@ -114,10 +116,10 @@ while `check` uses its own
 The [execution coordinator](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/execution.rs)
 manages elevation, reload phases, progress output, and final exit status.
 
-Read-only `list` commands inspect configuration and task metadata without
-running tasks, probing runtime requirements, writing logs, taking locks, or
-saving selections. Their graph output reflects selection rather than predicted
-machine changes.
+Read-only `list` and `explain` commands inspect configuration without running
+tasks, writing logs, taking locks, or saving selections. `list` avoids probing
+runtime requirements (its graph output reflects selection rather than predicted
+machine changes), while `explain` inspects only the requested target path.
 
 ## Configuration flow
 
@@ -230,7 +232,8 @@ Matching namespace/key pairs never overlap inside the run's claim registry:
 Claims govern mutual exclusion only: they do not define ordering or propagate
 failures, they do not detect filesystem aliases automatically, and they cannot
 coordinate external apps or separate CLI processes. Agent settings, for
-instance, claim each target JSON file rather than individual keys.
+instance, claim each target settings document (JSON or TOML) rather than
+individual keys.
 
 ## Requirements
 
@@ -333,11 +336,13 @@ OS-specific APIs. Keep paths in native OS encoding so a non-UTF-8 home path is
 never misread as a missing environment variable.
 
 The [elevation broker](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/execution/elevation.rs)
-keeps the main run unelevated: Linux primes `sudo` for privileged commands,
-while Windows delegates only machine-scoped Developer Mode work to a
-short-lived elevated child so home links and HKCU registry values remain under
-the original user account. Unavailable elevation leaves unmet work and blocks
-blocking dependents without halting independent tasks; see
+keeps the main run unelevated: Linux primes `sudo` for privileged commands and
+invokes a scoped privileged helper (`system-file-helper`) inside an atomic
+staging directory for `/etc` merges, while Windows delegates only
+machine-scoped Developer Mode work to a short-lived elevated child so home
+links and HKCU registry values remain under the original user account.
+Unavailable elevation leaves unmet work and blocks blocking dependents without
+halting independent tasks; see
 [Elevation](../guides/security-and-trust.md#elevation).
 
 ## Error handling and observability
@@ -416,7 +421,7 @@ Pick the smallest abstraction that fits your change:
 
 | Need | Owning layer |
 |---|---|
-| Different packages, settings, or application content | `conf/`, `symlinks/`, or `system/` |
+| Different packages, recipes, settings, or application content | `conf/`, `symlinks/`, `system/`, or `packages/` |
 | Another independently managed item | A `Resource` and thin task adapter |
 | One multi-step convergence workflow | An `Operation` |
 | A checked input with reusable evidence | A `Requirement` |

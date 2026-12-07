@@ -39,7 +39,7 @@ ecosystems, or new package-manager backends (such as `apt`, `dnf`, or
 ### Declarative data over CLI code and thin wrappers
 
 **Decision:** Desired state and application content live in tracked data
-(`conf/`, `symlinks/`, and `system/`), the bootstrap wrappers
+(`conf/`, `symlinks/`, `system/`, and `packages/`), the bootstrap wrappers
 ([dotfiles.sh](https://github.com/sneivandt/dotfiles/blob/main/dotfiles.sh) and
 [dotfiles.ps1](https://github.com/sneivandt/dotfiles/blob/main/dotfiles.ps1))
 only locate, verify, build, or download the binary and forward arguments, and
@@ -126,7 +126,10 @@ database to track every historical install.
 steps before changing profiles or removing declarations. Do not add automatic
 pruning of undeclared items, do not turn `remove` into a universal undo or
 rollback command, and do not invent removal behavior for tasks (such as
-packages or file permissions) whose pre-dotfiles state is not recorded.
+packages or file permissions) whose pre-dotfiles state is not recorded. Where a
+temporary compatibility adapter must mirror an upstream tool's own deployment
+inventory (such as the APM Copilot Cowork adapter), keep that ownership tracking
+scoped strictly to that tool and document explicit retirement criteria.
 
 ### Explicit task selection without implicit dependencies
 
@@ -143,7 +146,7 @@ or repository syncs.
 knowing the host state, so the CLI warns when required predecessors are
 excluded and continues as though they succeeded. Do not make `--only`
 auto-expand dependencies by default, and keep `--with-deps` explicit and
-inspectable with `dotfiles list --graph`.
+inspectable with `dotfiles list --graph update`.
 
 ## Safety and system boundaries
 
@@ -152,9 +155,11 @@ inspectable with `dotfiles list --graph`.
 **Decision:** Discovery failures and unreadable targets are reported as
 `Unknown`, never treated as `Missing`. Existing unmanaged files, directories,
 and unrelated links are reported as conflicts rather than overwritten or
-merged, and removal refuses to act when ownership is uncertain. Configuration
-loading rejects unknown TOML keys and invalid declarations across inactive
-categories too.
+merged, and removal refuses to act when ownership is uncertain. Structural
+configuration loading rejects unknown TOML keys and invalid declarations across
+inactive categories too (while conflict merging runs on active sections, with
+inactive Windows registry declarations retained for `check` diagnostics on
+non-Windows hosts).
 
 **Why:** A transient probe error, permission issue, or unexpected local file
 must never trigger speculative creation, silent clobbering, or deletion of user
@@ -172,9 +177,11 @@ unknown TOML keys or substitute defaults for invalid input.
 
 **Decision:** Run `dotfiles` from a normal user account and request elevation
 only for tasks that genuinely need administrator privileges. Linux primes
-`sudo` only for privileged commands, while Windows delegates machine-scoped
-Developer Mode work to a short-lived UAC-elevated child so home symlinks and
-`HKEY_CURRENT_USER` registry settings stay under the original user account. See
+`sudo` only for privileged commands and delegates `/etc` system-file merges to
+a scoped privileged helper (`system-file-helper`) inside an atomic staging
+directory, while Windows delegates machine-scoped Developer Mode work to a
+short-lived UAC-elevated child so home symlinks and `HKEY_CURRENT_USER`
+registry settings stay under the original user account. See
 [Elevation](../guides/security-and-trust.md#elevation).
 
 **Why:** Keeping the main process unelevated limits blast radius and prevents
@@ -220,11 +227,18 @@ manifests or scheduled freshness bots:
   intentionally track floating branches (such as `#main`) instead of commit
   SHAs.
 - Non-Dependabot CI tool pins (the APM version, Arch container digest, Qt
-  version, `PSScriptAnalyzer`, and standalone Linux installer scripts) live
-  directly where used rather than in a centralized version manifest or
-  automated staleness check.
+  version, `PSScriptAnalyzer`, inline Cargo tool versions such as `cargo-audit`,
+  `cargo-deny`, `cargo-mutants`, and `cargo-nextest`, and standalone Linux
+  installer scripts) live directly where used rather than in a centralized
+  version manifest or automated staleness check.
 - [lazy-lock.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lazy-lock.json)
-  is updated manually rather than by scheduled freshness checks.
+  and the matching bootstrap commit in
+  [lazy-bootstrap.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lazy-bootstrap.lua)
+  are updated manually rather than by scheduled freshness checks.
+- By contrast, dotfiles-managed Arch package recipes under `packages/`
+  intentionally check upstream release pins during `dotfiles update`
+  (`recipe-versions`) because they maintain installed workstation packages
+  rather than CI-only tooling.
 
 **Why:** Dependabot already automates Cargo, npm, and GitHub Actions updates.
 Building custom manifests, sync scripts, and staleness alerts for a handful of

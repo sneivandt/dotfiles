@@ -587,6 +587,63 @@ fn repeated_git_config_values_converge() {
 }
 
 #[test]
+fn repeated_git_config_values_preserve_escaped_special_characters() {
+    let dir = tempfile::tempdir_in(".").unwrap();
+    let path = dir.path().join("config");
+    let desired = "C:\\Users\\test\\bin\t\"quoted\"\nline2\x08end";
+    std::fs::write(
+        &path,
+        "[custom]\n\tpattern = first\n\tpattern = second\n[core]\n\teditor = keep\n",
+    )
+    .unwrap();
+    let resource =
+        GitConfigResource::with_config_path("custom.pattern".into(), desired.into(), path.clone());
+
+    assert!(matches!(
+        resource.current_state().unwrap(),
+        ResourceState::Incorrect { .. }
+    ));
+    assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
+    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+
+    let observed = git2::Config::open(&path).unwrap();
+    assert_eq!(observed.get_string("core.editor").unwrap(), "keep");
+    let mut entries = observed.multivar("custom.pattern", None).unwrap();
+    let mut values = Vec::new();
+    while let Some(entry) = entries.next() {
+        values.push(entry.unwrap().value().unwrap().to_string());
+    }
+    assert!(!values.is_empty());
+    assert!(
+        values.iter().all(|value| value == desired),
+        "multivar escaping must round-trip all special characters: {values:?}"
+    );
+    let after_first = std::fs::read(&path).unwrap();
+    assert_eq!(resource.apply().unwrap(), ResourceChange::AlreadyCorrect);
+    assert_eq!(std::fs::read(&path).unwrap(), after_first);
+}
+
+#[test]
+fn plan_deduplicates_case_variant_keys_preserving_first_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config");
+    std::fs::write(&path, "[core]\n\teditor = old\n").unwrap();
+    let settings = [
+        GitConfigResource::new("core.Editor".into(), "nvim".into()),
+        GitConfigResource::new("core.editor".into(), "vim".into()),
+    ];
+
+    let plan = GitConfigPlan::inspect(&path, &settings).unwrap();
+    assert_eq!(plan.changed().len(), 1);
+    assert_eq!(plan.changed()[0].key, "core.Editor");
+    assert_eq!(plan.apply(&path).unwrap(), ResourceChange::Applied);
+    assert_eq!(
+        open_file(&path).unwrap().get_string("core.editor").unwrap(),
+        "nvim"
+    );
+}
+
+#[test]
 fn implicit_and_non_utf8_values_are_not_silently_accepted() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config");

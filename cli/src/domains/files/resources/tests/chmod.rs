@@ -358,6 +358,45 @@ fn strip_file_execute_bits_removes_x_bits() {
     assert_eq!(strip_file_execute_bits(0o700), 0o600);
     assert_eq!(strip_file_execute_bits(0o755), 0o644);
     assert_eq!(strip_file_execute_bits(0o644), 0o644);
+    assert_eq!(strip_file_execute_bits(0o2755), 0o2644);
+    assert_eq!(strip_file_execute_bits(0o1777), 0o1666);
+}
+
+#[cfg(unix)]
+#[test]
+fn chmod_directory_preserves_sticky_bit_across_apply_and_check() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let root = fixture.path().join("sticky-dir");
+    let nested = root.join("nested");
+    let file = nested.join("data.txt");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(&file, "content").unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::set_permissions(&nested, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+    let resource = ChmodResource::new(root.clone(), mode("1700"));
+    assert!(matches!(
+        resource.current_state().unwrap(),
+        ResourceState::Incorrect { .. }
+    ));
+    assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
+    assert_eq!(
+        root.metadata().unwrap().permissions().mode() & MODE_BITS_MASK,
+        0o1700
+    );
+    assert_eq!(
+        nested.metadata().unwrap().permissions().mode() & MODE_BITS_MASK,
+        0o1700
+    );
+    assert_eq!(
+        file.metadata().unwrap().permissions().mode() & MODE_BITS_MASK,
+        0o1600
+    );
+    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(resource.apply().unwrap(), ResourceChange::AlreadyCorrect);
 }
 
 #[cfg(unix)]

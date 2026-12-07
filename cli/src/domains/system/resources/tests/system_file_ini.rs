@@ -377,3 +377,41 @@ fn ini_merge_preserves_setting_positions_and_removes_only_managed_duplicates() {
         assert_eq!(merge_ini(&merged, fragment).unwrap(), merged, "{label}");
     }
 }
+
+#[test]
+fn ini_merge_preserves_crlf_handles_missing_trailing_newline_and_collapses_duplicates() {
+    let fragment = "[options]\nmanaged=new\nadded=yes\n[extra]\nflag=1\n";
+
+    // CRLF line endings are preserved across replacements, section inserts, and appended sections.
+    let crlf_current = "[options]\r\nmanaged=old\r\nkeep=true\r\n";
+    let crlf_merged = merge_ini(crlf_current, fragment).unwrap();
+    assert_eq!(
+        crlf_merged,
+        "[options]\r\nmanaged=new\r\nkeep=true\r\nadded=yes\r\n\r\n[extra]\r\nflag=1\r\n"
+    );
+    assert!(contains_ini(&crlf_merged, fragment).unwrap());
+    assert_eq!(merge_ini(&crlf_merged, fragment).unwrap(), crlf_merged);
+
+    // Replacing the last line without a trailing newline preserves no trailing newline,
+    // while appending inserts the separator cleanly instead of concatenating lines.
+    assert_eq!(
+        merge_ini("[options]\nmanaged=old", "[options]\nmanaged=new\n").unwrap(),
+        "[options]\nmanaged=new"
+    );
+    assert_eq!(
+        merge_ini("[options]\nkeep=true", "[options]\nmanaged=new\n").unwrap(),
+        "[options]\nkeep=true\nmanaged=new\n"
+    );
+    assert_eq!(
+        merge_ini("[other]\nkeep=true", "[options]\nmanaged=new\n").unwrap(),
+        "[other]\nkeep=true\n\n[options]\nmanaged=new\n"
+    );
+
+    // Duplicate copies of a matching managed key are not converged until merge collapses them.
+    let duplicated = "[options]\nmanaged=new\nmanaged=new\n";
+    let single_fragment = "[options]\nmanaged=new\n";
+    assert!(!contains_ini(duplicated, single_fragment).unwrap());
+    let collapsed = merge_ini(duplicated, single_fragment).unwrap();
+    assert_eq!(collapsed, "[options]\nmanaged=new\n");
+    assert!(contains_ini(&collapsed, single_fragment).unwrap());
+}

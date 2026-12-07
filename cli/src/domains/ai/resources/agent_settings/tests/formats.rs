@@ -231,31 +231,134 @@ fn non_object_json_documents_are_rejected_without_discarding_content() {
 }
 
 #[test]
-fn toml_state_and_set_preserve_sibling_tables() {
-    let mut document: toml::Table = toml::from_str(
+fn duplicate_json_keys_along_managed_path_fail_without_overwriting() {
+    for (label, key, before) in [
+        (
+            "top-level duplicate",
+            "theme",
+            r#"{"theme":"light","theme":"dark"}"#,
+        ),
+        (
+            "nested duplicate along managed path",
+            "footer.showBranch",
+            r#"{"footer":{"showBranch":false,"showBranch":true}}"#,
+        ),
+    ] {
+        let dir = tempfile::tempdir_in(".").unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, before).unwrap();
+        let resource = AgentSettingResource::new(
+            "copilot".into(),
+            segments(key),
+            toml::Value::Boolean(true),
+            SettingsFormat::Json,
+            path.clone(),
+        );
+
+        let direct_err = resource.apply().unwrap_err();
+        assert!(
+            direct_err.to_string().contains("duplicate JSON member"),
+            "{label}: {direct_err:#}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "{label}");
+
+        let document = AgentSettingsDocument::group(vec![resource])
+            .unwrap()
+            .pop()
+            .unwrap();
+        for error in [
+            document.current_state().unwrap_err(),
+            document.apply().unwrap_err(),
+        ] {
+            assert!(
+                error.to_string().contains("duplicate JSON member"),
+                "{label}: {error:#}"
+            );
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "{label}");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}
+
+#[test]
+fn json_nested_multiline_values_preserve_indentation_and_convert_toml_types() {
+    let dir = tempfile::tempdir_in(".").unwrap();
+    let path = dir.path().join("settings.json");
+    std::fs::write(&path, "{\n  \"nested\": {\n    \"keep\": 1\n  }\n}\n").unwrap();
+    let desired: toml::Value = toml::from_str::<toml::Table>(
         r#"
+[config]
+enabled = true
+items = ["a", "b"]
+rate = 1.5
+updated = 2026-04-01T12:00:00Z
+"#,
+    )
+    .unwrap()
+    .remove("config")
+    .unwrap();
+    let document = AgentSettingsDocument::group(vec![AgentSettingResource::new(
+        "copilot".into(),
+        segments("nested.config"),
+        desired,
+        SettingsFormat::Json,
+        path.clone(),
+    )])
+    .unwrap()
+    .pop()
+    .unwrap();
+
+    assert_eq!(document.apply().unwrap(), ResourceChange::Applied);
+    let rendered = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        rendered,
+        concat!(
+            "{\n",
+            "  \"nested\": {\n",
+            "    \"config\": {\n",
+            "      \"enabled\": true,\n",
+            "      \"items\": [\n",
+            "        \"a\",\n",
+            "        \"b\"\n",
+            "      ],\n",
+            "      \"rate\": 1.5,\n",
+            "      \"updated\": \"2026-04-01T12:00:00Z\"\n",
+            "    },\n",
+            "    \"keep\": 1\n",
+            "  }\n",
+            "}\n"
+        )
+    );
+    assert_eq!(document.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(document.apply().unwrap(), ResourceChange::AlreadyCorrect);
+}
+
+#[test]
+fn toml_state_and_editable_set_preserve_sibling_tables() {
+    let before = r#"
 model = "gpt-5.5"
 
 [mcp_servers.example]
 command = "example"
-"#,
-    )
-    .unwrap();
+"#;
+    let initial: toml::Table = toml::from_str(before).unwrap();
     let resource = toml_resource(
-        "model_reasoning_effort",
+        "nested.model_reasoning_effort",
         toml::Value::String("high".to_string()),
     );
     assert_eq!(
-        resource.state_from_toml_document(&document),
+        resource.state_from_toml_document(&initial),
         ResourceState::Missing
     );
-    resource.set_in_toml_document(&mut document).unwrap();
+    let mut editable = before.parse::<toml_edit::DocumentMut>().unwrap();
+    set_editable_toml(&mut editable, &resource).unwrap();
+    let updated: toml::Table = toml::from_str(&editable.to_string()).unwrap();
     assert_eq!(
-        document["mcp_servers"]["example"]["command"].as_str(),
+        updated["mcp_servers"]["example"]["command"].as_str(),
         Some("example")
     );
     assert_eq!(
-        resource.state_from_toml_document(&document),
+        resource.state_from_toml_document(&updated),
         ResourceState::Correct
     );
 }

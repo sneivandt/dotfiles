@@ -95,6 +95,36 @@ fn grouping_resolves_each_exact_spelling_once() {
     assert_eq!(documents[0].settings.len(), paths.len());
 }
 
+#[test]
+fn grouping_rejects_incompatible_formats_sharing_one_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings");
+    std::fs::write(&path, "{}").unwrap();
+    let mixed = vec![
+        AgentSettingResource::new(
+            "copilot".into(),
+            segments("theme"),
+            toml::Value::String("dark".into()),
+            SettingsFormat::Json,
+            path.clone(),
+        ),
+        AgentSettingResource::new(
+            "codex".into(),
+            segments("model"),
+            toml::Value::String("gpt-5.6".into()),
+            SettingsFormat::Toml,
+            path,
+        ),
+    ];
+    let error = AgentSettingsDocument::group(mixed).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("incompatible settings formats share"),
+        "{error:#}"
+    );
+}
+
 #[cfg(any(unix, windows))]
 #[test]
 fn aliased_paths_share_a_single_document_transaction() {

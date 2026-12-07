@@ -512,3 +512,56 @@ fn copied_hook_with_owner_execute_removed_runs_helpers_after_repair() {
     );
     assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
 }
+
+#[test]
+fn removal_uses_ownership_record_when_source_is_missing() {
+    // An unmodified owned hook can still be removed after its tracked source disappears.
+    let owned_dir = tempfile::tempdir().unwrap();
+    let owned_source = owned_dir.path().join("source");
+    let owned_target = owned_dir.path().join("pre-commit");
+    std::fs::write(&owned_source, "#!/bin/sh\necho managed\n").unwrap();
+    let owned = HookFileResource::new(owned_source.clone(), owned_target.clone());
+    owned.apply().unwrap();
+    std::fs::remove_file(&owned_source).unwrap();
+    assert_eq!(owned.removal_state().unwrap(), ResourceState::Correct);
+    assert_eq!(owned.remove().unwrap(), ResourceChange::Applied);
+    assert!(!owned_target.exists());
+    assert!(!owned.ownership_path().exists());
+
+    // A user-edited hook is preserved when the source is missing.
+    let edited_dir = tempfile::tempdir().unwrap();
+    let edited_source = edited_dir.path().join("source");
+    let edited_target = edited_dir.path().join("pre-commit");
+    std::fs::write(&edited_source, "#!/bin/sh\necho managed\n").unwrap();
+    let edited = HookFileResource::new(edited_source.clone(), edited_target.clone());
+    edited.apply().unwrap();
+    std::fs::remove_file(&edited_source).unwrap();
+    std::fs::write(&edited_target, "#!/bin/sh\necho local edit\n").unwrap();
+    assert!(matches!(
+        edited.removal_state().unwrap(),
+        ResourceState::Incorrect { .. }
+    ));
+    assert_eq!(edited.remove().unwrap(), ResourceChange::AlreadyCorrect);
+    assert_eq!(
+        std::fs::read_to_string(&edited_target).unwrap(),
+        "#!/bin/sh\necho local edit\n"
+    );
+
+    // A foreign hook with no ownership record and missing source is also preserved.
+    let foreign_dir = tempfile::tempdir().unwrap();
+    let foreign_target = foreign_dir.path().join("pre-commit");
+    std::fs::write(&foreign_target, "#!/bin/sh\necho foreign\n").unwrap();
+    let foreign = HookFileResource::new(
+        foreign_dir.path().join("missing-source"),
+        foreign_target.clone(),
+    );
+    assert!(matches!(
+        foreign.removal_state().unwrap(),
+        ResourceState::Incorrect { .. }
+    ));
+    assert_eq!(foreign.remove().unwrap(), ResourceChange::AlreadyCorrect);
+    assert_eq!(
+        std::fs::read_to_string(&foreign_target).unwrap(),
+        "#!/bin/sh\necho foreign\n"
+    );
+}

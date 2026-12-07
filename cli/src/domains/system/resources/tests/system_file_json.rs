@@ -178,3 +178,29 @@ fn private_json_preparation_merges_and_detects_convergence() {
     );
     assert!(fixture.stage_is_empty());
 }
+
+#[test]
+fn json_merge_replaces_nested_objects_with_scalars_and_detects_type_mismatches() {
+    let object_current = r#"{ "Nested": { "k": 1 }, "Keep": 1 }"#;
+    let scalar_fragment = r#"{ "Nested": "scalar" }"#;
+    assert!(!contains_json(object_current, scalar_fragment).unwrap());
+    let merged_to_scalar = merge_json(object_current, scalar_fragment).unwrap();
+    let parsed = parse_json(&merged_to_scalar, false).unwrap();
+    assert_eq!(parsed["Keep"], serde_json::json!(1));
+    assert_eq!(parsed["Nested"], serde_json::json!("scalar"));
+    assert!(contains_json(&merged_to_scalar, scalar_fragment).unwrap());
+    assert_eq!(
+        merge_json(&merged_to_scalar, scalar_fragment).unwrap(),
+        merged_to_scalar
+    );
+
+    let scalar_current = r#"{ "Nested": "scalar", "Keep": 1 }"#;
+    let object_fragment = r#"{ "Nested": { "k": true } }"#;
+    assert!(!contains_json(scalar_current, object_fragment).unwrap());
+    let merged_to_object = merge_json(scalar_current, object_fragment).unwrap();
+    assert!(contains_json(&merged_to_object, object_fragment).unwrap());
+    assert_eq!(
+        merge_json(&merged_to_object, object_fragment).unwrap(),
+        merged_to_object
+    );
+}

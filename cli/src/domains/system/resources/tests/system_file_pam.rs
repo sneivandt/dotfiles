@@ -360,3 +360,25 @@ fn pam_resource_accepts_an_already_converged_single_module_stack() {
     assert_eq!(resource.apply().unwrap(), ResourceChange::AlreadyCorrect);
     assert_eq!(fs::read_to_string(target).unwrap(), content);
 }
+
+#[test]
+fn pam_merge_rejects_unfinished_continuation_at_eof() {
+    let error = merge_pam(
+        "auth include system-auth\nauth required pam_unix.so \\\n",
+        "auth optional keyring.so\n",
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("unfinished rule"), "{error}");
+
+    let fragment_error = merge_pam(
+        "auth include system-auth\n",
+        "auth optional keyring.so \\\n    debug\n",
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        fragment_error.contains("must occupy one line"),
+        "{fragment_error}"
+    );
+}

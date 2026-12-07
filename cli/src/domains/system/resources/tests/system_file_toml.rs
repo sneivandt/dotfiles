@@ -63,3 +63,40 @@ fn private_toml_preparation_updates_an_array_of_tables_inside_inline_tables() {
     );
     assert!(fixture.stage_is_empty());
 }
+
+#[test]
+fn toml_merge_handles_empty_targets_type_replacements_and_invalid_inputs() {
+    let fragment = "managed = true\n";
+    for empty in ["", "   \n"] {
+        assert!(!contains_toml(empty, fragment).unwrap());
+        let merged = merge_toml(empty, fragment).unwrap();
+        assert!(merged.ends_with('\n'), "{merged:?}");
+        assert!(contains_toml(&merged, fragment).unwrap());
+        assert_eq!(merge_toml(&merged, fragment).unwrap(), merged);
+    }
+
+    // Scalar -> table and table -> scalar replacements converge and preserve sibling keys.
+    let scalar_current = "keep = 1\ntarget = 'scalar'\n";
+    let table_fragment = "[target]\nenabled = true\n";
+    assert!(!contains_toml(scalar_current, table_fragment).unwrap());
+    let as_table = merge_toml(scalar_current, table_fragment).unwrap();
+    assert!(contains_toml(&as_table, table_fragment).unwrap());
+    assert_eq!(parse_toml(&as_table).unwrap()["keep"].as_integer(), Some(1));
+    assert_eq!(merge_toml(&as_table, table_fragment).unwrap(), as_table);
+
+    let scalar_fragment = "target = 'scalar'\n";
+    assert!(!contains_toml(&as_table, scalar_fragment).unwrap());
+    let back_to_scalar = merge_toml(&as_table, scalar_fragment).unwrap();
+    assert!(contains_toml(&back_to_scalar, scalar_fragment).unwrap());
+    let parsed = parse_toml(&back_to_scalar).unwrap();
+    assert_eq!(parsed["keep"].as_integer(), Some(1));
+    assert_eq!(parsed["target"].as_str(), Some("scalar"));
+    assert_eq!(
+        merge_toml(&back_to_scalar, scalar_fragment).unwrap(),
+        back_to_scalar
+    );
+
+    // Malformed TOML target files fail both inspection and merge.
+    assert!(contains_toml("[broken\n", fragment).is_err());
+    assert!(merge_toml("[broken\n", fragment).is_err());
+}

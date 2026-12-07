@@ -132,28 +132,6 @@ impl AgentSettingResource {
             None => ResourceState::Missing,
         }
     }
-
-    #[cfg(test)]
-    fn set_in_toml_document(&self, document: &mut toml::Table) -> Result<()> {
-        let Some((last, parents)) = self.segments.split_last() else {
-            return Ok(());
-        };
-
-        let mut table = document;
-        for segment in parents {
-            let node = table
-                .entry(segment.clone())
-                .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-            table = node.as_table_mut().with_context(|| {
-                format!(
-                    "cannot set '{}': '{segment}' is not a TOML table",
-                    self.display_key()
-                )
-            })?;
-        }
-        table.insert(last.clone(), self.desired_value.clone());
-        Ok(())
-    }
 }
 
 impl Resource for AgentSettingResource {

@@ -7,6 +7,7 @@
 
 pub(crate) mod catalog;
 pub(crate) mod cli;
+mod cli_opts;
 mod cli_words;
 pub(crate) mod commands;
 pub(crate) mod completion;

@@ -1,19 +1,23 @@
 //! Unit tests for package install tasks.
 
+use super::operations::{ParuInstallOperation, ParuInstallPlan};
+use super::paru::{check_paru_health, check_prerequisites};
+use super::planning::{PackageInstallPlan, build_install_plan};
 use super::*;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use crate::domains::packages::config::packages::Package;
 use crate::domains::packages::test_fixture::{inventory, native_install, winget_install};
+use crate::engine::{BatchCompletion, BatchReport, Operation, RequirementState};
 use crate::infra::ConfigHandle;
-use crate::infra::exec::{CommandSpec, ExecError, ExecResult, MockExecutor};
+use crate::infra::exec::{CommandSpec, ExecError, ExecResult, Executor, MockExecutor};
 use crate::infra::platform::Os;
 use crate::test_helpers::{
     CapturingOutput, ScriptedExecutor, assert_task_changed, assert_task_ok,
     make_platform_context_with_which, task_batch, task_skipped,
 };
-use std::path::PathBuf;
 
 fn packages(entries: &[(&str, bool)]) -> ConfigHandle<Vec<Package>> {
     ConfigHandle::new(

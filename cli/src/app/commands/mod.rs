@@ -12,10 +12,12 @@ mod execution;
 mod reexec;
 mod runner;
 mod runtime;
+mod startup;
 
 pub(crate) use execution::validate_elevated_child_command;
-pub(crate) use runner::{CommandRunner, InterruptInstaller};
+pub(crate) use runner::CommandRunner;
 pub(crate) use runtime::RuntimePolicy;
+pub(crate) use startup::InterruptInstaller;
 
 #[cfg(test)]
 use reexec::{

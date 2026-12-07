@@ -1,4 +1,5 @@
 use super::*;
+use crate::infra::provisioning::DEFERRED_EXTENSIONS_MARKER;
 
 #[test]
 fn runtime_state_handles_daemons_and_completed_oneshots() {

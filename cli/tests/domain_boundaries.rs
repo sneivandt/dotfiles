@@ -804,3 +804,51 @@ fn domains_do_not_import_the_app_or_sibling_domains() {
         violations.join("\n")
     );
 }
+
+#[test]
+fn flat_module_layout_avoids_single_file_directories() {
+    const ALLOWED_SINGLE_FILES: &[&str] = &["linux.rs", "unix.rs", "windows.rs", "tests.rs"];
+
+    let src_root = source_root();
+    let mut pending = vec![src_root.clone()];
+    let mut violations = Vec::new();
+
+    while let Some(dir) = pending.pop() {
+        let mut rs_files = Vec::new();
+        let mut subdirs = Vec::new();
+
+        for entry in std::fs::read_dir(&dir).expect("read source directory") {
+            let path = entry.expect("read source directory entry").path();
+            if path.is_dir() {
+                subdirs.push(path);
+            } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs")
+                && let Some(name) = path.file_name().and_then(|name| name.to_str())
+            {
+                rs_files.push(name.to_owned());
+            }
+        }
+
+        if dir != src_root
+            && subdirs.is_empty()
+            && let [only_file] = rs_files.as_slice()
+            && !ALLOWED_SINGLE_FILES.contains(&only_file.as_str())
+        {
+            let relative = dir
+                .strip_prefix(&src_root)
+                .expect("directory should be under cli/src");
+            violations.push(format!(
+                "cli/src/{} contains only {only_file}",
+                relative.display()
+            ));
+        }
+
+        pending.extend(subdirs);
+    }
+
+    violations.sort();
+    assert!(
+        violations.is_empty(),
+        "avoid single-.rs-file directories unless a platform or test split genuinely calls for it:\n{}",
+        violations.join("\n")
+    );
+}

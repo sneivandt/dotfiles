@@ -364,7 +364,7 @@ pub trait Executor: fmt::Debug + Send + Sync {
 
 /// Executor that spawns real system processes.
 #[derive(Debug, Clone)]
-pub struct ProcessExecutor {
+pub(crate) struct ProcessExecutor {
     settings: CommandSettings,
 }
 
@@ -372,7 +372,7 @@ impl ProcessExecutor {
     /// Create an executor that uses the default command timeout and cannot be
     /// cancelled.
     #[must_use]
-    pub const fn system() -> Self {
+    pub(crate) const fn system() -> Self {
         Self {
             settings: CommandSettings::timeout(DEFAULT_COMMAND_TIMEOUT),
         }
@@ -383,7 +383,7 @@ impl ProcessExecutor {
     /// A cancellation requested before execution prevents the command from
     /// being spawned; an in-flight command is terminated and its output retained.
     #[must_use]
-    pub const fn managed(cancellation: CancellationToken) -> Self {
+    pub(crate) const fn managed(cancellation: CancellationToken) -> Self {
         Self {
             settings: CommandSettings::managed(cancellation, DEFAULT_COMMAND_TIMEOUT),
         }

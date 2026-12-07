@@ -73,7 +73,7 @@ impl RunEntry {
 /// # Errors
 ///
 /// Returns an error if the log directory or selected log file cannot be read.
-pub fn run(opts: &LogOpts, verbose: bool, color: ColorMode) -> Result<()> {
+pub(crate) fn run(opts: &LogOpts, verbose: bool, color: ColorMode) -> Result<()> {
     let log_dir = crate::infra::logging::dotfiles_log_dir_readonly();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();

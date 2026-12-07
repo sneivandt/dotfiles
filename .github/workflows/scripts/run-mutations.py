@@ -61,7 +61,7 @@ FOCUSED = {
 NATIVE_MODULES = (
     "src/infra/fs/mutation/windows.rs",
     "src/infra/fs/place/windows.rs",
-    "src/infra/fs/place/windows/private_dir.rs",
+    "src/infra/fs/place/windows_private_dir.rs",
     "src/infra/run_lock/coordination/windows.rs",
     "src/infra/run_lock/windows.rs",
 )
@@ -195,7 +195,7 @@ WINDOWS_EXCLUSIONS = (
     ),
     (
         "--exclude-re",
-        r"^src/infra/fs/place/windows/private_dir\.rs:[0-9]+:[0-9]+: replace \| with \^$",
+        r"^src/infra/fs/place/windows_private_dir\.rs:[0-9]+:[0-9]+: replace \| with \^$",
     ),
     (
         "--exclude-re",

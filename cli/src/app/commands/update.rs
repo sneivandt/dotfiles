@@ -21,7 +21,7 @@ use crate::infra::logging::OutputExt as _;
 /// # Errors
 ///
 /// Returns an error if profile resolution, configuration loading, or task execution fails.
-pub fn run(
+pub(crate) fn run(
     runtime: &RuntimePolicy<'_>,
     opts: &UpdateOpts,
     log: &Arc<Logger>,

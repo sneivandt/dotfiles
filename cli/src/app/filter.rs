@@ -209,7 +209,7 @@ pub(crate) fn task_passes_filters(task: &dyn Task, only: &[String], skip: &[Stri
 /// Exact normalized display-name matching is retained for compatibility, but
 /// selector IDs are the authoritative interface.
 #[must_use]
-pub fn task_matches_filter(task: &dyn Task, filter: &str) -> bool {
+pub(crate) fn task_matches_filter(task: &dyn Task, filter: &str) -> bool {
     if !task.visibility().is_visible() {
         return false;
     }

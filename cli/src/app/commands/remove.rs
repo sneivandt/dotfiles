@@ -12,7 +12,7 @@ use crate::infra::logging::Logger;
 /// # Errors
 ///
 /// Returns an error if profile resolution, configuration loading, or task execution fails.
-pub fn run(
+pub(crate) fn run(
     runtime: &RuntimePolicy<'_>,
     opts: &RemoveOpts,
     log: &Arc<Logger>,

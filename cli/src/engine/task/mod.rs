@@ -188,7 +188,7 @@ pub trait Task: Send + Sync + 'static {
     /// Conditions proving application-selected ordering waits may be waived.
     ///
     /// Empty, unmet or unknown requirements retain the declared waits. These
-    /// observations are not execution evidence: use [`crate::engine::process_requirement`]
+    /// observations are not execution evidence: use `crate::engine::process_requirement`
     /// in the task body to recheck runtime inputs after dependencies finish.
     fn ordering_requirements(&self) -> Vec<Requirement<'_>> {
         vec![]

@@ -41,6 +41,7 @@ use windows_sys::Win32::{
 
 use super::TempGuard;
 
+#[path = "windows_private_dir.rs"]
 mod private_dir;
 #[cfg(test)]
 pub(crate) use private_dir::check_private_fixture;

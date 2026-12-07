@@ -409,7 +409,7 @@ pub(crate) struct RemoveCommandOpts {
 
 /// Output format for tabular listing commands.
 #[derive(Debug, Clone, Copy, Default, ValueEnum, PartialEq, Eq)]
-pub enum DiscoveryFormat {
+pub(crate) enum DiscoveryFormat {
     /// Aligned columns with headings.
     #[default]
     Table,
@@ -512,7 +512,7 @@ pub(crate) struct ListOpts {
 
 /// Options passed to the task engine after command-specific parsing.
 #[derive(Debug, Clone)]
-pub struct GlobalOpts {
+pub(crate) struct GlobalOpts {
     /// Selected profile.
     pub profile: Option<String>,
     /// Whether this is a dry run.
@@ -688,7 +688,7 @@ impl EngineCommand {
 /// Task selection for `update`.
 #[derive(Args, Debug, Clone, Default)]
 #[group(args = ["skip", "only", "with_deps"])]
-pub struct UpdateOpts {
+pub(crate) struct UpdateOpts {
     /// Shared task selectors.
     #[command(flatten)]
     pub filters: TaskFilters,
@@ -702,7 +702,7 @@ pub struct UpdateOpts {
 #[derive(Args, Debug, Clone, Default)]
 // Command-specific containers retain the existing argument-group identities.
 #[group(skip)]
-pub struct TaskFilters {
+pub(crate) struct TaskFilters {
     /// Skip selected tasks (repeat or use commas)
     #[arg(
         long,
@@ -723,11 +723,11 @@ pub struct TaskFilters {
 }
 
 /// Options for the `check` task set.
-pub type CheckOpts = TaskFilters;
+pub(crate) type CheckOpts = TaskFilters;
 
 /// Options for the `remove` task set.
 #[derive(Args, Debug, Clone)]
-pub struct RemoveOpts {
+pub(crate) struct RemoveOpts {
     /// Select removal tasks.
     #[command(flatten)]
     pub filters: TaskFilters,
@@ -739,7 +739,7 @@ pub struct RemoveOpts {
 
 /// Canonical command names accepted by `log --command`.
 #[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
-pub enum LogCommand {
+pub(crate) enum LogCommand {
     /// Installation runs.
     Install,
     /// Configuration and dependency update runs.
@@ -755,7 +755,7 @@ pub enum LogCommand {
 impl LogCommand {
     /// Whether a stored command belongs to this canonical command family.
     #[must_use]
-    pub fn matches(self, stored: &str) -> bool {
+    pub(crate) fn matches(self, stored: &str) -> bool {
         match self {
             Self::Install => stored == "install",
             Self::Update => stored == "update",
@@ -768,7 +768,7 @@ impl LogCommand {
 
 /// Options for the `log` subcommand.
 #[derive(Args, Debug, Clone)]
-pub struct LogOpts {
+pub(crate) struct LogOpts {
     /// Select a run by index (0 is the latest)
     #[arg(value_name = "RUN", conflicts_with = "list")]
     pub run: Option<usize>,

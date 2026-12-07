@@ -140,7 +140,7 @@ impl Requirement<'static> {
 /// # Errors
 ///
 /// Returns the original inspection error or a failure from the continuation.
-pub fn process_requirement<T>(
+pub(crate) fn process_requirement<T>(
     ctx: &Context,
     requirement: &Requirement<'_, T>,
     run: impl FnOnce(T) -> Result<TaskResult>,

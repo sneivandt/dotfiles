@@ -514,7 +514,7 @@ class GateTests(unittest.TestCase):
         for file, function in (
             ("src/infra/fs/mutation/windows.rs", "ensure_single_link"),
             ("src/infra/fs/place/windows.rs", "wide_path"),
-            ("src/infra/fs/place/windows/private_dir.rs", "verify_directory"),
+            ("src/infra/fs/place/windows_private_dir.rs", "verify_directory"),
             ("src/infra/run_lock/coordination/windows.rs", "acquire"),
             ("src/infra/run_lock/windows.rs", "legacy_owner"),
         ):

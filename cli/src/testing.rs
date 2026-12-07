@@ -8,30 +8,6 @@
 //! cached build of this crate. The facade's test-only entry points are unused
 //! by the release binary and can be dropped by the linker.
 
-pub mod cli {
-    pub use crate::app::cli::{CheckOpts, GlobalOpts, UpdateOpts};
-}
-
-pub mod commands {
-    pub use crate::app::commands::RuntimePolicy;
-
-    pub mod update {
-        pub use crate::app::commands::update::run;
-    }
-
-    pub mod log {
-        pub use crate::app::commands::log::run;
-    }
-
-    pub mod check {
-        pub use crate::app::commands::check::run;
-    }
-
-    pub mod remove {
-        pub use crate::app::commands::remove::run;
-    }
-}
-
 pub mod config {
     pub use crate::app::config::Config;
     pub use crate::app::config::store::ConfigStore;
@@ -47,11 +23,7 @@ pub mod config {
 }
 
 pub mod engine {
-    pub use crate::engine::{
-        AccessClaim, BatchCompletion, BatchReport, CancellationToken, Context, ContextOpts,
-        ProcessOpts, Requirement, RequirementStage, RequirementState, process_requirement,
-        process_resources,
-    };
+    pub use crate::engine::{ProcessOpts, process_resources};
 
     pub mod graph {
         pub use crate::engine::graph::{GraphError, validate};
@@ -59,11 +31,11 @@ pub mod engine {
 }
 
 pub mod exec {
-    pub use crate::infra::exec::{CommandSpec, ExecError, ExecResult, Executor, ProcessExecutor};
+    pub use crate::infra::exec::{CommandSpec, ExecError, ExecResult, Executor};
 }
 
 pub mod env {
-    pub use crate::infra::env::{Env, MapEnv, SystemEnv, system};
+    pub use crate::infra::env::{Env, MapEnv};
 }
 
 pub mod error {
@@ -86,10 +58,6 @@ pub mod tasks {
         Context, ContextOpts, ProcessMode, ProcessOpts, Task, TaskId, TaskMeta, TaskResult,
         TaskStats, execute,
     };
-
-    pub mod filter {
-        pub use crate::app::filter::task_matches_filter;
-    }
 
     pub mod files {
         pub mod chmod {

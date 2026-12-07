@@ -37,9 +37,9 @@ pub(crate) mod resource;
 /// Generic task contract, metadata vocabulary, macros, and executor.
 pub(crate) mod task;
 
-pub use crate::infra::cancellation::CancellationToken;
-pub use access::AccessClaim;
-pub use batch::{BatchCompletion, BatchReport};
+pub(crate) use crate::infra::cancellation::CancellationToken;
+pub(crate) use access::AccessClaim;
+pub(crate) use batch::{BatchCompletion, BatchReport};
 pub use context::Context;
 pub use context::ContextOpts;
 pub use mode::ProcessMode;
@@ -47,7 +47,9 @@ pub use mode::ProcessOpts;
 pub(crate) use operation::{Operation, OperationState, process_operation};
 pub use orchestrate::process_resources;
 pub(crate) use orchestrate::{process_resources_remove, process_resources_with_cache};
-pub use requirement::{Requirement, RequirementStage, RequirementState, process_requirement};
+pub(crate) use requirement::{
+    Requirement, RequirementStage, RequirementState, process_requirement,
+};
 pub use resource::{IntrinsicState, ResourceChange, ResourceState};
 pub(crate) use resource::{RemovableResource, Resource, ResourceResult, SkipKind};
 pub use stats::{TaskResult, TaskStats};

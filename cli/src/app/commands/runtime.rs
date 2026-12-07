@@ -13,7 +13,7 @@ use super::reexec::{
 
 /// Immutable startup decisions and the environment shared with task execution.
 #[derive(Debug)]
-pub struct RuntimePolicy<'a> {
+pub(crate) struct RuntimePolicy<'a> {
     pub(crate) global: &'a GlobalOpts,
     pub(crate) env: Arc<dyn Env>,
     pub(crate) execution: ExecutionPolicy,
@@ -26,7 +26,7 @@ pub struct RuntimePolicy<'a> {
 impl<'a> RuntimePolicy<'a> {
     /// Capture process capabilities once at the command entry point.
     #[must_use]
-    pub fn detect(global: &'a GlobalOpts, verbose: bool) -> Self {
+    pub(crate) fn detect(global: &'a GlobalOpts, verbose: bool) -> Self {
         Self::new(
             global,
             verbose,
@@ -38,7 +38,7 @@ impl<'a> RuntimePolicy<'a> {
 
     /// Resolve policy using injected environment and terminal capabilities.
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         global: &'a GlobalOpts,
         verbose: bool,
         env: Arc<dyn Env>,

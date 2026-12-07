@@ -306,7 +306,7 @@ fn offline_service_survives_symlink_uninstall_and_checkout_removal() {
             is_arch: false,
             is_wsl: false,
         },
-        test_api::engine::ContextOpts {
+        tasks::ContextOpts {
             dry_run: false,
             parallel: false,
             is_ci: Some(false),

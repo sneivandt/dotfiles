@@ -8,7 +8,7 @@ use crate::infra::exec::ExecError;
 
 /// Why resource processing stopped before normal completion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BatchCompletion {
+pub(crate) enum BatchCompletion {
     /// At least one resource failed.
     Failed,
     /// Cancellation prevented the remaining work from completing.
@@ -22,7 +22,7 @@ pub enum BatchCompletion {
 /// and the original error without discarding completed work.
 #[derive(Debug, thiserror::Error)]
 #[error("resource batch did not complete")]
-pub struct BatchReport {
+pub(crate) struct BatchReport {
     stats: TaskStats,
     completion: BatchCompletion,
     interrupted: u32,
@@ -53,25 +53,25 @@ impl BatchReport {
 
     /// Outcomes of resources that finished, including failures.
     #[must_use]
-    pub const fn stats(&self) -> &TaskStats {
+    pub(crate) const fn stats(&self) -> &TaskStats {
         &self.stats
     }
 
     /// Whether the batch failed or was interrupted without a failure.
     #[must_use]
-    pub const fn completion(&self) -> BatchCompletion {
+    pub(crate) const fn completion(&self) -> BatchCompletion {
         self.completion
     }
 
     /// Resources whose in-flight processing was interrupted.
     #[must_use]
-    pub const fn interrupted_count(&self) -> u32 {
+    pub(crate) const fn interrupted_count(&self) -> u32 {
         self.interrupted
     }
 
     /// Resources that were not dispatched after processing stopped.
     #[must_use]
-    pub const fn not_attempted_count(&self) -> u32 {
+    pub(crate) const fn not_attempted_count(&self) -> u32 {
         self.not_attempted
     }
 

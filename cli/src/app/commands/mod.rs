@@ -15,7 +15,7 @@ mod runtime;
 
 pub(crate) use execution::validate_elevated_child_command;
 pub(crate) use runner::{CommandRunner, InterruptInstaller};
-pub use runtime::RuntimePolicy;
+pub(crate) use runtime::RuntimePolicy;
 
 #[cfg(test)]
 use reexec::{

@@ -44,7 +44,7 @@ pub trait Env: std::fmt::Debug + Send + Sync {
 
 /// The real process environment.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct SystemEnv;
+pub(crate) struct SystemEnv;
 
 impl Env for SystemEnv {
     fn var_os(&self, key: &str) -> Option<OsString> {
@@ -54,7 +54,7 @@ impl Env for SystemEnv {
 
 /// Return a shared handle to the real process environment.
 #[must_use]
-pub fn system() -> Arc<dyn Env> {
+pub(crate) fn system() -> Arc<dyn Env> {
     Arc::new(SystemEnv)
 }
 

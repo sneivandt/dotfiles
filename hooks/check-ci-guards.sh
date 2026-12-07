@@ -160,10 +160,10 @@ run_config_validation() {
   printf "Running typed config validation...\n"
   if ! run_cargo run --locked --quiet --profile ci --manifest-path "$MANIFEST" -- \
     check --root "$REPO_ROOT" -p desktop \
-    --only config-diagnostics,symlink-sources,config-files 2>&1; then
+    --only diagnostics,symlink-sources,config-files 2>&1; then
     abort_with_hint \
       "configuration validation failed." \
-      "cd cli && cargo run --locked --profile ci -- check --root .. -p desktop --only config-diagnostics,symlink-sources,config-files"
+      "cd cli && cargo run --locked --profile ci -- check --root .. -p desktop --only diagnostics,symlink-sources,config-files"
   fi
 
   if full_checks_enabled; then

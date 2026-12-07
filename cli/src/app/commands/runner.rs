@@ -26,7 +26,7 @@ use crate::infra::logging::OutputExt as _;
 
 /// Deferred Ctrl-C handler registration activated once interactive startup
 /// prompts finish.
-pub struct InterruptInstaller<'a> {
+pub(crate) struct InterruptInstaller<'a> {
     install: Option<Box<dyn FnOnce() + 'a>>,
 }
 

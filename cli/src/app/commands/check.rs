@@ -16,7 +16,7 @@ use crate::infra::logging::Logger;
 /// # Errors
 ///
 /// Returns an error if profile resolution or configuration validation fails.
-pub fn run(
+pub(crate) fn run(
     runtime: &RuntimePolicy<'_>,
     opts: &CheckOpts,
     log: &Arc<Logger>,

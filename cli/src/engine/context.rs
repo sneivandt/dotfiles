@@ -196,7 +196,7 @@ impl Context {
     /// Creates a new context for task execution.
     ///
     /// `env` supplies the process environment; production callers pass
-    /// [`crate::infra::env::system`] while tests pass a
+    /// `crate::infra::env::system` while tests pass a
     /// [`MapEnv`](crate::infra::env::MapEnv) handle.
     ///
     /// # Errors

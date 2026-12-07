@@ -312,7 +312,7 @@ fn user_path_contains(_dir: &str, _environment: &dyn crate::infra::env::Env) -> 
 }
 
 /// Return `true` when the persisted user `PATH` in the registry already
-/// contains `dir`.
+/// contains `dir`, or return an error when `dir` cannot be safely persisted.
 #[cfg(windows)]
 fn user_path_contains(dir: &str, environment: &dyn crate::infra::env::Env) -> Result<bool> {
     use winreg::RegKey;
@@ -321,19 +321,23 @@ fn user_path_contains(dir: &str, environment: &dyn crate::infra::env::Env) -> Re
     let env =
         match RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags("Environment", KEY_READ) {
             Ok(k) => k,
-            Err(ref e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(ref e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return user_path_contains_or_validates("", dir, true, environment);
+            }
             Err(e) => {
                 return Err(anyhow::Error::from(e).context("opening HKCU\\Environment"));
             }
         };
     match env.get_raw_value("Path") {
-        Ok(v) => Ok(path_contains_entry(
+        Ok(v) => user_path_contains_or_validates(
             &decode_reg_string(&v)?,
             dir,
             v.vtype == REG_EXPAND_SZ,
             environment,
-        )),
-        Err(ref e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        ),
+        Err(ref e) if e.kind() == std::io::ErrorKind::NotFound => {
+            user_path_contains_or_validates("", dir, true, environment)
+        }
         Err(e) => Err(anyhow::Error::from(e).context("reading HKCU\\Environment\\Path")),
     }
 }
@@ -369,6 +373,16 @@ fn broadcast_environment_change(executor: &dyn Executor) -> Result<()> {
 )]
 fn broadcast_environment_change(_executor: &dyn Executor) -> Result<()> {
     Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn user_path_contains_or_validates(
+    existing: &str,
+    dir: &str,
+    expandable: bool,
+    environment: &dyn crate::infra::env::Env,
+) -> Result<bool> {
+    Ok(appended_path(existing, dir, expandable, environment)?.is_none())
 }
 
 #[cfg(any(windows, test))]

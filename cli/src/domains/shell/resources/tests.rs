@@ -22,6 +22,48 @@ fn root_cannot_set_an_unregistered_login_shell() {
 }
 
 #[test]
+fn dry_run_fails_when_target_shell_is_unregistered_or_registry_is_missing() {
+    use crate::engine::{ProcessOpts, process_resources};
+    use crate::test_helpers::make_linux_context;
+
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let missing_registry = fixture.path().join("shells");
+
+    for (current_shell, allowed_shells, expected_error) in [
+        (
+            "/bin/bash",
+            RegisteredShells::Fixture("/bin/bash\n# /usr/bin/zsh\n/usr/local/bin/zsh\n"),
+            "is not registered in /etc/shells",
+        ),
+        (
+            "/bin/bash",
+            RegisteredShells::File(missing_registry),
+            "reading allowed login shells",
+        ),
+    ] {
+        let mut mock = MockExecutor::new();
+        expect_passwd(
+            &mut mock,
+            "stuart",
+            ExecResult::success(passwd("stuart", current_shell)),
+        );
+        let mut resource =
+            DefaultShellResource::new("zsh".into(), Arc::new(mock), env_for("stuart"))
+                .with_root(true);
+        resource.allowed_shells = allowed_shells;
+
+        let ctx = make_linux_context(PathBuf::from("/repo"), None).with_dry_run(true);
+        let error =
+            process_resources(&ctx, [resource], &ProcessOpts::strict("configure")).unwrap_err();
+        let message = format!("{error:#}");
+        assert!(
+            message.contains(expected_error),
+            "expected dry-run failure containing {expected_error:?}, got {message:?}"
+        );
+    }
+}
+
+#[test]
 fn repair_uses_the_registered_system_alias_and_converges_on_the_next_login() {
     let mut mock = MockExecutor::new();
     let mut sequence = crate::infra::exec::mock::Sequence::new();

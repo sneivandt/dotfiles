@@ -318,8 +318,52 @@ fn path_append_rejects_literal_directories_that_cannot_converge() {
             let error = appended_path(existing, dir, expandable, &env)
                 .expect_err("an unrepresentable directory must fail before registry writes");
             assert!(error.to_string().contains("literal directory"), "{error:#}");
+            let discovery_error = user_path_contains_or_validates(existing, dir, expandable, &env)
+                .expect_err("dry-run discovery must reject the same unrepresentable directory");
+            assert!(
+                discovery_error.to_string().contains("literal directory"),
+                "{discovery_error:#}"
+            );
         }
     }
+}
+
+#[test]
+fn registry_preview_fails_when_directory_cannot_be_persisted() {
+    let home = tempfile::tempdir().unwrap();
+    let env = MapEnv::new().with("USERNAME", "Expanded");
+    let unrepresentable = r"C:\Users\%USERNAME%\.local\bin";
+    let mut store = MockUserPath::new();
+    store
+        .expect_contains()
+        .times(2)
+        .returning(move |dir| user_path_contains_or_validates("", dir, true, &env));
+    let resource = PathEntryResource {
+        dir: home.path().join(".local/bin"),
+        display_home: home.path().to_path_buf(),
+        strategy: PathStrategy::WindowsRegistry {
+            dir: unrepresentable.into(),
+            store: Arc::new(store),
+            executor: Arc::new(MockExecutor::new()),
+        },
+    };
+    assert!(
+        matches!(
+            resource.current_state().unwrap(),
+            ResourceState::Unknown { ref reason } if reason.contains("literal directory")
+        ),
+        "unrepresentable directory must not be reported as Missing"
+    );
+    let ctx = crate::test_helpers::make_linux_context(home.path().into(), None).with_dry_run(true);
+    let result = crate::engine::process_resources(
+        &ctx,
+        [resource],
+        &crate::engine::ProcessOpts::strict("configure"),
+    )
+    .unwrap();
+    let batch = crate::test_helpers::task_batch(&result);
+    assert_eq!(batch.changed_count(), 0);
+    assert_eq!(batch.failed_count(), 1);
 }
 
 #[test]

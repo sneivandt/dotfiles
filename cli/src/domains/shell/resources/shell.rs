@@ -116,16 +116,24 @@ impl DefaultShellResource {
                 reason: format!("getent returned no passwd entry for {user}"),
             });
         };
+        let preferred = self.system_shell();
         let system_alias = format!("/bin/{}", self.target_shell);
-        if (shell == self.system_shell() || shell == system_alias)
+        let allowed = self.allowed_shells.read()?;
+        if (shell == preferred || shell == system_alias)
             && self.executor.which(shell)
-            && shell_is_listed(&self.allowed_shells.read()?, shell)
+            && shell_is_listed(&allowed, shell)
         {
             Ok(ResourceState::Correct)
-        } else {
+        } else if shell_is_listed(&allowed, &preferred) || shell_is_listed(&allowed, &system_alias)
+        {
             Ok(ResourceState::Incorrect {
                 current: shell.to_string(),
             })
+        } else {
+            Err(anyhow::anyhow!(
+                "{preferred} is not registered in /etc/shells (also checked {system_alias})"
+            )
+            .into())
         }
     }
 

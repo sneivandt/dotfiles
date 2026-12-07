@@ -419,7 +419,16 @@ fn dry_run_normalizes_short_branch_merge_ref() {
 
 #[test]
 fn dry_run_only_treats_documented_probe_exits_as_absence() {
-    for (probe, absent_code) in [(0, 1), (1, 1), (2, 2)] {
+    for (probe, absent_code, expected_reason) in [
+        (0, 1, "no upstream tracking branch"),
+        (1, 1, "no upstream tracking branch"),
+        (2, 2, "upstream branch not found on remote"),
+        (
+            3,
+            1,
+            "cannot determine fast-forward eligibility without fetching",
+        ),
+    ] {
         for code in [Some(1), Some(2), Some(3), Some(128), None] {
             let root = tempfile::tempdir_in(".").unwrap();
             let root = root.path();
@@ -438,7 +447,11 @@ fn dry_run_only_treats_documented_probe_exits_as_absence() {
                         "origin",
                         "refs/heads/main",
                     ],
-                    "abc123\trefs/heads/main",
+                    "def456\trefs/heads/main",
+                ),
+                (
+                    &["rev-parse", "--verify", "--quiet", "def456^{commit}"],
+                    "def456",
                 ),
             ]
             .into_iter()
@@ -460,7 +473,14 @@ fn dry_run_only_treats_documented_probe_exits_as_absence() {
             if code == Some(absent_code) {
                 let result = result.unwrap();
                 assert!(
-                    format!("{result:?}").contains("cannot determine fast-forward eligibility")
+                    matches!(
+                        result,
+                        TaskResult::Skipped {
+                            kind: crate::engine::SkipKind::UnmetWork,
+                            ref reason,
+                        } if reason == expected_reason
+                    ),
+                    "probe={probe}, expected {expected_reason:?}, got {result:?}"
                 );
             } else {
                 let error = result.expect_err("failed probes must not fall back to cached refs");

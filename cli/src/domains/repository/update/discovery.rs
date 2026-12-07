@@ -107,6 +107,14 @@ pub(super) fn check_repository_ready(
     }))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DryRunUpdateStatus {
+    Known(CommitRelationship),
+    NoUpstream,
+    MissingRemoteRef,
+    UnknownWithoutFetch,
+}
+
 /// Produce a dry-run result by comparing HEAD against the known upstream SHA
 /// without making any mutations.
 pub(super) fn dry_run_repositories(
@@ -116,28 +124,42 @@ pub(super) fn dry_run_repositories(
     let mut updates = Vec::new();
     for repository in repositories {
         match dry_run_update_status(ctx, &repository.target.root, &repository.head_ref)? {
-            Some(CommitRelationship::AlreadyCurrent) => {
+            DryRunUpdateStatus::Known(CommitRelationship::AlreadyCurrent) => {
                 ctx.log().debug(format!(
                     "{} already up to date",
                     repository.target.description()
                 ));
             }
-            Some(CommitRelationship::WouldUpdate) => updates.push(&repository.target),
-            Some(CommitRelationship::Ahead) => {
+            DryRunUpdateStatus::Known(CommitRelationship::WouldUpdate) => {
+                updates.push(&repository.target);
+            }
+            DryRunUpdateStatus::Known(CommitRelationship::Ahead) => {
                 return Ok(TaskResult::unmet(
                     repository
                         .target
                         .reason("local branch is ahead of upstream"),
                 ));
             }
-            Some(CommitRelationship::Diverged) => {
+            DryRunUpdateStatus::Known(CommitRelationship::Diverged) => {
                 return Ok(TaskResult::unmet(
                     repository
                         .target
                         .reason("local branch diverged from upstream"),
                 ));
             }
-            None => {
+            DryRunUpdateStatus::NoUpstream => {
+                return Ok(TaskResult::unmet(
+                    repository.target.reason("no upstream tracking branch"),
+                ));
+            }
+            DryRunUpdateStatus::MissingRemoteRef => {
+                return Ok(TaskResult::unmet(
+                    repository
+                        .target
+                        .reason("upstream branch not found on remote"),
+                ));
+            }
+            DryRunUpdateStatus::UnknownWithoutFetch => {
                 return Ok(TaskResult::unmet(repository.target.reason(
                     "cannot determine fast-forward eligibility without fetching",
                 )));
@@ -162,28 +184,29 @@ pub(super) fn dry_run_repositories(
 
 /// Determine whether a pull would change HEAD by comparing it against the
 /// upstream SHA without fetching.
-fn dry_run_update_status(
-    ctx: &Context,
-    root: &Path,
-    head_ref: &str,
-) -> Result<Option<CommitRelationship>> {
+fn dry_run_update_status(ctx: &Context, root: &Path, head_ref: &str) -> Result<DryRunUpdateStatus> {
     let head = ctx
         .executor()
         .execute(git_command(ctx, root, &["rev-parse", "HEAD"]))?;
     let head = head.stdout.trim();
-    let Some(upstream) = upstream_remote_sha(ctx, root, head_ref)? else {
-        return Ok(None);
+    let Some((remote, merge_ref)) = upstream(ctx, root, head_ref)? else {
+        return Ok(DryRunUpdateStatus::NoUpstream);
+    };
+    let Some(upstream) = remote_ref_sha(ctx, root, &remote, &merge_ref)? else {
+        return Ok(DryRunUpdateStatus::MissingRemoteRef);
     };
     if head == upstream {
-        return Ok(Some(CommitRelationship::AlreadyCurrent));
+        return Ok(DryRunUpdateStatus::Known(
+            CommitRelationship::AlreadyCurrent,
+        ));
     }
     let commit = format!("{upstream}^{{commit}}");
     let Some(commit) =
         optional_git_output(ctx, root, &["rev-parse", "--verify", "--quiet", &commit], 1)?
     else {
-        return Ok(None);
+        return Ok(DryRunUpdateStatus::UnknownWithoutFetch);
     };
-    compare_commits(ctx, root, head, &commit).map(Some)
+    compare_commits(ctx, root, head, &commit).map(DryRunUpdateStatus::Known)
 }
 
 pub(super) fn compare_commits(
@@ -208,16 +231,14 @@ pub(super) fn compare_commits(
     })
 }
 
-/// Query the remote via `ls-remote` to get the SHA of the upstream branch
-/// without relying on cached `FETCH_HEAD`.
-pub(super) fn upstream_remote_sha(
+/// Query the remote via `ls-remote` to get the SHA of `merge_ref` without
+/// relying on cached `FETCH_HEAD`.
+fn remote_ref_sha(
     ctx: &Context,
     root: &Path,
-    head_ref: &str,
+    remote: &str,
+    merge_ref: &str,
 ) -> Result<Option<String>> {
-    let Some((remote, merge_ref)) = upstream(ctx, root, head_ref)? else {
-        return Ok(None);
-    };
     let Some(ls_remote) = optional_git_output(
         ctx,
         root,
@@ -226,8 +247,8 @@ pub(super) fn upstream_remote_sha(
             "--exit-code",
             "--refs",
             "--",
-            &remote,
-            &merge_ref,
+            remote,
+            merge_ref,
         ],
         2,
     )?

@@ -540,8 +540,27 @@ fn serve_once(wire: String) -> (String, std::thread::JoinHandle<String>) {
 }
 
 #[test]
-fn native_asset_reader_accepts_only_success_and_preserves_typed_status_errors() {
+fn native_transport_enforces_https_only_by_default() {
     let http = UreqClient::new(Duration::from_secs(5));
+    let url = "http://example.invalid/release";
+    for result in [
+        http.get(url, &[]).map(|_| ()),
+        http.reader(url, &[]).map(|_| ()),
+    ] {
+        let error = result.unwrap_err();
+        assert!(
+            error.chain().any(|cause| matches!(
+                cause.downcast_ref::<ureq::Error>(),
+                Some(ureq::Error::RequireHttpsOnly(_))
+            )),
+            "cleartext HTTP must be rejected by https_only: {error:#}"
+        );
+    }
+}
+
+#[test]
+fn native_asset_reader_accepts_only_success_and_preserves_typed_status_errors() {
+    let http = UreqClient::new_allow_http(Duration::from_secs(5));
     for (status, body) in [
         (200, "release asset"),
         (404, "missing"),
@@ -571,7 +590,7 @@ fn native_asset_reader_accepts_only_success_and_preserves_typed_status_errors() 
 
 #[test]
 fn native_transport_preserves_status_and_headers_and_bounds_metadata() {
-    let http = UreqClient::new(Duration::from_secs(5));
+    let http = UreqClient::new_allow_http(Duration::from_secs(5));
     let (url, server) = serve_once(format!(
         "HTTP/1.1 403 Forbidden\r\nRetry-After: 120\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: 999\r\nETag: \"tag\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{BODY}",
         BODY.len()
@@ -614,7 +633,7 @@ fn native_transport_preserves_status_and_headers_and_bounds_metadata() {
 
 #[test]
 fn native_transport_accepts_bodyless_gzip_not_modified_response() {
-    let http = UreqClient::new(Duration::from_secs(5));
+    let http = UreqClient::new_allow_http(Duration::from_secs(5));
     let (url, server) = serve_once(
         "HTTP/1.1 304 Not Modified\r\nContent-Type: application/json; charset=utf-8\r\nContent-Encoding: gzip\r\nETag: \"cached-tag\"\r\nConnection: close\r\n\r\n".to_owned(),
     );
@@ -670,7 +689,7 @@ fn github_token_trims_whitespace_and_newlines_for_headers_and_cache_keys() {
 fn native_transport_reports_size_limit_when_utf8_character_crosses_boundary() {
     use std::io::{BufRead as _, Write as _};
 
-    let http = UreqClient::new(Duration::from_secs(5));
+    let http = UreqClient::new_allow_http(Duration::from_secs(5));
     for body in [
         format!("{}é", "x".repeat(MAX_METADATA_BYTES)),
         format!("{}€", "x".repeat(MAX_METADATA_BYTES - 1)),

@@ -102,7 +102,14 @@ fn snapshot_publishes_current_metadata_and_repairs_legacy_or_damaged_srcinfo() {
     mock.expect_execute()
         .withf(|spec| spec.program() == "makepkg" && spec.arguments() == ["--printsrcinfo"] && spec.is_checked())
         .returning(|spec| {
-            let pin_contents = std::fs::read_to_string(spec.working_dir().unwrap().join("version.sh")).unwrap();
+            let staging = spec.working_dir().unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                let mode = std::fs::metadata(staging).unwrap().permissions().mode() & 0o777;
+                assert_eq!(mode, 0o700, "PKGBUILD staging dir must be private (0700)");
+            }
+            let pin_contents = std::fs::read_to_string(staging.join("version.sh")).unwrap();
             let version = pin_contents.trim().strip_prefix("pkgver=").unwrap();
             Ok(ExecResult::success(format!(
                 "pkgbase = tool-bin\n\tpkgver = {version}\n\tpkgrel = 1\n\tarch = x86_64\npkgname = tool-bin\n"

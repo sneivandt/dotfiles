@@ -608,9 +608,8 @@ impl Operation for ParuInstallOperation<'_> {
             )),
         }
         check_prerequisites(ctx)?;
-        let guard =
-            crate::infra::fs::TempGuard::create_unique_dir(self.build_root, "paru-build", "")
-                .context("reserving paru build directory")?;
+        let guard = crate::infra::fs::PrivateTempDir::create(self.build_root, "paru-build")
+            .context("reserving paru build directory")?;
         clone_paru_from_aur(ctx, guard.path())?;
         if let Some(cache) = self.inventory_cache {
             cache.invalidate();

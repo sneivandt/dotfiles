@@ -17,6 +17,18 @@ if [ "$#" -gt 0 ]; then
     mode=range
     range_base="$2"
     range_head="$3"
+    case "$range_base" in
+      -*)
+        printf 'ERROR: Invalid commit range for sensitive-data scan: %s..%s\n' "$range_base" "$range_head" >&2
+        exit 1
+        ;;
+    esac
+    case "$range_head" in
+      -*)
+        printf 'ERROR: Invalid commit range for sensitive-data scan: %s..%s\n' "$range_base" "$range_head" >&2
+        exit 1
+        ;;
+    esac
   else
     printf 'Usage: sh check-sensitive.sh [--range <base> <head>]\n' >&2
     exit 2
@@ -77,7 +89,12 @@ if ! load_hook_config "hooks/sensitive-patterns.ini" "$FALLBACK_PATTERNS_FILE" "
 fi
 
 COMPILED_PATTERNS="$tmpdir/patterns.ere"
-awk '/^$/ || /^#/ || /^\[.*\]$/ { next } { print }' "$PATTERNS_FILE" > "$COMPILED_PATTERNS"
+LC_ALL=C awk '/^$/ || /^#/ || /^\[.*\]$/ { next } { print }' "$PATTERNS_FILE" > "$COMPILED_PATTERNS"
+
+if [ ! -s "$COMPILED_PATTERNS" ]; then
+  printf '%sERROR: Patterns file contains no active detection rules.%s\n' "$RED" "$NC" >&2
+  exit 1
+fi
 
 # Combine allowlist entries into a single alternation. Matching spans are
 # structurally safe (see sensitive-allowlist.ini) and are redacted before
@@ -85,7 +102,7 @@ awk '/^$/ || /^#/ || /^\[.*\]$/ { next } { print }' "$PATTERNS_FILE" > "$COMPILE
 # span rather than dropping the line keeps the rest of the line scanned.
 ALLOWLIST_RE=""
 if load_hook_config "hooks/sensitive-allowlist.ini" "$FALLBACK_ALLOWLIST_FILE" "$ALLOWLIST_FILE"; then
-  ALLOWLIST_RE=$(awk '
+  ALLOWLIST_RE=$(LC_ALL=C awk '
     /^$/ || /^#/ || /^\[.*\]$/ { next }
     {
       if (entries++) {
@@ -103,15 +120,13 @@ fi
 
 # Validate every detection rule in one pass even when the staged diff is empty.
 # grep's status 1 means no match; any other failure means the scan cannot be trusted.
-if [ -s "$COMPILED_PATTERNS" ]; then
-  if grep -iE -f "$COMPILED_PATTERNS" /dev/null >/dev/null 2>&1; then
-    :
-  else
-    status=$?
-    if [ "$status" -ne 1 ]; then
-      printf 'ERROR: Cannot validate sensitive-data detection rules (grep status %s).\n' "$status" >&2
-      exit 1
-    fi
+if LC_ALL=C grep -iE -f "$COMPILED_PATTERNS" /dev/null >/dev/null 2>&1; then
+  :
+else
+  status=$?
+  if [ "$status" -ne 1 ]; then
+    printf 'ERROR: Cannot validate sensitive-data detection rules (grep status %s).\n' "$status" >&2
+    exit 1
   fi
 fi
 
@@ -154,7 +169,7 @@ fi
 
 # Keep content, source line numbers and display filenames in aligned files.
 # Anchored detection rules bind to the added content itself, not metadata.
-awk -v content="$content" -v linenos="$linenos" -v filenames="$filenames" '
+LC_ALL=C awk -v content="$content" -v linenos="$linenos" -v filenames="$filenames" '
   /^diff --git / { in_hunk = 0; next }
   !in_hunk && /^\+\+\+ / {
     file = substr($0, 5)
@@ -184,7 +199,7 @@ awk -v content="$content" -v linenos="$linenos" -v filenames="$filenames" '
 if [ -n "$ALLOWLIST_RE" ]; then
   # Detection is case-insensitive too, so lowercasing both sides preserves
   # matching without relying on sed's non-POSIX case-insensitive flag.
-  if ! DOTFILES_ALLOWLIST_RE="$ALLOWLIST_RE" awk '
+  if ! LC_ALL=C DOTFILES_ALLOWLIST_RE="$ALLOWLIST_RE" awk '
     BEGIN {
       pattern = tolower(ENVIRON["DOTFILES_ALLOWLIST_RE"])
       if (match("", pattern)) exit 1
@@ -201,29 +216,27 @@ if [ -n "$ALLOWLIST_RE" ]; then
   mv "$content.redacted" "$content"
 fi
 
-if [ -s "$COMPILED_PATTERNS" ]; then
-  if grep -inE -f "$COMPILED_PATTERNS" "$content" > "$matches_file" 2>/dev/null; then
-    found_secrets=1
-    printf '%sERROR: Potential sensitive information detected!%s\n' "$RED" "$NC"
-    printf '%s======================================================%s\n\n' "$RED" "$NC"
-    awk -v yellow="$YELLOW" -v nc="$NC" -v fn="$filenames" -v ln="$linenos" '
-      FILENAME == fn { files[FNR] = $0; next }
-      FILENAME == ln { lines[FNR] = $0; next }
-      {
-        idx = $0
-        sub(/:.*/, "", idx)
-        idx += 0
-        printf "%sIn file: %s%s\n", yellow, files[idx], nc
-        printf "%s  Line %s: <redacted>%s\n", yellow, lines[idx], nc
-      }
-    ' "$filenames" "$linenos" "$matches_file"
-    printf '\n'
-  else
-    status=$?
-    if [ "$status" -ne 1 ]; then
-      printf 'ERROR: Sensitive-data scan failed (grep status %s).\n' "$status" >&2
-      exit 1
-    fi
+if LC_ALL=C grep -inE -f "$COMPILED_PATTERNS" "$content" > "$matches_file" 2>/dev/null; then
+  found_secrets=1
+  printf '%sERROR: Potential sensitive information detected!%s\n' "$RED" "$NC"
+  printf '%s======================================================%s\n\n' "$RED" "$NC"
+  LC_ALL=C awk -v yellow="$YELLOW" -v nc="$NC" -v fn="$filenames" -v ln="$linenos" '
+    FILENAME == fn { files[FNR] = $0; next }
+    FILENAME == ln { lines[FNR] = $0; next }
+    {
+      idx = $0
+      sub(/:.*/, "", idx)
+      idx += 0
+      printf "%sIn file: %s%s\n", yellow, files[idx], nc
+      printf "%s  Line %s: <redacted>%s\n", yellow, lines[idx], nc
+    }
+  ' "$filenames" "$linenos" "$matches_file"
+  printf '\n'
+else
+  status=$?
+  if [ "$status" -ne 1 ]; then
+    printf 'ERROR: Sensitive-data scan failed (grep status %s).\n' "$status" >&2
+    exit 1
   fi
 fi
 

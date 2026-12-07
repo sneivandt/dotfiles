@@ -2,7 +2,7 @@
 
 use super::{ReleaseSource, read_optional, safe_component};
 use crate::engine::Context;
-use crate::infra::{exec::CommandSpec, fs::TempGuard};
+use crate::infra::{exec::CommandSpec, fs::PrivateTempDir};
 use anyhow::{Context as _, Result, ensure};
 use std::path::{Path, PathBuf};
 
@@ -61,8 +61,7 @@ impl Snapshot {
         if let Some(srcinfo) = self.validated_metadata(source)? {
             return Ok(srcinfo.to_owned());
         }
-        let staging =
-            TempGuard::create_unique_dir(&std::env::temp_dir(), "dotfiles-pkgbuild-", "")?;
+        let staging = PrivateTempDir::create(&std::env::temp_dir(), "dotfiles-pkgbuild")?;
         for (name, content) in &self.files {
             std::fs::write(staging.path().join(name), content)?;
         }

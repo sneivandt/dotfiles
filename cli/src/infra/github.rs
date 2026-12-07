@@ -74,9 +74,19 @@ pub(crate) struct UreqClient {
 
 impl UreqClient {
     pub(crate) fn new(timeout: Duration) -> Self {
+        Self::with_https_only(timeout, true)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_allow_http(timeout: Duration) -> Self {
+        Self::with_https_only(timeout, false)
+    }
+
+    fn with_https_only(timeout: Duration, https_only: bool) -> Self {
         Self {
             agent: ureq::config::Config::builder()
                 .timeout_global(Some(timeout))
+                .https_only(https_only)
                 .build()
                 .new_agent(),
         }

@@ -502,7 +502,7 @@ jobs:
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
-          tool: cargo-llvm-cov
+          tool: cargo-llvm-cov@0.9.2
       - name: Generate coverage report
         run: cargo llvm-cov --locked --profile ci --all-targets --summary-only
       - name: Generate HTML coverage report
@@ -690,7 +690,7 @@ jobs:
       # docs/content/development/design-decisions.md.
       - name: Set up APM
         shell: pwsh
-        run: .github/workflows/scripts/windows/Install-Apm.ps1 -Version 0.37.0
+        run: .github/workflows/scripts/windows/Install-Apm.ps1 -Version 0.37.0 -Sha256 422e575a4b60a7532afbfbc655e7e8d85e802dc3651bb9dedd0c131490d3be90
       - name: Verify public agent package deployment
         shell: pwsh
         run: python -B tests/integration/test_apm.py --strict bin/dotfiles.exe

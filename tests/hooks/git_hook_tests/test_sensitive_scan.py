@@ -321,6 +321,56 @@ class SensitiveScanTests(unittest.TestCase):
             )
             self.assertNotEqual(bad_rev.returncode, 0)
 
+            flag_base = run(
+                ["sh", "hooks/check-sensitive.sh", "--range", "--output=/tmp/pwn", clean_head],
+                cwd=repo,
+                env=env,
+            )
+            self.assertNotEqual(flag_base.returncode, 0)
+            self.assertIn("Invalid commit range", flag_base.stdout + flag_base.stderr)
+            flag_head = run(
+                ["sh", "hooks/check-sensitive.sh", "--range", base, "--cached"],
+                cwd=repo,
+                env=env,
+            )
+            self.assertNotEqual(flag_head.returncode, 0)
+            self.assertIn("Invalid commit range", flag_head.stdout + flag_head.stderr)
+
+    def test_sensitive_scan_handles_non_utf8_bytes_and_empty_patterns(self) -> None:
+        key_header = " ".join(("-----BEGIN", "PGP PRIVATE", "KEY BLOCK-----"))
+        with tempfile.TemporaryDirectory() as repo_str:
+            repo = Path(repo_str)
+            env = clean_git_env(repo)
+            self.assertEqual(
+                run(["git", "init", "-q", "--template=", str(repo)], cwd=repo, env=env).returncode,
+                0,
+            )
+            _copy_sensitive_files(repo)
+
+            # Non-UTF-8 bytes on the same line as a secret must still report file and line number
+            # rather than tripping grep's "binary file matches" path under UTF-8 locales.
+            non_utf8 = repo / "latin1.txt"
+            non_utf8.write_bytes(b"safe line\n" + b"\xff " + key_header.encode("ascii") + b"\n")
+            self.assertEqual(run(["git", "add", "latin1.txt"], cwd=repo, env=env).returncode, 0)
+            utf8_env = dict(env, LC_ALL="C.UTF-8")
+            res = run(["sh", "hooks/check-sensitive.sh"], cwd=repo, env=utf8_env)
+            self.assertNotEqual(res.returncode, 0)
+            output = res.stdout + res.stderr
+            self.assertIn("In file: latin1.txt", output)
+            self.assertIn("Line 2: <redacted>", output)
+
+            # Comment-only / empty patterns file must fail closed instead of passing silently.
+            (repo / "hooks" / "sensitive-patterns.ini").write_text(
+                "# comments only\n[empty]\n\n", encoding="utf-8"
+            )
+            self.assertEqual(
+                run(["git", "add", "hooks/sensitive-patterns.ini"], cwd=repo, env=env).returncode,
+                0,
+            )
+            empty_res = run(["sh", "hooks/check-sensitive.sh"], cwd=repo, env=env)
+            self.assertNotEqual(empty_res.returncode, 0)
+            self.assertIn("no active detection rules", empty_res.stdout + empty_res.stderr)
+
     def test_sensitive_scan_reads_staged_patterns_and_allowlist(self) -> None:
         with tempfile.TemporaryDirectory() as repo_str:
             repo = Path(repo_str)
@@ -425,11 +475,21 @@ class SensitiveScanTests(unittest.TestCase):
         sample_val = "".join(("abc123+def456/", "ghi789==abcd"))
         sample_rsa = " ".join(("-----BEGIN", "RSA PRIVATE", "KEY-----"))
         sample_ssh = " ".join(("-----BEGIN", "OPENSSH PRIVATE", "KEY-----"))
+        sample_pgp = " ".join(("-----BEGIN", "PGP PRIVATE", "KEY BLOCK-----"))
+        sample_ssh2 = " ".join(("-----BEGIN", "SSH2 ENCRYPTED", "PRIVATE KEY-----"))
         sample_mysql = "".join(("mysql", "://", "user", ":", "password", "@localhost:3306/db"))
         sample_pg = "".join(("postgresql", "://", "admin", ":", "secret", "@db.example.com/mydb"))
+        sample_mongo_srv = "".join(
+            ("mongodb+srv", "://", "admin", ":", "secret", "@cluster.example.net/db")
+        )
+        sample_redis = "".join(("redis", "://", ":", "cachesecret", "@cache.internal:6379/0"))
+        sample_amqps = "".join(("amqps", "://", "mq", ":", "pass123", "@broker.internal:5671/"))
         sample_heroku = "-".join(("550e8400", "e29b", "41d4", "a716", "446655440000"))
         sample_slack = "-".join(
             ("xoxb", "1111111111111", "2222222222222", "EXAMPLEEXAMPLEEXAMPLEEXA")
+        )
+        sample_slack_user = "-".join(
+            ("xoxp", "111111111111", "222222222222", "333333333333", "EXAMPLEEXAMPLEEXAMPLEEXA")
         )
         sample_stripe = "_".join(("sk", "test", "EXAMPLEKEY1234567890abcd"))
         sample_google = "".join(("AIzaSyC1234567890", "abcdefghijklmnopqrstuvw"))
@@ -472,10 +532,16 @@ class SensitiveScanTests(unittest.TestCase):
             ("Quoted authorization Bearer", f'{"author"}{"ization"}: "Bearer {sample_val}"'),
             ("RSA private key", sample_rsa),
             ("OpenSSH private key", sample_ssh),
+            ("PGP private key block", sample_pgp),
+            ("SSH2 encrypted private key", sample_ssh2),
             ("MySQL connection", sample_mysql),
             ("PostgreSQL connection", sample_pg),
+            ("MongoDB SRV connection", sample_mongo_srv),
+            ("Redis password-only connection", sample_redis),
+            ("AMQPS connection", sample_amqps),
             ("Heroku API key", f"HEROKU_API_KEY={sample_heroku}"),
             ("Slack bot token", f"SLACK_TOKEN={sample_slack}"),
+            ("Slack user token (3 segments)", f"SLACK_USER_TOKEN={sample_slack_user}"),
             ("Stripe secret key", f"STRIPE_SECRET={sample_stripe}"),
             ("Google API key", f"GOOGLE_API_KEY={sample_google}"),
             ("GitLab PAT", f"GITLAB_TOKEN={sample_gitlab}"),

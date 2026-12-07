@@ -229,16 +229,20 @@ pub(super) fn expected_checksum(client: &dyn HttpClient, tag: &str, asset: &str)
     .context("downloading checksums file")?;
     let checksums_str = std::str::from_utf8(&checksums).context("decoding checksums file")?;
 
-    let expected = checksums_str
-        .lines()
-        .find_map(|line| {
-            let mut parts = line.split_whitespace();
-            let hash = parts.next()?;
-            let parsed_name = parts.collect::<Vec<_>>().join(" ");
-            let stripped_name = parsed_name.strip_prefix('*').unwrap_or(&parsed_name);
-            (stripped_name == asset).then(|| hash.to_string())
-        })
+    let mut matches = checksums_str.lines().filter_map(|line| {
+        let mut parts = line.split_whitespace();
+        let hash = parts.next()?;
+        let parsed_name = parts.collect::<Vec<_>>().join(" ");
+        let stripped_name = parsed_name.strip_prefix('*').unwrap_or(&parsed_name);
+        (stripped_name == asset).then(|| hash.to_string())
+    });
+    let expected = matches
+        .next()
         .ok_or_else(|| anyhow::anyhow!("checksum not found for {asset}"))?;
+    anyhow::ensure!(
+        matches.next().is_none(),
+        "duplicate checksum entry for {asset}"
+    );
 
     if expected.len() != 64 || !expected.chars().all(|c| c.is_ascii_hexdigit()) {
         bail!("invalid checksum format for {asset}: expected 64 hex chars, got '{expected}'");
@@ -408,6 +412,23 @@ mod tests {
                     assert_eq!(bytes.len(), length);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn expected_checksum_rejects_duplicate_entries_for_same_asset() {
+        let first = "a".repeat(64);
+        let second = "b".repeat(64);
+        for body in [
+            format!("{first}  asset\n{second}  asset\n"),
+            format!("{first}  asset\n{first}  *asset\n"),
+        ] {
+            let client = MockHttpClient::new(vec![Ok(body.into_bytes())]);
+            let err = expected_checksum(&client, "v1", "asset").unwrap_err();
+            assert!(
+                format!("{err:#}").contains("duplicate checksum entry"),
+                "expected duplicate rejection, got: {err:#}"
+            );
         }
     }
 

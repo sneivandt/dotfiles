@@ -229,6 +229,76 @@ fn system_file_publication_refuses_escaping_and_changed_parents() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
+fn atomic_install_does_not_dereference_symlink_swapped_before_attribute_copy() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let root = tempfile::tempdir_in(".").unwrap();
+    let root_path = root.path().canonicalize().unwrap();
+    let tools = root.path().join("tools");
+    fs::create_dir(&tools).unwrap();
+    let parent = root_path.join("etc-sub");
+    fs::create_dir(&parent).unwrap();
+    let target = parent.join("config.toml");
+    fs::write(&target, "original content\n").unwrap();
+    let secret = root_path.join("outside-secret");
+    fs::write(&secret, "secret\n").unwrap();
+    fs::set_permissions(&secret, fs::Permissions::from_mode(0o600)).unwrap();
+
+    let helper = root_path.join("helper");
+    fs::write(&helper, PREPARE_FIXTURE).unwrap();
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let install = tools.join("install");
+    fs::write(&install, INSTALL_FIXTURE).unwrap();
+    fs::set_permissions(&install, fs::Permissions::from_mode(0o755)).unwrap();
+
+    // Simulate a TOCTOU swap of the target to a symlink right before cp copies attributes.
+    let cp = tools.join("cp");
+    fs::write(
+        &cp,
+        r#"#!/bin/sh
+set -eu
+if [ "$1" = --attributes-only ]; then
+    rm -f -- "$TARGET"
+    ln -s -- "$SECRET" "$TARGET"
+fi
+exec "$REAL_CP" "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&cp, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let path = std::env::join_paths(
+        std::iter::once(tools).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let result = std::process::Command::new("sh")
+        .args(["-c", ATOMIC_INSTALL, "dotfiles-system-file"])
+        .arg(&helper)
+        .arg(&target)
+        .arg("public fragment")
+        .arg(&root_path)
+        .arg("toml")
+        .arg("fragment snapshot")
+        .env("PATH", path)
+        .env("FAILURE", "none")
+        .env("TARGET", &target)
+        .env("SECRET", &secret)
+        .env("REAL_CP", which::which("cp").unwrap())
+        .env("REAL_INSTALL", which::which("install").unwrap())
+        .output()
+        .unwrap();
+
+    assert!(
+        !result.status.success(),
+        "cp --no-dereference must fail when target is swapped to a symlink: {result:?}"
+    );
+    assert!(fs::symlink_metadata(&target).unwrap().is_symlink());
+    assert_eq!(fs::read(&secret).unwrap(), b"secret\n");
+}
+
+#[test]
 fn failed_install_preserves_target_without_user_staging_and_can_be_retried() {
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt as _;

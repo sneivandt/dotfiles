@@ -82,7 +82,7 @@ if [ -f "$3" ]; then
     # ctime covers owner, mode and xattrs; include inode identity for replacements.
     signature='%d:%i:%u:%g:%f:%z'
     before=$(stat -c "$signature" -- "$2")
-    cp --attributes-only --preserve=mode,ownership,xattr -- "$2" "$replacement"
+    cp --attributes-only --no-dereference --preserve=mode,ownership,xattr -- "$2" "$replacement"
     expected=$(sha256sum < "$3")
     if [ -L "$2" ] || [ ! -f "$2" ] ||
         ! actual=$(sha256sum < "$2") || [ "$actual" != "$expected" ] ||
@@ -100,6 +100,28 @@ fi
 printf 'applied\n'
 "#;
 
+#[cfg(unix)]
+fn has_dot_segment(path: &std::path::Path) -> bool {
+    path.as_os_str()
+        .as_encoded_bytes()
+        .split(|&byte| byte == b'/')
+        .any(|segment| segment == b"." || segment == b"..")
+}
+
+#[cfg(unix)]
+pub(super) fn validate_privileged_target(target: &std::path::Path) -> anyhow::Result<()> {
+    let etc = std::path::Path::new("/etc");
+    anyhow::ensure!(
+        target.is_absolute()
+            && target.starts_with(etc)
+            && target != etc
+            && target.file_name().is_some()
+            && !has_dot_segment(target),
+        "system file helper target must be below /etc"
+    );
+    Ok(())
+}
+
 /// Run only in the scoped installer, without exposing destination content or diagnostics.
 pub(crate) fn privileged_prepare(
     target: &std::path::Path,
@@ -114,10 +136,7 @@ pub(crate) fn privileged_prepare(
             rustix::process::geteuid().is_root(),
             "system file helper requires root"
         );
-        anyhow::ensure!(
-            target.starts_with("/etc"),
-            "system file helper target must be below /etc"
-        );
+        validate_privileged_target(target)?;
         let fragment = verified_fragment(fragment_path, fragment_hash)?;
         prepare_in_private_stage(target, &fragment, merge, stage, 0)
     }
@@ -172,6 +191,7 @@ fn prepare_contents(
     let parent = target.parent().context("target has no parent")?;
     anyhow::ensure!(
         target.is_absolute()
+            && !has_dot_segment(stage)
             && dunce::canonicalize(parent)? == parent
             && stage.parent() == Some(parent),
         "unsafe helper paths"

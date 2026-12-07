@@ -121,6 +121,34 @@ fn interrupted_unix_install_keeps_a_runnable_binary_and_can_retry() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn begin_replacement_rejects_symlinked_journal_and_sets_private_mode() {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("dotfiles");
+    fs::write(&bin, b"old").unwrap();
+
+    let victim = dir.path().join("victim");
+    fs::write(&victim, b"untouched").unwrap();
+    let journal = dir.path().join(".dotfiles.update-state");
+    symlink(&victim, &journal).unwrap();
+
+    let err = begin_replacement(&bin).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("opening self-update journal"),
+        "expected symlinked journal open to fail: {err:#}"
+    );
+    assert_eq!(fs::read(&victim).unwrap(), b"untouched");
+
+    fs::remove_file(&journal).unwrap();
+    let guard = begin_replacement(&bin).unwrap();
+    let mode = fs::metadata(&journal).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "journal file must be private (0600)");
+    guard.clear("clearing test journal").unwrap();
+}
+
 #[test]
 fn replace_binary_cleans_up_temp_file_on_failure() {
     let dir = tempfile::tempdir().unwrap();

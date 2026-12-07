@@ -125,18 +125,34 @@ fn begin_replacement(bin: &Path) -> Result<UpdateJournal> {
         .file_name()
         .and_then(|name| name.to_str())
         .context("invalid binary name")?;
-    let journal = fs::File::options()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
+    let mut options = fs::File::options();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options
+            .mode(0o600)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed());
+    }
+    let journal = options
         .open(bin.with_file_name(format!(".{name}.update-state")))
         .context("opening self-update journal")?;
+    anyhow::ensure!(
+        journal
+            .metadata()
+            .context("inspecting self-update journal")?
+            .is_file(),
+        "self-update journal is not a regular file"
+    );
     journal
         .try_lock()
         .context("another process is installing or recovering the CLI; retry")?;
     anyhow::ensure!(
-        journal.metadata()?.len() == 0,
+        journal
+            .metadata()
+            .context("inspecting self-update journal")?
+            .len()
+            == 0,
         "unfinished self-update; run the checkout wrapper to recover before retrying"
     );
     journal.set_len(1).context("marking self-update pending")?;

@@ -278,6 +278,12 @@ fn expect_paru_clone(mock: &mut MockExecutor, build_root: &Path) -> Arc<OnceLock
         .withf(is_git_clone(build_root.into()))
         .returning(move |spec| {
             let path = PathBuf::from(spec.arguments().last().unwrap());
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+                assert_eq!(mode, 0o700, "paru build staging dir must be private (0700)");
+            }
             assert_eq!(
                 std::fs::read_dir(&path).unwrap().count(),
                 0,

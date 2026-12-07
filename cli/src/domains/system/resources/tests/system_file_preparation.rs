@@ -58,6 +58,52 @@ fn fragment_reads_reject_pipes_and_accept_symlinks_to_regular_files() {
 
 #[cfg(unix)]
 #[test]
+fn privileged_target_validation_rejects_traversal_and_etc_root() {
+    for invalid in [
+        "/etc",
+        "/etc/",
+        "/etc/.",
+        "/etc/..",
+        "/etc/../root/.bashrc",
+        "/etc/sub/../file",
+        "/etc/sub/./file",
+        "etc/pacman.conf",
+        "/outside/etc/target",
+    ] {
+        let error = validate_privileged_target(Path::new(invalid)).unwrap_err();
+        assert!(
+            error.to_string().contains("target must be below /etc"),
+            "invalid={invalid}: {error}"
+        );
+    }
+    validate_privileged_target(Path::new("/etc/pacman.conf")).unwrap();
+    validate_privileged_target(Path::new("/etc/pam.d/system-login")).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn current_content_rejects_symlinks_and_fifos_without_following_or_blocking() {
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let regular = fixture.path().join("regular");
+    fs::write(&regular, "managed = true\n").unwrap();
+
+    let symlink = fixture.path().join("link");
+    std::os::unix::fs::symlink(&regular, &symlink).unwrap();
+    assert!(matches!(
+        SystemFileResource::current_content(&symlink).unwrap(),
+        CurrentFile::NonRegular
+    ));
+
+    let fifo = fixture.path().join("fifo");
+    rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, rustix::fs::Mode::RUSR).unwrap();
+    assert!(matches!(
+        SystemFileResource::current_content(&fifo).unwrap(),
+        CurrentFile::NonRegular
+    ));
+}
+
+#[cfg(unix)]
+#[test]
 fn standalone_helper_rejects_unprivileged_calls_and_out_of_scope_targets_before_reading() {
     let error = privileged_prepare(
         Path::new("/outside/etc/target"),

@@ -34,7 +34,7 @@ fn release() -> String {
 
 fn fixture() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    let package = dir.path().join("packages/tool-bin");
+    let package = dir.path().join("packages").join("tool-bin");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(
         package.join("release.json"),
@@ -114,7 +114,7 @@ impl SnapshotFixture {
 
     fn with_executor(mock: MockExecutor) -> Self {
         let dir = fixture();
-        let source = dir.path().join("packages/tool-bin");
+        let source = dir.path().join("packages").join("tool-bin");
         let ctx = snapshot_context(dir.path(), mock);
         let cache = build_root(&ctx).unwrap().join("tool-bin");
         Self {

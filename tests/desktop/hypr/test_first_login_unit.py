@@ -71,13 +71,14 @@ class GraphicalUnitTests(unittest.TestCase):
 
     def test_hyprland_direct_launch_env_matches_uwsm_defaults(self):
         uwsm_dir = REPO_ROOT / "symlinks/config/uwsm/env-hyprland.d"
-        uwsm_defaults = {}
-        for script in sorted(uwsm_dir.glob("*.sh")):
+        uwsm_defaults = {
+            name: value
+            for script in sorted(uwsm_dir.glob("*.sh"))
             for name, value in re.findall(
                 r'(?m)^export\s+([A-Z0-9_]+)="\$\{\1:-([^}]+)\}"$',
                 script.read_text(encoding="utf-8"),
-            ):
-                uwsm_defaults[name] = value
+            )
+        }
 
         self.assertTrue(uwsm_defaults, "Expected UWSM env-hyprland.d defaults")
         env_lua = (REPO_ROOT / "symlinks/config/hypr/conf/env.lua").read_text(encoding="utf-8")

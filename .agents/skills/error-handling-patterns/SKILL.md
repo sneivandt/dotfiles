@@ -10,7 +10,7 @@ description: >
 
 See [result types](../../../cli/src/engine/stats.rs),
 [mutation/error handling](../../../cli/src/engine/apply.rs), and
-[`CommandSpec`](../../../cli/src/infra/exec/mod.rs).
+[`CommandSpec`](../../../cli/src/infra/exec/spec.rs).
 
 ## Error and cancellation propagation
 

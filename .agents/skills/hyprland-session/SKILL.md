@@ -2,9 +2,9 @@
 name: hyprland-session
 description: >
   Use for symlinks/config/hypr/ Lua configuration and helper scripts, Hypridle,
-  Hyprlock, graphical-session user services, and desktop portal configuration.
-  Not for Quickshell QML internals (use desktop-shell), Rust service resources,
-  or host-wide triage.
+  Hyprlock, symlinks/config/systemd/user/ graphical-session services, and
+  desktop portal configuration. Not for Quickshell QML internals (use
+  desktop-shell), Rust service resources, or host-wide triage.
 ---
 
 # Hyprland Session

@@ -1,10 +1,11 @@
 ---
 name: shell-configuration
 description: >
-  Use for managed Bash/Zsh startup files, symlinks/config/shell/, shell prompts,
-  completion, history, PATH, and command helpers under symlinks/config/zsh/.
-  Not for dotfiles.sh/dotfiles.ps1 bootstrap (use self-update), Git hooks
-  (use git-hooks-patterns), or Rust shell tasks.
+  Use for managed Bash/Zsh startup files, symlinks/config/shell/, Bash/Zsh
+  prompts, completion, history, PATH, and command helpers under
+  symlinks/config/zsh/. Not for PowerShell profiles, dotfiles.sh/dotfiles.ps1
+  bootstrap (use self-update), Git hooks (use git-hooks-patterns), or Rust
+  shell tasks.
 ---
 
 # Shell Configuration

@@ -15,10 +15,11 @@ description: >
 
 - Add `#[serde(deny_unknown_fields)]` to deserialized structs; use
   `crate::infra::config::StringOrTable<T>` instead of `#[serde(untagged)]`.
-- Preserve the two-layer absence policy: `ConfigLoader::read_config` requires
-  the main config inventory while reusable section loaders allow absent optional
-  overlay files. Domain decoders consume the parsed `ConfigDocument` with
-  preserved spans and never reopen files.
+- Preserve the two-layer absence policy: `ConfigLoader::load` calls
+  `toml_loader::read_config` with `required` set so the main config inventory
+  is required while optional overlay files may be absent. Domain decoders
+  consume the parsed `ConfigDocument` with preserved spans and never reopen
+  files.
 - Section headers are hyphen-separated category conjunctions (`[arch-desktop]`,
   never dotted). Built-in tags (`base`, `desktop`, `linux`, `windows`, `arch`,
   `wsl`) are owned by `KNOWN_CATEGORIES` in

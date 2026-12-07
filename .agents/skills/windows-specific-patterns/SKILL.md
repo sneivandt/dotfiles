@@ -1,9 +1,9 @@
 ---
 name: windows-specific-patterns
 description: >
-  Use for Windows registry resources, symlink capability/junction behavior,
-  elevation delegation, or Windows-only cfg gates in Rust. Not for wrapper
-  bootstrap/parity (use self-update).
+  Use for conf/registry.toml, Windows registry resources, symlink
+  capability/junction behavior, elevation delegation, or Windows-only cfg gates
+  in Rust. Not for wrapper bootstrap/parity (use self-update).
 ---
 
 # Windows-Specific Patterns

@@ -1,10 +1,10 @@
 ---
 name: ci-cd-patterns
 description: >
-  Use for .github/workflows/, CI guard scripts, release tags/assets, action
-  pinning, ci-success gating, or monitoring CI after a push. Not for ordinary
-  local test selection or investigating/fixing mutation test runs (use
-  mutation-testing).
+  Use for .github/workflows/, .github/workflows/scripts/, release tags/assets,
+  action pinning, ci-success gating, or monitoring CI after a push. Not for
+  hooks/ staged checks (use git-hooks-patterns), ordinary local test selection,
+  or investigating/fixing mutation test runs (use mutation-testing).
 ---
 
 # CI/CD Patterns

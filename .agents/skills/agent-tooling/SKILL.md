@@ -34,7 +34,7 @@ fragment merge rules and detected Copilot App and Cowork contracts.
   reintroduce separate prune, fingerprints, or outdated-output parsing.
 - Before removing either compatibility adapter, inspect current upstream APM
   code and prove in isolated platform fixtures that the replacement preserves
-  [Copilot workflow ownership](../../../cli/src/domains/ai/apm/autopilot/) and
+  [Copilot workflow ownership](../../../cli/src/domains/ai/apm/autopilot.rs) and
   [Cowork file ownership](../../../cli/src/domains/ai/apm/cowork.rs). A version
   bump alone is insufficient.
 - Native APM owns syntax/schema validation; dotfiles owns cross-file local

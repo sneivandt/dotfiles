@@ -130,6 +130,48 @@ fn run_does_not_retry_cancelled_fetch_with_transient_output() {
 }
 
 #[test]
+fn run_does_not_retry_transient_fetch_when_cancellation_token_is_set() {
+    let root = tempfile::tempdir_in(".").unwrap();
+    let root = root.path();
+    let token = crate::engine::CancellationToken::new();
+    let cancel_on_fetch = token.clone();
+    let fetch_attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let attempts = Arc::clone(&fetch_attempts);
+    let mut mock = MockExecutor::new();
+    mock.expect_execute().returning(move |spec| {
+        let args = spec.arguments();
+        if args == ["symbolic-ref", "--quiet", "HEAD"] {
+            Ok(ExecResult::success("refs/heads/main"))
+        } else if args == TRACKED_STATUS {
+            Ok(ExecResult::success(""))
+        } else if args == REMOTE_MAIN {
+            Ok(ExecResult::success("origin"))
+        } else if args == MERGE_MAIN {
+            Ok(ExecResult::success("refs/heads/main"))
+        } else if args == HEAD_SNAPSHOT {
+            Ok(ExecResult::success(snapshot(MAIN_NEW)))
+        } else if args == FETCH_MAIN {
+            attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            cancel_on_fetch.cancel();
+            Err(git_error("Connection reset by peer"))
+        } else {
+            panic!("unexpected command: {args:?}");
+        }
+    });
+    let ctx = make_update_context(root, None, mock).with_cancellation(token);
+    let (result, signal) = run_update(&ctx);
+    let error = result.expect_err("cancelled fetch must abort instead of retrying");
+    assert!(
+        error
+            .downcast_ref::<ExecError>()
+            .is_some_and(ExecError::is_cancelled),
+        "{error:#}"
+    );
+    assert_eq!(fetch_attempts.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(!signal.was_updated());
+}
+
+#[test]
 fn run_retries_transient_fetch_failure() {
     let root = tempfile::tempdir().unwrap();
     let root = root.path();

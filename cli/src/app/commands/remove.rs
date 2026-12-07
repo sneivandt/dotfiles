@@ -20,7 +20,7 @@ pub(crate) fn run(
     interrupts: &mut InterruptInstaller<'_>,
 ) -> Result<()> {
     super::record_scope(log, &opts.filters, false, false);
-    let startup = super::runner::CommandStartup::for_mutation(runtime, log, interrupts)?;
+    let startup = super::runner::CommandStartup::for_mutation(runtime, log, token, interrupts)?;
     let checkout_snapshot = startup.checkout_snapshot()?;
     let runner = super::CommandRunner::from_startup(runtime, log, token, startup, interrupts)?;
     let tasks = runner.remove_tasks(opts.restore_missing);

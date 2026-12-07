@@ -8,9 +8,15 @@ fn download_and_install_with_gh(
     gh: &dyn GhCli,
     policy: Policy,
 ) -> Result<()> {
-    install_release(root, tag, client, gh, policy, |path| {
-        Ok(fs::read_to_string(path)?)
-    })
+    install_release(
+        root,
+        tag,
+        client,
+        gh,
+        policy,
+        &CancellationToken::new(),
+        |path| Ok(fs::read_to_string(path)?),
+    )
 }
 
 #[cfg(unix)]
@@ -38,6 +44,7 @@ fn wrong_version_preserves_last_good_state_and_corrected_release_can_retry() {
             &client,
             &StubGh { verified: true },
             Policy::Required,
+            &CancellationToken::new(),
             smoke_test_binary,
         );
         if output.ends_with("-1") {

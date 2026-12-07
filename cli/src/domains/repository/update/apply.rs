@@ -436,12 +436,33 @@ fn fetch_with_retry(
         ) {
             Ok(result) => return Ok(result.stdout),
             Err(error) if error.is_cancelled() => return Err(error),
+            Err(_) if ctx.is_cancelled() => {
+                return Err(ExecError::Cancelled {
+                    command: "git fetch".into(),
+                    result: crate::infra::exec::ExecResult {
+                        stdout: String::new(),
+                        stderr: String::new(),
+                        success: false,
+                        code: None,
+                    },
+                });
+            }
             Err(error) if attempt < MAX_FETCH_ATTEMPTS && is_transient_fetch_error(&error) => {
                 ctx.log().warn(format!(
                     "transient git fetch failure for {} (attempt {attempt}/{MAX_FETCH_ATTEMPTS}), retrying: {error:#}",
                     repository.target.description()
                 ));
-                std::thread::sleep(fetch_retry_delay(attempt));
+                if !ctx.cancellation_token().sleep(fetch_retry_delay(attempt)) {
+                    return Err(ExecError::Cancelled {
+                        command: "git fetch".into(),
+                        result: crate::infra::exec::ExecResult {
+                            stdout: String::new(),
+                            stderr: String::new(),
+                            success: false,
+                            code: None,
+                        },
+                    });
+                }
                 attempt = attempt.saturating_add(1);
             }
             Err(error) => return Err(error),

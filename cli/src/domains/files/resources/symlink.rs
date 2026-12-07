@@ -315,6 +315,7 @@ impl RemovableResource for SymlinkResource {
 
     fn remove(&self) -> ResourceResult<ResourceChange> {
         let target = self.checked_target()?;
+        materialize::check_recovery(&target)?;
         if self.validation_error.is_some() || same_entry(&self.source, &target)? {
             return Ok(ResourceChange::skipped(
                 "invalid symlink will not be replaced with a copy",

@@ -88,10 +88,11 @@ impl CommandStartup {
     pub(super) fn for_mutation(
         runtime: &RuntimePolicy<'_>,
         log: &Logger,
+        token: &crate::engine::CancellationToken,
         interrupts: &mut InterruptInstaller<'_>,
     ) -> Result<Self> {
         let color = runtime.global.color;
-        Self::for_mutation_with_profile_prompt(runtime, log, interrupts, || {
+        Self::for_mutation_with_profile_prompt(runtime, log, token, interrupts, || {
             profiles::prompt_interactive(color)
         })
     }
@@ -99,6 +100,7 @@ impl CommandStartup {
     fn for_mutation_with_profile_prompt(
         runtime: &RuntimePolicy<'_>,
         log: &Logger,
+        token: &crate::engine::CancellationToken,
         interrupts: &mut InterruptInstaller<'_>,
         prompt: impl FnOnce() -> Result<String>,
     ) -> Result<Self> {
@@ -114,6 +116,9 @@ impl CommandStartup {
         let (profile, source) =
             resolve_profile(runtime, &startup.root, platform, overlay_path, log, prompt)?;
         interrupts.install();
+        if token.is_cancelled() {
+            return Err(super::error::CommandInterrupted.into());
+        }
         if super::reexec::should_check_self_update(runtime) {
             super::reexec::prepare_self_update(
                 runtime,
@@ -121,7 +126,11 @@ impl CommandStartup {
                 Some((profile.name.as_str(), source)),
                 startup.run_lock.as_ref(),
                 log,
+                token,
             )?;
+        }
+        if token.is_cancelled() {
+            return Err(super::error::CommandInterrupted.into());
         }
         startup.profile = Some((profile, source));
         startup.protect_overlay(runtime, log)?;
@@ -132,6 +141,7 @@ impl CommandStartup {
     pub(super) fn for_repository_mutation(
         runtime: &RuntimePolicy<'_>,
         log: &Logger,
+        token: &crate::engine::CancellationToken,
         interrupts: &mut InterruptInstaller<'_>,
     ) -> Result<Self> {
         let mut startup = Self::resolve(runtime, log)?;
@@ -153,6 +163,9 @@ impl CommandStartup {
             runtime.suppress_startup_header(),
         );
         interrupts.install();
+        if token.is_cancelled() {
+            return Err(super::error::CommandInterrupted.into());
+        }
         if super::reexec::should_check_self_update(runtime) {
             super::reexec::prepare_self_update(
                 runtime,
@@ -160,7 +173,11 @@ impl CommandStartup {
                 None,
                 startup.run_lock.as_ref(),
                 log,
+                token,
             )?;
+        }
+        if token.is_cancelled() {
+            return Err(super::error::CommandInterrupted.into());
         }
         startup.protect_overlay(runtime, log)?;
         startup.ensure_overlay_recovery_clear()?;
@@ -351,7 +368,13 @@ impl CommandRunner {
             None => resolve_profile(runtime, &root, platform, overlay_path, log, prompt)?,
         };
         interrupts.install();
+        if token.is_cancelled() {
+            return Err(super::error::CommandInterrupted.into());
+        }
         let config = load_config(&root, &profile, platform, overlay_path, log)?;
+        if token.is_cancelled() {
+            return Err(super::error::CommandInterrupted.into());
+        }
 
         // UAC forwards the parent's resolved overlay as --overlay even when it
         // came from the environment. Only the original invocation may save it.
@@ -385,6 +408,9 @@ impl CommandRunner {
         task: &UpdateRepository,
         startup: CommandStartup,
     ) -> Result<()> {
+        if token.is_cancelled() {
+            return Err(super::error::CommandInterrupted.into());
+        }
         let platform = Platform::detect();
         let CommandStartup {
             root,

@@ -61,6 +61,7 @@ fn nibble_to_upper(n: u8) -> char {
 
 use anyhow::Result;
 
+use crate::infra::cancellation::CancellationToken;
 use crate::infra::env::{Env, SystemEnv};
 use crate::infra::exec::ProcessExecutor;
 use crate::infra::github::{self, Releases, github_token, unattended_gh};
@@ -70,6 +71,11 @@ use crate::infra::logging::OutputExt as _;
 pub(super) const REPO: &str = env!("DOTFILES_RELEASE_REPO");
 /// Environment variable that disables the self-update preflight.
 const SKIP_SELF_UPDATE_ENV: &str = "DOTFILES_SKIP_SELF_UPDATE";
+
+/// Marker error returned when binary self-update is interrupted by cancellation.
+#[derive(Debug, thiserror::Error)]
+#[error("self-update cancelled")]
+pub(crate) struct SelfUpdateCancelled;
 
 use cache::{read_fresh_cache, write_cache_best_effort};
 use http::default_http_client;
@@ -83,6 +89,8 @@ fn self_update_skipped(env: &dyn Env) -> bool {
 
 /// Result of checking for an available update.
 enum UpdateCheck {
+    /// Interrupted by cooperative cancellation.
+    Cancelled,
     /// Could not reach GitHub.
     Offline,
     /// Already running the latest version.
@@ -134,8 +142,12 @@ fn check_for_update_with_status(
     target: &UpdateTarget<'_>,
     client: &dyn github::HttpClient,
     log: Option<&dyn Output>,
+    token: &CancellationToken,
     github_token: impl FnOnce() -> Option<String>,
 ) -> (UpdateCheck, bool) {
+    if token.is_cancelled() {
+        return (UpdateCheck::Cancelled, false);
+    }
     let current = format!(
         "v{}",
         target
@@ -155,7 +167,11 @@ fn check_for_update_with_status(
     if let Some(log) = log {
         log.status_line("Checking for CLI updates");
     }
-    let mut releases = Releases::new(target.root, client, github_token());
+    let auth_token = github_token();
+    if token.is_cancelled() {
+        return (UpdateCheck::Cancelled, log.is_some());
+    }
+    let mut releases = Releases::new(target.root, client, auth_token);
     let fetched = releases.latest(target.repository, |body| {
         let parsed: serde_json::Value = serde_json::from_str(body)?;
         let tag = parsed
@@ -165,6 +181,9 @@ fn check_for_update_with_status(
             .ok_or_else(|| anyhow::anyhow!("GitHub returned no valid release tag"))?;
         Ok(tag.to_owned())
     });
+    if token.is_cancelled() {
+        return (UpdateCheck::Cancelled, log.is_some());
+    }
     if !target.dry_run {
         releases.into_cache_writes().persist();
     }
@@ -204,7 +223,10 @@ fn check_for_update_with_current(
         repository,
         dry_run,
     };
-    check_for_update_with_status(&target, client, None, || github_token.map(str::to_owned)).0
+    check_for_update_with_status(&target, client, None, &CancellationToken::new(), || {
+        github_token.map(str::to_owned)
+    })
+    .0
 }
 
 /// Run `work` while a transient status line is shown, clearing it afterwards.
@@ -222,12 +244,19 @@ fn apply_pre_update(
     target: &UpdateTarget<'_>,
     client: &dyn github::HttpClient,
     log: &dyn Output,
+    token: &CancellationToken,
     token_provider: impl FnOnce() -> Option<String>,
     install: impl FnOnce(&str) -> Result<()>,
 ) -> Result<Option<String>> {
     let (check, showed_status) =
-        check_for_update_with_status(target, client, Some(log), token_provider);
+        check_for_update_with_status(target, client, Some(log), token, token_provider);
     match check {
+        UpdateCheck::Cancelled => {
+            if showed_status {
+                log.clear_status_line();
+            }
+            Err(SelfUpdateCancelled.into())
+        }
         UpdateCheck::Offline | UpdateCheck::DevBuild | UpdateCheck::AlreadyCurrent => {
             if showed_status {
                 log.clear_status_line();
@@ -241,6 +270,12 @@ fn apply_pre_update(
                 }
                 log.info(format!("CLI update available: {current} \u{2192} {latest}"));
                 return Ok(None);
+            }
+            if token.is_cancelled() {
+                if showed_status {
+                    log.clear_status_line();
+                }
+                return Err(SelfUpdateCancelled.into());
             }
             log.stage("CLI upgrade");
             log.debug(format!("updating: {current} \u{2192} {latest}"));
@@ -276,14 +311,19 @@ fn apply_pre_update(
 /// # Errors
 ///
 /// Returns an error if the download, checksum or provenance verification,
-/// binary replacement, or smoke test fails. Release lookup and cache failures
-/// are reported without failing the invocation.
+/// binary replacement, or smoke test fails, or if cancelled via `token`.
+/// Release lookup and cache failures are reported without failing the
+/// invocation.
 pub(crate) fn pre_update(
     root: &std::path::Path,
     log: &dyn Output,
     dry_run: bool,
     skip_attestation: bool,
+    token: &CancellationToken,
 ) -> Result<Option<String>> {
+    if token.is_cancelled() {
+        return Err(SelfUpdateCancelled.into());
+    }
     if self_update_skipped(&SystemEnv) {
         tracing::debug!("self-update skipped by {SKIP_SELF_UPDATE_ENV}");
         return Ok(None);
@@ -303,12 +343,14 @@ pub(crate) fn pre_update(
         repository: REPO,
         dry_run,
     };
+    let executor = ProcessExecutor::managed(token.clone());
     apply_pre_update(
         &target,
         &client,
         log,
-        || github_token(&SystemEnv, &ProcessExecutor::system()),
-        |latest| download_and_install(root, latest, &client, &SystemEnv, skip_attestation),
+        token,
+        || github_token(&SystemEnv, &executor),
+        |latest| download_and_install(root, latest, &client, &SystemEnv, skip_attestation, token),
     )
 }
 
@@ -439,7 +481,10 @@ mod tests {
             UpdateCheck::UpdateAvailable { latest, .. } => {
                 assert_eq!(latest, "v9999.12.31-1");
             }
-            UpdateCheck::Offline | UpdateCheck::AlreadyCurrent | UpdateCheck::DevBuild => {
+            UpdateCheck::Cancelled
+            | UpdateCheck::Offline
+            | UpdateCheck::AlreadyCurrent
+            | UpdateCheck::DevBuild => {
                 panic!("expected cached newer release to trigger update")
             }
         }
@@ -742,6 +787,7 @@ mod tests {
             &target,
             &MockHttpClient::new(responses),
             &output,
+            &CancellationToken::new(),
             || {
                 assert!(allow_token, "unexpected GitHub token lookup");
                 token_called.set(true);
@@ -903,5 +949,58 @@ mod tests {
                 "clear",
             ]
         );
+    }
+
+    #[test]
+    fn apply_pre_update_stops_promptly_and_clears_status_when_cancelled() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("bin")).unwrap();
+        let target = UpdateTarget {
+            root: dir.path(),
+            raw_version: "v2026.07.25-1",
+            repository: "example/dotfiles",
+            dry_run: false,
+        };
+
+        // Pre-cancelled token exits before showing status or touching the network.
+        let pre_cancelled = CancellationToken::new();
+        pre_cancelled.cancel();
+        let pre_output = RecordingOutput::new();
+        let pre_err = apply_pre_update(
+            &target,
+            &MockHttpClient::new(vec![]),
+            &pre_output,
+            &pre_cancelled,
+            || panic!("cancelled preflight must not look up tokens"),
+            |_| panic!("cancelled preflight must not install"),
+        )
+        .unwrap_err();
+        assert!(pre_err.is::<SelfUpdateCancelled>(), "{pre_err:#}");
+        assert!(pre_output.events().is_empty());
+
+        // Cancellation triggered during token lookup clears the status line and skips network/cache writes.
+        let mid_cancelled = CancellationToken::new();
+        let mid_output = RecordingOutput::new();
+        let cancel_on_token = mid_cancelled.clone();
+        let client = MockHttpClient::new(vec![Ok(br#"{"tag_name": "v9999.12.31-1"}"#.to_vec())]);
+        let mid_err = apply_pre_update(
+            &target,
+            &client,
+            &mid_output,
+            &mid_cancelled,
+            move || {
+                cancel_on_token.cancel();
+                None
+            },
+            |_| panic!("cancelled preflight must not install"),
+        )
+        .unwrap_err();
+        assert!(mid_err.is::<SelfUpdateCancelled>(), "{mid_err:#}");
+        assert!(client.request_urls().is_empty());
+        assert_eq!(
+            mid_output.events(),
+            ["status:Checking for CLI updates", "clear"]
+        );
+        assert!(!cache_path(dir.path()).exists());
     }
 }

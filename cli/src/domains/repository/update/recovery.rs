@@ -107,11 +107,23 @@ impl MergeMarker {
     }
 
     pub(super) fn begin(self, before: &str, intended: &str) -> Result<Self> {
+        self.begin_with(|file| {
+            writeln!(file, "before {before}\nintended {intended}")?;
+            file.sync_all()
+        })
+    }
+
+    fn begin_with(self, write: impl FnOnce(&mut fs::File) -> std::io::Result<()>) -> Result<Self> {
         let mut file = fs::File::create_new(&self.0)
             .with_context(|| format!("creating the recovery marker {}", self.0.display()))?;
-        writeln!(file, "before {before}\nintended {intended}")
-            .and_then(|()| file.sync_all())
-            .with_context(|| format!("saving the recovery marker {}", self.0.display()))?;
+        if let Err(error) = write(&mut file) {
+            drop(file);
+            // `git merge` has not started yet; remove the partial marker so a
+            // pre-merge I/O failure does not wedge future runs as an unverified merge.
+            drop(fs::remove_file(&self.0));
+            return Err(error)
+                .with_context(|| format!("saving the recovery marker {}", self.0.display()));
+        }
         Ok(self)
     }
 
@@ -218,5 +230,30 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn merge_marker_begin_cleans_up_partial_file_if_write_fails() {
+        let fixture = tempfile::tempdir().unwrap();
+        let repo_dir = fixture.path().join("repo");
+        fs::create_dir(&repo_dir).unwrap();
+        git2::Repository::init(&repo_dir).unwrap();
+
+        let err = MergeMarker::for_checkout(&repo_dir)
+            .unwrap()
+            .begin_with(|_| Err(std::io::Error::other("simulated disk full")))
+            .err()
+            .expect("write failure must propagate");
+        assert!(
+            format!("{err:#}").contains("simulated disk full"),
+            "{err:#}"
+        );
+        assert!(
+            super::super::pending_recovery_marker(&repo_dir)
+                .unwrap()
+                .is_none(),
+            "a failed marker write before git merge must not leave a wedged marker behind"
+        );
+        super::super::ensure_recovery_clear(&repo_dir).unwrap();
     }
 }

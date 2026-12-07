@@ -200,10 +200,12 @@ fn self_update_child_reuses_handed_off_prompt_profile_without_repeating_header()
     let parent_runtime =
         RuntimePolicy::new(&global, false, base_env.clone().into_handle(), true, true);
     let parent_log = Arc::new(Logger::test());
+    let parent_token = crate::engine::CancellationToken::new();
     let mut parent_interrupts = InterruptInstaller::noop();
     let parent_startup = CommandStartup::for_mutation_with_profile_prompt(
         &parent_runtime,
         &parent_log,
+        &parent_token,
         &mut parent_interrupts,
         || Ok("desktop".into()),
     )
@@ -248,6 +250,7 @@ fn self_update_child_reuses_handed_off_prompt_profile_without_repeating_header()
     let child_startup = CommandStartup::for_mutation_with_profile_prompt(
         &child_runtime,
         &child_log,
+        &token,
         &mut child_interrupts,
         || panic!("self-update child must reuse the parent's prompted profile"),
     )
@@ -397,9 +400,11 @@ fn repository_mutation_startup_emits_or_suppresses_profileless_header() {
         let runtime =
             RuntimePolicy::new(&global, false, base_env.clone().into_handle(), false, true);
         let log = Arc::new(Logger::test());
+        let token = crate::engine::CancellationToken::new();
         let mut interrupts = InterruptInstaller::noop();
         let startup =
-            CommandStartup::for_repository_mutation(&runtime, &log, &mut interrupts).unwrap();
+            CommandStartup::for_repository_mutation(&runtime, &log, &token, &mut interrupts)
+                .unwrap();
         let lines = log.captured_lines();
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert_eq!(
@@ -434,6 +439,7 @@ fn repository_mutation_startup_emits_or_suppresses_profileless_header() {
             let _child_startup = CommandStartup::for_repository_mutation(
                 &child_runtime,
                 &child_log,
+                &token,
                 &mut child_interrupts,
             )
             .unwrap();
@@ -680,6 +686,7 @@ fn interrupt_handler_installation_is_deferred_until_after_interactive_startup_pr
     let err = CommandStartup::for_mutation_with_profile_prompt(
         &runtime,
         &log,
+        &token,
         &mut failed_interrupts,
         || {
             assert_eq!(
@@ -707,6 +714,7 @@ fn interrupt_handler_installation_is_deferred_until_after_interactive_startup_pr
     let startup = CommandStartup::for_mutation_with_profile_prompt(
         &runtime,
         &log,
+        &token,
         &mut mutation_interrupts,
         || {
             assert_eq!(
@@ -753,4 +761,78 @@ fn interrupt_handler_installation_is_deferred_until_after_interactive_startup_pr
     )
     .unwrap();
     assert_eq!(check_installs.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn cancelled_startup_aborts_before_persisting_profile_or_overlay() {
+    let root = tempfile::tempdir_in(".").unwrap();
+    git2::Repository::init(root.path()).unwrap();
+    let conf = root.path().join("conf");
+    std::fs::create_dir(&conf).unwrap();
+    for file in crate::app::config::REQUIRED_CONFIG_FILES {
+        std::fs::write(conf.join(file), "").unwrap();
+    }
+    let overlay = tempfile::tempdir_in(".").unwrap();
+    let home = tempfile::tempdir_in(".").unwrap();
+    let mut global = super::super::tests::global(&["--dry-run"]);
+    global.root = Some(root.path().to_path_buf());
+    global.overlay = Some(overlay.path().to_path_buf());
+    let env = MapEnv::new()
+        .with("HOME", home.path())
+        .with("USERPROFILE", home.path());
+    let runtime = RuntimePolicy::new(&global, false, env.into_handle(), true, true);
+    let log = Arc::new(Logger::test());
+
+    // Cancelling during mutation startup returns CommandInterrupted without persisting anything.
+    let cancelled = crate::engine::CancellationToken::new();
+    let trigger = cancelled.clone();
+    let mut interrupts = InterruptInstaller::new(move || trigger.cancel());
+    let startup_err = CommandStartup::for_mutation_with_profile_prompt(
+        &runtime,
+        &log,
+        &cancelled,
+        &mut interrupts,
+        || Ok("desktop".into()),
+    )
+    .err()
+    .expect("cancelled startup must abort");
+    assert!(
+        startup_err.is::<super::super::error::CommandInterrupted>(),
+        "{startup_err:#}"
+    );
+    assert_eq!(profiles::read_persisted(root.path()).unwrap(), None);
+    assert_eq!(
+        crate::domains::overlay::resolution::read_persisted(root.path()).unwrap(),
+        None
+    );
+
+    // Cancelling before CommandRunner::from_startup finishes also avoids persisting profile/overlay.
+    let late_token = crate::engine::CancellationToken::new();
+    let mut startup_interrupts = InterruptInstaller::noop();
+    let startup = CommandStartup::for_mutation_with_profile_prompt(
+        &runtime,
+        &log,
+        &late_token,
+        &mut startup_interrupts,
+        || Ok("desktop".into()),
+    )
+    .unwrap();
+    late_token.cancel();
+    let runner_err = CommandRunner::from_startup(
+        &runtime,
+        &log,
+        &late_token,
+        startup,
+        &mut startup_interrupts,
+    )
+    .expect_err("cancelled runner creation must abort");
+    assert!(
+        runner_err.is::<super::super::error::CommandInterrupted>(),
+        "{runner_err:#}"
+    );
+    assert_eq!(profiles::read_persisted(root.path()).unwrap(), None);
+    assert_eq!(
+        crate::domains::overlay::resolution::read_persisted(root.path()).unwrap(),
+        None
+    );
 }

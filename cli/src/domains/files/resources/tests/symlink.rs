@@ -1041,7 +1041,8 @@ fn symlink_removal_state_and_remove_enforce_validation_recovery_and_legacy_bound
     std::fs::remove_file(&legacy).unwrap();
     assert_eq!(resource.removal_state().unwrap(), ResourceState::Correct);
 
-    // 4. removal_state() fails closed when a leftover recovery directory exists.
+    // 4. removal_state() and direct remove() both fail closed when a leftover
+    //    recovery directory exists (even if the target itself is already absent).
     let name = target.file_name().unwrap();
     let digest = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .encode(Sha256::digest(name.as_encoded_bytes()));
@@ -1051,6 +1052,12 @@ fn symlink_removal_state_and_remove_enforce_validation_recovery_and_legacy_bound
     assert!(
         format!("{error:#}").contains("unfinished removal"),
         "{error:#}"
+    );
+    std::fs::remove_file(&target).unwrap();
+    let remove_error = resource.remove().unwrap_err();
+    assert!(
+        format!("{remove_error:#}").contains("unfinished removal"),
+        "{remove_error:#}"
     );
     std::fs::remove_dir(&recovery).unwrap();
 }

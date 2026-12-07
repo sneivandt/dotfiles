@@ -397,6 +397,7 @@ fn download_and_install_restores_on_smoke_test_failure() {
         &client,
         &StubGh { verified: true },
         Policy::Required,
+        &CancellationToken::new(),
         |path| {
             if path == bin {
                 anyhow::bail!("installed smoke failed");
@@ -440,6 +441,7 @@ fn download_and_install_restores_on_smoke_test_failure() {
         &retry_client,
         &StubGh { verified: true },
         Policy::Required,
+        &CancellationToken::new(),
         |path| Ok(fs::read_to_string(path)?),
     )
     .unwrap();
@@ -465,6 +467,7 @@ fn install_release_rejects_multi_line_version_output() {
         &client,
         &StubGh { verified: true },
         Policy::Required,
+        &CancellationToken::new(),
         |path| Ok(fs::read_to_string(path)?),
     )
     .unwrap_err();
@@ -474,6 +477,46 @@ fn install_release_rejects_multi_line_version_output() {
     );
     assert_eq!(fs::read(&bin).unwrap(), original);
     assert!(!journal_path(&bin).exists());
+}
+
+#[test]
+fn cancellation_before_replacement_leaves_binary_and_journal_untouched() {
+    let dir = tempfile::tempdir_in(".").unwrap();
+    let bin = binary_path(dir.path());
+    fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    fs::write(&bin, b"existing-binary").unwrap();
+
+    let new_binary = b"dotfiles v1.0.0\n";
+    let hash = super::super::super::hex_encode(&Sha256::digest(new_binary));
+    let checksums = format!("{hash}  {}\n", asset_name());
+    let client = MockHttpClient::new(vec![Ok(checksums.into_bytes()), Ok(new_binary.to_vec())]);
+    let token = CancellationToken::new();
+    let cancel_during_smoke = token.clone();
+
+    let err = install_release(
+        dir.path(),
+        "v1.0.0",
+        &client,
+        &StubGh { verified: true },
+        Policy::Required,
+        &token,
+        |path| {
+            cancel_during_smoke.cancel();
+            Ok(fs::read_to_string(path)?)
+        },
+    )
+    .unwrap_err();
+
+    assert!(err.is::<SelfUpdateCancelled>(), "{err:#}");
+    assert_eq!(fs::read(&bin).unwrap(), b"existing-binary");
+    assert!(!journal_path(&bin).exists());
+    assert!(!old_binary_path(dir.path()).exists());
+    assert!(!cache_path(dir.path()).exists());
+    assert_eq!(
+        fs::read_dir(bin.parent().unwrap()).unwrap().count(),
+        1,
+        "staged download must be cleaned up on cancel"
+    );
 }
 
 fn journal_path(bin: &Path) -> PathBuf {
@@ -501,6 +544,7 @@ fn pre_mutation_replacement_failure_clears_journal_for_retry() {
         &client,
         &StubGh { verified: true },
         Policy::Required,
+        &CancellationToken::new(),
         |path| Ok(fs::read_to_string(path)?),
     )
     .unwrap_err();

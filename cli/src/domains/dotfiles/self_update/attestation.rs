@@ -15,9 +15,10 @@ use std::path::Path;
 
 use anyhow::{Result, bail};
 
-use super::REPO;
+use super::{REPO, SelfUpdateCancelled};
+use crate::infra::cancellation::CancellationToken;
 use crate::infra::env::Env;
-use crate::infra::exec::{Executor, ProcessExecutor};
+use crate::infra::exec::{ExecError, Executor, ProcessExecutor};
 
 /// Number of verification attempts before an unverifiable asset is rejected.
 const MAX_VERIFY_ATTEMPTS: u32 = 3;
@@ -70,8 +71,16 @@ pub(super) trait GhCli: std::fmt::Debug + Send + Sync {
 }
 
 /// Production [`GhCli`] backed by the `gh` executable on `PATH`.
-#[derive(Debug, Clone, Copy, Default)]
-pub(super) struct SystemGh;
+#[derive(Debug, Clone)]
+pub(super) struct SystemGh {
+    token: CancellationToken,
+}
+
+impl SystemGh {
+    pub(super) const fn new(token: CancellationToken) -> Self {
+        Self { token }
+    }
+}
 
 impl GhCli for SystemGh {
     fn available(&self) -> bool {
@@ -79,7 +88,7 @@ impl GhCli for SystemGh {
     }
 
     fn verify(&self, path: &Path, repo: &str) -> Result<Verification> {
-        verify_with_executor(&ProcessExecutor::system(), path, repo)
+        verify_with_executor(&ProcessExecutor::managed(self.token.clone()), path, repo)
     }
 }
 
@@ -116,30 +125,61 @@ fn classify_result(result: &crate::infra::exec::ExecResult) -> Verification {
     }
 }
 
+fn is_cancelled_error(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause.is::<SelfUpdateCancelled>()
+            || cause
+                .downcast_ref::<ExecError>()
+                .is_some_and(ExecError::is_cancelled)
+    })
+}
+
 /// Retry verification because `gh` depends on several remote GitHub and
 /// Sigstore endpoints that can fail independently.
-fn verify_with_retry(gh: &dyn GhCli, path: &Path, repo: &str) -> Result<Verification> {
-    for attempt in 1..MAX_VERIFY_ATTEMPTS {
+fn verify_with_retry(
+    gh: &dyn GhCli,
+    path: &Path,
+    repo: &str,
+    token: &CancellationToken,
+) -> Result<Verification> {
+    for attempt in 1..=MAX_VERIFY_ATTEMPTS {
+        if token.is_cancelled() {
+            return Err(SelfUpdateCancelled.into());
+        }
         match gh.verify(path, repo) {
             Ok(Verification::Verified) => return Ok(Verification::Verified),
             Ok(Verification::AuthenticationRequired) => {
                 return Ok(Verification::AuthenticationRequired);
             }
             Ok(Verification::Unverified(reason)) => {
+                if token.is_cancelled() {
+                    return Err(SelfUpdateCancelled.into());
+                }
+                if attempt == MAX_VERIFY_ATTEMPTS {
+                    return Ok(Verification::Unverified(reason));
+                }
                 tracing::debug!(
                     "attestation verification attempt {attempt}/{MAX_VERIFY_ATTEMPTS} failed; retrying: {reason}"
                 );
             }
             Err(error) => {
+                if is_cancelled_error(&error) || token.is_cancelled() {
+                    return Err(SelfUpdateCancelled.into());
+                }
+                if attempt == MAX_VERIFY_ATTEMPTS {
+                    return Err(error);
+                }
                 tracing::debug!(
                     "attestation verification attempt {attempt}/{MAX_VERIFY_ATTEMPTS} could not run; retrying: {error:#}"
                 );
             }
         }
 
-        std::thread::sleep(retry_delay(attempt));
+        if !token.sleep(retry_delay(attempt)) {
+            return Err(SelfUpdateCancelled.into());
+        }
     }
-    gh.verify(path, repo)
+    Err(SelfUpdateCancelled.into())
 }
 
 #[cfg(not(test))]
@@ -157,13 +197,17 @@ const fn retry_delay(_attempt: u32) -> std::time::Duration {
 /// # Errors
 ///
 /// Returns an error when the policy is [`Policy::Required`] and provenance
-/// cannot be verified.
+/// cannot be verified, or when cancelled via `token`.
 pub(super) fn verify_provenance(
     gh: &dyn GhCli,
     policy: Policy,
     asset: &str,
     staged: &Path,
+    token: &CancellationToken,
 ) -> Result<()> {
+    if token.is_cancelled() {
+        return Err(SelfUpdateCancelled.into());
+    }
     if policy == Policy::Skip {
         tracing::debug!("provenance verification skipped by --skip-attestation or {SKIP_ENV}");
         return Ok(());
@@ -173,8 +217,11 @@ pub(super) fn verify_provenance(
         return unverified(asset, "gh CLI not found; cannot verify build provenance");
     }
 
-    let verification = match verify_with_retry(gh, staged, REPO) {
+    let verification = match verify_with_retry(gh, staged, REPO, token) {
         Ok(verification) => verification,
+        Err(error) if is_cancelled_error(&error) || token.is_cancelled() => {
+            return Err(SelfUpdateCancelled.into());
+        }
         Err(error) => {
             return unverified(
                 asset,
@@ -219,7 +266,7 @@ mod tests {
         let fixture = tempfile::tempdir()?;
         let path = fixture.path().join("download");
         std::fs::write(&path, data)?;
-        super::verify_provenance(gh, policy, asset, &path)
+        super::verify_provenance(gh, policy, asset, &path, &CancellationToken::new())
     }
 
     #[derive(Debug)]
@@ -524,7 +571,13 @@ mod tests {
             let fixture = tempfile::tempdir().unwrap();
             let staged = fixture.path().join("download");
             std::fs::write(&staged, b"downloaded bytes").unwrap();
-            let result = super::verify_provenance(&gh, Policy::Required, "fixture-asset", &staged);
+            let result = super::verify_provenance(
+                &gh,
+                Policy::Required,
+                "fixture-asset",
+                &staged,
+                &CancellationToken::new(),
+            );
             assert_eq!(result.is_ok(), succeeds, "{result:?}");
             let paths = gh.paths.into_inner().unwrap();
             assert_eq!(paths.len(), expected_attempts);
@@ -540,5 +593,64 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn cancellation_stops_provenance_verification_without_retrying_or_misreporting() {
+        #[derive(Debug)]
+        struct CancellingGh {
+            attempts: AtomicUsize,
+        }
+        impl GhCli for CancellingGh {
+            fn available(&self) -> bool {
+                true
+            }
+            fn verify(&self, _path: &Path, _repo: &str) -> Result<Verification> {
+                self.attempts.fetch_add(1, Ordering::SeqCst);
+                Err(ExecError::Cancelled {
+                    command: "gh".into(),
+                    result: crate::infra::exec::ExecResult::failure("", "", None),
+                }
+                .into())
+            }
+        }
+
+        let fixture = tempfile::tempdir().unwrap();
+        let staged = fixture.path().join("download");
+        std::fs::write(&staged, b"bytes").unwrap();
+
+        let gh = CancellingGh {
+            attempts: AtomicUsize::new(0),
+        };
+        let gh_err = super::verify_provenance(
+            &gh,
+            Policy::Required,
+            "fixture-asset",
+            &staged,
+            &CancellationToken::new(),
+        )
+        .unwrap_err();
+        assert!(gh_err.is::<SelfUpdateCancelled>(), "{gh_err:#}");
+        assert_eq!(
+            gh.attempts.load(Ordering::SeqCst),
+            1,
+            "cancelled gh invocation must not be retried"
+        );
+
+        let pre_cancelled = CancellationToken::new();
+        pre_cancelled.cancel();
+        let gh_unused = CancellingGh {
+            attempts: AtomicUsize::new(0),
+        };
+        let pre_err = super::verify_provenance(
+            &gh_unused,
+            Policy::Required,
+            "fixture-asset",
+            &staged,
+            &pre_cancelled,
+        )
+        .unwrap_err();
+        assert!(pre_err.is::<SelfUpdateCancelled>(), "{pre_err:#}");
+        assert_eq!(gh_unused.attempts.load(Ordering::SeqCst), 0);
     }
 }

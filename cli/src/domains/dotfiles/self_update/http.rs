@@ -5,7 +5,8 @@ use std::io::{Read, Seek as _, Write as _};
 use anyhow::{Context as _, Result, bail};
 use sha2::{Digest, Sha256};
 
-use super::REPO;
+use super::{REPO, SelfUpdateCancelled};
+use crate::infra::cancellation::CancellationToken;
 
 /// Number of attempts made for a single GET before the failure is reported.
 const MAX_GET_ATTEMPTS: u32 = 3;
@@ -67,10 +68,14 @@ fn get_with_retry<T>(
     client: &dyn HttpClient,
     url: &str,
     headers: &[(&str, &str)],
+    token: &CancellationToken,
     mut read_body: impl FnMut(&mut dyn Read) -> Result<T>,
 ) -> Result<T> {
     let mut attempt = 1_u32;
     loop {
+        if token.is_cancelled() {
+            return Err(SelfUpdateCancelled.into());
+        }
         match client
             .get(url, headers)
             .map_err(|error| {
@@ -85,11 +90,21 @@ fn get_with_retry<T>(
                     .with_context(|| format!("reading response from {url}"))
             }) {
             Ok(body) => return Ok(body),
+            Err(error)
+                if error
+                    .chain()
+                    .any(<dyn std::error::Error + 'static>::is::<SelfUpdateCancelled>) =>
+            {
+                return Err(error);
+            }
+            Err(_) if token.is_cancelled() => return Err(SelfUpdateCancelled.into()),
             Err(error) if attempt < MAX_GET_ATTEMPTS && is_retryable_transport_failure(&error) => {
                 tracing::warn!(
                     "transient failure for GET {url} (attempt {attempt}/{MAX_GET_ATTEMPTS}), retrying: {error:#}"
                 );
-                std::thread::sleep(retry_delay(attempt));
+                if !token.sleep(retry_delay(attempt)) {
+                    return Err(SelfUpdateCancelled.into());
+                }
                 attempt = attempt.saturating_add(1);
             }
             Err(error) => return Err(error),
@@ -181,8 +196,9 @@ pub(super) fn download_to_file(
     client: &dyn HttpClient,
     url: &str,
     file: &mut std::fs::File,
+    token: &CancellationToken,
 ) -> Result<String> {
-    download_to_file_with_limit(client, url, file, MAX_BINARY_BYTES)
+    download_to_file_with_limit(client, url, file, MAX_BINARY_BYTES, token)
 }
 
 fn download_to_file_with_limit(
@@ -190,42 +206,61 @@ fn download_to_file_with_limit(
     url: &str,
     file: &mut std::fs::File,
     limit: u64,
+    token: &CancellationToken,
 ) -> Result<String> {
-    get_with_retry(client, url, &[("User-Agent", "dotfiles-cli")], |reader| {
-        file.set_len(0).context("clearing staged download")?;
-        file.rewind().context("rewinding staged download")?;
-        let mut hasher = Sha256::new();
-        let mut reader = reader.take(limit.saturating_add(1));
-        let mut downloaded = 0_u64;
-        let mut buffer = vec![0_u8; 64 * 1024].into_boxed_slice();
-        loop {
-            let count = match reader.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(count) => count,
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error.into()),
-            };
-            let bytes = buffer.split_at(count).0;
-            downloaded += u64::try_from(count)?;
-            anyhow::ensure!(
-                downloaded <= limit,
-                "binary HTTP response exceeds the {limit}-byte limit"
-            );
-            file.write_all(bytes).context("writing staged download")?;
-            hasher.update(bytes);
-        }
-        file.flush().context("flushing staged download")?;
-        Ok(super::hex_encode(&hasher.finalize()))
-    })
+    get_with_retry(
+        client,
+        url,
+        &[("User-Agent", "dotfiles-cli")],
+        token,
+        |reader| {
+            file.set_len(0).context("clearing staged download")?;
+            file.rewind().context("rewinding staged download")?;
+            let mut hasher = Sha256::new();
+            let mut reader = reader.take(limit.saturating_add(1));
+            let mut downloaded = 0_u64;
+            let mut buffer = vec![0_u8; 64 * 1024].into_boxed_slice();
+            loop {
+                if token.is_cancelled() {
+                    return Err(SelfUpdateCancelled.into());
+                }
+                let count = match reader.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(count) => count,
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(error) => return Err(error.into()),
+                };
+                let bytes = buffer.split_at(count).0;
+                downloaded += u64::try_from(count)?;
+                anyhow::ensure!(
+                    downloaded <= limit,
+                    "binary HTTP response exceeds the {limit}-byte limit"
+                );
+                file.write_all(bytes).context("writing staged download")?;
+                hasher.update(bytes);
+            }
+            file.flush().context("flushing staged download")?;
+            Ok(super::hex_encode(&hasher.finalize()))
+        },
+    )
     .with_context(|| format!("downloading {url}"))
 }
 
 /// Fetch and validate the expected SHA-256 checksum for a release asset.
-pub(super) fn expected_checksum(client: &dyn HttpClient, tag: &str, asset: &str) -> Result<String> {
+pub(super) fn expected_checksum(
+    client: &dyn HttpClient,
+    tag: &str,
+    asset: &str,
+    token: &CancellationToken,
+) -> Result<String> {
     let url = format!("https://github.com/{REPO}/releases/download/{tag}/checksums.sha256");
-    let checksums = get_with_retry(client, &url, &[("User-Agent", "dotfiles-cli")], |reader| {
-        read_limited(reader, MAX_CHECKSUM_BYTES)
-    })
+    let checksums = get_with_retry(
+        client,
+        &url,
+        &[("User-Agent", "dotfiles-cli")],
+        token,
+        |reader| read_limited(reader, MAX_CHECKSUM_BYTES),
+    )
     .context("downloading checksums file")?;
     let checksums_str = std::str::from_utf8(&checksums).context("decoding checksums file")?;
 
@@ -329,6 +364,7 @@ mod tests {
                 &SizedClient(length),
                 "https://example.invalid/asset",
                 file.as_file_mut(),
+                &CancellationToken::new(),
             );
             assert_eq!(result.is_ok(), length == expected_limit, "length={length}");
             assert_eq!(file.as_file().metadata().unwrap().len(), expected_limit);
@@ -345,6 +381,7 @@ mod tests {
                 "https://example.invalid/asset",
                 file.as_file_mut(),
                 16,
+                &CancellationToken::new(),
             );
             assert_eq!(result.is_ok(), length <= 16, "length={length}");
             assert!(file.as_file().metadata().unwrap().len() <= 16);
@@ -362,10 +399,13 @@ mod tests {
             std::io::Error::from(std::io::ErrorKind::ConnectionReset),
         ] {
             let client = MockHttpClient::new(vec![Ok(b"body".to_vec())]);
-            let result: Result<()> =
-                get_with_retry(&client, "https://example.invalid/asset", &[], |_| {
-                    Err(std::io::Error::new(error.kind(), error.to_string()).into())
-                });
+            let result: Result<()> = get_with_retry(
+                &client,
+                "https://example.invalid/asset",
+                &[],
+                &CancellationToken::new(),
+                |_| Err(std::io::Error::new(error.kind(), error.to_string()).into()),
+            );
             assert!(result.is_err());
             assert_eq!(client.request_urls().len(), 1);
         }
@@ -375,7 +415,7 @@ mod tests {
     }
     fn download_bytes(client: &dyn HttpClient, url: &str) -> Result<Vec<u8>> {
         let mut file = tempfile::NamedTempFile::new()?;
-        let digest = download_to_file(client, url, file.as_file_mut())?;
+        let digest = download_to_file(client, url, file.as_file_mut(), &CancellationToken::new())?;
         let bytes = std::fs::read(file.path())?;
         assert_eq!(digest, super::super::hex_encode(&Sha256::digest(&bytes)));
         Ok(bytes)
@@ -387,7 +427,7 @@ mod tests {
         asset: &str,
         bytes: &[u8],
     ) -> Result<()> {
-        let expected = expected_checksum(client, tag, asset)?;
+        let expected = expected_checksum(client, tag, asset, &CancellationToken::new())?;
         let actual = super::super::hex_encode(&Sha256::digest(bytes));
         anyhow::ensure!(
             actual.eq_ignore_ascii_case(&expected),
@@ -424,7 +464,8 @@ mod tests {
             format!("{first}  asset\n{first}  *asset\n"),
         ] {
             let client = MockHttpClient::new(vec![Ok(body.into_bytes())]);
-            let err = expected_checksum(&client, "v1", "asset").unwrap_err();
+            let err =
+                expected_checksum(&client, "v1", "asset", &CancellationToken::new()).unwrap_err();
             assert!(
                 format!("{err:#}").contains("duplicate checksum entry"),
                 "expected duplicate rejection, got: {err:#}"
@@ -439,7 +480,8 @@ mod tests {
         for bad in [&short_hex, &non_hex_64] {
             let body = format!("{bad}  asset\n").into_bytes();
             let client = MockHttpClient::new(vec![Ok(body)]);
-            let err = expected_checksum(&client, "v1", "asset").unwrap_err();
+            let err =
+                expected_checksum(&client, "v1", "asset", &CancellationToken::new()).unwrap_err();
             assert!(
                 format!("{err:#}").contains("invalid checksum format"),
                 "bad={bad}: {err:#}"
@@ -751,5 +793,72 @@ mod tests {
         assert!(!is_transient_io_error(&std::io::Error::other(
             ureq::Error::StatusCode(404),
         )));
+    }
+
+    #[test]
+    fn cancellation_aborts_streaming_download_without_retrying() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct CancellingBody {
+            token: CancellationToken,
+            reads: usize,
+        }
+        impl Read for CancellingBody {
+            fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+                self.reads += 1;
+                if self.reads == 1 {
+                    self.token.cancel();
+                    buffer[0] = b'a';
+                    return Ok(1);
+                }
+                panic!("download loop must stop reading once cancelled");
+            }
+        }
+        #[derive(Debug)]
+        struct CancellingClient {
+            token: CancellationToken,
+            attempts: AtomicUsize,
+        }
+        impl HttpClient for CancellingClient {
+            fn get(&self, _: &str, _: &[(&str, &str)]) -> Result<Box<dyn Read>> {
+                self.attempts.fetch_add(1, Ordering::SeqCst);
+                Ok(Box::new(CancellingBody {
+                    token: self.token.clone(),
+                    reads: 0,
+                }))
+            }
+        }
+
+        let token = CancellationToken::new();
+        let client = CancellingClient {
+            token: token.clone(),
+            attempts: AtomicUsize::new(0),
+        };
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        let stream_err = download_to_file(
+            &client,
+            "https://example.invalid/asset",
+            file.as_file_mut(),
+            &token,
+        )
+        .unwrap_err();
+        assert!(
+            stream_err
+                .chain()
+                .any(<dyn std::error::Error + 'static>::is::<SelfUpdateCancelled>),
+            "{stream_err:#}"
+        );
+        assert_eq!(client.attempts.load(Ordering::SeqCst), 1);
+
+        // Pre-cancelled token skips GET altogether.
+        let skipped = MockHttpClient::new(vec![Ok(b"unused".to_vec())]);
+        let pre_err = expected_checksum(&skipped, "v1", "asset", &token).unwrap_err();
+        assert!(
+            pre_err
+                .chain()
+                .any(<dyn std::error::Error + 'static>::is::<SelfUpdateCancelled>),
+            "{pre_err:#}"
+        );
+        assert!(skipped.request_urls().is_empty());
     }
 }

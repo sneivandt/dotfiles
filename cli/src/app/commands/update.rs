@@ -47,11 +47,12 @@ pub(crate) fn run(
         )?;
     }
     if repository_only_selected {
-        let startup =
-            super::runner::CommandStartup::for_repository_mutation(runtime, log, interrupts)?;
+        let startup = super::runner::CommandStartup::for_repository_mutation(
+            runtime, log, token, interrupts,
+        )?;
         return CommandRunner::run_repository(runtime, log, token, &repository_only, startup);
     }
-    let startup = super::runner::CommandStartup::for_mutation(runtime, log, interrupts)?;
+    let startup = super::runner::CommandStartup::for_mutation(runtime, log, token, interrupts)?;
 
     let checkout_snapshot = startup.checkout_snapshot()?;
     let mut runner = CommandRunner::from_startup(runtime, log, token, startup, interrupts)?;

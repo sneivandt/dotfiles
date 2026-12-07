@@ -192,13 +192,29 @@ pub(super) fn prepare_self_update(
     profile: Option<(&str, crate::app::config::profiles::ProfileSource)>,
     locks: Option<&CommandLocks>,
     log: &crate::infra::logging::Logger,
+    token: &crate::engine::CancellationToken,
 ) -> Result<()> {
-    if let Some(notice) = crate::domains::dotfiles::self_update::pre_update(
+    let notice = match crate::domains::dotfiles::self_update::pre_update(
         root,
         log,
         runtime.execution.dry_run,
         runtime.global.skip_attestation,
-    )? {
+        token,
+    ) {
+        Ok(notice) => notice,
+        Err(error)
+            if token.is_cancelled()
+                || error.chain().any(
+                    <dyn std::error::Error + 'static>::is::<
+                        crate::domains::dotfiles::self_update::SelfUpdateCancelled,
+                    >,
+                ) =>
+        {
+            return Err(super::error::CommandInterrupted.into());
+        }
+        Err(error) => return Err(error),
+    };
+    if let Some(notice) = notice {
         log.transition(&notice);
         re_exec(root, profile, locks, log);
     }

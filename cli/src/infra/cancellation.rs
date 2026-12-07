@@ -6,7 +6,11 @@
 //! `CancellationToken::is_cancelled` (polled by processing loops before each
 //! work item).
 
+use std::time::{Duration, Instant};
+
 use super::atomic_flag::AtomicFlag;
+
+const SLEEP_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// A lightweight, cheaply-clonable flag that records whether the process
 /// has been asked to shut down (e.g. via Ctrl-C).
@@ -40,6 +44,20 @@ impl CancellationToken {
     pub fn is_cancelled(&self) -> bool {
         self.flag.get()
     }
+
+    /// Sleep for up to `duration`, returning `false` promptly when cancelled.
+    #[must_use]
+    pub fn sleep(&self, duration: Duration) -> bool {
+        let deadline = Instant::now() + duration;
+        while !self.is_cancelled() {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return true;
+            }
+            std::thread::sleep(SLEEP_POLL_INTERVAL.min(remaining));
+        }
+        false
+    }
 }
 
 #[cfg(test)]
@@ -67,6 +85,34 @@ mod tests {
         assert!(
             !independent.is_cancelled(),
             "tokens from distinct runs are isolated"
+        );
+    }
+
+    #[test]
+    fn sleep_stops_promptly_when_cancelled_and_completes_otherwise() {
+        let token = CancellationToken::new();
+        assert!(token.sleep(Duration::ZERO));
+
+        token.cancel();
+        let started = Instant::now();
+        assert!(!token.sleep(Duration::from_secs(5)));
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "cancelled sleep must return promptly"
+        );
+
+        let delayed = CancellationToken::new();
+        let canceller = delayed.clone();
+        let handle = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(15));
+            canceller.cancel();
+        });
+        let delayed_started = Instant::now();
+        assert!(!delayed.sleep(Duration::from_secs(5)));
+        handle.join().unwrap();
+        assert!(
+            delayed_started.elapsed() < Duration::from_secs(1),
+            "sleep interrupted mid-wait must return promptly"
         );
     }
 }

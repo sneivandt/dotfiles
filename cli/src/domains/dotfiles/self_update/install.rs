@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 
+use super::SelfUpdateCancelled;
 use super::attestation::{GhCli, Policy, SystemGh, policy, verify_provenance};
 use super::cache::write_cache_best_effort;
 use super::http::{HttpClient, download_to_file, expected_checksum};
 use super::paths::{asset_name, binary_path, old_binary_name, old_binary_path};
+use crate::infra::cancellation::CancellationToken;
 
 fn remove_stale_backup(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
@@ -308,13 +310,15 @@ pub(super) fn download_and_install(
     client: &dyn HttpClient,
     env: &dyn crate::infra::env::Env,
     skip_attestation: bool,
+    token: &CancellationToken,
 ) -> Result<()> {
     install_release(
         root,
         tag,
         client,
-        &SystemGh,
+        &SystemGh::new(token.clone()),
         policy(env, skip_attestation),
+        token,
         smoke_test_binary,
     )
 }
@@ -325,8 +329,12 @@ fn install_release(
     client: &dyn HttpClient,
     gh: &dyn GhCli,
     policy: Policy,
+    token: &CancellationToken,
     version_output: impl Fn(&Path) -> Result<String>,
 ) -> Result<()> {
+    if token.is_cancelled() {
+        return Err(SelfUpdateCancelled.into());
+    }
     let asset = asset_name();
     let url = format!(
         "https://github.com/{repo}/releases/download/{tag}/{asset}",
@@ -346,14 +354,17 @@ fn install_release(
         0o600,
     )
     .context("creating staged download")?;
-    let expected = expected_checksum(client, tag, asset)?;
-    let actual = download_to_file(client, &url, &mut file)?;
+    let expected = expected_checksum(client, tag, asset, token)?;
+    let actual = download_to_file(client, &url, &mut file, token)?;
     drop(file);
     anyhow::ensure!(
         actual.eq_ignore_ascii_case(&expected),
         "checksum mismatch for {asset}: expected {expected}, got {actual}"
     );
-    verify_provenance(gh, policy, asset, staged.path())?;
+    verify_provenance(gh, policy, asset, staged.path(), token)?;
+    if token.is_cancelled() {
+        return Err(SelfUpdateCancelled.into());
+    }
 
     let expected_version = format!("dotfiles {tag}");
     let verify_version = |path: &Path| -> Result<()> {
@@ -370,6 +381,9 @@ fn install_release(
     // Both launchers can recover a pending publication by checking startup.
     // Do not make a runnable but wrong release eligible for that recovery.
     verify_version(staged.path()).context("checking staged release")?;
+    if token.is_cancelled() {
+        return Err(SelfUpdateCancelled.into());
+    }
     let journal = begin_replacement(&bin)?;
     if let Err(error) = replace_binary(&bin, staged.path()) {
         return Err(finish_failed_replacement(&journal, error));

@@ -350,8 +350,8 @@ function Test-ReleaseRepository {
         $fixtureWrapper = Join-Path $fixture 'dotfiles.ps1'
         Copy-Item -LiteralPath $wrapper -Destination $fixtureWrapper
         Set-Item Function:Invoke-WebRequest -Value {
-            param($Uri, [switch]$UseBasicParsing, $TimeoutSec, $ConnectionTimeoutSeconds, $Headers)
-            if (-not $UseBasicParsing -or $TimeoutSec -ne 120 -or $ConnectionTimeoutSeconds -ne 10) {
+            param($Uri, [switch]$UseBasicParsing, [Alias('TimeoutSec')]$ConnectionTimeoutSeconds, $OperationTimeoutSeconds, $Headers)
+            if (-not $UseBasicParsing -or $OperationTimeoutSeconds -ne 120 -or $ConnectionTimeoutSeconds -ne 10) {
                 throw 'Bootstrap changed its metadata request options'
             }
             $releaseCapture.Uri = $Uri

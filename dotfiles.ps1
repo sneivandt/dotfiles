@@ -189,7 +189,6 @@ function Invoke-GitHubRequest
     $requestParams = @{
         Uri = $Uri
         UseBasicParsing = $true
-        TimeoutSec = $TransferTimeout
     }
     if ($OutFile)
     {
@@ -200,11 +199,19 @@ function Invoke-GitHubRequest
     {
         $requestParams.Headers = $Headers
     }
-    # ConnectionTimeoutSeconds requires PowerShell 7.4+; TimeoutSec still bounds older runtimes.
+    # PowerShell 7.4+ aliases TimeoutSec to ConnectionTimeoutSeconds and adds OperationTimeoutSeconds.
     $webCmd = Get-Command Invoke-WebRequest -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($webCmd -and $webCmd.Parameters.ContainsKey('ConnectionTimeoutSeconds'))
     {
         $requestParams.ConnectionTimeoutSeconds = $ConnectTimeout
+        if ($webCmd.Parameters.ContainsKey('OperationTimeoutSeconds'))
+        {
+            $requestParams.OperationTimeoutSeconds = $TransferTimeout
+        }
+    }
+    else
+    {
+        $requestParams.TimeoutSec = $TransferTimeout
     }
     return Invoke-WebRequest @requestParams
 }
@@ -214,8 +221,8 @@ function Resolve-ReleaseTag
     param([Parameter(Mandatory = $true)][string]$Repo)
     $url = "https://api.github.com/repos/$Repo/releases/latest"
     $headers = @{ Accept = 'application/vnd.github+json' }
-    $token = if ($env:GH_TOKEN) { $env:GH_TOKEN } elseif ($env:GITHUB_TOKEN) { $env:GITHUB_TOKEN } else { $null }
-    if (-not [string]::IsNullOrWhiteSpace($token))
+    $token = if (-not [string]::IsNullOrEmpty($env:GH_TOKEN)) { $env:GH_TOKEN } elseif (-not [string]::IsNullOrEmpty($env:GITHUB_TOKEN)) { $env:GITHUB_TOKEN } else { $null }
+    if ($token -and $token -cmatch '^[A-Za-z0-9_+/=.-]+\z')
     {
         $headers['Authorization'] = "Bearer $token"
     }
@@ -501,6 +508,11 @@ function Get-Binary
             if ([string]::IsNullOrWhiteSpace($expected))
             {
                 Write-Error "Checksum not found in checksum file for $assetName."
+                exit 1
+            }
+            if ($expected -cnotmatch '^[0-9a-f]{64}\z')
+            {
+                Write-Error "Invalid checksum format for $assetName."
                 exit 1
             }
             $actual = (Get-FileHash -LiteralPath $stagedBinary -Algorithm SHA256).Hash.ToLower()

@@ -426,6 +426,35 @@ foreach ($case in $cases)
         {
             throw 'Prepending an already-leading equivalent PATH entry must remain idempotent.'
         }
+        $savedWindir = $env:windir
+        try
+        {
+            $upperDir = $directory.ToUpperInvariant()
+            $env:windir = 'C:\Windows'
+            $env:PATH = $upperDir
+            Add-PathEntry -Directory $directory -WindowsPlatform $true
+            if ($env:PATH -cne $upperDir)
+            {
+                throw "Windows PATH deduplication must be case-insensitive: $env:PATH"
+            }
+            $env:PATH = $upperDir
+            Add-PathEntry -Directory $directory -WindowsPlatform $false
+            if ($env:PATH -cne "$upperDir$sep$directory")
+            {
+                throw "Unix PATH deduplication must stay case-sensitive even when windir is set: $env:PATH"
+            }
+        }
+        finally
+        {
+            if ($null -eq $savedWindir)
+            {
+                Remove-Item Env:windir -ErrorAction SilentlyContinue
+            }
+            else
+            {
+                $env:windir = $savedWindir
+            }
+        }
         if ([IO.Path]::DirectorySeparatorChar -eq '/')
         {
             $linkTarget = Join-Path $pathFixture 'real-pwsh'

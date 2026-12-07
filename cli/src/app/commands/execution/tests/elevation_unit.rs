@@ -19,6 +19,10 @@ fn elevation_helper_failure_is_not_a_benign_skip() {
             ElevationPlan::Interrupted,
         ),
         (
+            Ok(ElevationOutcome::Failed(-1_073_741_510)),
+            ElevationPlan::Interrupted,
+        ),
+        (
             Ok(ElevationOutcome::Failed(7)),
             ElevationPlan::Failed {
                 reason: "elevated step failed",

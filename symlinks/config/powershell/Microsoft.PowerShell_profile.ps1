@@ -11,7 +11,8 @@ function Add-PathEntry
 {
     param (
         [string]$Directory,
-        [switch]$Prepend
+        [switch]$Prepend,
+        [bool]$WindowsPlatform = ([IO.Path]::DirectorySeparatorChar -eq '\')
     )
 
     if (-not (Test-Path -LiteralPath $Directory -PathType Container))
@@ -20,7 +21,7 @@ function Add-PathEntry
     }
 
     $comparison = [System.StringComparison]::Ordinal
-    if ($null -ne $env:windir)
+    if ($WindowsPlatform)
     {
         $comparison = [System.StringComparison]::OrdinalIgnoreCase
     }
@@ -327,7 +328,7 @@ $Global:PromptHostPrefix = Get-PromptHostPrefix
 $Global:PromptLastHistoryId = $null
 
 $Global:IsNestedPwsh = $false
-if ($null -eq $env:windir)
+if ([IO.Path]::DirectorySeparatorChar -ne '\')
 {
     $pwshCmd = Get-Command "pwsh" -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($null -ne $pwshCmd)

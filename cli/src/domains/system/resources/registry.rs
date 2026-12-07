@@ -4,9 +4,9 @@ use std::collections::HashMap;
 #[cfg(windows)]
 use anyhow::Context as _;
 use anyhow::Result;
-#[cfg(any(windows, test))]
-use anyhow::bail;
 
+#[cfg(any(windows, test))]
+use crate::domains::system::config::registry::parse_hkcu_subkey;
 use crate::domains::system::config::registry::{RegistryValueType, parse_dword};
 use crate::engine::{Resource, ResourceChange, ResourceResult, ResourceState};
 
@@ -214,25 +214,6 @@ mod native {
             assert_eq!(raw_value_to_string(&short), "[1, 2, 3]");
         }
     }
-}
-
-#[cfg(any(windows, test))]
-fn parse_hkcu_subkey(key_path: &str) -> Result<String> {
-    let (root, subkey) = key_path
-        .split_once(r":\")
-        .ok_or_else(|| anyhow::anyhow!("invalid registry path: {key_path}"))?;
-    if !root.eq_ignore_ascii_case("HKCU") {
-        bail!("unsupported registry root '{root}': only HKCU is allowed");
-    }
-    let normalized = subkey
-        .split('\\')
-        .filter(|component| !component.is_empty())
-        .collect::<Vec<_>>()
-        .join("\\");
-    if normalized.is_empty() {
-        bail!("registry path has no subkey: {key_path}");
-    }
-    Ok(normalized)
 }
 
 /// A Windows registry resource that can be checked and applied.

@@ -428,6 +428,10 @@ fn collect_utf8_args(
         .collect()
 }
 
+/// Windows `STATUS_CONTROL_C_EXIT` (`0xC000013A` as `i32`).
+#[cfg(any(windows, test))]
+const WINDOWS_STATUS_CONTROL_C_EXIT: i32 = -1_073_741_510;
+
 #[cfg(any(windows, test))]
 pub(super) fn windows_elevation_result(
     log: &Logger,
@@ -447,7 +451,7 @@ pub(super) fn windows_elevation_result(
                 reason: "elevation declined",
             }
         }
-        Ok(ElevationOutcome::Failed(130)) => {
+        Ok(ElevationOutcome::Failed(130 | WINDOWS_STATUS_CONTROL_C_EXIT)) => {
             log.separate_from_startup();
             log.warn("elevated step interrupted");
             ElevationPlan::Interrupted

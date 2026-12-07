@@ -166,6 +166,7 @@ sys.exit(7)
             if ($Uri.EndsWith('/checksums.sha256')) {
                 $hash = (Get-FileHash -LiteralPath $downloadCapture.LastPath -Algorithm SHA256).Hash
                 if ($env:WRAPPER_TEST_BAD_CHECKSUM -eq '1') { $hash = '0' * 64 }
+                elseif ($env:WRAPPER_TEST_BAD_CHECKSUM -eq 'malformed') { $hash = 'not-a-sha256' }
                 return @{ Content = "$hash  $(Get-TargetAssetName)" }
             }
             if ($OutFile) {
@@ -265,6 +266,19 @@ sys.exit(7)
         $env:WRAPPER_TEST_GH_EXIT = '0'
 
         Remove-Item -LiteralPath $binary
+        $env:WRAPPER_TEST_BAD_CHECKSUM = 'malformed'
+        $rejected = $false
+        try {
+            & $wrapper --version | Out-Null
+        } catch {
+            if ($_ -notmatch 'Invalid checksum format') { throw }
+            $rejected = $true
+        }
+        if (-not $rejected) { throw 'Wrapper accepted a malformed checksum' }
+        if ((Test-Path -LiteralPath $binary) -or (Test-Path -LiteralPath $downloadCapture.LastDir)) {
+            throw 'Malformed checksum download was not removed from the literal path'
+        }
+
         $env:WRAPPER_TEST_BAD_CHECKSUM = '1'
         $rejected = $false
         try {
@@ -374,6 +388,11 @@ function Test-DanglingSymlinkAndApiError {
             $node.Name -eq 'Resolve-ReleaseTag'
         }, $true)
         if (-not $resolveFn) { throw 'Resolve-ReleaseTag function missing from dotfiles.ps1' }
+        $requestFn = $ast.Find({ param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq 'Invoke-GitHubRequest'
+        }, $true)
+        if (-not $requestFn) { throw 'Invoke-GitHubRequest function missing from dotfiles.ps1' }
         $stderrFile = Join-Path $fixture 'api-stderr.txt'
         $probeScript = @"
 function Invoke-GitHubRequest { param([string]`$Uri, [hashtable]`$Headers) throw [System.InvalidOperationException]::new('HTTP 403 rate limit exceeded') }
@@ -391,6 +410,61 @@ if (`$null -ne `$tag) { throw "Expected null tag, got `$tag" }
         if ($apiStderr -notmatch '403 rate limit exceeded') {
             throw "Resolve-ReleaseTag did not forward API error details to stderr: '$apiStderr'"
         }
+
+        # Verify Invoke-GitHubRequest timeout binding on PS 7.4+ (TimeoutSec aliases ConnectionTimeoutSeconds) and legacy runtimes,
+        # plus Resolve-ReleaseTag token sanitization.
+        $httpProbeScript = @"
+`$ConnectTimeout = 10
+`$TransferTimeout = 120
+$($requestFn.Extent.Text)
+$($resolveFn.Extent.Text)
+
+`$captured = `$null
+function Invoke-WebRequest {
+    param(
+        [string]`$Uri,
+        [switch]`$UseBasicParsing,
+        [string]`$Method,
+        [string]`$OutFile,
+        [hashtable]`$Headers,
+        [Alias('TimeoutSec')][int]`$ConnectionTimeoutSeconds,
+        [int]`$OperationTimeoutSeconds
+    )
+    `$script:captured = @{
+        Connect = `$ConnectionTimeoutSeconds
+        Operation = `$OperationTimeoutSeconds
+        Headers = `$Headers
+    }
+    return @{ Content = '{"tag_name":"v1.2.3"}' }
+}
+`$env:GH_TOKEN = "bad`ntoken"
+`$env:GITHUB_TOKEN = 'valid_fallback'
+if ((Resolve-ReleaseTag -Repo 'fixture/releases') -cne 'v1.2.3') { throw 'PS 7.4+ request failed' }
+if (`$captured.Connect -ne 10 -or `$captured.Operation -ne 120) { throw "Unexpected PS 7.4+ timeouts: `$(`$captured | ConvertTo-Json -Compress)" }
+if (`$captured.Headers.ContainsKey('Authorization')) { throw 'Invalid GH_TOKEN was sent in Authorization header' }
+
+`$env:GH_TOKEN = ''
+`$env:GITHUB_TOKEN = 'fixture-tok'
+if ((Resolve-ReleaseTag -Repo 'fixture/releases') -cne 'v1.2.3') { throw 'Fallback token request failed' }
+if (`$captured.Headers['Authorization'] -cne 'Bearer fixture-tok') { throw 'Valid GITHUB_TOKEN fallback missing' }
+
+function Invoke-WebRequest {
+    param(
+        [string]`$Uri,
+        [switch]`$UseBasicParsing,
+        [string]`$Method,
+        [string]`$OutFile,
+        [hashtable]`$Headers,
+        [int]`$TimeoutSec
+    )
+    `$script:captured = @{ TimeoutSec = `$TimeoutSec }
+    return @{ Content = '{"tag_name":"v1.2.4"}' }
+}
+if ((Resolve-ReleaseTag -Repo 'fixture/releases') -cne 'v1.2.4') { throw 'Legacy TimeoutSec request failed' }
+if (`$captured.TimeoutSec -ne 120) { throw "Unexpected legacy TimeoutSec: `$(`$captured.TimeoutSec)" }
+"@
+        & $nativeShell.Source -NoProfile -Command $httpProbeScript
+        if ($LASTEXITCODE -ne 0) { throw "Invoke-GitHubRequest timeout/token probe failed (exit $LASTEXITCODE)" }
 
         # Verify a dangling symlink at the cache binary path is rejected without downloading.
         $binary = Join-Path $binDir $binaryName

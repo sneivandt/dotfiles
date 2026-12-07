@@ -120,7 +120,6 @@ fn classify_value(value: &toml::Value) -> (String, RegistryValueType) {
             if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X"))
                 && !hex.is_empty()
                 && hex.chars().all(|c| c.is_ascii_hexdigit())
-                && u64::from_str_radix(hex, 16).is_ok()
             {
                 (s.clone(), RegistryValueType::Dword)
             } else {
@@ -172,6 +171,25 @@ fn has_supported_hive(key_path: &str) -> bool {
     key_path
         .get(..SUPPORTED_HIVE_PREFIX.len())
         .is_some_and(|prefix| prefix.eq_ignore_ascii_case(SUPPORTED_HIVE_PREFIX))
+}
+
+/// Extract and normalize the subkey portion of an `HKCU:\...` registry path.
+pub(crate) fn parse_hkcu_subkey(key_path: &str) -> Result<String> {
+    let (root, subkey) = key_path
+        .split_once(r":\")
+        .ok_or_else(|| anyhow::anyhow!("invalid registry path: {key_path}"))?;
+    if !root.eq_ignore_ascii_case("HKCU") {
+        anyhow::bail!("unsupported registry root '{root}': only HKCU is allowed");
+    }
+    let normalized = subkey
+        .split('\\')
+        .filter(|component| !component.is_empty())
+        .collect::<Vec<_>>()
+        .join("\\");
+    if normalized.is_empty() {
+        anyhow::bail!("registry path has no subkey: {key_path}");
+    }
+    Ok(normalized)
 }
 
 /// Parse an unsigned, signed, or hexadecimal DWORD.
@@ -242,13 +260,19 @@ pub(crate) fn validate(entries: &[RegistryEntry]) -> Vec<Diagnostic> {
 
     let mut diagnostics = Validator::new(REGISTRY_TOML)
         .check_each(entries, |e| &e.value_name, |e| {
+            let has_hive = has_supported_hive(&e.key_path);
             [
                 check(e.key_path.trim().is_empty(), REGISTRY_EMPTY_KEY_PATH, "registry key path is empty"),
                 check(e.value_name.trim().is_empty(), REGISTRY_EMPTY_VALUE_NAME, "registry value name is empty"),
                 check_error(
-                    !has_supported_hive(&e.key_path),
+                    !has_hive,
                     REGISTRY_UNSUPPORTED_HIVE,
                     r"registry key path must start with HKCU:\; other registry hives are not supported",
+                ),
+                check_error(
+                    has_hive && parse_hkcu_subkey(&e.key_path).is_err(),
+                    REGISTRY_EMPTY_KEY_PATH,
+                    r"registry key path must include a subkey under HKCU:\",
                 ),
                 check_error(
                     e.value_type == RegistryValueType::Dword && parse_dword(&e.value_data).is_err(),
@@ -503,6 +527,8 @@ bar = 5
         for (path, name, count, message) in [
             (r"INVALID:\Key", "Test", Some(1), "must start with HKCU"),
             ("  ", "Test", None, "path is empty"),
+            (r"HKCU:\", "Test", Some(1), "must include a subkey"),
+            (r"HKCU:\\\", "Test", Some(1), "must include a subkey"),
             (r"HKCU:\Console", "  ", None, "value name is empty"),
             (
                 r"HKLM:\Software\Test",
@@ -513,6 +539,25 @@ bar = 5
         ] {
             assert_messages(&validate(&[dword(path, name, "1")]), count, &[message]);
         }
+    }
+
+    #[test]
+    fn oversized_hex_literals_are_rejected_as_invalid_dwords() {
+        let (_dir, path) = write_temp_toml(
+            "[console]\npath = 'HKCU:\\Console'\n[console.values]\n\
+             TooLargeU32 = '0x100000000'\n\
+             TooLargeU64 = '0x10000000000000000'\n",
+        );
+        let entries = load(&path).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert!(
+            entries
+                .iter()
+                .all(|e| e.value_type == RegistryValueType::Dword)
+        );
+        let diagnostics = validate(&entries);
+        assert_eq!(diagnostics.len(), 2);
+        assert!(diagnostics.iter().all(|d| d.code == REGISTRY_INVALID_DWORD));
     }
 
     #[test]

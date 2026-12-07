@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -15,7 +16,7 @@ UNIT = REPO_ROOT / "symlinks/config/systemd/user/dotfiles-first-login.service"
 
 
 class GraphicalUnitTests(unittest.TestCase):
-    def test_graphical_declarations_also_follow_the_session_on_next_login(self):
+    def _shipped_graphical_units(self):
         declarations = REPO_ROOT / "conf/systemd-units.toml"
         groups = tomllib.loads(declarations.read_text()).values()
         for group in groups:
@@ -27,18 +28,61 @@ class GraphicalUnitTests(unittest.TestCase):
                 ):
                     continue
                 unit = UNIT.with_name(entry["name"])
-                if not unit.exists():  # packaged unit, not a shipped definition
-                    continue
-                with self.subTest(unit=unit.name):
-                    lines = unit.read_text().splitlines()
-                    targets = {
-                        target
-                        for line in lines
-                        if line.startswith(("WantedBy=", "RequiredBy="))
-                        for target in line.split("=", 1)[1].split()
-                    }
-                    self.assertEqual(targets, {"graphical-session.target"})
-                    self.assertIn("PartOf=graphical-session.target", lines)
+                if unit.exists():  # packaged unit, not a shipped definition
+                    yield unit
+
+    def test_graphical_declarations_also_follow_the_session_on_next_login(self):
+        for unit in self._shipped_graphical_units():
+            with self.subTest(unit=unit.name):
+                lines = unit.read_text().splitlines()
+                targets = {
+                    target
+                    for line in lines
+                    if line.startswith(("WantedBy=", "RequiredBy="))
+                    for target in line.split("=", 1)[1].split()
+                }
+                self.assertEqual(targets, {"graphical-session.target"})
+                self.assertIn("PartOf=graphical-session.target", lines)
+
+    def test_shipped_graphical_units_guard_config_paths_and_session_slice(self):
+        for unit in self._shipped_graphical_units():
+            with self.subTest(unit=unit.name):
+                lines = unit.read_text().splitlines()
+                service_type = next(
+                    (line.split("=", 1)[1] for line in lines if line.startswith("Type=")),
+                    "simple",
+                )
+                if service_type in {"simple", "notify", "exec"}:
+                    self.assertIn("Slice=session.slice", lines)
+
+                conditions = {
+                    line.split("=", 1)[1]
+                    for line in lines
+                    if line.startswith("ConditionPathExists=")
+                }
+                exec_starts = [
+                    line.split("=", 1)[1] for line in lines if line.startswith("ExecStart=")
+                ]
+                for exec_start in exec_starts:
+                    for match in re.findall(r"%h/\.config/[^\s\"']+", exec_start):
+                        self.assertIn(match, conditions)
+                    if exec_start.split()[0] == "/usr/bin/qs":
+                        self.assertIn("%h/.config/quickshell/shell.qml", conditions)
+
+    def test_hyprland_direct_launch_env_matches_uwsm_defaults(self):
+        uwsm_dir = REPO_ROOT / "symlinks/config/uwsm/env-hyprland.d"
+        uwsm_defaults = {}
+        for script in sorted(uwsm_dir.glob("*.sh")):
+            for name, value in re.findall(
+                r'(?m)^export\s+([A-Z0-9_]+)="\$\{\1:-([^}]+)\}"$',
+                script.read_text(encoding="utf-8"),
+            ):
+                uwsm_defaults[name] = value
+
+        self.assertTrue(uwsm_defaults, "Expected UWSM env-hyprland.d defaults")
+        env_lua = (REPO_ROOT / "symlinks/config/hypr/conf/env.lua").read_text(encoding="utf-8")
+        lua_defaults = dict(re.findall(r'set_default_env\("([A-Z0-9_]+)",\s*"([^"]+)"\)', env_lua))
+        self.assertEqual(lua_defaults, uwsm_defaults)
 
 
 @unittest.skipUnless(sys.platform == "linux", "the unit uses Linux coreutils")

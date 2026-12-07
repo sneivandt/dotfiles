@@ -4,6 +4,7 @@ PartOf=graphical-session.target
 After=dbus.socket
 Before=graphical-session.target
 ConditionFileIsExecutable=/usr/bin/xfconf-query
+ConditionPathExists=%h/.config/Thunar/managed-view-settings.sh
 
 [Service]
 Type=oneshot

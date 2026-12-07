@@ -49,6 +49,10 @@ PanelWindow {
         if (hasFullscreen && menuController.openMenu && menuController.openMenu.anchorWindow === bar)
             menuController.dismiss();
     }
+    Component.onDestruction: {
+        if (menuController.openMenu && menuController.openMenu.anchorWindow === bar)
+            menuController.dismiss();
+    }
     anchors {
         top: true
         left: true

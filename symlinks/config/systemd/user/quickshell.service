@@ -6,6 +6,7 @@ After=graphical-session.target
 
 ConditionEnvironment=WAYLAND_DISPLAY
 ConditionFileIsExecutable=/usr/bin/qs
+ConditionPathExists=%h/.config/quickshell/shell.qml
 
 [Service]
 Type=simple

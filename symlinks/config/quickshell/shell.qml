@@ -5,13 +5,14 @@ import QtQml
 import Quickshell
 import Quickshell.Io
 import "bar"
+import "components"
 import "menus"
 import "overlays"
 import "state"
 
 ShellRoot {
     id: shell
-    property var openMenu: null
+    property ShellPopup openMenu: null
 
     function toggle(menu) {
         if (menu.visible && !menu.closing) {
@@ -24,9 +25,19 @@ ShellRoot {
     }
 
     function dismiss() {
-        if (openMenu)
-            openMenu.visible = false;
+        const active = openMenu;
         openMenu = null;
+        if (active)
+            active.visible = false;
+    }
+
+    Connections {
+        target: shell.openMenu
+
+        function onVisibleChanged() {
+            if (shell.openMenu && !shell.openMenu.visible)
+                shell.openMenu = null;
+        }
     }
 
     AudioState {

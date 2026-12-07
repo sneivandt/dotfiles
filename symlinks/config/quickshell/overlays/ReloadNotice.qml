@@ -5,28 +5,49 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import "../components"
+import "../lib/ScreenSelection.js" as ScreenSelection
 import "../lib/Theme.js" as Theme
 
 PanelWindow {
     id: root
 
     property string errorMessage: ""
+    property bool _pendingShow: false
     readonly property bool hasError: errorMessage.length > 0
     readonly property real availableHeight: Math.max(1, (screen ? screen.height : 720) - margins.top - Theme.spacing)
 
+    function syncScreen() {
+        const screens = Quickshell.screens;
+        if (!screens || screens.length === 0) {
+            autoHide.stop();
+            if (visible && hasError)
+                _pendingShow = true;
+            visible = false;
+            root.screen = null;
+            return;
+        }
+        if (!root.screen || !screens.includes(root.screen))
+            root.screen = ScreenSelection.select(screens, Hyprland.focusedMonitor, root.screen);
+        if (_pendingShow && hasError) {
+            _pendingShow = false;
+            visible = true;
+        }
+    }
+
     function showResult(errorString) {
         autoHide.stop();
-        const focused = Hyprland.focusedMonitor;
-        const output = Quickshell.screens.find((screen) => {
-            return focused && screen.name === focused.name;
-        });
-        if (output)
-            root.screen = output;
-        else if ((!root.screen || !Quickshell.screens.includes(root.screen)) && Quickshell.screens.length > 0)
-            root.screen = Quickshell.screens[0];
         errorMessage = errorString || "";
         errorScroll.contentY = 0;
         errorText.deselect();
+        const targetScreen = ScreenSelection.select(Quickshell.screens, Hyprland.focusedMonitor, root.screen);
+        if (!targetScreen) {
+            _pendingShow = hasError;
+            visible = false;
+            root.screen = null;
+            return;
+        }
+        _pendingShow = false;
+        root.screen = targetScreen;
         visible = true;
         if (!hasError)
             autoHide.restart();
@@ -35,6 +56,7 @@ PanelWindow {
 
     function dismiss() {
         autoHide.stop();
+        _pendingShow = false;
         visible = false;
     }
 
@@ -56,6 +78,14 @@ PanelWindow {
     margins {
         top: Theme.barHeight + Theme.windowGapTop
         right: Theme.windowGap
+    }
+
+    Connections {
+        target: Quickshell
+
+        function onScreensChanged() {
+            root.syncScreen();
+        }
     }
 
     Timer {

@@ -85,6 +85,14 @@ Item {
             verify(visibleButton !== null);
             tryVerify(() => visibleButton.contentItem.rotation > 0);
         }
+
+        function test_destroying_popup_same_frame_after_open_does_not_throw() {
+            const popup = popupComponent.createObject(parent);
+            verify(popup !== null);
+            popup.visible = true;
+            popup.destroy();
+            wait(20);
+        }
     }
 
     Component {

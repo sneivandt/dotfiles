@@ -40,7 +40,7 @@ ShellPopup {
         clearCredentials();
         selectedNetwork = accessPoint;
         Qt.callLater(() => {
-            if (!root.visible || root.closing || root.selectedNetwork !== accessPoint)
+            if (!root || !root.visible || root.closing || root.selectedNetwork !== accessPoint)
                 return;
             if (accessPoint.requiresSsid)
                 ssidField.forceActiveFocus();

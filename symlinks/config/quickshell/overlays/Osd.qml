@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
+import "../lib/ScreenSelection.js" as ScreenSelection
 import "../lib/Theme.js" as Theme
 
 PanelWindow {
@@ -50,18 +51,26 @@ PanelWindow {
             show("volume", percent, muted);
     }
 
+    function syncScreen() {
+        const screens = Quickshell.screens;
+        if (!screens || screens.length === 0) {
+            hideTimer.stop();
+            openAnimation.stop();
+            closeAnimation.stop();
+            reveal = 0;
+            visible = false;
+            root.screen = null;
+            return;
+        }
+        if (!root.screen || !screens.includes(root.screen))
+            root.screen = ScreenSelection.select(screens, Hyprland.focusedMonitor, root.screen);
+    }
+
     function show(kind, percent, muted) {
         const normalizedKind = kind === "brightness" || kind === "microphone" ? kind : "volume";
         const parsedPercent = Number(percent);
         const numericPercent = Number.isFinite(parsedPercent) ? Math.round(parsedPercent) : 0;
         const normalizedMuted = muted === true || muted === "true" || muted === "1";
-
-        const focused = Hyprland.focusedMonitor;
-        const output = Quickshell.screens.find(screen => focused && screen.name === focused.name);
-        if (output)
-            root.screen = output;
-        else if ((!root.screen || !Quickshell.screens.includes(root.screen)) && Quickshell.screens.length > 0)
-            root.screen = Quickshell.screens[0];
 
         content.kind = normalizedKind;
         content.percent = numericPercent;
@@ -72,6 +81,18 @@ PanelWindow {
             _lastOutputId = audio.outputId;
             _audioInitialized = true;
         }
+
+        const targetScreen = ScreenSelection.select(Quickshell.screens, Hyprland.focusedMonitor, root.screen);
+        if (!targetScreen) {
+            hideTimer.stop();
+            openAnimation.stop();
+            closeAnimation.stop();
+            reveal = 0;
+            visible = false;
+            root.screen = null;
+            return;
+        }
+        root.screen = targetScreen;
 
         closeAnimation.stop();
         if (!visible) {
@@ -109,6 +130,14 @@ PanelWindow {
     }
 
     Component.onCompleted: syncAudioBaseline()
+
+    Connections {
+        target: Quickshell
+
+        function onScreensChanged() {
+            root.syncScreen();
+        }
+    }
 
     Connections {
         target: root.audio

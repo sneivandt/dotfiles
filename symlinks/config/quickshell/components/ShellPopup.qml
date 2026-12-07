@@ -63,7 +63,7 @@ PopupWindow {
             viewport.contentY = 0;
             openAnimation.restart();
             Qt.callLater(() => {
-                if (root.visible && !root.closing) {
+                if (root && root.visible && !root.closing) {
                     focusGrab.active = true;
                     contentFocus.forceActiveFocus(Qt.PopupFocusReason);
                 }

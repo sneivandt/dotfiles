@@ -23,6 +23,9 @@ exec systemd-run \
   --collect \
   --unit=hyprlock \
   --property=Type=exec \
+  --property=PartOf=graphical-session.target \
+  --property=After=graphical-session.target \
+  --property=Slice=session.slice \
   --property=NoNewPrivileges=no \
   --property=Restart=on-abnormal \
   --property=RestartSec=1 \

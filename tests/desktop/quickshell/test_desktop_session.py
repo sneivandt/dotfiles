@@ -308,15 +308,56 @@ def check_hypr_configuration(env):
         )
 
 
+_MISSING_LIBRESVG_RE = re.compile(
+    r"error while loading shared libraries: (libresvg\.so\.[0-9]+(?:\.[0-9]+)*): "
+    r"cannot open shared object file"
+)
+
+
+def _check_fuzzel_configuration(config_path: Path, env: dict[str, str]) -> None:
+    cmd = ["fuzzel", f"--config={config_path}", "--check-config"]
+    result = subprocess.run(
+        cmd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        timeout=25,
+    )
+    if result.returncode == 0:
+        return
+    # Arch's fuzzel 1.15.0-4 was accidentally linked against libresvg.so.0.50
+    # after resvg 0.51.0-1 shipped (archlinux/packaging/packages/fuzzel#8).
+    # `--check-config` only parses fuzzel.ini without rendering SVGs, so retry
+    # with a temporary SONAME symlink to the installed libresvg.so.
+    missing = _MISSING_LIBRESVG_RE.search(result.stdout) if result.returncode == 127 else None
+    installed_resvg = Path("/usr/lib/libresvg.so")
+    if missing and installed_resvg.exists():
+        with tempfile.TemporaryDirectory(prefix="fuzzel-resvg-") as shim_dir:
+            (Path(shim_dir) / missing.group(1)).symlink_to(installed_resvg)
+            shim_env = dict(env)
+            existing = shim_env.get("LD_LIBRARY_PATH")
+            shim_env["LD_LIBRARY_PATH"] = f"{shim_dir}:{existing}" if existing else shim_dir
+            retry = subprocess.run(
+                cmd,
+                env=shim_env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=25,
+            )
+            if retry.returncode == 0:
+                return
+            raise RuntimeError(
+                f"Fuzzel configuration check failed ({retry.returncode}):\n{retry.stdout}"
+            )
+    raise RuntimeError(f"Fuzzel configuration check failed ({result.returncode}):\n{result.stdout}")
+
+
 def check_desktop_app_configurations(env):
     configs = SOURCE / "symlinks/config"
 
-    subprocess.run(
-        ["fuzzel", f"--config={configs / 'fuzzel/fuzzel.ini'}", "--check-config"],
-        env=env,
-        check=True,
-        timeout=25,
-    )
+    _check_fuzzel_configuration(configs / "fuzzel/fuzzel.ini", env)
 
     gammastep = subprocess.run(
         ["gammastep", "-c", str(configs / "gammastep/config.ini"), "-p"],

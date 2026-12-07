@@ -511,10 +511,7 @@ def _action_connect(request):
         raise NetworkError("A connection request must include a network object.")
     network = {
         **network,
-        **{
-            field: request_string(network, field)
-            for field in ("device", "uuid", "bssid", "ssid")
-        },
+        **{field: request_string(network, field) for field in ("device", "uuid", "bssid", "ssid")},
     }
     for field in ("advanced", "hidden", "requiresSsid", "protected"):
         if not isinstance(network.get(field, False), bool):

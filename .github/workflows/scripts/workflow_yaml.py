@@ -566,9 +566,7 @@ def job_needs(block: str | dict[str, object]) -> set[str]:
     return normalize_needs(as_job(block).get("needs"))
 
 
-def job_steps(
-    job: dict[str, object], workflow_name: str, job_name: str
-) -> list[dict[str, object]]:
+def job_steps(job: dict[str, object], workflow_name: str, job_name: str) -> list[dict[str, object]]:
     """Validate and return a job's steps sequence as mapping dicts."""
     steps = job.get("steps")
     if steps is None:

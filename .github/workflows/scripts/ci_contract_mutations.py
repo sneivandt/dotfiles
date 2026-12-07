@@ -340,8 +340,7 @@ def check_mutation_symbols(cli_root: Path = CLI_ROOT, mutation_run: dict | None 
         missing_files = pattern_files - focused_sources.keys()
         if missing_files:
             raise ValueError(
-                f"FOCUSED suite {suite!r} omits files matched by its regex: "
-                f"{sorted(missing_files)}"
+                f"FOCUSED suite {suite!r} omits files matched by its regex: {sorted(missing_files)}"
             )
         body = match.group(2)
         if body.startswith("replace (") and body.endswith(")"):

@@ -353,9 +353,7 @@ def linux_matrix(counts):
     # shards before app shards so only at most one app shard waits for focused
     # instead of queuing late lib shards behind app shards.
     app_budget = (
-        min(MAX_APP_SHARDS, MAX_LINUX_PARALLEL - len(lib_shards))
-        if lib_shards
-        else MAX_APP_SHARDS
+        min(MAX_APP_SHARDS, MAX_LINUX_PARALLEL - len(lib_shards)) if lib_shards else MAX_APP_SHARDS
     )
     app_shards = round_robin_shards(
         "app",

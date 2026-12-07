@@ -80,16 +80,12 @@ def _check_source_page(
             if not title:
                 errors.append(f"{route}: home layout hero title is empty")
             if source_title is not None:
-                errors.append(
-                    f"{source.name}: home layout should not declare a second Markdown H1"
-                )
+                errors.append(f"{source.name}: home layout should not declare a second Markdown H1")
             if "title" in fields:
                 expected_nav_titles[route] = [fields["title"]]
         else:
             if source_title is None or source_title[1] != title:
-                errors.append(
-                    f"{source.name}: Markdown title does not match page title {title!r}"
-                )
+                errors.append(f"{source.name}: Markdown title does not match page title {title!r}")
             if "title" in fields and fields["title"] != title:
                 errors.append(
                     f"{source.name}: frontmatter title does not match page title {title!r}"

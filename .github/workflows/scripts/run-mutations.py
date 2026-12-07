@@ -159,6 +159,10 @@ LINUX_EXCLUSIONS = (
     ("--exclude-re", r"^src/domains/system/resources/registry\.rs:.*\bnative::"),
     (
         "--exclude-re",
+        r"^src/domains/system/resources/system_file\.rs:.*\bcurrent_content_non_unix\b",
+    ),
+    (
+        "--exclude-re",
         r"^src/domains/system/resources/systemd_unit/offline\.rs:[0-9]+:[0-9]+: replace match guard error\.kind\(\) == std::io::ErrorKind::NotFound with true in SystemdUnitResource::reconcile_user_links$",
     ),
     (
@@ -209,6 +213,7 @@ WINDOWS_FILES = (
     "src/domains/files/resources/symlink/materialize.rs",
     "src/domains/files/resources/symlink/state.rs",
     "src/domains/system/resources/registry.rs",
+    "src/domains/system/resources/system_file.rs",
     "src/infra/elevation.rs",
     "src/app/commands/execution/elevation.rs",
     "src/infra/fs/place.rs",
@@ -216,7 +221,7 @@ WINDOWS_FILES = (
     "src/infra/exec/process.rs",
     "src/domains/system/config/registry.rs",
 )
-WINDOWS_PATTERN = r"(decode_reg_string|discard_staged_file_windows|make_staged_tree_removable_windows|read_link_if_link_like_windows|native::raw_value_to_string|native::raw_value_type|run_elevated_child|prepare_windows_elevation|rename_noreplace_windows|is_dir_like|uppercase_native_registry_name|take_stdout_windows)"
+WINDOWS_PATTERN = r"(decode_reg_string|discard_staged_file_windows|make_staged_tree_removable_windows|read_link_if_link_like_windows|native::raw_value_to_string|native::raw_value_type|current_content_non_unix|run_elevated_child|prepare_windows_elevation|rename_noreplace_windows|is_dir_like|uppercase_native_registry_name|take_stdout_windows)"
 WINDOWS_PATTERN += "|^(?:" + "|".join(re.escape(path) for path in NATIVE_MODULES) + "):"
 
 

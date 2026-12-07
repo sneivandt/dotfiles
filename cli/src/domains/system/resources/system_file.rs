@@ -175,74 +175,7 @@ impl SystemFileResource {
     }
 
     fn current_content(target: &std::path::Path) -> ResourceResult<CurrentFile> {
-        #[cfg(unix)]
-        {
-            use std::io::Read as _;
-            use std::os::unix::fs::OpenOptionsExt as _;
-
-            let flags = (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK)
-                .bits()
-                .cast_signed();
-            let mut file = match fs::File::options()
-                .read(true)
-                .custom_flags(flags)
-                .open(target)
-            {
-                Ok(file) => file,
-                Err(error) if error.kind() == ErrorKind::NotFound => {
-                    return Ok(CurrentFile::Missing);
-                }
-                Err(error)
-                    if matches!(
-                        error.raw_os_error(),
-                        Some(code)
-                            if code == rustix::io::Errno::LOOP.raw_os_error()
-                                || code == rustix::io::Errno::NXIO.raw_os_error()
-                    ) =>
-                {
-                    return Ok(CurrentFile::NonRegular);
-                }
-                Err(error) => {
-                    return Err(anyhow!(error)
-                        .context(format!("reading {}", target.display()))
-                        .into());
-                }
-            };
-            let metadata = file
-                .metadata()
-                .with_context(|| format!("reading metadata for {}", target.display()))?;
-            if !metadata.is_file() {
-                return Ok(CurrentFile::NonRegular);
-            }
-            let mut content = String::new();
-            #[expect(
-                clippy::verbose_file_reads,
-                reason = "read through the O_NOFOLLOW|O_NONBLOCK fstat-verified descriptor instead of reopening the path"
-            )]
-            file.read_to_string(&mut content)
-                .with_context(|| format!("reading {}", target.display()))?;
-            Ok(CurrentFile::Present(content))
-        }
-        #[cfg(not(unix))]
-        {
-            let metadata = match fs::symlink_metadata(target) {
-                Ok(metadata) => metadata,
-                Err(error) if error.kind() == ErrorKind::NotFound => {
-                    return Ok(CurrentFile::Missing);
-                }
-                Err(error) => {
-                    return Err(anyhow!(error)
-                        .context(format!("reading metadata for {}", target.display()))
-                        .into());
-                }
-            };
-            if !metadata.is_file() {
-                return Ok(CurrentFile::NonRegular);
-            }
-            let content = fs::read_to_string(target)
-                .with_context(|| format!("reading {}", target.display()))?;
-            Ok(CurrentFile::Present(content))
-        }
+        current_content_impl(target)
     }
 
     fn desired_content(&self, current: &str, fragment: &str) -> anyhow::Result<String> {
@@ -387,6 +320,82 @@ impl IntrinsicState for SystemFileResource {
             .map(|(state, _)| state)
     }
 }
+
+#[cfg(unix)]
+fn current_content_unix(target: &std::path::Path) -> ResourceResult<CurrentFile> {
+    use std::io::Read as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    let flags = rustix::fs::OFlags::NOFOLLOW
+        .union(rustix::fs::OFlags::NONBLOCK)
+        .bits()
+        .cast_signed();
+    let mut file = match fs::File::options()
+        .read(true)
+        .custom_flags(flags)
+        .open(target)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return Ok(CurrentFile::Missing);
+        }
+        Err(error)
+            if matches!(
+                error.raw_os_error(),
+                Some(code)
+                    if code == rustix::io::Errno::LOOP.raw_os_error()
+                        || code == rustix::io::Errno::NXIO.raw_os_error()
+            ) =>
+        {
+            return Ok(CurrentFile::NonRegular);
+        }
+        Err(error) => {
+            return Err(anyhow!(error)
+                .context(format!("reading {}", target.display()))
+                .into());
+        }
+    };
+    let metadata = file
+        .metadata()
+        .with_context(|| format!("reading metadata for {}", target.display()))?;
+    if !metadata.is_file() {
+        return Ok(CurrentFile::NonRegular);
+    }
+    let mut content = String::new();
+    #[expect(
+        clippy::verbose_file_reads,
+        reason = "read through the O_NOFOLLOW|O_NONBLOCK fstat-verified descriptor instead of reopening the path"
+    )]
+    file.read_to_string(&mut content)
+        .with_context(|| format!("reading {}", target.display()))?;
+    Ok(CurrentFile::Present(content))
+}
+
+#[cfg(not(unix))]
+fn current_content_non_unix(target: &std::path::Path) -> ResourceResult<CurrentFile> {
+    let metadata = match fs::symlink_metadata(target) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return Ok(CurrentFile::Missing);
+        }
+        Err(error) => {
+            return Err(anyhow!(error)
+                .context(format!("reading metadata for {}", target.display()))
+                .into());
+        }
+    };
+    if !metadata.is_file() {
+        return Ok(CurrentFile::NonRegular);
+    }
+    let content =
+        fs::read_to_string(target).with_context(|| format!("reading {}", target.display()))?;
+    Ok(CurrentFile::Present(content))
+}
+
+#[cfg(not(unix))]
+use current_content_non_unix as current_content_impl;
+#[cfg(unix)]
+use current_content_unix as current_content_impl;
 
 fn permission_denied(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {

@@ -90,13 +90,6 @@ fn get_with_retry<T>(
                     .with_context(|| format!("reading response from {url}"))
             }) {
             Ok(body) => return Ok(body),
-            Err(error)
-                if error
-                    .chain()
-                    .any(<dyn std::error::Error + 'static>::is::<SelfUpdateCancelled>) =>
-            {
-                return Err(error);
-            }
             Err(_) if token.is_cancelled() => return Err(SelfUpdateCancelled.into()),
             Err(error) if attempt < MAX_GET_ATTEMPTS && is_retryable_transport_failure(&error) => {
                 tracing::warn!(
@@ -860,5 +853,40 @@ mod tests {
             "{pre_err:#}"
         );
         assert!(skipped.request_urls().is_empty());
+    }
+
+    #[test]
+    fn cancellation_during_failed_request_reports_cancellation_without_retrying() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        #[derive(Debug)]
+        struct CancellingErrorClient {
+            token: CancellationToken,
+            status: u16,
+            attempts: AtomicUsize,
+        }
+        impl HttpClient for CancellingErrorClient {
+            fn get(&self, _: &str, _: &[(&str, &str)]) -> Result<Box<dyn Read>> {
+                self.attempts.fetch_add(1, Ordering::SeqCst);
+                self.token.cancel();
+                Err(ureq::Error::StatusCode(self.status).into())
+            }
+        }
+
+        for status in [404, 503] {
+            let token = CancellationToken::new();
+            let client = CancellingErrorClient {
+                token: token.clone(),
+                status,
+                attempts: AtomicUsize::new(0),
+            };
+            let err = expected_checksum(&client, "v1", "asset", &token).unwrap_err();
+            assert!(
+                err.chain()
+                    .any(<dyn std::error::Error + 'static>::is::<SelfUpdateCancelled>),
+                "status={status}: {err:#}"
+            );
+            assert_eq!(client.attempts.load(Ordering::SeqCst), 1, "status={status}");
+        }
     }
 }

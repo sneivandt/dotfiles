@@ -1,12 +1,11 @@
 name: Mutation Testing
+run-name: ${{ inputs.mutation_base != '' && 'Mutation Testing (replay)' || 'Mutation Testing (baseline)' }}
 
 on:
-  schedule:
-    - cron: '37 8 * * *'
   workflow_dispatch:
     inputs:
       mutation_base:
-        description: "Optional ancestor SHA to replay; manual runs do not advance the nightly baseline"
+        description: "Optional ancestor SHA to replay; replay runs do not advance the mutation baseline"
         type: string
         required: false
 
@@ -68,7 +67,7 @@ jobs:
     if: needs.select.outputs.run_linux == 'true'
     strategy:
       fail-fast: false
-      # Leave runner capacity for ordinary CI while the nightly replay runs.
+      # Leave runner capacity for ordinary CI while an on-demand run executes.
       max-parallel: 14
       matrix: ${{ fromJSON(needs.select.outputs.linux_matrix) }}
     steps:

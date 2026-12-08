@@ -1,6 +1,6 @@
 ---
 title: Mutation testing
-description: Run focused local cargo-mutants mutation testing against a committed source range, replay nightly survivors, and clean up generated artifacts.
+description: Run focused local cargo-mutants mutation testing against a committed source range, replay hosted survivors, and clean up generated artifacts.
 ---
 
 # Mutation testing
@@ -15,7 +15,7 @@ When a mutant reports `MISSED`, add a test assertion that passes on the real
 code and fails on the mutation (or verify the mutant is equivalent). Survivors,
 timeouts, and tooling errors all fail the run. Neither normal `cargo test` nor
 `tests/check.py --all` runs mutations, and the
-[nightly workflow](ci-and-releases.md#scheduled-mutation-testing) runs
+[on-demand workflow](ci-and-releases.md#on-demand-mutation-testing) runs
 independently of push CI and releases.
 
 ## Prerequisites and baseline
@@ -29,7 +29,7 @@ Linux and Windows mutations exercise different runtime contracts.
 The runner compiles under the incremental `[profile.mutants]` profile so
 repeated in-place edits reuse unchanged crates.
 
-For a hosted nightly failure, open the **Mutation: Results** summary (or
+For a hosted mutation failure, open the **Mutation: Results** summary (or
 download its `mutation-summary` artifact), note its base and tested SHAs, and
 copy the focused replay commands. After fixing a survivor, rerun against the
 same `ORIGINAL_BASE_SHA` even if you only edited tests.
@@ -91,5 +91,5 @@ rm -rf cli/mutants.diff cli/mutation-plan.json cli/mutants.out cli/mutants.out.o
 
 Before pushing the cleaned-up branch, continue to
 [Pre-push verification](pre-push-verification.md), or read
-[CI and releases](ci-and-releases.md#scheduled-mutation-testing) for how
-scheduled runs accumulate diffs, shard work, and exclude native code.
+[CI and releases](ci-and-releases.md#on-demand-mutation-testing) for how
+on-demand runs accumulate diffs, shard work, and exclude native code.

@@ -55,9 +55,11 @@ the risk-based selection table for ordinary Rust work lives in
 
 ## CI cadence
 
-- Only a passing **scheduled** run on `main` advances the nightly baseline
-  (`event=schedule&status=success`); manual dispatches verify a range without
-  moving it.
+- `mutation.yml` runs on demand via `workflow_dispatch` only (no schedule).
+- A passing default dispatch on `main` (leaving `mutation_base` blank, titled
+  `Mutation Testing (baseline)`) advances the baseline, with legacy passing
+  scheduled runs still accepted as fallback; explicit `mutation_base` replays
+  (`Mutation Testing (replay)`) verify a range without moving it.
 - Iterate locally first. Dispatch `mutation.yml` with
   `mutation_base=<ORIGINAL_BASE_SHA>` only when remote or native Windows
   verification is needed (never replay on `ci.yml`), and monitor through

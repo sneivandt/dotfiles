@@ -73,5 +73,5 @@ and what would be lost by changing it.
 - A request to push includes monitoring the exact commit's aggregate CI to
   completion (see [CI monitoring](.agents/skills/ci-cd-patterns/SKILL.md#after-pushing),
   and verify publication when reporting a release). Do not launch or wait for
-  nightly mutation testing on ordinary pushes. If monitoring is blocked, report
+  on-demand mutation testing on ordinary pushes. If monitoring is blocked, report
   the exact SHA, run, and blocker instead of claiming success.

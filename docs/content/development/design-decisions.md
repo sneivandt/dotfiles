@@ -455,7 +455,7 @@ and change-aware CI keeps routine pushes quick without dropping required checks.
 directory, package database, or desktop session. Do not bloat
 `hooks/pre-commit` with full builds, browser tests, or network calls. Do not
 gate ordinary pushes on
-[scheduled mutation testing](ci-and-releases.md#scheduled-mutation-testing),
+[on-demand mutation testing](ci-and-releases.md#on-demand-mutation-testing),
 and keep path filtering inside the CI classifier rather than workflow-level
 filters that leave required checks stuck pending.
 

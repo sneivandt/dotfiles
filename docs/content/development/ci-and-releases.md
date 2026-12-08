@@ -114,15 +114,17 @@ validation, and the Windows app-integration job skips APM (covered by
 its own Windows APM job), packages, and VS Code. Coverage uploads are
 informational only.
 
-## Scheduled mutation testing
+## On-demand mutation testing
 
 [mutation.yml](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/mutation.yml)
-runs nightly at 08:37 UTC and on manual dispatch, independently of `ci-success`,
-releases, and Pages deployment.
+runs on demand via manual dispatch (`workflow_dispatch`), not on a schedule,
+and independently of `ci-success`, releases, and Pages deployment.
 
-It diffs against the last successful scheduled mutation run on `main` (so
-failed or cancelled runs keep pending changes in scope; without a verified
-baseline it scans all source, and API or history errors fail loudly).
+A default dispatch on `main` (leaving `mutation_base` blank) diffs against the
+last successful baseline run on `main` (a passing default dispatch or a legacy
+scheduled run), so failed or cancelled runs keep pending changes in scope;
+without a verified baseline it scans all source, and API or history errors fail
+loudly.
 
 On Linux, changed Rust files are mutated in full (including production code
 beside inline tests), and module-local tests or tracked inputs read by Rust
@@ -134,18 +136,19 @@ changes are strictly Linux-only, the fixed two-shard Windows suite also runs
 for registry, PATH encoding, elevation, file placement, and locks; unrelated
 docs and config changes skip both suites.
 
-To replay a range manually, dispatch **Mutation Testing** and optionally pass
-an ancestor SHA as `mutation_base` (manual runs never advance the nightly
-baseline). Reports stay available as artifacts for seven days. Linux splits
-mutants across library (`linux-lib`, `--lib`) and CLI/integration (`linux-app`)
-shards plus a consolidated `focused` shard, running with `[profile.mutants]`
-and `cargo-nextest` fail-fast execution. The job summary lists tested ranges,
-counts, missing reports, and copy-paste replay commands; survivors, timeouts,
-tool errors, and incomplete coverage fail the workflow.
+To replay a specific range without advancing the baseline, dispatch **Mutation
+Testing** with an ancestor SHA in `mutation_base` (tagged as a replay run so
+future default dispatches ignore it as a baseline). Reports stay available as
+artifacts for seven days. Linux splits mutants across library (`linux-lib`,
+`--lib`) and CLI/integration (`linux-app`) shards plus a consolidated `focused`
+shard, running with `[profile.mutants]` and `cargo-nextest` fail-fast
+execution. The job summary lists tested ranges, counts, missing reports, and
+copy-paste replay commands; survivors, timeouts, tool errors, and incomplete
+coverage fail the workflow.
 
-Enable GitHub Actions failure notifications for this workflow and confirm the
-schedule stays enabled, since passing push CI doesn't cover nightly mutations.
-For local runs before pushing, see
+Because passing push CI does not run mutations, dispatch the workflow
+periodically or after larger Rust changes when you want remote Linux and native
+Windows verification. For local runs before pushing, see
 [Focused mutation testing](testing.md#focused-mutation-testing).
 
 ## Scheduled dependency checks

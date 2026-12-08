@@ -31,11 +31,12 @@ for commands and coverage matrix.
 - Use the `ci` Cargo profile for checks and `release` only for publishing;
   reuse uploaded build artifacts across downstream jobs.
 - `ci-success` runs under `if: always()` and depends on every gating job; keep
-  informational jobs and nightly `mutation.yml` out of it. Update
+  informational jobs and on-demand `mutation.yml` out of it. Update
   `classify-ci-changes.py` alongside job conditions so docs-only runs stay
   scoped and intended skips stay distinct from failures/cancellation.
 - Keep `mutation.yml` visibly failed on survivor/shard errors, retaining
-  reports and never advancing the nightly baseline on failure or manual replay.
+  reports and never advancing the mutation baseline on failure or explicit
+  `mutation_base` replay.
 - For a confirmed local npm TLS failure only, use the pre-push
   [unavailable-coverage receipt](../../../docs/content/development/pre-push-verification.md#local-npm-tls-failures)
   for the exact commit, run all other selected checks, report docs as
@@ -51,7 +52,7 @@ for commands and coverage matrix.
 - If a newer push cancels the requested SHA's run and contains the requested
   commits, report the cancellation and follow the newer SHA through completion.
 - If monitoring is blocked, report the exact SHA, run ID, and blocker. Do not
-  launch or wait for nightly `mutation.yml` on ordinary Rust pushes.
+  launch or wait for on-demand `mutation.yml` on ordinary Rust pushes.
 
 ## Release and publisher security
 

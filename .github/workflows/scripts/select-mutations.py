@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select accumulated nightly mutation inputs without inheriting failed coverage."""
+"""Select accumulated on-demand mutation inputs without inheriting failed coverage."""
 
 import argparse
 import json
@@ -11,6 +11,7 @@ import sys
 import time
 
 API_ATTEMPTS = 3
+BASELINE_RUN_TITLE = "Mutation Testing (baseline)"
 
 
 def git(*args, input=None):
@@ -62,6 +63,14 @@ def ancestor(sha, head):
     return result.returncode == 0
 
 
+def is_baseline_run(run):
+    event = run.get("event")
+    if event == "workflow_dispatch":
+        return run.get("display_title") == BASELINE_RUN_TITLE
+    # Accept legacy scheduled runs from before the workflow became on-demand.
+    return event == "schedule"
+
+
 def baseline(repository, head, explicit=""):
     if explicit:
         if not ancestor(explicit, head):
@@ -69,11 +78,11 @@ def baseline(repository, head, explicit=""):
         return explicit
     runs = api_pages(
         f"repos/{repository}/actions/workflows/mutation.yml/runs"
-        "?branch=main&event=schedule&status=success&per_page=100",
+        "?branch=main&status=success&per_page=100",
         "workflow_runs",
     )
     for run in runs:
-        if ancestor(run["head_sha"], head):
+        if is_baseline_run(run) and ancestor(run["head_sha"], head):
             return run["head_sha"]
 
     # Migrate the last passing legacy mutation gate, not a newer mutation-free CI.

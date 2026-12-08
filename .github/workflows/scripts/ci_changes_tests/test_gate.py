@@ -551,7 +551,12 @@ class GateTests(unittest.TestCase):
         CONTRACT["check_mutation"](workflow)
         self.assertNotIn("mutation", CONTRACT["job_blocks"](CONTRACT["WORKFLOW"].read_text()))
         for broken in (
-            workflow.replace("  schedule:", "  push:"),
+            workflow.replace("  workflow_dispatch:", "  push:"),
+            workflow.replace(
+                "  workflow_dispatch:",
+                "  schedule:\n    - cron: '37 8 * * *'\n  workflow_dispatch:",
+            ),
+            workflow.replace("Mutation Testing (baseline)", "Mutation Testing"),
             workflow.replace("  mutation:\n", "  mutation:\n    continue-on-error: true\n"),
             workflow.replace("if: always()", "if: success()"),
             workflow.replace("report-mutations.py", "other.py"),

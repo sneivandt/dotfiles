@@ -37,12 +37,18 @@ def check_mutation(workflow: str) -> None:
     triggers = parsed.get("on")
     if not isinstance(triggers, dict):
         raise ValueError("mutation workflow must define triggers")
-    for forbidden in ("push", "pull_request", "workflow_run"):
+    for forbidden in ("push", "pull_request", "workflow_run", "schedule"):
         if forbidden in triggers:
-            raise ValueError("mutation testing must not run on normal CI events")
-    for required in ("schedule", "workflow_dispatch"):
-        if required not in triggers:
-            raise ValueError(f"mutation scheduling is missing {required}")
+            raise ValueError("mutation testing must run on demand via workflow_dispatch only")
+    if "workflow_dispatch" not in triggers:
+        raise ValueError("mutation workflow is missing workflow_dispatch")
+    run_name = parsed.get("run-name")
+    if (
+        not isinstance(run_name, str)
+        or "inputs.mutation_base" not in run_name
+        or "Mutation Testing (baseline)" not in run_name
+    ):
+        raise ValueError("mutation workflow must distinguish baseline and replay runs in run-name")
     perms = parsed.get("permissions")
     select_perms = jobs["select"].get("permissions")
     if (
@@ -52,9 +58,9 @@ def check_mutation(workflow: str) -> None:
         or select_perms.get("actions") != "read"
         or select_perms.get("contents") != "read"
     ):
-        raise ValueError("mutation scheduling is missing read-only actions/contents permissions")
+        raise ValueError("mutation workflow is missing read-only actions/contents permissions")
     if "select-mutations.py" not in _YAML.job_run_text(jobs["select"]):
-        raise ValueError("mutation scheduling is missing select-mutations.py")
+        raise ValueError("mutation workflow is missing select-mutations.py")
     for name, flag in (("mutation", "run_linux"), ("mutation-windows", "run_windows")):
         if _YAML.job_condition(jobs[name]) != f"needs.select.outputs.{flag} == 'true'":
             raise ValueError(f"mutation selection condition changed for {name}")

@@ -361,9 +361,9 @@ selectively before pushing when ordinary assertions still leave a real gap:
 
 Mention your mutation choice briefly alongside your selected checks. Target
 only the relevant file or function on its native platform rather than the whole
-crate, and do not defer a known safety-test gap to the nightly run (for native
-Windows paths unavailable locally, report the gap or trigger a focused manual
-remote run).
+crate, and do not defer a known safety-test gap to a later on-demand run (for
+native Windows paths unavailable locally, report the gap or trigger a focused
+manual remote run).
 
 Follow [Mutation testing](mutation-testing.md) to keep the original source
 range, inspect survivors, and clean up generated mutation artifacts (a

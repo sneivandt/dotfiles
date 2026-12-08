@@ -156,9 +156,27 @@ class MutationSelectionTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(MUTATION["selection"]([path]), ([path], expected_windows))
 
-    def test_only_successful_schedules_advance_the_baseline(self):
-        head, base = "a" * 40, "b" * 40
-        api = Mock(return_value=[{"head_sha": base}])
+    def test_only_baseline_dispatches_and_legacy_schedules_advance_the_baseline(self):
+        head, replay, legacy_dispatch, base = (letter * 40 for letter in "abcd")
+        api = Mock(
+            return_value=[
+                {
+                    "head_sha": replay,
+                    "event": "workflow_dispatch",
+                    "display_title": "Mutation Testing (replay)",
+                },
+                {
+                    "head_sha": legacy_dispatch,
+                    "event": "workflow_dispatch",
+                    "display_title": "Mutation Testing",
+                },
+                {
+                    "head_sha": base,
+                    "event": "workflow_dispatch",
+                    "display_title": MUTATION["BASELINE_RUN_TITLE"],
+                },
+            ]
+        )
         with patch.dict(
             MUTATION["baseline"].__globals__,
             {
@@ -168,7 +186,17 @@ class MutationSelectionTests(unittest.TestCase):
         ):
             self.assertEqual(MUTATION["baseline"]("fixture/repository", head), base)
         self.assertEqual(api.call_count, 1)
-        self.assertIn("event=schedule&status=success", api.call_args.args[0])
+        self.assertIn("branch=main&status=success&per_page=100", api.call_args.args[0])
+
+        legacy_api = Mock(return_value=[{"head_sha": base, "event": "schedule"}])
+        with patch.dict(
+            MUTATION["baseline"].__globals__,
+            {
+                "api_pages": legacy_api,
+                "ancestor": lambda sha, tip: True,
+            },
+        ):
+            self.assertEqual(MUTATION["baseline"]("fixture/repository", head), base)
 
     def test_bootstrap_requires_all_legacy_shards_and_reachable_history(self):
         head, unchecked, passed, unrelated = (letter * 40 for letter in "abcd")
@@ -181,7 +209,7 @@ class MutationSelectionTests(unittest.TestCase):
         ]
         api = Mock(
             side_effect=[
-                [{"head_sha": unrelated}],
+                [{"head_sha": unrelated, "event": "schedule"}],
                 [{"head_sha": unchecked, "id": 1}, {"head_sha": passed, "id": 2}],
                 [],
                 jobs,

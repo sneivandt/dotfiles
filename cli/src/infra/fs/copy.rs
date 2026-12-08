@@ -480,10 +480,7 @@ pub(super) fn open_regular_source_nofollow(path: &Path) -> Result<std::fs::File>
     open_regular_source_inner(path, true)
 }
 
-fn open_regular_source_inner(
-    path: &Path,
-    #[cfg_attr(not(unix), allow(unused_variables))] nofollow: bool,
-) -> Result<std::fs::File> {
+fn open_regular_source_inner(path: &Path, nofollow: bool) -> Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -495,6 +492,8 @@ fn open_regular_source_inner(
         }
         options.custom_flags(flags.bits().cast_signed());
     }
+    #[cfg(not(unix))]
+    let _ = nofollow;
     let file = options
         .open(path)
         .with_context(|| format!("open source file {}", path.display()))?;

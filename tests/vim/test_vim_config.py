@@ -617,8 +617,8 @@ class VimConfigTests(unittest.TestCase):
                 base = [executable, "-u", "NONE", "-i", "NONE", "-n", "--noplugin"]
                 base += ["--headless"] if is_nvim else ["-N", "-es"]
                 result = subprocess.run(
-                    base
-                    + [
+                    [
+                        *base,
                         "-c",
                         "execute 'source ' . fnameescape($DOTFILES_VIM_CONFIG)",
                         "-c",

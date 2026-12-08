@@ -618,7 +618,16 @@ def _connect_hidden_bssid_ssid(network, ssid, password):
         invalidate_profiles()
         password = ""
         return {**_action_result(added), "needsPassword": False}
-    up_args = ["--wait", "45", "connection", "up", "uuid", profile_uuid, "ifname", network["device"]]
+    up_args = [
+        "--wait",
+        "45",
+        "connection",
+        "up",
+        "uuid",
+        profile_uuid,
+        "ifname",
+        network["device"],
+    ]
     if network.get("bssid"):
         up_args.extend(["ap", network["bssid"]])
     stdin = ""

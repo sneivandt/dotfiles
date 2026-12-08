@@ -764,7 +764,9 @@ class StocksCacheTests(unittest.TestCase):
             self.assertEqual(payload["version"], stocks.CACHE_VERSION)
             self.assertGreater(payload["updated"], 0)
             self.assertEqual(len(payload["quotes"]), len(stocks.DEFAULT_QUOTES))
-            for quote, (query, _, _, _) in zip(payload["quotes"], stocks.DEFAULT_QUOTES, strict=True):
+            for quote, (query, _, _, _) in zip(
+                payload["quotes"], stocks.DEFAULT_QUOTES, strict=True
+            ):
                 self.assertEqual(quote["query"], query)
                 self.assertGreater(quote["updated"], 0)
                 self.assertEqual(quote["price"], 110)

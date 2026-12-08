@@ -146,26 +146,46 @@ fi
 
 found_secrets=0
 
+diff_raw="$tmpdir/diff.raw"
 diff_file="$tmpdir/diff"
 content="$tmpdir/content"
 linenos="$tmpdir/linenos"
 filenames="$tmpdir/filenames"
 matches_file="$tmpdir/matches"
+: > "$diff_raw"
 : > "$content"
 : > "$linenos"
 : > "$filenames"
 
-# Scan one patch rather than splitting filenames into shell records.
+# Scan patches rather than splitting filenames into shell records.
 # Git quotes tabs/newlines in patch headers; keep those escaped names for
 # diagnostics only. No pathname is decoded or passed back to Git. Taking the
 # complete diff also preserves rename detection and exact target content.
+# Pass --text and replace NUL bytes with spaces (after git exits cleanly so
+# errexit is never masked by a pipeline) so binary blobs carrying secrets are
+# scanned instead of collapsed into "Binary files ... differ".
 if [ "$mode" = "range" ]; then
-  git diff --unified=0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv \
-    --src-prefix=a/ --dst-prefix=b/ "$range_base" "$range_head" -- > "$diff_file"
+  if git rev-parse --verify "${range_head}^{commit}" >/dev/null 2>&1; then
+    if git rev-parse --verify "${range_base}^{commit}" >/dev/null 2>&1; then
+      # Scan every commit in the range individually so a secret added in one
+      # commit and removed in a later commit in the same range is still caught.
+      git log --reverse --format= --diff-merges=first-parent -p --text \
+        --unified=0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv \
+        --src-prefix=a/ --dst-prefix=b/ "$range_base..$range_head" -- > "$diff_raw"
+    else
+      git log --reverse --format= --diff-merges=first-parent -p --text \
+        --unified=0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv \
+        --src-prefix=a/ --dst-prefix=b/ "$range_head" -- > "$diff_raw"
+    fi
+  else
+    git diff --text --unified=0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv \
+      --src-prefix=a/ --dst-prefix=b/ "$range_base" "$range_head" -- > "$diff_raw"
+  fi
 else
-  git diff --cached --unified=0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv \
-    --src-prefix=a/ --dst-prefix=b/ "$against" -- > "$diff_file"
+  git diff --cached --text --unified=0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv \
+    --src-prefix=a/ --dst-prefix=b/ "$against" -- > "$diff_raw"
 fi
+LC_ALL=C tr '\000' ' ' < "$diff_raw" > "$diff_file"
 
 # Keep content, source line numbers and display filenames in aligned files.
 # Anchored detection rules bind to the added content itself, not metadata.

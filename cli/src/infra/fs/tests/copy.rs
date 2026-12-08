@@ -346,3 +346,56 @@ fn copy_regular_contents_preserves_sparse_holes_and_data_extents() {
         "inherited default ACL must be removed when source has none"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn open_regular_source_nofollow_rejects_symlinks() {
+    let root = tempfile::tempdir().unwrap();
+    let target = root.path().join("target.txt");
+    let link = root.path().join("link.txt");
+    std::fs::write(&target, "secret").unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+
+    assert!(
+        open_regular_source(&link).is_ok(),
+        "open_regular_source must continue following symlinks to regular files"
+    );
+    assert!(
+        open_regular_source_nofollow(&link).is_err(),
+        "open_regular_source_nofollow must not follow symlinks"
+    );
+}
+
+#[test]
+fn copy_dir_recursive_rejects_hard_linked_destinations_without_truncating() {
+    let root = tempfile::tempdir().unwrap();
+    let src = root.path().join("src");
+    let dst = root.path().join("dst");
+    std::fs::create_dir(&src).unwrap();
+    std::fs::create_dir(&dst).unwrap();
+    let src_file = src.join("entry.txt");
+    let dst_file = dst.join("entry.txt");
+    let outside = root.path().join("outside.txt");
+    std::fs::write(&src_file, "new-data").unwrap();
+    std::fs::write(&outside, "preserved-outside").unwrap();
+    std::fs::hard_link(&outside, &dst_file).unwrap();
+
+    let err = copy_dir_recursive(&src, &dst, false)
+        .expect_err("copy must refuse multiply-linked destinations");
+    assert!(format!("{err:#}").contains("hard-linked"), "{err:#}");
+    assert_eq!(
+        std::fs::read_to_string(&outside).unwrap(),
+        "preserved-outside"
+    );
+
+    // Also refuse when the destination is a hard link to the source itself.
+    std::fs::remove_file(&dst_file).unwrap();
+    std::fs::hard_link(&src_file, &dst_file).unwrap();
+    let alias_err = copy_dir_recursive(&src, &dst, false)
+        .expect_err("copy must refuse destinations hard-linked to the source");
+    assert!(
+        format!("{alias_err:#}").contains("hard-linked"),
+        "{alias_err:#}"
+    );
+    assert_eq!(std::fs::read_to_string(&src_file).unwrap(), "new-data");
+}

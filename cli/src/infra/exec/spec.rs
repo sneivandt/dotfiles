@@ -115,6 +115,16 @@ enum CommandKind {
     WindowsCmd(String),
 }
 
+const INTERNAL_HANDOFF_ENV_VARS: &[&str] = &[
+    "DOTFILES_REEXEC_GUARD",
+    "DOTFILES_SELF_UPDATE_REEXEC_GUARD",
+    "DOTFILES_INVOCATION_START_US",
+    "DOTFILES_STARTUP_TRANSITION",
+    "DOTFILES_SELF_UPDATE_HEADER_EMITTED",
+    "DOTFILES_SELF_UPDATE_PROFILE",
+    "DOTFILES_SELF_UPDATE_PROFILE_PROMPTED",
+];
+
 impl CommandSpec {
     /// Create a checked command request for `program`.
     #[must_use]
@@ -325,6 +335,9 @@ impl CommandSpec {
         };
         if let Some(dir) = self.current_dir {
             command.current_dir(dir);
+        }
+        for key in INTERNAL_HANDOFF_ENV_VARS {
+            command.env_remove(key);
         }
         for key in self.removed_env {
             command.env_remove(key);

@@ -159,20 +159,6 @@ impl<'a> SectionLoader<'a> {
         }
     }
 
-    /// Load active declarations with overlay precedence for matching targets.
-    fn collect_filtered<T: merge::OverlayEntry>(
-        &self,
-        file: &str,
-        decode: impl Fn(&ConfigDocument<'_>) -> Result<Vec<(String, Vec<T>)>>,
-    ) -> Result<Vec<T>> {
-        let (main, overlay) = self.collect(
-            file,
-            |document| Ok(filter_by_categories(decode(document)?, self.active)),
-            |_, _| {},
-        )?;
-        self.merge(file, main, overlay)
-    }
-
     fn merge<T: merge::OverlayEntry>(
         &self,
         file: &str,
@@ -245,18 +231,20 @@ impl<'a> SectionLoader<'a> {
         Ok((main, overlay))
     }
 
-    /// Collect a category-filtered section from the overlay only; the main
-    /// `conf/` directory does not provide this section.
-    fn collect_overlay_only<T>(
+    /// Load active and unfiltered overlay-only declarations from one decode.
+    fn collect_overlay_only_views<T: Clone>(
         &self,
         file: &str,
         decode: impl Fn(&ConfigDocument<'_>) -> Result<Vec<(String, Vec<T>)>>,
-    ) -> Result<Vec<T>> {
+    ) -> Result<(Vec<T>, Vec<T>)> {
         self.overlay.as_ref().map_or_else(
-            || Ok(Vec::new()),
+            || Ok((Vec::new(), Vec::new())),
             |overlay| {
                 overlay.load(file, |document| {
-                    Ok(filter_by_categories(decode(document)?, self.active))
+                    let sections = decode(document)?;
+                    let active = filter_by_categories(sections.clone(), self.active);
+                    let all = sections.into_iter().flat_map(|(_, items)| items).collect();
+                    Ok((active, all))
                 })
             },
         )
@@ -314,6 +302,14 @@ macro_rules! define_config {
             /// Registry declarations retained per source (main, overlay) for
             /// diagnostics on non-Windows hosts without failing active loads.
             validation_registry: (Vec<registry::RegistryEntry>, Vec<registry::RegistryEntry>),
+            /// Main and overlay declarations retained before category filtering
+            /// and overlay overrides so semantic diagnostics cover every section.
+            validation_packages: Vec<packages::Package>,
+            validation_units: Vec<systemd_units::SystemdUnit>,
+            validation_vscode_extensions: Vec<String>,
+            validation_git_settings: Vec<git_config::GitSetting>,
+            validation_agent_settings: Vec<agent_settings::AgentSetting>,
+            validation_scripts: Vec<scripts::ScriptEntry>,
             $(#[doc = $doc] pub $field: $ty,)+
         }
 
@@ -329,12 +325,20 @@ macro_rules! define_config {
                     validation_system_files: Vec::new(),
                     validation_chmod: Vec::new(),
                     validation_registry: (Vec::new(), Vec::new()),
+                    validation_packages: Vec::new(),
+                    validation_units: Vec::new(),
+                    validation_vscode_extensions: Vec::new(),
+                    validation_git_settings: Vec::new(),
+                    validation_agent_settings: Vec::new(),
+                    validation_scripts: Vec::new(),
                     $($field: Vec::new(),)+
                 }
             }
         }
     };
 }
+
+type RegistryValidation = (Vec<registry::RegistryEntry>, Vec<registry::RegistryEntry>);
 
 config_section_inventory!(define_config);
 
@@ -371,48 +375,68 @@ impl Config {
         let (symlinks, validation_symlinks) = sections.symlinks()?;
         let (chmod, validation_chmod) =
             sections.collect_views(chmod::CHMOD_TOML, chmod::decode, |_, _| {})?;
-        let (main_registry, overlay_registry) =
-            sections.collect(registry::REGISTRY_TOML, registry::decode, |_, _| {})?;
-        let (registry, validation_registry) = if platform.has_registry() {
-            (
-                sections.merge(registry::REGISTRY_TOML, main_registry, overlay_registry)?,
-                (Vec::new(), Vec::new()),
-            )
+        let (registry, validation_registry) = Self::load_registry(&sections, platform)?;
+        let (packages, validation_packages) =
+            sections.collect_views(packages::PACKAGES_TOML, packages::decode, |_, _| {})?;
+        let (units, validation_units) = sections.collect_views(
+            systemd_units::SYSTEMD_UNITS_TOML,
+            systemd_units::decode,
+            |_, _| {},
+        )?;
+        let units = if platform.supports_systemd() {
+            units
         } else {
-            (Vec::new(), (main_registry, overlay_registry))
+            Vec::new()
         };
-        let units =
-            sections.collect_filtered(systemd_units::SYSTEMD_UNITS_TOML, systemd_units::decode)?;
         let (system_files, validation_system_files) = sections.collect_views(
             system_files::SYSTEM_FILES_TOML,
             system_files::decode,
             system_files::set_origin,
         )?;
+        let (vscode_extensions, validation_vscode_extensions) = sections.collect_views(
+            vscode_extensions::VSCODE_EXTENSIONS_TOML,
+            vscode_extensions::decode,
+            |_, _| {},
+        )?;
+        let (git_settings, validation_git_settings) =
+            sections.collect_views(git_config::GIT_CONFIG_TOML, git_config::decode, |_, _| {})?;
+        let (agent_settings, validation_agent_settings) = sections.collect_views(
+            agent_settings::AGENT_SETTINGS_TOML,
+            agent_settings::decode,
+            |_, _| {},
+        )?;
+        let (scripts, validation_scripts) =
+            sections.collect_overlay_only_views(scripts::SCRIPTS_TOML, scripts::decode)?;
         macro_rules! load_section {
-            ($field:ident, [$file:path], [$decode:path]) => {
-                sections.collect_filtered($file, $decode)?
+            (packages) => {
+                packages
             };
-            (symlinks, [$file:path], []) => {
+            (symlinks) => {
                 symlinks
             };
-            (chmod, [$file:path], []) => {
+            (chmod) => {
                 chmod
             };
-            (system_files, [$file:path], []) => {
+            (system_files) => {
                 system_files
             };
-            (registry, [$file:path], []) => {
+            (registry) => {
                 registry
             };
-            (units, [$file:path], []) => {
-                if platform.supports_systemd() {
-                    units
-                } else {
-                    Vec::new()
-                }
+            (units) => {
+                units
             };
-            (scripts, [], []) => {
-                sections.collect_overlay_only(scripts::SCRIPTS_TOML, scripts::decode)?
+            (vscode_extensions) => {
+                vscode_extensions
+            };
+            (git_settings) => {
+                git_settings
+            };
+            (agent_settings) => {
+                agent_settings
+            };
+            (scripts) => {
+                scripts
             };
         }
         macro_rules! load_config {
@@ -426,21 +450,44 @@ impl Config {
                     validation_system_files,
                     validation_chmod,
                     validation_registry,
-                    $($field: load_section!($field, [$($file)?], [$($decode)?]),)+
+                    validation_packages,
+                    validation_units,
+                    validation_vscode_extensions,
+                    validation_git_settings,
+                    validation_agent_settings,
+                    validation_scripts,
+                    $($field: load_section!($field),)+
                 }
             };
         }
         let config = config_section_inventory!(load_config);
+        config.validate_loaded()?;
+        Ok(config)
+    }
 
+    fn load_registry(
+        sections: &SectionLoader<'_>,
+        platform: Platform,
+    ) -> Result<(Vec<registry::RegistryEntry>, RegistryValidation)> {
+        let (main_registry, overlay_registry) =
+            sections.collect(registry::REGISTRY_TOML, registry::decode, |_, _| {})?;
+        if platform.has_registry() {
+            Ok((
+                sections.merge(registry::REGISTRY_TOML, main_registry, overlay_registry)?,
+                (Vec::new(), Vec::new()),
+            ))
+        } else {
+            Ok((Vec::new(), (main_registry, overlay_registry)))
+        }
+    }
+
+    fn validate_loaded(&self) -> Result<()> {
         // Exact-target conflicts are rejected per source; ancestor/descendant
         // overlaps can still arise when otherwise valid sources are combined.
-        symlinks::validate_unique_targets(&config.symlinks)
-            .context("validating symlink targets")?;
-        system_files::validate_target_overlaps(&config.system_files)
+        symlinks::validate_unique_targets(&self.symlinks).context("validating symlink targets")?;
+        system_files::validate_target_overlaps(&self.system_files)
             .context("validating system file targets")?;
-        error::reject_conflicts(agent_settings::validate_conflicts(&config.agent_settings))?;
-
-        Ok(config)
+        error::reject_conflicts(agent_settings::validate_conflicts(&self.agent_settings))
     }
 
     /// Validate the configuration and return any diagnostics.
@@ -453,17 +500,45 @@ impl Config {
     pub fn validate(&self, platform: Platform) -> Vec<Diagnostic> {
         let mut diagnostics = symlinks::validate(&self.symlinks, &self.root);
         diagnostics.extend(apm::validate(&self.root, self.overlay.as_deref()));
-        diagnostics.extend(packages::validate(&self.packages, platform));
+        diagnostics.extend(packages::validate_platform(&self.packages, platform));
+        diagnostics.extend(packages::validate_entries(validation_or_active(
+            &self.validation_packages,
+            &self.packages,
+        )));
         diagnostics.extend(registry::validate(&self.registry));
         diagnostics.extend(registry::validate(&self.validation_registry.0));
         diagnostics.extend(registry::validate(&self.validation_registry.1));
-        diagnostics.extend(chmod::validate(&self.chmod, platform));
-        diagnostics.extend(systemd_units::validate(&self.units, platform));
+        diagnostics.extend(chmod::validate_platform(&self.chmod, platform));
+        diagnostics.extend(chmod::validate_entries(validation_or_active(
+            &self.validation_chmod,
+            &self.chmod,
+        )));
+        diagnostics.extend(systemd_units::validate_platform(&self.units, platform));
+        diagnostics.extend(systemd_units::validate_entries(validation_or_active(
+            &self.validation_units,
+            &self.units,
+        )));
+        diagnostics.extend(systemd_units::validate_conflicts(&self.units));
         diagnostics.extend(system_files::validate(&self.validation_system_files));
-        diagnostics.extend(vscode_extensions::validate(&self.vscode_extensions));
-        diagnostics.extend(git_config::validate(&self.git_settings));
-        diagnostics.extend(agent_settings::validate(&self.agent_settings));
-        diagnostics.extend(scripts::validate(&self.scripts));
+        diagnostics.extend(vscode_extensions::validate(validation_or_active(
+            &self.validation_vscode_extensions,
+            &self.vscode_extensions,
+        )));
+        diagnostics.extend(git_config::validate_entries(validation_or_active(
+            &self.validation_git_settings,
+            &self.git_settings,
+        )));
+        diagnostics.extend(git_config::validate_conflicts(&self.git_settings));
+        diagnostics.extend(agent_settings::validate_entries(validation_or_active(
+            &self.validation_agent_settings,
+            &self.agent_settings,
+        )));
+        diagnostics.extend(agent_settings::validate_conflicts(&self.agent_settings));
+        diagnostics.extend(scripts::validate_entries(validation_or_active(
+            &self.validation_scripts,
+            &self.scripts,
+        )));
+        diagnostics.extend(scripts::validate_duplicates(&self.scripts));
         diagnostics
     }
 
@@ -477,6 +552,14 @@ impl Config {
         }
 
         config_section_inventory!(collect_section_counts)
+    }
+}
+
+const fn validation_or_active<'a, T>(validation: &'a [T], active: &'a [T]) -> &'a [T] {
+    if validation.is_empty() {
+        active
+    } else {
+        validation
     }
 }
 

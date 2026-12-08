@@ -160,8 +160,12 @@ class StocksCacheTests(unittest.TestCase):
         self.cached = {
             "version": stocks.CACHE_VERSION,
             "quotes": [
-                {**stocks.parse_quote(PAYLOAD, symbol, name, prefix, 5000), "updated": 1}
-                for _, symbol, name, prefix in stocks.QUOTES
+                {
+                    **stocks.parse_quote(PAYLOAD, symbol, name, prefix, 5000),
+                    "query": query,
+                    "updated": 1,
+                }
+                for query, symbol, name, prefix in stocks.QUOTES
             ],
             "updated": 1,
         }
@@ -281,6 +285,19 @@ class StocksCacheTests(unittest.TestCase):
         self.assertEqual([q["symbol"] for q in result["quotes"]], [s[1] for s in subset])
         self.assertEqual(json.loads(self.path.read_text()), result)
         self.assertIsNotNone(stocks.fresh_cache(self.path, time.time(), configured=subset))
+
+    def test_changing_query_for_same_symbol_invalidates_cached_quote(self):
+        self.write_cache(stale=False)
+        remapped = (("ETH-USD", "BTC", "Ether", "$"),)
+        self.assertIsNone(stocks.fresh_cache(self.path, time.time(), configured=remapped))
+        self.assertEqual(stocks.filter_cache(self.cached, remapped), {"quotes": [], "updated": 0})
+        refreshed_fetch = unittest.mock.Mock(
+            side_effect=lambda q, s, n, p, now: stocks.parse_quote(PAYLOAD, s, n, p, now)
+        )
+        result = stocks.quotes(self.cache, refreshed_fetch, configured=remapped)
+        refreshed_fetch.assert_called_once()
+        self.assertEqual(refreshed_fetch.call_args.args[0], "ETH-USD")
+        self.assertEqual(result["quotes"][0]["query"], "ETH-USD")
 
     def test_fallback_cache_filters_and_orders_for_configured_symbols(self):
         self.write_cache(stale=True)
@@ -744,10 +761,11 @@ class StocksCacheTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             payload = json.loads(result.stdout)
-            self.assertEqual(payload["version"], 4)
+            self.assertEqual(payload["version"], stocks.CACHE_VERSION)
             self.assertGreater(payload["updated"], 0)
             self.assertEqual(len(payload["quotes"]), len(stocks.DEFAULT_QUOTES))
-            for quote in payload["quotes"]:
+            for quote, (query, _, _, _) in zip(payload["quotes"], stocks.DEFAULT_QUOTES, strict=True):
+                self.assertEqual(quote["query"], query)
                 self.assertGreater(quote["updated"], 0)
                 self.assertEqual(quote["price"], 110)
                 self.assertEqual(quote["name"], "Test Instrument")

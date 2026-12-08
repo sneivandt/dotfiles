@@ -587,6 +587,53 @@ class VimConfigTests(unittest.TestCase):
     def test_neovim_grep_configuration(self):
         self.check_grep_configuration("nvim")
 
+    def test_go_fmt_command_falls_back_to_gofmt_without_goimports(self):
+        executable = shutil.which("nvim") or shutil.which("vim")
+        if executable is None:
+            self.skipTest("neither nvim nor vim is available")
+        is_nvim = Path(executable).name == "nvim"
+        for with_goimports in (True, False):
+            with (
+                self.subTest(with_goimports=with_goimports),
+                tempfile.TemporaryDirectory(prefix=".vim-gofmt-test-", dir=Path.cwd()) as directory,
+            ):
+                root = Path(directory)
+                fake_bin = root / "bin"
+                fake_bin.mkdir()
+                if with_goimports:
+                    goimports = fake_bin / "goimports"
+                    goimports.write_text("#!/bin/sh\nexit 0\n")
+                    goimports.chmod(0o755)
+                home = root / "home"
+                home.mkdir()
+                env = {
+                    "PATH": str(fake_bin),
+                    "LC_ALL": "C.UTF-8",
+                    "HOME": str(home),
+                    "TMPDIR": str(root),
+                    "DOTFILES_VIM_CONFIG": str(CONFIG / "vimrc"),
+                }
+                expected = "goimports" if with_goimports else "gofmt"
+                base = [executable, "-u", "NONE", "-i", "NONE", "-n", "--noplugin"]
+                base += ["--headless"] if is_nvim else ["-N", "-es"]
+                result = subprocess.run(
+                    base
+                    + [
+                        "-c",
+                        "execute 'source ' . fnameescape($DOTFILES_VIM_CONFIG)",
+                        "-c",
+                        f"if g:go_fmt_command !=# '{expected}' | cquit | endif",
+                        "-c",
+                        "qa!",
+                    ],
+                    cwd=root,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_vim_and_neovim_keymap_modes_and_parity(self):
         for editor in ("vim", "nvim"):
             executable = shutil.which(editor)

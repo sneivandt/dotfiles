@@ -49,6 +49,9 @@ def run_suite(
     result = unittest.TextTestRunner(verbosity=verbosity).run(suite)
     if not result.wasSuccessful():
         return 1
+    if is_strict(strict) and result.testsRun == 0:
+        print("\nERROR: No tests ran in strict mode.", file=sys.stderr)
+        return 1
     if is_strict(strict) and result.skipped:
         print(
             f"\nERROR: {len(result.skipped)} test(s) skipped in strict mode:",

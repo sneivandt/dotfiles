@@ -382,3 +382,51 @@ fn pam_merge_rejects_unfinished_continuation_at_eof() {
         "{fragment_error}"
     );
 }
+
+#[test]
+fn pam_fragment_validates_extended_control_syntax() {
+    for invalid in [
+        "auth [] keyring.so\n",
+        "auth [   ] keyring.so\n",
+        "auth [not_a_pair] keyring.so\n",
+        "auth [bogus_return=ok] keyring.so\n",
+        "auth [success=bogus_action] keyring.so\n",
+        "auth [success=-1] keyring.so\n",
+        "auth [success=] keyring.so\n",
+    ] {
+        assert!(
+            validate_fragment(MergeStrategy::Pam, invalid).is_err(),
+            "expected extended PAM control validation error for {invalid:?}"
+        );
+    }
+
+    for valid in [
+        "auth [success=ok default=ignore] keyring.so\n",
+        "auth [success=1 default=die] keyring.so\n",
+        "auth [AUTH_ERR=reset default=bad] keyring.so\n",
+    ] {
+        validate_fragment(MergeStrategy::Pam, valid).expect(valid);
+    }
+}
+
+#[test]
+fn pam_merge_refuses_to_append_after_sufficient_or_done_short_circuit() {
+    let fragment = "auth optional keyring.so\n";
+    for installed in [
+        "auth sufficient pam_unix.so\n",
+        "auth [success=done default=ignore] pam_unix.so\n",
+    ] {
+        let error = merge_pam(installed, fragment).unwrap_err().to_string();
+        assert!(
+            error.contains("short-circuit"),
+            "expected short-circuit refusal for {installed:?}, got {error}"
+        );
+    }
+
+    // Replacing an existing rule in a stack with sufficient/done remains allowed.
+    let existing = "auth sufficient pam_unix.so\nauth optional keyring.so old\n";
+    assert_eq!(
+        merge_pam(existing, fragment).unwrap(),
+        "auth sufficient pam_unix.so\nauth optional keyring.so\n"
+    );
+}

@@ -601,6 +601,29 @@ function Test-NativeExitCode {
         }
         if ((Get-Location).Path -ne $originalLocation.Path) { throw 'Failed native Cargo changed the caller location' }
         if (-not $PSNativeCommandUseErrorActionPreference) { throw 'Failed build changed the caller native error preference' }
+
+        # Verify extended-length local and UNC root normalization in dotfiles.ps1.
+        $rootAssignAst = $wrapperAst.Find(
+            { param($node)
+                $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                $node.Left.Extent.Text -eq '$DotfilesRoot'
+            },
+            $true
+        )
+        if (-not $rootAssignAst) { throw '$DotfilesRoot assignment missing from dotfiles.ps1' }
+        $rootExpr = $rootAssignAst.Right.Extent.Text -replace '\$PSScriptRoot', '$InputRoot'
+        $normalizeRoot = [scriptblock]::Create("param([string]`$InputRoot) $rootExpr")
+        foreach ($case in @(
+            @{ Input = '\\?\UNC\server\share\dotfiles'; Expected = '\\server\share\dotfiles' }
+            @{ Input = '\\?\C:\Users\alice\dotfiles'; Expected = 'C:\Users\alice\dotfiles' }
+            @{ Input = 'C:\Users\alice\dotfiles'; Expected = 'C:\Users\alice\dotfiles' }
+        )) {
+            $actual = & $normalizeRoot $case.Input
+            if ($actual -cne $case.Expected) {
+                throw "Root normalization('$($case.Input)') returned '$actual', expected '$($case.Expected)'"
+            }
+        }
+
         Write-TestPass 'Native child arguments and exit codes are preserved independently of caller preferences'
         return $true
     } catch {

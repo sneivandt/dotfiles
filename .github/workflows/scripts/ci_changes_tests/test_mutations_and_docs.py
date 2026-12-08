@@ -444,7 +444,8 @@ class DocLinksTests(unittest.TestCase):
                 "[Broken with single-quoted title](single.md 'title')\n"
                 "[Broken with parenthesized title](parenthesized.md (title))\n"
                 '[Broken angle destination](<missing with spaces.md> "title")\n'
-                '[Broken with multiline title](multiline.md\n "one \\"quote\\"\n two"\n)\n',
+                '[Broken with multiline title](multiline.md\n "one \\"quote\\"\n two"\n)\n'
+                "[Broken with nested parens](missing(two(level)).md)\n",
                 encoding="utf-8",
             )
             self.assertEqual(
@@ -456,6 +457,7 @@ class DocLinksTests(unittest.TestCase):
                     "guide.md: broken link -> parenthesized.md",
                     "guide.md: broken link -> missing with spaces.md",
                     "guide.md: broken link -> multiline.md",
+                    "guide.md: broken link -> missing(two(level)).md",
                 ],
             )
 

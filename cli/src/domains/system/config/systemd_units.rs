@@ -130,19 +130,39 @@ pub(crate) fn validate_conflicts(units: &[SystemdUnit]) -> Vec<Diagnostic> {
 
 /// Validate systemd unit entries and return any warnings.
 #[must_use]
+#[cfg(test)]
 pub(crate) fn validate(
     units: &[SystemdUnit],
     platform: crate::infra::platform::Platform,
 ) -> Vec<Diagnostic> {
-    use crate::infra::config::validation::{Validator, check, check_error};
+    let mut diagnostics = validate_platform(units, platform);
+    diagnostics.extend(validate_entries(units));
+    diagnostics.extend(validate_conflicts(units));
+    diagnostics
+}
 
-    let mut diagnostics = Validator::new(SYSTEMD_UNITS_TOML)
+/// Validate platform compatibility for active systemd unit entries.
+#[must_use]
+pub(crate) fn validate_platform(
+    units: &[SystemdUnit],
+    platform: crate::infra::platform::Platform,
+) -> Vec<Diagnostic> {
+    crate::infra::config::validation::Validator::new(SYSTEMD_UNITS_TOML)
         .warn_if(
             !units.is_empty() && !platform.supports_systemd(),
             SYSTEMD_PLATFORM_UNSUPPORTED,
             "systemd units",
             "systemd units defined but platform does not support systemd",
         )
+        .finish()
+}
+
+/// Validate per-entry systemd unit declarations independent of platform activation.
+#[must_use]
+pub(crate) fn validate_entries(units: &[SystemdUnit]) -> Vec<Diagnostic> {
+    use crate::infra::config::validation::{Validator, check, check_error};
+
+    Validator::new(SYSTEMD_UNITS_TOML)
         .check_each(units, |u| &u.name, |u| {
             // Note: systemd unit extensions are case-sensitive on Linux
             let has_valid_ext = VALID_UNIT_EXTENSIONS
@@ -169,9 +189,7 @@ pub(crate) fn validate(
                 ),
             ]
         })
-        .finish();
-    diagnostics.extend(validate_conflicts(units));
-    diagnostics
+        .finish()
 }
 
 /// TOML filename that backs this config section.

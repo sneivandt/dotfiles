@@ -40,7 +40,19 @@ config_section! {
 
 /// Validate package entries and return any warnings.
 #[must_use]
+#[cfg(test)]
 pub(crate) fn validate(
+    packages: &[Package],
+    platform: crate::infra::platform::Platform,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = validate_platform(packages, platform);
+    diagnostics.extend(validate_entries(packages));
+    diagnostics
+}
+
+/// Validate platform compatibility for active package entries.
+#[must_use]
+pub(crate) fn validate_platform(
     packages: &[Package],
     platform: crate::infra::platform::Platform,
 ) -> Vec<Diagnostic> {
@@ -51,18 +63,31 @@ pub(crate) fn validate(
             packages,
             |pkg| &pkg.name,
             |pkg| {
-                [
-                    check(
-                        pkg.is_aur && !platform.is_arch_linux(),
-                        PACKAGE_AUR_NOT_ARCH,
-                        "AUR package specified but platform is not Arch Linux",
-                    ),
-                    check(
-                        pkg.name.trim().is_empty(),
-                        PACKAGE_EMPTY_NAME,
-                        "package name is empty",
-                    ),
-                ]
+                [check(
+                    pkg.is_aur && !platform.is_arch_linux(),
+                    PACKAGE_AUR_NOT_ARCH,
+                    "AUR package specified but platform is not Arch Linux",
+                )]
+            },
+        )
+        .finish()
+}
+
+/// Validate per-entry package declarations independent of platform activation.
+#[must_use]
+pub(crate) fn validate_entries(packages: &[Package]) -> Vec<Diagnostic> {
+    use crate::infra::config::validation::{Validator, check};
+
+    Validator::new(PACKAGES_TOML)
+        .check_each(
+            packages,
+            |pkg| &pkg.name,
+            |pkg| {
+                [check(
+                    pkg.name.trim().is_empty(),
+                    PACKAGE_EMPTY_NAME,
+                    "package name is empty",
+                )]
             },
         )
         .finish()

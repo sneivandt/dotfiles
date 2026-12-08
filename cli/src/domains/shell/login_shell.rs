@@ -2,10 +2,10 @@
 
 use anyhow::Result;
 
-use crate::domains::shell::resources::shell::{DefaultShellResource, SYSTEM_ZSH};
+use crate::domains::shell::resources::shell::{DefaultShellResource, FALLBACK_ZSH, SYSTEM_ZSH};
 use crate::engine::{
-    Context, ProcessOpts, Requirement, Task, TaskResult, process_requirement, run_resource_task,
-    task_metadata,
+    Context, ProcessOpts, Requirement, RequirementState, Task, TaskResult, process_requirement,
+    run_resource_task, task_metadata,
 };
 
 /// Configure the default shell to zsh.
@@ -37,11 +37,15 @@ impl Task for ConfigureShell {
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
         process_requirement(
             ctx,
-            &Requirement::command(
-                "login-shell",
-                SYSTEM_ZSH,
-                "system zsh not found at /usr/bin/zsh",
-            ),
+            &Requirement::new("login-shell", |req_ctx, _| {
+                if req_ctx.executor().which(SYSTEM_ZSH) || req_ctx.executor().which(FALLBACK_ZSH) {
+                    Ok(RequirementState::Satisfied(()))
+                } else {
+                    Ok(RequirementState::unsatisfied(
+                        "system zsh not found at /usr/bin/zsh or /bin/zsh",
+                    ))
+                }
+            }),
             |()| {
                 run_resource_task(
                     ctx,
@@ -83,7 +87,51 @@ mod tests {
         assert!(ConfigureShell.should_run(&ctx));
         assert!(matches!(
             ConfigureShell.run(&ctx).unwrap(),
-            TaskResult::Skipped { reason, .. } if reason == "system zsh not found at /usr/bin/zsh"
+            TaskResult::Skipped { reason, .. } if reason == "system zsh not found at /usr/bin/zsh or /bin/zsh"
+        ));
+    }
+
+    #[test]
+    fn run_accepts_fallback_bin_zsh_when_usr_bin_zsh_is_missing() {
+        use crate::infra::env::MapEnv;
+        use crate::infra::exec::{ExecResult, MockExecutor};
+        use crate::infra::platform::Platform;
+        use std::sync::Arc;
+
+        let mut executor = MockExecutor::new();
+        executor
+            .expect_which()
+            .withf(|program| program == SYSTEM_ZSH)
+            .return_const(false);
+        executor
+            .expect_which()
+            .withf(|program| program == FALLBACK_ZSH)
+            .return_const(true);
+        executor
+            .expect_execute()
+            .once()
+            .withf(|spec| {
+                spec.program() == "getent"
+                    && spec.arguments() == ["passwd", "test-user"]
+                    && !spec.is_checked()
+            })
+            .returning(|_| {
+                Ok(ExecResult::success(
+                    "test-user:x:1000:1000::/home/test-user:/bin/zsh",
+                ))
+            });
+
+        let ctx = crate::test_helpers::make_context(
+            PathBuf::from("/tmp"),
+            None,
+            Platform::new(Os::Linux, false),
+            Arc::new(executor),
+        )
+        .with_env(MapEnv::new().with("USER", "test-user").into_handle());
+
+        assert!(matches!(
+            ConfigureShell.run(&ctx).unwrap(),
+            TaskResult::Batch(stats) if stats.already_ok_count() == 1
         ));
     }
 

@@ -63,6 +63,9 @@ Scope {
                 return;
             }
             if (payload.quotes.length === 0) {
+                root.quotes = [];
+                root.missingSymbols = Array.isArray(payload.missing) ? payload.missing : [];
+                root.updated = payload.updated;
                 root.error = refreshError || "No quotes available. The market service may be offline.";
                 return;
             }

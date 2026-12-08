@@ -97,7 +97,7 @@ fn copy_tree(
                 "unsupported special file: {}",
                 src_path.display()
             );
-            let mut source = open_regular_source(&src_path)?;
+            let mut source = open_regular_source_nofollow(&src_path)?;
             let identity = super::mutation::shared_file_identity(&source)?;
             if let Some(previous) = identity.and_then(|identity| hard_links.get(&identity)) {
                 std::fs::hard_link(previous, &dst_path).with_context(|| {
@@ -109,14 +109,7 @@ fn copy_tree(
                 })?;
                 continue;
             }
-            #[cfg(windows)]
-            let destination = super::place::copy_destination_options()
-                .create(true)
-                .open(&dst_path);
-            #[cfg(not(windows))]
-            let destination = std::fs::File::create(&dst_path);
-            let mut destination =
-                destination.with_context(|| format!("create {}", dst_path.display()))?;
+            let mut destination = open_regular_destination(&dst_path)?;
             copy_regular_contents(&mut source, &mut destination).with_context(|| {
                 format!("copying {} to {}", src_path.display(), dst_path.display())
             })?;
@@ -129,8 +122,8 @@ fn copy_tree(
     }
     #[cfg(unix)]
     {
-        let source = std::fs::File::open(src)?;
-        let destination = std::fs::File::open(dst)?;
+        let source = open_directory_nofollow(src)?;
+        let destination = open_directory_nofollow(dst)?;
         preserve_copy_metadata(&source, &destination)
             .with_context(|| format!("preserving metadata for {}", src.display()))?;
     }
@@ -477,14 +470,30 @@ fn is_windows_reparse_link(path: &Path, metadata: &std::fs::Metadata) -> bool {
     )
 }
 
-/// Open a copy source without waiting on a FIFO that replaced a regular file.
+/// Open a regular file source without blocking on a FIFO, following symlinks.
 pub(crate) fn open_regular_source(path: &Path) -> Result<std::fs::File> {
+    open_regular_source_inner(path, false)
+}
+
+/// Open a regular file source without following symlinks or blocking on a FIFO.
+pub(super) fn open_regular_source_nofollow(path: &Path) -> Result<std::fs::File> {
+    open_regular_source_inner(path, true)
+}
+
+fn open_regular_source_inner(
+    path: &Path,
+    #[cfg_attr(not(unix), allow(unused_variables))] nofollow: bool,
+) -> Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        options.custom_flags(rustix::fs::OFlags::NONBLOCK.bits().cast_signed());
+        let mut flags = rustix::fs::OFlags::NONBLOCK;
+        if nofollow {
+            flags |= rustix::fs::OFlags::NOFOLLOW;
+        }
+        options.custom_flags(flags.bits().cast_signed());
     }
     let file = options
         .open(path)
@@ -495,6 +504,56 @@ pub(crate) fn open_regular_source(path: &Path) -> Result<std::fs::File> {
         path.display()
     );
     Ok(file)
+}
+
+fn open_regular_destination(path: &Path) -> Result<std::fs::File> {
+    #[cfg(windows)]
+    let file = super::place::copy_destination_options()
+        .create(true)
+        .open(path)
+        .with_context(|| format!("create {}", path.display()))?;
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .custom_flags(
+                (rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::NOFOLLOW)
+                    .bits()
+                    .cast_signed(),
+            )
+            .open(path)
+            .with_context(|| format!("create {}", path.display()))?
+    };
+    anyhow::ensure!(
+        file.metadata()?.is_file(),
+        "refusing to copy into non-regular destination {}",
+        path.display()
+    );
+    anyhow::ensure!(
+        super::mutation::shared_file_identity(&file)?.is_none(),
+        "refusing to copy through hard-linked destination {}",
+        path.display()
+    );
+    #[cfg(not(windows))]
+    file.set_len(0)
+        .with_context(|| format!("truncate {}", path.display()))?;
+    Ok(file)
+}
+
+#[cfg(unix)]
+fn open_directory_nofollow(path: &Path) -> Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(
+            (rustix::fs::OFlags::DIRECTORY | rustix::fs::OFlags::NOFOLLOW)
+                .bits()
+                .cast_signed(),
+        )
+        .open(path)
+        .with_context(|| format!("open directory {}", path.display()))
 }
 
 #[cfg(test)]

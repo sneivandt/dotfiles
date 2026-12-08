@@ -734,6 +734,91 @@ trust_level = "untrusted"
 }
 
 #[test]
+fn validate_checks_inactive_categories_and_overlay_overridden_entries() {
+    let (main, profile, platform) = setup_load(
+        linux(),
+        &[
+            (
+                "chmod.toml",
+                "[base]\npermissions = [{ mode = '999', path = 'ssh/config' }]\n\
+                 [desktop]\npermissions = [{ mode = '888', path = 'bin/desktop' }]\n",
+            ),
+            (
+                "packages.toml",
+                "[arch]\npackages = [{ name = 'yay', aur = true }]\n\
+                 [desktop]\npackages = ['   ']\n",
+            ),
+            (
+                "systemd-units.toml",
+                "[desktop]\nunits = [{ name = 'bad unit', scope = 'system', graphical = true }]\n",
+            ),
+            (
+                "vscode-extensions.toml",
+                "[desktop]\nextensions = ['not-an-extension-id']\n",
+            ),
+            ("git-config.toml", "[windows]\nautocrlf = 'true'\n"),
+            ("agent-settings.toml", "[desktop.copilot]\nratio = nan\n"),
+        ],
+    );
+    let overlay = tempfile::tempdir().unwrap();
+    // Override the invalid base chmod entry with a valid one; validation must
+    // still report the invalid main declaration alongside inactive sections.
+    write_overlay_config(
+        &overlay,
+        "chmod.toml",
+        "[base]\npermissions = [{ mode = '600', path = 'ssh/config' }]\n",
+    );
+    write_overlay_config(
+        &overlay,
+        "scripts.toml",
+        "[desktop]\nscripts = [{ name = '', path = '../escape.sh' }]\n",
+    );
+
+    let config = Config::load(main.path(), &profile, platform, Some(overlay.path())).unwrap();
+    let diagnostics = config.validate(platform);
+    let codes: Vec<_> = diagnostics.iter().map(|d| d.code.to_string()).collect();
+
+    assert!(
+        diagnostics
+            .iter()
+            .filter(|d| d.code.to_string() == "chmod.invalid-mode")
+            .count()
+            == 2,
+        "expected invalid modes for both overridden base and inactive desktop chmod entries: {diagnostics:?}"
+    );
+    assert!(codes.iter().any(|c| c == "package.empty-name"), "{codes:?}");
+    assert!(
+        !codes.iter().any(|c| c == "package.aur-not-arch"),
+        "inactive [arch] AUR package must not emit a platform warning on generic Linux: {codes:?}"
+    );
+    assert!(
+        codes.iter().any(|c| c == "systemd.graphical-scope"),
+        "{codes:?}"
+    );
+    assert!(
+        codes.iter().any(|c| c == "systemd.invalid-name"),
+        "{codes:?}"
+    );
+    assert!(
+        codes.iter().any(|c| c == "vscode.invalid-id-format"),
+        "{codes:?}"
+    );
+    assert!(
+        codes.iter().any(|c| c == "git.key-missing-section"),
+        "{codes:?}"
+    );
+    assert!(
+        codes.iter().any(|c| c == "agent-settings.nonfinite-value"),
+        "{codes:?}"
+    );
+    assert!(codes.iter().any(|c| c == "scripts.empty-name"), "{codes:?}");
+    assert!(
+        codes.iter().any(|c| c == "scripts.invalid-path"),
+        "{codes:?}"
+    );
+}
+
+#[test]
 fn load_keeps_inactive_profile_sources_and_origins_for_validation() {
     let (dir, profile, platform) = setup_load(
         linux(),

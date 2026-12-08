@@ -29,7 +29,7 @@ DEFAULT_QUOTES = (
 )
 QUOTES = DEFAULT_QUOTES
 _TICKER_RE = re.compile(r"^[A-Za-z0-9.^=-]{1,20}$")
-CACHE_VERSION = 4
+CACHE_VERSION = 5
 CACHE_TTL = 300
 FETCH_WORKERS = 3
 FETCH_TIMEOUT = 4
@@ -186,7 +186,7 @@ def valid_quote(quote):
         isinstance(quote, dict)
         and all(
             isinstance(quote.get(key), str) and quote[key].strip()
-            for key in ("symbol", "name", "prefix")
+            for key in ("query", "symbol", "name", "prefix")
         )
         and all(
             number(quote.get(key))
@@ -212,8 +212,12 @@ def fresh_quote(quote, now):
 
 
 def filter_cache(cached, quote_specs):
-    by_symbol = {quote["symbol"]: quote for quote in cached["quotes"]}
-    filtered = [by_symbol[symbol] for _, symbol, _, _ in quote_specs if symbol in by_symbol]
+    by_spec = {(quote["query"], quote["symbol"]): quote for quote in cached["quotes"]}
+    filtered = [
+        by_spec[(query, symbol)]
+        for query, symbol, _, _ in quote_specs
+        if (query, symbol) in by_spec
+    ]
     updated = min((quote["updated"] for quote in filtered), default=0)
     return {"quotes": filtered, "updated": updated}
 
@@ -223,7 +227,8 @@ def fresh_cache(path, now, configured=None):
     cached = read_cache(path)
     try:
         if (
-            [quote["symbol"] for quote in cached["quotes"]] == [item[1] for item in quote_specs]
+            [(quote["query"], quote["symbol"]) for quote in cached["quotes"]]
+            == [(item[0], item[1]) for item in quote_specs]
             and all(fresh_quote(quote, now) for quote in cached["quotes"])
             and 0 <= now - path.stat().st_mtime < CACHE_TTL
         ):
@@ -282,15 +287,17 @@ def quotes(cache_dir, fetch=None, force=False, configured=None):
             if cached is not None:
                 return cached
         now = int(time.time())
-        previous = {quote["symbol"]: quote for quote in read_cache(path)["quotes"]}
+        previous = {
+            (quote["query"], quote["symbol"]): quote for quote in read_cache(path)["quotes"]
+        }
 
         def refresh(item):
             query, symbol, name, prefix = item
-            cached_quote = previous.get(symbol)
+            cached_quote = previous.get((query, symbol))
             if not force and cached_quote is not None and fresh_quote(cached_quote, now):
                 return cached_quote, False, None
             try:
-                quote = {**fetch(query, symbol, name, prefix, now), "updated": now}
+                quote = {**fetch(query, symbol, name, prefix, now), "query": query, "updated": now}
                 if valid_quote(quote):
                     return quote, True, None
                 reason = "invalid quote payload"

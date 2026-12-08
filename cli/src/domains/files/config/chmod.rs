@@ -197,20 +197,39 @@ fn load_all(path: &Path) -> anyhow::Result<Vec<ChmodEntry>> {
 
 /// Validate chmod entries and return any warnings.
 #[must_use]
+#[cfg(test)]
 pub(crate) fn validate(
     entries: &[ChmodEntry],
     platform: crate::infra::platform::Platform,
 ) -> Vec<Diagnostic> {
-    use crate::infra::config::Severity;
-    use crate::infra::config::validation::{Validator, check_error};
+    let mut diagnostics = validate_platform(entries, platform);
+    diagnostics.extend(validate_entries(entries));
+    diagnostics
+}
 
-    Validator::new(CHMOD_TOML)
+/// Validate platform compatibility for active chmod entries.
+#[must_use]
+pub(crate) fn validate_platform(
+    entries: &[ChmodEntry],
+    platform: crate::infra::platform::Platform,
+) -> Vec<Diagnostic> {
+    crate::infra::config::validation::Validator::new(CHMOD_TOML)
         .warn_if(
             !entries.is_empty() && !platform.supports_chmod(),
             CHMOD_PLATFORM_UNSUPPORTED,
             "chmod entries",
             "chmod entries defined but platform does not support chmod",
         )
+        .finish()
+}
+
+/// Validate per-entry chmod declarations independent of platform activation.
+#[must_use]
+pub(crate) fn validate_entries(entries: &[ChmodEntry]) -> Vec<Diagnostic> {
+    use crate::infra::config::Severity;
+    use crate::infra::config::validation::{Validator, check_error};
+
+    Validator::new(CHMOD_TOML)
         .check_each(
             entries,
             |e| &e.path,

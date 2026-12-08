@@ -586,6 +586,22 @@ Item {
             compare(market.loading, false);
         }
 
+        function test_market_empty_payload_clears_stale_quotes_and_updates_missing() {
+            const market = make(marketComponent);
+            const query = process(market, "marketQueryProcess");
+            const now = Math.floor(Date.now() / 1000);
+            market.refresh();
+            query.finish(0, JSON.stringify({ quotes: [{ symbol: "OLD", updated: now }], updated: now }));
+            compare(market.quotes.length, 1);
+
+            market.refresh();
+            query.finish(0, JSON.stringify({ quotes: [], updated: 0, missing: ["NEW"] }), "");
+            compare(market.quotes, []);
+            compare(market.missingSymbols, ["NEW"]);
+            compare(market.updated, 0);
+            verify(market.error.includes("No quotes available"));
+        }
+
         function test_power_start_failure_stays_open_and_retry_can_succeed() {
             const menu = make(powerComponent);
             const action = process(menu, "powerActionProcess");

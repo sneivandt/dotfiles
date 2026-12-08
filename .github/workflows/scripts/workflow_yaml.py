@@ -17,6 +17,7 @@ _DOUBLE_ESCAPES = {
     "n": "\n",
     "r": "\r",
     "t": "\t",
+    "\t": "\t",
     "0": "\0",
     "a": "\a",
     "b": "\b",
@@ -24,7 +25,12 @@ _DOUBLE_ESCAPES = {
     "f": "\f",
     "e": "\x1b",
     " ": " ",
+    "N": "\x85",
+    "_": "\xa0",
+    "L": "\u2028",
+    "P": "\u2029",
 }
+_HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
 
 
 def decode_scalar(raw: str) -> str:
@@ -60,17 +66,22 @@ def decode_scalar(raw: str) -> str:
                     i += 2
                     continue
                 hex_lengths = {"x": 2, "u": 4, "U": 8}
-                if nxt in hex_lengths and i + 2 + hex_lengths[nxt] <= len(text):
-                    digits = text[i + 2 : i + 2 + hex_lengths[nxt]]
-                    try:
-                        out.append(chr(int(digits, 16)))
-                        i += 2 + hex_lengths[nxt]
-                        continue
-                    except ValueError:
-                        pass
-                out.append(nxt)
-                i += 2
-                continue
+                if nxt in hex_lengths:
+                    length = hex_lengths[nxt]
+                    digits = text[i + 2 : i + 2 + length]
+                    if len(digits) != length or not all(c in _HEX_DIGITS for c in digits):
+                        raise ValueError(
+                            f"invalid \\{nxt} escape in double-quoted scalar: {text!r}"
+                        )
+                    codepoint = int(digits, 16)
+                    if codepoint > 0x10FFFF or 0xD800 <= codepoint <= 0xDFFF:
+                        raise ValueError(
+                            f"invalid Unicode code point in double-quoted scalar: {text!r}"
+                        )
+                    out.append(chr(codepoint))
+                    i += 2 + length
+                    continue
+                raise ValueError(f"unknown escape \\{nxt} in double-quoted scalar: {text!r}")
             if ch == '"':
                 trailing = text[i + 1 :].lstrip(" \t")
                 if not trailing or trailing.startswith("#"):

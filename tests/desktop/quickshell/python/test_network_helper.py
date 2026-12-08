@@ -723,6 +723,53 @@ class NetworkTests(unittest.TestCase):
         self.assertEqual(run.call_args.args[0][-2:], ["hidden", "yes"])
 
     @patch("network_helper.nmcli")
+    def test_bssid_shaped_hidden_ssid_uses_explicit_wifi_profile(self, run):
+        run.side_effect = [
+            subprocess.CompletedProcess([], 0, "", ""),
+            subprocess.CompletedProcess([], 0, "", ""),
+        ]
+        result = network.action(
+            {
+                "operation": "connect",
+                "network": access_point(hidden=True, requiresSsid=True, bssid="11:22:33:44:55:66"),
+                "ssid": "AA:BB:CC:DD:EE:FF",
+                "password": "secret123",
+            }
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(run.call_count, 2)
+        add_args = run.call_args_list[0].args[0]
+        up_args = run.call_args_list[1].args[0]
+        self.assertEqual(add_args[:4], ["connection", "add", "type", "wifi"])
+        self.assertIn("AA:BB:CC:DD:EE:FF", add_args)
+        self.assertNotIn("secret123", add_args)
+        self.assertEqual(up_args[:4], ["--wait", "45", "connection", "up"])
+        self.assertEqual(
+            run.call_args_list[1].kwargs["stdin"],
+            f"802-11-wireless-security.psk:{network.password_file_value('secret123')}\n",
+        )
+
+    @patch("network_helper.nmcli")
+    def test_bssid_shaped_hidden_ssid_deletes_profile_when_activation_fails(self, run):
+        run.side_effect = [
+            subprocess.CompletedProcess([], 0, "", ""),
+            subprocess.CompletedProcess([], 4, "", "failed"),
+            subprocess.CompletedProcess([], 0, "", ""),
+        ]
+        result = network.action(
+            {
+                "operation": "connect",
+                "network": access_point(hidden=True, requiresSsid=True, protected=True),
+                "ssid": "aa:bb:cc:dd:ee:ff",
+                "password": "wrong",
+            }
+        )
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["needsPassword"])
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual(run.call_args_list[2].args[0][:3], ["connection", "delete", "uuid"])
+
+    @patch("network_helper.nmcli")
     def test_unsafe_password_or_enterprise_never_runs_command(self, run):
         for request in (
             {"operation": "connect", "network": access_point(), "password": "line\nbreak"},

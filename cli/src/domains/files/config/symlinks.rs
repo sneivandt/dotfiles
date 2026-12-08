@@ -319,7 +319,7 @@ pub(crate) fn default_target(source: &str) -> String {
 }
 
 pub(super) fn path_segments(path: &str) -> Vec<String> {
-    path.split(['/', '\\'])
+    path.split(std::path::is_separator)
         .filter(|segment| !segment.is_empty())
         .map(ToOwned::to_owned)
         .collect()

@@ -315,6 +315,31 @@ fn offline_disable_refuses_to_traverse_replaced_enablement_directories() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn offline_user_units_discover_local_share_user_units() {
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let home = fixture.path().canonicalize().unwrap();
+    let data_unit_dir = home.join(".local/share/systemd/user");
+    std::fs::create_dir_all(&data_unit_dir).unwrap();
+
+    let unit_path = data_unit_dir.join("data-example.service");
+    std::fs::write(
+        &unit_path,
+        "[Unit]\nDescription=User data dir unit\n[Install]\nWantedBy=default.target\n",
+    )
+    .unwrap();
+
+    let mut resource = offline_unit(&home, "data-example.service", true);
+    resource.system_user_unit_dirs.clear();
+
+    assert_eq!(resource.current_state().unwrap(), ResourceState::Missing);
+    assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
+    let expected_link = home.join(".config/systemd/user/default.target.wants/data-example.service");
+    assert_eq!(std::fs::read_link(&expected_link).unwrap(), unit_path);
+    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+}
+
 #[test]
 fn unsafe_names_cannot_probe_or_mutate_even_when_resources_are_constructed_directly() {
     for name in [

@@ -49,9 +49,35 @@ impl SystemdUnitResource {
         )?)
     }
 
+    fn offline_user_data_dir(&self) -> ResourceResult<Option<PathBuf>> {
+        let Some(home) = self.home.as_deref() else {
+            return Ok(None);
+        };
+        Ok(Some(crate::infra::fs::checked_directory_chain(
+            home,
+            Path::new(".local/share/systemd/user"),
+        )?))
+    }
+
+    fn offline_search_dirs(&self) -> ResourceResult<Vec<PathBuf>> {
+        let mut directories = vec![self.offline_user_dir()?];
+        let mut user_data_dir = self.offline_user_data_dir()?;
+        for dir in &self.system_user_unit_dirs {
+            if (dir.starts_with("/usr") || dir.starts_with("/lib"))
+                && let Some(data_dir) = user_data_dir.take()
+            {
+                directories.push(data_dir);
+            }
+            directories.push(dir.clone());
+        }
+        if let Some(data_dir) = user_data_dir {
+            directories.push(data_dir);
+        }
+        Ok(directories)
+    }
+
     pub(super) fn offline_unit_path(&self) -> ResourceResult<Option<PathBuf>> {
-        let user_dir = self.offline_user_dir()?;
-        for directory in std::iter::once(&user_dir).chain(&self.system_user_unit_dirs) {
+        for directory in self.offline_search_dirs()? {
             let candidate = directory.join(&self.name);
             // Do not bypass a mask or broken override in a higher-priority directory.
             match std::fs::symlink_metadata(&candidate) {
@@ -67,10 +93,7 @@ impl SystemdUnitResource {
     // precedence. Broader drop-ins with install metadata require native systemd;
     // silently ignoring them could enable a different relationship.
     fn offline_install_contents(&self, unit: &Path) -> ResourceResult<String> {
-        let user_dir = self.offline_user_dir()?;
-        let directories: Vec<_> = std::iter::once(&user_dir)
-            .chain(&self.system_user_unit_dirs)
-            .collect();
+        let directories = self.offline_search_dirs()?;
         // A mask takes precedence over install directives in all drop-ins.
         // Refuse non-regular inputs before opening them (e.g. /dev/null).
         let metadata = std::fs::metadata(unit)?;

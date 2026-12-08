@@ -6,10 +6,14 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import time
+import uuid
+
+BSSID_RE = re.compile(r"^[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}$")
 
 
 class NetworkError(Exception):
@@ -552,6 +556,8 @@ def _action_connect(request):
             raise NetworkError("The network access point is missing. Refresh and try again.")
         if network.get("protected") and not password:
             raise NetworkError("Enter the Wi-Fi password.")
+        if network.get("hidden") and BSSID_RE.fullmatch(ssid):
+            return _connect_hidden_bssid_ssid(network, ssid, password)
         args = ["--wait", "45"]
         if password:
             args.append("--ask")
@@ -576,6 +582,54 @@ def _action_connect(request):
     result = nmcli(args, timeout=55, stdin=stdin)
     invalidate_profiles()
     password = stdin = ""
+    return {
+        **_action_result(result),
+        "needsPassword": result.returncode in (4, 7) and network.get("protected", False),
+    }
+
+
+def _connect_hidden_bssid_ssid(network, ssid, password):
+    # `nmcli device wifi connect <arg>` treats a MAC-formatted argument as a BSSID.
+    # Create an explicit hidden Wi-Fi profile so NetworkManager keeps the literal SSID.
+    profile_uuid = str(uuid.uuid4())
+    add_args = [
+        "connection",
+        "add",
+        "type",
+        "wifi",
+        "ifname",
+        network["device"],
+        "con-name",
+        ssid,
+        "uuid",
+        profile_uuid,
+        "ssid",
+        ssid,
+        "802-11-wireless.hidden",
+        "yes",
+    ]
+    if network.get("bssid"):
+        add_args.extend(["802-11-wireless.bssid", network["bssid"]])
+    if password:
+        add_args.extend(["wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk-flags", "2"])
+    invalidate_profiles()
+    added = nmcli(add_args, timeout=15)
+    if added.returncode != 0:
+        invalidate_profiles()
+        password = ""
+        return {**_action_result(added), "needsPassword": False}
+    up_args = ["--wait", "45", "connection", "up", "uuid", profile_uuid, "ifname", network["device"]]
+    if network.get("bssid"):
+        up_args.extend(["ap", network["bssid"]])
+    stdin = ""
+    if password:
+        up_args.extend(["passwd-file", "/dev/stdin"])
+        stdin = "802-11-wireless-security.psk:" + password_file_value(password) + "\n"
+    result = nmcli(up_args, timeout=55, stdin=stdin)
+    password = stdin = ""
+    if result.returncode != 0:
+        nmcli(["connection", "delete", "uuid", profile_uuid], timeout=15)
+    invalidate_profiles()
     return {
         **_action_result(result),
         "needsPassword": result.returncode in (4, 7) and network.get("protected", False),

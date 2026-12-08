@@ -403,6 +403,15 @@ fn expand_glob_patterns_expands_skill_directories() {
     assert_eq!(expanded[1].target.as_deref(), Some(".copilot/skills/bravo"));
 }
 
+#[cfg(unix)]
+#[test]
+fn path_segments_does_not_split_backslashes_on_unix() {
+    assert_eq!(
+        path_segments(r"dir\with\slash/file"),
+        vec![r"dir\with\slash", "file"]
+    );
+}
+
 #[test]
 fn expand_glob_patterns_preserves_origin() {
     let temp_dir = tempfile::tempdir().unwrap();

@@ -20,6 +20,36 @@ fn run_echo() {
 }
 
 #[test]
+fn command_spec_strips_internal_restart_handoff_env_by_default() {
+    let command = CommandSpec::new("echo").into_command();
+    let envs: std::collections::HashMap<_, _> = command.get_envs().collect();
+    for key in [
+        "DOTFILES_REEXEC_GUARD",
+        "DOTFILES_SELF_UPDATE_REEXEC_GUARD",
+        "DOTFILES_INVOCATION_START_US",
+        "DOTFILES_STARTUP_TRANSITION",
+        "DOTFILES_SELF_UPDATE_HEADER_EMITTED",
+        "DOTFILES_SELF_UPDATE_PROFILE",
+        "DOTFILES_SELF_UPDATE_PROFILE_PROMPTED",
+    ] {
+        assert_eq!(
+            envs.get(OsStr::new(key)),
+            Some(&None),
+            "{key} must be stripped from ordinary subprocesses"
+        );
+    }
+
+    let explicit = CommandSpec::new("echo")
+        .env("DOTFILES_REEXEC_GUARD", "explicit")
+        .into_command();
+    let explicit_envs: std::collections::HashMap<_, _> = explicit.get_envs().collect();
+    assert_eq!(
+        explicit_envs.get(OsStr::new("DOTFILES_REEXEC_GUARD")),
+        Some(&Some(OsStr::new("explicit")))
+    );
+}
+
+#[test]
 fn checked_and_unchecked_failures_retain_exit_code_and_both_streams() {
     let executor = ProcessExecutor::system();
     for checked in [true, false] {
@@ -174,12 +204,15 @@ fn every_command_kind_preserves_working_directory_and_environment() {
             command.get_current_dir(),
             Some(Path::new("working directory"))
         );
+        let envs: std::collections::HashMap<_, _> = command.get_envs().collect();
         assert_eq!(
-            command.get_envs().collect::<Vec<_>>(),
-            [(
-                OsStr::new("DOTFILES_EXEC_TEST_VALUE"),
-                Some(OsStr::new("last"))
-            )]
+            envs.get(OsStr::new("DOTFILES_EXEC_TEST_VALUE")),
+            Some(&Some(OsStr::new("last")))
+        );
+        assert_eq!(
+            envs.get(OsStr::new("DOTFILES_REEXEC_GUARD")),
+            Some(&None),
+            "internal restart handoff variables must be removed"
         );
     }
 }

@@ -327,3 +327,34 @@ fn unix_legacy_owner_read_enforces_open_in_place_and_size_bound() {
     );
     std::fs::remove_file(&repo_alias).unwrap();
 }
+
+#[test]
+fn restart_lease_cannot_be_claimed_concurrently_by_a_second_process() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("repository");
+    git2::Repository::init(&root).unwrap();
+    let home = fixture.path().join("home");
+    let env = MapEnv::new();
+    let platform = Platform::detect();
+    let locks = CommandLocks::acquire(&root, &home, &env, platform, "update").unwrap();
+    let (_continuations, mode) = locks.prepare_restart().unwrap();
+    let lease = RestartLease::new(&root, &env, platform, mode).unwrap();
+    let marker = lease.marker().unwrap().to_owned();
+
+    let first = CommandLocks::restart(&root, &home, &env, platform, &marker, "update").unwrap();
+    let second_err = CommandLocks::restart(&root, &home, &env, platform, &marker, "update")
+        .expect_err("a live restart lease must not be claimed concurrently");
+    assert!(
+        second_err.to_string().contains("another dotfiles run"),
+        "{second_err:#}"
+    );
+    drop(first);
+    drop(lease);
+    assert!(
+        !root
+            .join(".git")
+            .join(format!("{}.claim", marker.to_string_lossy()))
+            .exists(),
+        "dropping the restart lease must clean up its claim sidecar"
+    );
+}

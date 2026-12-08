@@ -222,7 +222,7 @@ WINDOWS_FILES = (
     "src/infra/exec/process.rs",
     "src/domains/system/config/registry.rs",
 )
-WINDOWS_PATTERN = r"(decode_reg_string|discard_staged_file_windows|make_staged_tree_removable_windows|read_link_if_link_like_windows|native::raw_value_to_string|native::raw_value_type|current_content_non_unix|run_elevated_child|prepare_windows_elevation|rename_noreplace_windows|is_dir_like|uppercase_native_registry_name|take_stdout_windows)"
+WINDOWS_PATTERN = r"(decode_reg_string|discard_staged_file_windows|make_staged_tree_removable_windows|read_link_if_link_like_windows|native::raw_value_to_string|native::raw_value_type|current_content_non_unix|run_elevated_child|prepare_windows_elevation|rename_noreplace_windows|is_dir_like|uppercase_native_registry_name|take_stdout_windows|take_stderr_windows)"
 WINDOWS_PATTERN += "|^(?:" + "|".join(re.escape(path) for path in NATIVE_MODULES) + "):"
 
 

@@ -155,10 +155,19 @@ pub(crate) fn validate_conflicts(settings: &[GitSetting]) -> Vec<Diagnostic> {
 
 /// Validate git config entries and return any warnings.
 #[must_use]
+#[cfg(test)]
 pub(crate) fn validate(settings: &[GitSetting]) -> Vec<Diagnostic> {
+    let mut diagnostics = validate_entries(settings);
+    diagnostics.extend(validate_conflicts(settings));
+    diagnostics
+}
+
+/// Validate per-entry git config declarations independent of category activation.
+#[must_use]
+pub(crate) fn validate_entries(settings: &[GitSetting]) -> Vec<Diagnostic> {
     use crate::infra::config::validation::check;
 
-    let mut diagnostics = Validator::new(GIT_CONFIG_TOML)
+    Validator::new(GIT_CONFIG_TOML)
         .check_each(
             settings,
             |setting| &setting.key,
@@ -182,9 +191,7 @@ pub(crate) fn validate(settings: &[GitSetting]) -> Vec<Diagnostic> {
                 ]
             },
         )
-        .finish();
-    diagnostics.extend(validate_conflicts(settings));
-    diagnostics
+        .finish()
 }
 
 /// TOML filename that backs this config section.

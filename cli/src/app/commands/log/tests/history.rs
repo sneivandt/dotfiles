@@ -319,6 +319,55 @@ fn read_run_metadata_does_not_reread_large_legacy_text_log_after_eof() {
 }
 
 #[test]
+fn read_run_metadata_tolerates_invalid_utf8_bytes_in_small_and_large_logs() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, pad_lines) in [("small", 0_usize), ("large", 260_usize)] {
+        let path = dir.path().join(format!("20260101T000005Z-{name}.log"));
+        let mut file = std::fs::File::create(&path).unwrap();
+        write_record_line(
+            &mut file,
+            Record::RunStart {
+                run_id: format!("run-{name}"),
+                command: "update".into(),
+                parent_run_id: None,
+            },
+        );
+        file.write_all(b"00:00:00.500 [run] [debug] corrupt-\xff\xfe-line\n")
+            .unwrap();
+        write_record_line(
+            &mut file,
+            Record::RunContext {
+                profile: "base".into(),
+                platform: "linux".into(),
+                dry_run: false,
+            },
+        );
+        let pad = "p".repeat(200);
+        for _ in 0..pad_lines {
+            writeln!(file, "00:00:01.000 [run] [debug] {pad}").unwrap();
+        }
+        file.write_all(b"00:00:02.000 [run] [debug] truncated-\xc3\n")
+            .unwrap();
+        write_record_line(
+            &mut file,
+            Record::RunFinish {
+                outcome: RunOutcome::Succeeded,
+                elapsed_us: 42_000,
+                exit_code: 0,
+            },
+        );
+        drop(file);
+
+        let mut entry = run_entry_for(path);
+        read_run_metadata(&mut entry).unwrap();
+        assert!(entry.started, "{name}");
+        assert_eq!(entry.profile.as_deref(), Some("base"), "{name}");
+        assert_eq!(entry.outcome, Some(RunOutcome::Succeeded), "{name}");
+        assert_eq!(entry.elapsed_us, Some(42_000), "{name}");
+    }
+}
+
+#[test]
 fn format_size_switches_units_at_exact_kb_and_mb_boundaries() {
     assert_eq!(format_size(0), "0 B");
     assert_eq!(format_size(1_023), "1023 B");

@@ -48,6 +48,7 @@ const SHARED_RESTART_PREFIX: &str = ".dotfiles-restart-home-shared";
 pub(crate) struct CommandLocks {
     checkout_path: Option<PathBuf>,
     owned: Vec<RunLock>,
+    _lease_claim: Option<RunLock>,
     continuations: Vec<File>,
     share_originals: bool,
 }
@@ -81,6 +82,7 @@ impl CommandLocks {
         Ok(Self {
             checkout_path,
             owned,
+            _lease_claim: None,
             continuations: Vec::new(),
             share_originals: true,
         })
@@ -96,6 +98,7 @@ impl CommandLocks {
     ) -> Result<Self> {
         verify_restart(root, env, platform, marker)?;
         let repository_path = repository_state_path(root, env, platform, LOCK_NAME)?;
+        let lease_claim = claim_restart_lease(&repository_path, marker, command)?;
         let home_path = home_lock_path(home, platform)?;
         let home_lock = if RestartLease::covers_home(marker) {
             anyhow::ensure!(
@@ -121,6 +124,7 @@ impl CommandLocks {
         let mut locks = Self {
             checkout_path: checkout_path.clone(),
             owned: home_lock.into_iter().collect(),
+            _lease_claim: Some(lease_claim),
             continuations,
             share_originals,
         };
@@ -290,6 +294,13 @@ fn home_lock_path(home: &Path, platform: Platform) -> Result<PathBuf> {
 pub(crate) struct RestartLease {
     _file: File,
     marker: crate::infra::fs::TempGuard,
+    claim_path: PathBuf,
+}
+
+impl Drop for RestartLease {
+    fn drop(&mut self) {
+        drop(std::fs::remove_file(&self.claim_path));
+    }
 }
 
 /// Which lock handles the immediate restart parent can share with its child.
@@ -340,9 +351,11 @@ impl RestartLease {
         )?;
         file.try_lock()
             .map_err(|error| lock_error(marker.path(), error))?;
+        let claim_path = lease_claim_path(marker.path());
         Ok(Self {
             _file: file,
             marker,
+            claim_path,
         })
     }
 
@@ -352,6 +365,26 @@ impl RestartLease {
             .file_name()
             .context("missing restart lease name")
     }
+}
+
+fn lease_claim_path(lease: &Path) -> PathBuf {
+    let mut claim = lease.as_os_str().to_os_string();
+    claim.push(".claim");
+    PathBuf::from(claim)
+}
+
+fn claim_restart_lease(
+    repository_path: &Path,
+    marker: &std::ffi::OsStr,
+    command: &str,
+) -> Result<RunLock> {
+    let claim_path = if marker == "1" {
+        repository_path.with_extension("legacy-restart.claim")
+    } else {
+        let name = marker.to_str().context("invalid restart lease")?;
+        lease_claim_path(&repository_path.with_file_name(name))
+    };
+    RunLock::acquire_path(&claim_path, command)
 }
 
 fn is_held(path: &Path) -> Result<bool> {

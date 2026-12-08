@@ -19,7 +19,7 @@
 $ErrorActionPreference = 'Stop'
 # Native failures are handled explicitly so caller preferences cannot replace their exit codes.
 $PSNativeCommandUseErrorActionPreference = $false
-$DotfilesRoot = $PSScriptRoot -replace '^\\\\\?\\', ''
+$DotfilesRoot = ($PSScriptRoot -replace '^\\\\\?\\UNC\\', '\\') -replace '^\\\\\?\\', ''
 $env:DOTFILES_ROOT = $DotfilesRoot
 $env:DOTFILES_WRAPPER = "pwsh"
 $BinDir = Join-Path $DotfilesRoot "bin"

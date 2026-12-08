@@ -311,6 +311,42 @@ class SensitiveScanTests(unittest.TestCase):
             )
             self.assertNotEqual(res.returncode, 0)
 
+            # A secret introduced in one commit and removed in a later commit in the
+            # same range must still be caught by per-commit scanning.
+            (repo / "hooks" / "sensitive-allowlist.ini").write_text(
+                "ALLOWED_RANGE_MARKER\n", encoding="utf-8"
+            )
+            (repo / "note.txt").write_text("clean baseline\n", encoding="utf-8")
+            clean_start = commit_all("reset baseline")
+            (repo / "note.txt").write_text("RANGE_SECRET_MARKER\n", encoding="utf-8")
+            commit_all("introduce secret")
+            (repo / "note.txt").write_text("secret removed later\n", encoding="utf-8")
+            removed_head = commit_all("remove secret")
+            res = run(
+                ["sh", "hooks/check-sensitive.sh", "--range", clean_start, removed_head],
+                cwd=repo,
+                env=env,
+            )
+            self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("In file: note.txt", res.stdout + res.stderr)
+
+            # Binary (NUL-containing) files carrying secrets must be scanned in both
+            # staged mode and commit ranges rather than skipped as "Binary files differ".
+            (repo / "blob.bin").write_bytes(b"\x00\x01prefix\x00RANGE_SECRET_MARKER\x00\n")
+            self.assertEqual(run(["git", "add", "blob.bin"], cwd=repo, env=env).returncode, 0)
+            staged_bin = run(["sh", "hooks/check-sensitive.sh"], cwd=repo, env=env)
+            self.assertNotEqual(staged_bin.returncode, 0, staged_bin.stdout + staged_bin.stderr)
+            self.assertIn("In file: blob.bin", staged_bin.stdout + staged_bin.stderr)
+
+            bin_head = commit_all("binary secret")
+            range_bin = run(
+                ["sh", "hooks/check-sensitive.sh", "--range", removed_head, bin_head],
+                cwd=repo,
+                env=env,
+            )
+            self.assertNotEqual(range_bin.returncode, 0, range_bin.stdout + range_bin.stderr)
+            self.assertIn("In file: blob.bin", range_bin.stdout + range_bin.stderr)
+
             # Invalid CLI arguments and invalid ranges fail closed.
             bad_args = run(["sh", "hooks/check-sensitive.sh", "--range", base], cwd=repo, env=env)
             self.assertEqual(bad_args.returncode, 2)

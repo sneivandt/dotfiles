@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,9 +12,8 @@ import unittest
 from ci_changes_tests.helpers import SCRIPTS
 
 
-def _load_validator():
-    path = SCRIPTS / "check-structured-files.py"
-    spec = importlib.util.spec_from_file_location("check_structured_files", path)
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Cannot load {path}")
     module = importlib.util.module_from_spec(spec)
@@ -20,7 +21,9 @@ def _load_validator():
     return module
 
 
-VALIDATOR = _load_validator()
+VALIDATOR = _load_module("check_structured_files", SCRIPTS / "check-structured-files.py")
+WORKFLOW_YAML = _load_module("workflow_yaml", SCRIPTS / "workflow_yaml.py")
+RUNNER = _load_module("tests_runner", SCRIPTS.parents[2] / "tests" / "runner.py")
 
 
 class StructuredFileValidationTests(unittest.TestCase):
@@ -118,3 +121,24 @@ class StructuredFileValidationTests(unittest.TestCase):
             ignored.parent.mkdir(parents=True)
             ignored.write_text("{broken", encoding="utf-8")
             self.assertEqual(VALIDATOR.main(["--root", str(root)]), 0)
+
+    def test_yaml_double_quoted_escapes_reject_unknown_and_malformed_hex(self) -> None:
+        self.assertEqual(WORKFLOW_YAML.decode_scalar(r'"a\nb\x41\u0042\U00000043"'), "a\nbABC")
+        for bad in (
+            r'"\q"',
+            r'"\x"',
+            r'"\x1"',
+            r'"\xzz"',
+            r'"\x+1"',
+            r'"\u123"',
+            r'"\ud800"',
+            r'"\U00110000"',
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                WORKFLOW_YAML.decode_scalar(bad)
+
+    def test_runner_strict_mode_fails_on_zero_tests(self) -> None:
+        empty = unittest.TestSuite()
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(RUNNER.run_suite(empty, strict=False, verbosity=0), 0)
+            self.assertEqual(RUNNER.run_suite(empty, strict=True, verbosity=0), 1)

@@ -9,22 +9,80 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 # Inline links/images only; unrelated external URLs remain out of scope.
-LINK = re.compile(
+_OPEN_WS = re.compile(r"[ \t]*(?:\n[ \t]*)?")
+_TITLE_SEP = re.compile(r"(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)")
+_TITLE_RE = re.compile(
     r"""
-    \]\( [ \t]* (?:\n[ \t]*)?
-    (?: <([^>\n]*)> | ((?!<)(?:\\.|[^\s()\\]|\([^()\n]*\))+) )
-    (?:
-        (?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)
-        (?:
-            "(?:\\(?:.|(?=\n))|[^"\\\n]|\n(?![ \t]*\n))*"
-          | '(?:\\(?:.|(?=\n))|[^'\\\n]|\n(?![ \t]*\n))*'
-          | \((?:\\(?:.|(?=\n))|[^()\\\n]|\n(?![ \t]*\n))*\)
-        )
-    )?
-    [ \t]* (?:\n[ \t]*)? \)
+    "(?:\\(?:.|(?=\n))|[^"\\\n]|\n(?![ \t]*\n))*"
+  | '(?:\\(?:.|(?=\n))|[^'\\\n]|\n(?![ \t]*\n))*'
+  | \((?:\\(?:.|(?=\n))|[^()\\\n]|\n(?![ \t]*\n))*\)
     """,
     re.VERBOSE,
 )
+
+
+def iter_inline_links(text):
+    """Yield inline Markdown link/image targets with arbitrarily nested balanced parens."""
+    n = len(text)
+    pos = 0
+    while True:
+        start = text.find("](", pos)
+        if start == -1:
+            return
+        i = _OPEN_WS.match(text, start + 2).end()
+        if i >= n:
+            return
+        if text[i] == "<":
+            close = text.find(">", i + 1)
+            newline = text.find("\n", i + 1)
+            if close == -1 or (newline != -1 and newline < close):
+                pos = start + 2
+                continue
+            target = text[i + 1 : close]
+            j = close + 1
+        else:
+            j = i
+            depth = 0
+            valid = True
+            while j < n:
+                ch = text[j]
+                if ch == "\\":
+                    if j + 1 >= n or text[j + 1] == "\n":
+                        valid = False
+                        break
+                    j += 2
+                    continue
+                if ch in " \t\r\n":
+                    break
+                if ch == "(":
+                    depth += 1
+                    j += 1
+                    continue
+                if ch == ")":
+                    if depth == 0:
+                        break
+                    depth -= 1
+                    j += 1
+                    continue
+                j += 1
+            if depth != 0 or j == i:
+                valid = False
+            if not valid:
+                pos = start + 2
+                continue
+            target = text[i:j]
+
+        sep_match = _TITLE_SEP.match(text, j)
+        if sep_match:
+            title_match = _TITLE_RE.match(text, sep_match.end())
+            if title_match:
+                j = title_match.end()
+        j = _OPEN_WS.match(text, j).end()
+        if j < n and text[j] == ")":
+            yield target
+            pos = j + 1
+        else:
+            pos = start + 2
 
 
 def repository_destination(root, target):
@@ -176,8 +234,7 @@ def check(root):
     root_resolved = root.resolve()
     for doc in markdown_files(root):
         text = strip_markdown_code(doc.read_text(encoding="utf-8"))
-        for match in LINK.finditer(text):
-            target = match[1] if match[1] is not None else match[2]
+        for target in iter_inline_links(text):
             target = re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])", r"\1", target)
             try:
                 source = repository_destination(root, target)

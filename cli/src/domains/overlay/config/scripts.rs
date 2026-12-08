@@ -41,8 +41,42 @@ pub(crate) const SCRIPTS_TOML: &str = "scripts.toml";
 
 /// Validate overlay script entries.
 #[must_use]
+#[cfg(test)]
 pub(crate) fn validate(entries: &[ScriptEntry]) -> Vec<Diagnostic> {
+    let mut diagnostics = validate_entries(entries);
+    diagnostics.extend(validate_duplicates(entries));
+    diagnostics
+}
+
+/// Validate per-entry overlay script declarations independent of category activation.
+#[must_use]
+pub(crate) fn validate_entries(entries: &[ScriptEntry]) -> Vec<Diagnostic> {
     use crate::infra::config::Severity;
+    use crate::infra::config::validation::{Validator, check_error};
+
+    Validator::new(SCRIPTS_TOML)
+        .check_each(
+            entries,
+            |entry| &entry.name,
+            |entry| {
+                [
+                    check_error(
+                        entry.name.trim().is_empty(),
+                        SCRIPTS_EMPTY_NAME,
+                        "script name must not be empty",
+                    ),
+                    validate_relative_script_path(entry)
+                        .err()
+                        .map(|error| (SCRIPTS_INVALID_PATH, Severity::Error, error.to_string())),
+                ]
+            },
+        )
+        .finish()
+}
+
+/// Validate active overlay scripts for duplicate CLI selectors.
+#[must_use]
+pub(crate) fn validate_duplicates(entries: &[ScriptEntry]) -> Vec<Diagnostic> {
     use crate::infra::config::validation::{Validator, check_error};
 
     let mut selectors = HashSet::new();
@@ -59,21 +93,11 @@ pub(crate) fn validate(entries: &[ScriptEntry]) -> Vec<Diagnostic> {
             entries,
             |entry| &entry.name,
             |entry| {
-                [
-                    check_error(
-                        entry.name.trim().is_empty(),
-                        SCRIPTS_EMPTY_NAME,
-                        "script name must not be empty",
-                    ),
-                    validate_relative_script_path(entry)
-                        .err()
-                        .map(|error| (SCRIPTS_INVALID_PATH, Severity::Error, error.to_string())),
-                    check_error(
-                        duplicates.contains(&overlay_script_selector(&entry.name)),
-                        SCRIPTS_DUPLICATE_SELECTOR,
-                        "script name normalizes to the same CLI selector as another entry",
-                    ),
-                ]
+                [check_error(
+                    duplicates.contains(&overlay_script_selector(&entry.name)),
+                    SCRIPTS_DUPLICATE_SELECTOR,
+                    "script name normalizes to the same CLI selector as another entry",
+                )]
             },
         )
         .finish()

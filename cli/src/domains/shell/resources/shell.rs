@@ -6,6 +6,7 @@ use crate::infra::env::Env;
 use crate::infra::exec::{CommandSpec, ExecError, ExecResult, Executor};
 
 pub(crate) const SYSTEM_ZSH: &str = "/usr/bin/zsh";
+pub(crate) const FALLBACK_ZSH: &str = "/bin/zsh";
 
 #[derive(Debug)]
 enum RegisteredShells {

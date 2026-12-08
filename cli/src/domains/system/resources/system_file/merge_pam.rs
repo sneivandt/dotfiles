@@ -45,6 +45,72 @@ pub(super) fn pam_rule_identity(line: &str) -> anyhow::Result<(&str, &str)> {
     Ok((facility, module))
 }
 
+const PAM_RETURN_VALUES: &[&str] = &[
+    "success",
+    "open_err",
+    "symbol_err",
+    "service_err",
+    "system_err",
+    "buf_err",
+    "perm_denied",
+    "auth_err",
+    "cred_insufficient",
+    "authinfo_unavail",
+    "user_unknown",
+    "maxtries",
+    "new_authtok_reqd",
+    "acct_expired",
+    "session_err",
+    "cred_unavail",
+    "cred_expired",
+    "cred_err",
+    "no_module_data",
+    "conv_err",
+    "authtok_err",
+    "authtok_recover_err",
+    "authtok_lock_busy",
+    "authtok_disable_aging",
+    "try_again",
+    "ignore",
+    "abort",
+    "authtok_expired",
+    "module_unknown",
+    "bad_item",
+    "conv_again",
+    "incomplete",
+    "default",
+];
+
+const PAM_ACTIONS: &[&str] = &["ignore", "bad", "die", "ok", "done", "reset"];
+
+fn validate_extended_pam_control(control: &str) -> anyhow::Result<()> {
+    let mut entries = control.split_whitespace().peekable();
+    anyhow::ensure!(
+        entries.peek().is_some(),
+        "empty extended PAM fragment control"
+    );
+    for entry in entries {
+        let Some((value, action)) = entry.split_once('=') else {
+            bail!("invalid extended PAM fragment control entry: {entry}");
+        };
+        anyhow::ensure!(
+            PAM_RETURN_VALUES
+                .iter()
+                .any(|known| value.eq_ignore_ascii_case(known)),
+            "unknown extended PAM fragment return value: {value}"
+        );
+        let valid_action = PAM_ACTIONS
+            .iter()
+            .any(|known| action.eq_ignore_ascii_case(known))
+            || (!action.is_empty() && action.bytes().all(|byte| byte.is_ascii_digit()));
+        anyhow::ensure!(
+            valid_action,
+            "unknown extended PAM fragment action: {action}"
+        );
+    }
+    Ok(())
+}
+
 fn pam_rules(fragment: &str) -> impl Iterator<Item = anyhow::Result<(&str, &str, &str)>> {
     fragment
         .lines()
@@ -67,8 +133,10 @@ fn pam_rules(fragment: &str) -> impl Iterator<Item = anyhow::Result<(&str, &str,
                 .strip_prefix(facility)
                 .context("missing PAM facility")?
                 .trim_start();
-            if !fields.starts_with('[') {
-                let (control, _) = pam_control_and_module(fields).context("missing PAM control")?;
+            let (control, _) = pam_control_and_module(fields).context("missing PAM control")?;
+            if fields.starts_with('[') {
+                validate_extended_pam_control(control)?;
+            } else {
                 anyhow::ensure!(
                     ["required", "requisite", "sufficient", "optional"]
                         .iter()
@@ -134,6 +202,18 @@ fn pam_has_jump(control: &str) -> bool {
     })
 }
 
+fn pam_short_circuits(fields: &str, control: &str) -> bool {
+    if fields.trim_start().starts_with('[') {
+        control.split_whitespace().any(|entry| {
+            entry
+                .split_once('=')
+                .is_some_and(|(_, action)| action.eq_ignore_ascii_case("done"))
+        })
+    } else {
+        control.eq_ignore_ascii_case("sufficient")
+    }
+}
+
 // Ignore alignment between PAM fields, not whitespace inside an extended
 // control or module argument (e.g. a bracketed path containing spaces).
 pub(super) fn same_pam_rule(left: &str, right: &str) -> bool {
@@ -162,6 +242,7 @@ pub(super) fn merge_pam(current: &str, fragment: &str) -> anyhow::Result<String>
         let mut last_in_stack = None;
         let mut matching = Vec::new();
         let mut has_jump = false;
+        let mut has_short_circuit = false;
         for (index, line) in lines.iter().enumerate() {
             let code = line.code.trim();
             let Some((current_facility, fields)) = code.split_once(char::is_whitespace) else {
@@ -173,6 +254,7 @@ pub(super) fn merge_pam(current: &str, fragment: &str) -> anyhow::Result<String>
             last_in_stack = Some(index);
             if let Some((control, _)) = pam_control_and_module(fields) {
                 has_jump |= pam_has_jump(control);
+                has_short_circuit |= pam_short_circuits(fields, control);
             }
             if let Ok((_, current_module)) = pam_rule_identity(code) {
                 if current_module == module {
@@ -199,6 +281,10 @@ pub(super) fn merge_pam(current: &str, fragment: &str) -> anyhow::Result<String>
                 anyhow::ensure!(
                     !has_jump,
                     "PAM {facility} stack has a jump that could be affected by adding {module}. Review the installed stack before retrying"
+                );
+                anyhow::ensure!(
+                    !has_short_circuit,
+                    "PAM {facility} stack has a sufficient/done rule that could short-circuit {module}. Review the installed stack before retrying"
                 );
                 lines.insert(last_in_stack.saturating_add(1), replacement);
             }

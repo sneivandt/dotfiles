@@ -15,7 +15,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::engine::CancellationToken;
-use crate::infra::elevation;
 use crate::infra::logging::{Output, OutputExt as _};
 
 /// Exit code reported for a force quit (`128 + SIGINT`).
@@ -182,12 +181,12 @@ fn handle_interrupt<L: Output + 'static>(
         // Nothing can answer the question, so honour the second interrupt.
         InterruptAction::Confirm => {
             if state.claim_force_quit() {
-                force_quit(&**log, non_interactive);
+                force_quit(&**log);
             }
         }
         InterruptAction::ForceQuit => {
             end_prompt_line();
-            force_quit(&**log, non_interactive);
+            force_quit(&**log);
         }
     }
 }
@@ -206,7 +205,7 @@ fn spawn_confirmation<L: Output + 'static>(state: &Arc<Escalation>, log: &Arc<L>
             .spawn(move || {
                 if confirm_force_quit(&*log) {
                     if state.claim_force_quit() {
-                        force_quit(&*log, false);
+                        force_quit(&*log);
                     }
                     return;
                 }
@@ -269,11 +268,12 @@ fn end_prompt_line() {
 /// Abandon the run immediately.
 ///
 /// In-flight children are not reaped, which is the cost the confirmation buys.
-fn force_quit(log: &dyn Output, non_interactive: bool) -> ! {
+/// Never wait on stdin here: the confirmation thread may still hold the stdin
+/// lock when a third interrupt triggers force quit.
+fn force_quit(log: &dyn Output) -> ! {
     log.clear_status_line();
     log.error(FORCE_QUIT_MESSAGE);
     crate::app::run::recovery_hint(log);
-    elevation::wait_if_elevated(non_interactive);
     log.finish_run(FORCE_QUIT_EXIT_CODE);
     std::process::exit(FORCE_QUIT_EXIT_CODE)
 }

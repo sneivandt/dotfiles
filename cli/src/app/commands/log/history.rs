@@ -303,24 +303,26 @@ fn read_run_metadata_from<R: std::io::Read + std::io::Seek>(
 
     let mut reader = std::io::BufReader::new(file);
     let mut bytes_read = 0_u64;
-    let mut line = String::new();
+    let mut raw_line = Vec::new();
     let mut saw_non_header = false;
     let mut reached_eof = false;
     while bytes_read < METADATA_HEAD_LIMIT || (!saw_non_header && run.profile.is_none()) {
-        line.clear();
+        raw_line.clear();
         let count = reader
-            .read_line(&mut line)
+            .read_until(b'\n', &mut raw_line)
             .context("reading run metadata")?;
         if count == 0 {
             reached_eof = true;
             break;
         }
         bytes_read = bytes_read.saturating_add(u64::try_from(count).unwrap_or(u64::MAX));
-        let kind = parse_metadata_line(line.trim_end_matches(['\r', '\n']), run);
-        if let Some(kind) = kind
-            && !matches!(kind.as_str(), "run_start" | "run_scope" | "run_context")
-        {
-            saw_non_header = true;
+        if let Ok(line) = std::str::from_utf8(&raw_line) {
+            let kind = parse_metadata_line(line.trim_end_matches(['\r', '\n']), run);
+            if let Some(kind) = kind
+                && !matches!(kind.as_str(), "run_start" | "run_scope" | "run_context")
+            {
+                saw_non_header = true;
+            }
         }
         if run.started && run.profile.is_some() {
             break;
@@ -344,10 +346,18 @@ fn read_run_metadata_from<R: std::io::Read + std::io::Seek>(
         .read_until(b'\n', &mut discard)
         .context("skipping partial tail line")?;
     let mut tail_lines = 0_usize;
-    for tail_line in (&mut tail_reader).lines() {
-        let tail_line = tail_line.context("reading run metadata tail")?;
+    loop {
+        raw_line.clear();
+        let count = tail_reader
+            .read_until(b'\n', &mut raw_line)
+            .context("reading run metadata tail")?;
+        if count == 0 {
+            break;
+        }
         tail_lines = tail_lines.saturating_add(1);
-        parse_metadata_line(&tail_line, run);
+        if let Ok(tail_line) = std::str::from_utf8(&raw_line) {
+            parse_metadata_line(tail_line.trim_end_matches(['\r', '\n']), run);
+        }
     }
 
     let needs_full_scan = !run.started
@@ -367,10 +377,19 @@ fn read_run_metadata_from<R: std::io::Read + std::io::Seek>(
     Ok(())
 }
 
-fn scan_run_metadata_lines(reader: impl BufRead, run: &mut RunEntry) -> Result<()> {
-    for line in reader.lines() {
-        let line = line.context("reading run metadata")?;
-        parse_metadata_line(&line, run);
+fn scan_run_metadata_lines(mut reader: impl BufRead, run: &mut RunEntry) -> Result<()> {
+    let mut raw_line = Vec::new();
+    loop {
+        raw_line.clear();
+        let count = reader
+            .read_until(b'\n', &mut raw_line)
+            .context("reading run metadata")?;
+        if count == 0 {
+            break;
+        }
+        if let Ok(line) = std::str::from_utf8(&raw_line) {
+            parse_metadata_line(line.trim_end_matches(['\r', '\n']), run);
+        }
     }
     Ok(())
 }

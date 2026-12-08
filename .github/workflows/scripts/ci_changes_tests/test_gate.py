@@ -522,6 +522,10 @@ class GateTests(unittest.TestCase):
             self.assertIn(("--file", file), list(pairwise(windows)))
             self.assertRegex(f"{file}:43:5: replace {function} with ()", native_pattern)
         self.assertNotRegex("src/infra/fs/place.rs:65:5: replace wide_path with ()", native_pattern)
+        for fn in ("take_stdout_windows", "take_stderr_windows"):
+            self.assertRegex(
+                f"src/infra/exec/process.rs:200:5: replace {fn} with ()", native_pattern
+            )
 
     def test_mutation_symbol_contract(self):
         CONTRACT["check_mutation_symbols"]()

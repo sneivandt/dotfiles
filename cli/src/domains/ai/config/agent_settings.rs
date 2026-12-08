@@ -223,13 +223,21 @@ pub(crate) fn value_is_finite(value: &toml::Value) -> bool {
 /// Validate agent settings entries and return semantic diagnostics.
 #[must_use]
 pub(crate) fn validate(settings: &[AgentSetting]) -> Vec<Diagnostic> {
+    let mut diagnostics = validate_entries(settings);
+    diagnostics.extend(validate_conflicts(settings));
+    diagnostics
+}
+
+/// Validate per-entry agent settings declarations independent of category activation.
+#[must_use]
+pub(crate) fn validate_entries(settings: &[AgentSetting]) -> Vec<Diagnostic> {
     use crate::infra::config::validation::{Validator, check_error};
 
     let labeled: Vec<_> = settings
         .iter()
         .map(|setting| (setting, setting.display_key()))
         .collect();
-    let mut diagnostics = Validator::new(AGENT_SETTINGS_TOML)
+    Validator::new(AGENT_SETTINGS_TOML)
         .check_each(
             &labeled,
             |(_, label)| label.as_str(),
@@ -257,9 +265,7 @@ pub(crate) fn validate(settings: &[AgentSetting]) -> Vec<Diagnostic> {
                 ]
             },
         )
-        .finish();
-    diagnostics.extend(validate_conflicts(settings));
-    diagnostics
+        .finish()
 }
 
 /// TOML filename that backs this config section.

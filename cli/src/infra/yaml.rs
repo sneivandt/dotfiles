@@ -21,15 +21,21 @@ pub(crate) fn from_str<T: DeserializeOwned>(text: &str) -> Result<T> {
     )?)
 }
 
-// Version 2.0 lacks the numeric-spelling options introduced in the yanked 2.1.
-// Quote only implicit plain scalar tokens identified by the YAML parser. Byte
+// Quote untagged plain scalars whose numeric spelling APM must preserve. Byte
 // spans keep comments, Unicode, anchors, explicit tags and block strings intact.
 fn preserve_numeric_strings(text: &str) -> Result<Cow<'_, str>> {
     use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle};
     let mut replacements = Vec::new();
     for event in Parser::new_from_str(text) {
         let (event, span) = event?;
-        if let Event::Scalar(value, ScalarStyle::Plain, _, None) = event
+        if let Event::Scalar {
+            value,
+            style: ScalarStyle::Plain {
+                implicit: false, ..
+            },
+            tag: None,
+            ..
+        } = event
             && numeric_string(&value)
         {
             let range = span.byte_range().context("YAML scalar has no byte range")?;

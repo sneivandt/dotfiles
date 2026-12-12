@@ -14,8 +14,9 @@ for documentation acceptance cases.
 | Add a managed shell config link for desktop users | `symlink-management` | Add `shell-configuration` only if startup content changes |
 | Change Hyprland monitor rules or locker service sandbox | `hyprland-session` | Add `desktop-shell` only if Quickshell UI changes |
 | Stop Quickshell polling Wi-Fi while the network menu is closed | `desktop-shell` | Add `hyprland-session` only if session/service integration changes |
-| Configure a Neovim plugin or lazy.nvim bootstrap pin | `editor-configuration` | No Rust engine skill |
-| Add a VS Code extension `Resource` | `engine-orchestration` | Resources section; no `editor-configuration` |
+| Add a VS Code extension `Resource` | `engine-orchestration` | Add `toml-configuration` only for schema or validation changes |
+| Change removal preview for a private setup script | `overlay-scripts` | Add `engine-orchestration` only for shared lifecycle changes |
+| Add a managed fragment under `system/` | `system-files` | No `symlink-management` for administrator-owned files |
 | Add a staged guard in `hooks/check-ci-guards.sh` | `git-hooks-patterns` | No `ci-cd-patterns` unless `.github/workflows/` or `.github/workflows/scripts/` changes |
 | Change release asset names and their self-update/wrapper consumers | `ci-cd-patterns` | Add `self-update` for Rust and wrapper consumers |
 | Change Git repository sync before task reload | `engine-orchestration` | No `self-update` (binary self-update only) |
@@ -30,7 +31,7 @@ for documentation acceptance cases.
 | Change an optional overlay section's generic TOML loader or profile category | `toml-configuration` | Add `overlay-scripts` only for overlay path resolution or script execution |
 | Investigate a failed Mutation Testing workflow run or exclusion | `mutation-testing` | Add `ci-cd-patterns` only for workflow permissions or action pins |
 | Change `mutation.yml` permissions or action pins | `ci-cd-patterns` | Add `mutation-testing` only if selection/exclusion semantics change |
-| Monitor CI after pushing a repo-local skill wording change | `ci-cd-patterns` | Exact-SHA links/metadata checks (`pages.yml` skips site build/deploy for skill-only diffs; APM skills under `symlinks/apm/` route through config-drift/APM, not site docs) |
+| Monitor CI after pushing a repo-local skill wording change | `ci-cd-patterns` | No `skill-maintenance` for monitoring alone |
 | Rewrite a guide or task reference page, or tighten page frontmatter/headings for search | `docs-writing` | Add `docs-publishing` only for routes, nav, Pagefind indexing/UI, assets, or site checks |
 | Change VitePress navigation, Pagefind indexing/UI, theme CSS, assets, or docs domain | `docs-publishing` | Add `docs-writing` only when rewriting prose |
 | Edit `.agents/skills/` or `AGENTS.md` without editing human guides | `skill-maintenance` | Neither docs skill merely because the file is Markdown |

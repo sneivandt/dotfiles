@@ -337,11 +337,10 @@ and the plugin's locked revision rather than wiping the entire plugin tree. If
 a single plugin directory is corrupted, close Neovim and move only that
 directory aside under your data path before retrying.
 
-If you change bootstrap or plugin-loading behavior, keep the separate Vim and
-Neovim entrypoints intact, touch the bootstrap pin or lockfile only when
-intended, and verify startup with the isolated
-[application configuration tests](../development/testing.md#application-configuration)
-instead of your live home directory.
+When updating lazy.nvim, set `lazy_commit` in `lua/lazy-bootstrap.lua` and the
+`lazy.nvim` entry in `lazy-lock.json` to the same commit. Check the diff for
+unintended changes to other plugins. Verify both Vim and Neovim startup with
+the [isolated application tests](../development/testing.md#application-configuration).
 
 To configure AI coding agents next, continue to
 [Agent configuration](agent-configuration.md).

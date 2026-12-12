@@ -30,7 +30,7 @@ User-facing session, service, and shortcut documentation lives in
 
 Run the affected tests in
 [`tests/desktop/hypr/`](../../../tests/desktop/hypr/)
-(see [Application configuration](../../../docs/content/development/testing.md#application-configuration)).
+(see [Desktop shell](../../../docs/content/development/testing.md#desktop-shell)).
 Offline fixtures do not prove live rendering, locking, portals, or suspend;
 live lock/suspend, workspace switches, or service restarts require explicit
 authorization.

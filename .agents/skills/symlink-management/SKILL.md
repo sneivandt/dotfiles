@@ -15,6 +15,8 @@ Sources live in [symlinks.rs](../../../cli/src/domains/files/config/symlinks.rs)
 
 ## Targets and globs
 
+- Match conditional links to profile categories. Dropping a category leaves
+  existing links in place. Only explicit removal materializes them.
 - Sources are relative to their declaring repo's `symlinks/` tree (resolved
   from the entry's recorded `origin` for overlays); explicit targets are
   home-relative.

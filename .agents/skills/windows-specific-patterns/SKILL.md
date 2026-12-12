@@ -8,7 +8,8 @@ description: >
 
 # Windows-Specific Patterns
 
-Preserve the platform/domain split enforced by
+Use injected adapters and context capabilities for runtime decisions. Reserve
+compile-time gates for platform-only APIs. Preserve the split enforced by
 [`domain_boundaries`](../../../cli/tests/domain_boundaries.rs).
 
 ## Registry

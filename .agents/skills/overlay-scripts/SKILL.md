@@ -1,42 +1,22 @@
 ---
 name: overlay-scripts
 description: >
-  Use for private overlay path resolution, overlay script resources, or dynamic
-  OverlayScriptTask discovery. Not for generic TOML section loading/merging
-  (use toml-configuration), ordinary repository scripts, or public config alone.
+  Use for private overlay path selection, script execution, and dynamic
+  OverlayScriptTask discovery. TOML section merging belongs to toml-configuration.
 ---
 
-# Overlay Scripts
+# Overlay scripts
 
-User-facing setup and protocol live in
-[Private overlays](../../../docs/content/guides/private-overlays.md);
-implementation lives in [resolution.rs](../../../cli/src/domains/overlay/resolution.rs),
-[script.rs](../../../cli/src/domains/overlay/resources/script.rs), and
-[scripts.rs](../../../cli/src/domains/overlay/scripts.rs).
-
-## Resolution and persistence
-
-- Precedence: `--overlay > DOTFILES_OVERLAY > repository dotfiles.overlay`.
-- An explicit linked worktree (`.git` is a file) requires interactive `[y/N]`
-  confirmation before use or persistence; empty input and non-interactive runs
-  decline it.
-- `resolution::resolve_from_args` and `resolution::resolve_read_only` are both
-  read-only; [app/commands/runner.rs](../../../cli/src/app/commands/runner.rs)
-  owns persisting an explicit `--overlay` selection.
-
-## Script execution and dynamic discovery
-
-- Script paths are overlay-relative: reject absolute paths and `..`, and
-  preserve canonical containment checks against symlink escapes.
-- Scripts implement apply, `--check`, `--dryrun`, and `--remove` (plus
-  optional `check_remove = true` / `--check-remove` for scripts that can leave
-  partial state behind). `--check` exits `0` (correct), `1` (apply needed), or
-  other non-zero (error); `--check-remove` exits `0` (cleanup needed) or `1`
-  (absent); every mode propagates failures. Shell scripts use POSIX `sh`;
-  PowerShell runs non-interactively.
-- Dry-run is cooperative: `--check` and `--dryrun` execute overlay code and
-  cannot sandbox a misbehaving script.
-- Build one `OverlayScriptTask` per active entry from the immutable startup
-  snapshot (not catalog entries), preserving config order and stable
-  `script-<normalized-name>` selectors. Repository updates rebuild dynamic tasks
-  only across the two-phase reload boundary.
+- Keep [resolution](../../../cli/src/domains/overlay/resolution.rs) read-only.
+  Explicit linked worktrees require interactive confirmation. Only the
+  [runner](../../../cli/src/app/commands/runner.rs) persists explicit selections.
+- Enforce canonical containment for [script paths](../../../cli/src/domains/overlay/resources/script.rs),
+  including symlink escapes.
+- Both previews execute private code. Update runs `--check` and invokes
+  `--dryrun` only when work is needed. Removal runs `--check` or the opted-in
+  `--check-remove`, then reports planned cleanup without invoking `--dryrun`
+  or `--remove`. See the [exit codes](../../../docs/content/reference/overlay-scripts.md#script-protocol).
+- Build [dynamic tasks](../../../cli/src/domains/overlay/scripts.rs) from the
+  immutable snapshot in configuration order. Preserve stable
+  `script-<normalized-name>` selectors and rebuild only at the repository
+  reload boundary.

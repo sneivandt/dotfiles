@@ -324,6 +324,10 @@ python3 -B tests/vim/test_vim_config.py
 pwsh -NoProfile -File tests/shell/Test-Prompt.ps1
 ```
 
+Use `test_vim_config.py` for [Neovim bootstrap changes](../guides/application-settings.md#first-launch-and-plugins).
+It checks the pinned revision with a fake Git executable in an isolated data
+directory. Starting Neovim in your own home can install missing plugins.
+
 Installed-home application smoke harnesses live under `tests/integration/`
 (`test_git.py`, `test_bash.py`, `test_zsh.py`, `test_vim.py`, `test_nvim.py`);
 each runs every check by default or accepts specific test names (and `--strict`

@@ -33,5 +33,6 @@ description: >
 
 Check changed triggers against [routing-cases.md](routing-cases.md) (and
 [writing-documentation.md#acceptance-scenarios](../../../docs/content/development/writing-documentation.md#acceptance-scenarios)
-for docs guidance). Run `check-skills.py`, `test-check-skills.py`, and
-`check-doc-links.py` (see [docs/README.md](../../../docs/README.md#checks)).
+for docs guidance). Select affected metadata and link checks from
+[docs/README.md](../../../docs/README.md#checks). Run validator fixtures when
+changing the checker or metadata convention.

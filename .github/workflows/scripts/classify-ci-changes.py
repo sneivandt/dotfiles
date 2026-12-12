@@ -369,6 +369,10 @@ SYMLINK_RULES: tuple[PathRule, ...] = (
             }
         ),
         prefixes=("symlinks/config/hypr/scripts/", "symlinks/config/hypr/conf/"),
+        # GraphicalUnitTests compares env.lua with every UWSM *.sh fragment.
+        predicate=lambda p: (
+            p.rpartition("/")[0] == "symlinks/config/uwsm/env-hyprland.d" and p.endswith(".sh")
+        ),
         flags=("lock",),
     ),
     PathRule(

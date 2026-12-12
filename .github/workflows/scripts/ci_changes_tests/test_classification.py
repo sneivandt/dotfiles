@@ -193,6 +193,21 @@ class ClassificationTests(unittest.TestCase):
             ("symlinks/config/wgetrc", config | {"app_tests"}),
             ("symlinks/config/user-dirs.dirs", config | {"app_tests"}),
             (
+                "symlinks/config/uwsm/env-hyprland.d/session.sh",
+                config | desktop_scripts | {"app_tests", "lint"},
+            ),
+            (
+                "symlinks/config/uwsm/env-hyprland.d/qt-style.sh",
+                config | desktop_scripts | {"lint"},
+            ),
+            ("symlinks/config/uwsm/env-hyprland.d/future.sh", config | desktop_scripts | {"lint"}),
+            ("symlinks/config/uwsm/env-hyprland.d/nested/other.sh", config | {"lint"}),
+            ("symlinks/config/uwsm/env-hyprland.d/other.conf", config),
+            (
+                "symlinks/config/hypr/conf/env.lua",
+                config | desktop_scripts | {"desktop_qml", "lint"},
+            ),
+            (
                 "symlinks/config/hypr/conf/appearance.lua",
                 config | {"desktop_scripts", "lock", "desktop_qml", "lint"},
             ),

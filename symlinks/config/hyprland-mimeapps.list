@@ -1,4 +1,6 @@
-# Default handlers for applications installed by the Arch desktop profile.
+# Default handlers for Hyprland sessions on the Arch desktop profile.
+# Kept desktop-specific so apps writing ~/.config/mimeapps.list (such as
+# xdg-mime or gio) do not overwrite the tracked symlink in this repository.
 # Leave other associations to their installed applications.
 [Default Applications]
 inode/directory=thunar.desktop;

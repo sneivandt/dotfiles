@@ -300,20 +300,39 @@ fn vscode_insiders_desktop_launchers_use_gnome_libsecret() {
 }
 
 #[test]
-fn mimeapps_list_uses_semicolon_terminated_entries() {
-    let mimeapps = std::fs::read_to_string(repo_root().join("symlinks/config/mimeapps.list"))
-        .expect("read mimeapps.list");
+fn hyprland_mimeapps_list_is_desktop_specific_and_semicolon_terminated() {
+    let root = repo_root();
+    let symlinks = load_symlink_sections(&root.join("conf/symlinks.toml"));
+    assert!(
+        symlinks.get("arch-desktop").is_some_and(|sources| sources
+            .iter()
+            .any(|source| source == "config/hyprland-mimeapps.list")),
+        "arch-desktop must link config/hyprland-mimeapps.list"
+    );
+    assert!(
+        !symlinks
+            .values()
+            .flatten()
+            .any(|source| source == "config/mimeapps.list"),
+        "config/mimeapps.list must not be symlinked because xdg-mime and gio rewrite it in place"
+    );
+
+    let mimeapps = std::fs::read_to_string(root.join("symlinks/config/hyprland-mimeapps.list"))
+        .expect("read hyprland-mimeapps.list");
     let assignments: Vec<&str> = mimeapps
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with('['))
         .collect();
 
-    assert!(!assignments.is_empty(), "mimeapps.list has no assignments");
+    assert!(
+        !assignments.is_empty(),
+        "hyprland-mimeapps.list has no assignments"
+    );
     for line in assignments {
         assert!(
             line.ends_with(';'),
-            "mimeapps.list entry must end with ';': {line}"
+            "hyprland-mimeapps.list entry must end with ';': {line}"
         );
     }
 }

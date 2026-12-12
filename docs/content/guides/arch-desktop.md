@@ -92,8 +92,10 @@ handles trash and removable drives.
 Opening files from Thunar launches `imv` for PNG, JPEG, and WebP images, `mpv`
 for MP4, WebM, and Matroska videos, File Roller for ZIP and common tar
 archives, and Chromium for PDFs. Edit
-[the default file handlers](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/mimeapps.list)
-if you want different defaults.
+[the default file handlers](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hyprland-mimeapps.list)
+if you want different defaults; keeping them in `~/.config/hyprland-mimeapps.list`
+gives them precedence in Hyprland sessions without conflicting with apps that
+rewrite `~/.config/mimeapps.list`.
 
 ### Media keys
 

@@ -37,7 +37,7 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 ureq = "3"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "tracing-log"] }
 which = "8.0.3"
-serde-saphyr = { version = "2.0", default-features = false, features = ["serialize", "deserialize"] }
+serde-saphyr = { version = "3.0", default-features = false, features = ["serialize", "deserialize"] }
 unicode-width = "0.2"
 toml_edit = "0.25"
 

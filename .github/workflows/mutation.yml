@@ -43,7 +43,7 @@ jobs:
         if: steps.select.outputs.has_linux_inputs == 'true'
         working-directory: cli
         run: rustup toolchain install
-      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         if: steps.select.outputs.has_linux_inputs == 'true'
         with:
           tool: cargo-mutants@27.1.0
@@ -87,7 +87,7 @@ jobs:
           shared-key: mutation
           cache-on-failure: true
       - name: Install cargo-mutants and cargo-nextest
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-mutants@27.1.0, cargo-nextest@0.9.152
       - name: Test mutation partition
@@ -148,7 +148,7 @@ jobs:
           shared-key: mutation
           cache-on-failure: true
       - name: Install cargo-mutants and cargo-nextest
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-mutants@27.1.0, cargo-nextest@0.9.152
       - name: Test mutation partition

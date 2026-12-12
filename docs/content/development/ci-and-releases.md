@@ -180,11 +180,15 @@ triggers after passing same-repository push CI on `main`. Its read-only
 selection job compares that exact tested SHA against the latest published,
 non-draft, non-prerelease GitHub release.
 
-A release is cut whenever binary or publishing-pipeline inputs changed (or no
-release exists yet). Docs, ordinary config, wrappers, standalone tests, and
-lint configs do not trigger a release on their own, whereas any edit under
-`cli/src/` (including inline tests and embedded assets) or an unknown path
-conservatively selects publication.
+The [release policy](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/scripts/release_inputs.py)
+selects publication for binary and publishing-pipeline changes, including
+edits to the policy itself. The first release always runs. Any edit under
+`cli/src/` (including inline tests and embedded assets) or an unknown
+top-level input conservatively selects publication.
+
+Changes to CI scheduling rules in `classify-ci-changes.py` or `ci_metadata.py`
+still run full CI. On their own they leave the published binaries in place,
+as do docs, ordinary config, wrappers, standalone tests, and lint configs.
 
 **Because the baseline is the last published release rather than the previous
 push**, a docs-only push can still finish an earlier binary release whose

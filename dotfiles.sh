@@ -22,6 +22,7 @@ BIN_DIR="$DOTFILES_ROOT/bin"
 BINARY="$BIN_DIR/dotfiles"
 CONNECT_TIMEOUT=10   # seconds — TCP connect timeout
 TRANSFER_TIMEOUT=120 # seconds — total transfer timeout
+RECOVERY_TIMEOUT=30  # seconds per --version probe
 
 BUILD_MODE=false
 END_OF_OPTIONS=false
@@ -371,15 +372,16 @@ download_binary() {(
   echo "Downloaded · checksum verified · $BINARY" >&2
 )}
 
-cli_starts() {
-  [ -f "$1" ] || return 1
-  # The shell can interpret an invalid executable as a script and exit zero.
-  _cs_version=$(unset DOTFILES_COMPLETE; "$1" --version 2>/dev/null) || return 1
-  case "$_cs_version" in
-    'dotfiles '?*) return 0 ;;
-    *) return 1 ;;
-  esac
-}
+cli_starts() {(
+  [ -f "$1" ] || exit 1
+  # Preserve blank lines and avoid waiting on pipes inherited by descendants.
+  output=$(mktemp) || exit 1
+  trap 'rm -f -- "$output"' EXIT
+  unset DOTFILES_COMPLETE
+  timeout -k 2 "$RECOVERY_TIMEOUT" "$1" --version 9>&- >"$output" 2>/dev/null || exit 1
+  LC_ALL=C awk 'NR == 1 { valid = /^dotfiles [!-~]+\r?$/ }
+                END { exit !(NR == 1 && valid) }' "$output"
+)}
 
 state="$BIN_DIR/.dotfiles.update-state"
 backup="$BIN_DIR/.dotfiles.old"

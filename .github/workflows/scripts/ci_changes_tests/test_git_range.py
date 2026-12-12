@@ -58,7 +58,7 @@ class GitRangeTests(unittest.TestCase):
         self.git("init", "-q", "--template=", "--initial-branch=fixture")
         self.git("config", "core.hooksPath", os.devnull)
         self.git("config", "core.autocrlf", "false")
-        for name in ("ci_metadata.py", "classify-ci-changes.py"):
+        for name in ("ci_metadata.py", "classify-ci-changes.py", "release_inputs.py"):
             target = self.repo / SCRIPTS_PREFIX / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(SCRIPTS / name, target)
@@ -385,7 +385,7 @@ class GitRangeTests(unittest.TestCase):
         base = self.commit()
         self.write("cli/src/main.rs", "invalid rust\n")
         head = self.commit()
-        for target_name in ("classify-ci-changes.py", "ci_metadata.py"):
+        for target_name in ("classify-ci-changes.py", "ci_metadata.py", "release_inputs.py"):
             target = self.repo / SCRIPTS_PREFIX / target_name
             original = target.read_text(encoding="utf-8")
             for content in ("raise RuntimeError('dirty policy executed')\n", None):
@@ -899,6 +899,17 @@ class GitRangeTests(unittest.TestCase):
         self.env["HEAD_SHA"] = "invalid-head"
         self.script("classify-release.sh", success=False)
         self.assertFalse((self.root / "gh-calls").exists())
+
+    def test_release_policy_is_independent_of_scheduling(self):
+        self.mock_release()
+        for name in ("classify-ci-changes.py", "ci_metadata.py"):
+            self.write(SCRIPTS_PREFIX + name, "raise RuntimeError('scheduling code executed')\n")
+        self.env["HEAD_SHA"] = self.commit()
+        self.assertFalse(self.script("classify-release.sh")["run_release"])
+        policy = self.repo / SCRIPTS_PREFIX / "release_inputs.py"
+        policy.write_text(policy.read_text() + "# changed policy\n")
+        self.env["HEAD_SHA"] = self.commit()
+        self.assertTrue(self.script("classify-release.sh")["run_release"])
 
     def test_release_docs_skip_and_unpublished_binary_catch_up(self):
         self.mock_release()

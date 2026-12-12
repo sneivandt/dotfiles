@@ -129,8 +129,9 @@ def parse_quote(payload, symbol, fallback_name, prefix, now):
     )
     if not number(history_start):
         history_start = now
-    name = meta.get("shortName") or meta.get("longName") or fallback_name
-    if not isinstance(name, str) or not name.strip():
+    name = meta.get("shortName") or meta.get("longName")
+    use_fallback = not isinstance(name, str) or not name.strip()
+    if use_fallback:
         name = fallback_name
     low, high = meta.get("fiftyTwoWeekLow"), meta.get("fiftyTwoWeekHigh")
     year_change = (price - history[0]) / history[0] * 100 if history[0] else 0
@@ -139,6 +140,7 @@ def parse_quote(payload, symbol, fallback_name, prefix, now):
     return {
         "symbol": symbol,
         "name": name.strip(),
+        **({"fallbackName": True} if use_fallback else {}),
         "prefix": prefix,
         "price": price,
         "change": change,
@@ -213,11 +215,13 @@ def fresh_quote(quote, now):
 
 def filter_cache(cached, quote_specs):
     by_spec = {(quote["query"], quote["symbol"]): quote for quote in cached["quotes"]}
-    filtered = [
-        by_spec[(query, symbol)]
-        for query, symbol, _, _ in quote_specs
-        if (query, symbol) in by_spec
-    ]
+    filtered = []
+    for query, symbol, name, prefix in quote_specs:
+        quote = by_spec.get((query, symbol))
+        if quote is not None:
+            # Display preferences can change independently of the cached prices.
+            display_name = name if quote.get("fallbackName") else quote["name"]
+            filtered.append({**quote, "prefix": prefix, "name": display_name})
     updated = min((quote["updated"] for quote in filtered), default=0)
     return {"quotes": filtered, "updated": updated}
 
@@ -232,7 +236,7 @@ def fresh_cache(path, now, configured=None):
             and all(fresh_quote(quote, now) for quote in cached["quotes"])
             and 0 <= now - path.stat().st_mtime < CACHE_TTL
         ):
-            return cached
+            return filter_cache(cached, quote_specs)
     except OSError:
         pass
     return None
@@ -287,13 +291,12 @@ def quotes(cache_dir, fetch=None, force=False, configured=None):
             if cached is not None:
                 return cached
         now = int(time.time())
-        previous = {
-            (quote["query"], quote["symbol"]): quote for quote in read_cache(path)["quotes"]
-        }
+        cached = filter_cache(read_cache(path), quote_specs)
+        previous = {quote["symbol"]: quote for quote in cached["quotes"]}
 
         def refresh(item):
             query, symbol, name, prefix = item
-            cached_quote = previous.get((query, symbol))
+            cached_quote = previous.get(symbol)
             if not force and cached_quote is not None and fresh_quote(cached_quote, now):
                 return cached_quote, False, None
             try:
@@ -317,9 +320,12 @@ def quotes(cache_dir, fetch=None, force=False, configured=None):
         with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
             refreshed = list(pool.map(refresh, quote_specs))
         failures = [failure for _, _, failure in refreshed if failure]
+        # Missing quotes are reported separately. Only these symbols reused old prices.
+        failed = [q["symbol"] for q, _, failure in refreshed if failure and q is not None]
         results = [quote for quote, _, _ in refreshed if quote is not None]
         if not any(success for _, success, _ in refreshed) and (failures or not results):
-            cached = filter_cache(read_cache(path), quote_specs)
+            if failed:
+                cached["failed"] = failed
             if force:
                 error = (
                     "Could not refresh market data. Showing cached prices."
@@ -341,6 +347,8 @@ def quotes(cache_dir, fetch=None, force=False, configured=None):
             write_cache(path, payload)
         except OSError as error:
             print(f"Cannot save market cache: {error.strerror or error}", file=sys.stderr)
+        if failed:
+            payload["failed"] = failed
         return payload
 
 
@@ -374,7 +382,7 @@ def main(argv=()):
     available = {quote["symbol"] for quote in payload["quotes"]}
     missing = [symbol for _, symbol, _, _ in configured if symbol not in available]
     print(json.dumps({**payload, "missing": missing}, separators=(",", ":"), allow_nan=False))
-    return code
+    return 1 if args.force and payload.get("failed") else code
 
 
 if __name__ == "__main__":

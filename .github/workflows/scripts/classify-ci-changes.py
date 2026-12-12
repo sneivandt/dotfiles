@@ -7,7 +7,6 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 
@@ -23,6 +22,8 @@ def _load_sibling(name: str):
     return module
 
 
+_RELEASE = _load_sibling("release_inputs")
+changed_paths = _RELEASE.changed_paths
 _META = _load_sibling("ci_metadata")
 SCRIPTS = _META.SCRIPTS
 LINUX = _META.LINUX
@@ -73,39 +74,7 @@ SITE_EXACT_INPUTS = frozenset(
     }
 )
 
-CONTRACT_EXACT_INPUTS = frozenset(
-    {
-        "Cargo.toml",
-        "Cargo.lock",
-        "build.rs",
-        "rust-toolchain",
-        "rust-toolchain.toml",
-        SCRIPTS + "check_docs.py",
-    }
-)
-
-BINARY_EXCLUDED_EXACT = frozenset(
-    {
-        "cli/deny.toml",
-        "cli/rustfmt.toml",
-        "cli/.gitignore",
-    }
-)
-
-BINARY_EXTRA_EXACT = frozenset(
-    {
-        "Cargo.toml",
-        "Cargo.lock",
-        "build.rs",
-        "rust-toolchain",
-        "rust-toolchain.toml",
-        ".github/workflows/release.yml",
-        SCRIPTS + "ci_metadata.py",
-        SCRIPTS + "classify-ci-changes.py",
-        LINUX + "classify-release.sh",
-        LINUX + "release-tag.sh",
-    }
-)
+CONTRACT_EXACT_INPUTS = _RELEASE.BUILD_INPUTS | {SCRIPTS + "check_docs.py"}
 
 APM_EXACT_INPUTS = frozenset(
     {
@@ -144,9 +113,7 @@ NOOP_EXACT = frozenset(
         ".github/workflows/mutation.yml",
         LINUX + "install-actionlint.sh",
         # Publishing builds are selected independently of CI builds.
-        ".github/workflows/release.yml",
-        LINUX + "classify-release.sh",
-        LINUX + "release-tag.sh",
+        *_RELEASE.PUBLISHING_INPUTS,
         # Docs runners are covered via site_input / contract_input / always-on docs links.
         SCRIPTS + "check_docs.py",
         SCRIPTS + "check-doc-links.py",
@@ -433,25 +400,6 @@ def contract_input(path: str) -> bool:
     )
 
 
-def binary_input(path: str) -> bool:
-    if documentation(path):
-        return False
-    if path.startswith(("cli/tests/", "cli/benches/")) or path in BINARY_EXCLUDED_EXACT:
-        return False
-    return path.startswith(("cli/", ".cargo/")) or path in BINARY_EXTRA_EXACT
-
-
-def changed_paths(root: str, base: str, head: str) -> list[str]:
-    # Include removed paths and both sides of renames, without Git's quoting or
-    # newline ambiguity. Never turn an invalid comparison into a successful skip.
-    result = subprocess.run(
-        ["git", "-C", root, "diff", "--name-only", "--no-renames", "-z", base, head, "--"],
-        check=True,
-        stdout=subprocess.PIPE,
-    )
-    return [os.fsdecode(path) for path in result.stdout.split(b"\0") if path]
-
-
 def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
     flags = dict.fromkeys(FLAGS, False)
     flags["run_docs_checks"] = True  # Links can point to any renamed/deleted file.
@@ -505,8 +453,6 @@ def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
             enable("apm")
         if path.startswith(APM_WINDOWS_PREFIX_INPUTS) or path in APM_EXACT_INPUTS:
             enable("apm_windows")
-        if binary_input(path):
-            enable("release")
 
         if path in FULL_CI_EXACT:
             full = True
@@ -517,7 +463,7 @@ def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
         matched = next((rule for rule in DISPATCH_RULES if rule.matches(path)), None)
         if matched is not None:
             apply_rule(matched)
-        elif binary_input(path):
+        elif _RELEASE.binary_input(path):
             rust()
             profiles("linux", "windows")
             apps.update(APPS)
@@ -558,16 +504,13 @@ def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
         else:
             # Unrecognized inputs may introduce a new build or test dependency.
             full = True
-            enable("release")
 
     if full:
-        # Full CI is not itself a reason to publish an unchanged binary.
-        release = flags["run_release"]
         flags = dict.fromkeys(FLAGS, True)
-        flags["run_release"] = release
         apps.update(APPS)
         linters.update(LINTERS)
 
+    flags["run_release"] = any(map(_RELEASE.release_input, paths))
     flags["run_app_tests"] = bool(apps)
     flags["run_lint"] = bool(linters)
     flags["run_desktop_scripts"] = flags["run_lock"] or flags["run_desktop_python"]

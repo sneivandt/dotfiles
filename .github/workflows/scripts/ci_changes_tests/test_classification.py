@@ -377,6 +377,7 @@ class ClassificationTests(unittest.TestCase):
             (SCRIPTS_PREFIX + "run-mutations.py", {"lint"}),
             (SCRIPTS_PREFIX + "report-mutations.py", {"lint"}),
             (".github/workflows/mutation.yml", {"lint"}),
+            (SCRIPTS_PREFIX + "release_inputs.py", {"release", "lint"}),
             (".github/workflows/release.yml", {"release", "lint"}),
             (LINUX + "classify-release.sh", {"release", "lint"}),
             (LINUX + "release-tag.sh", {"release", "lint"}),
@@ -421,9 +422,7 @@ class ClassificationTests(unittest.TestCase):
                 self.assertTrue(
                     all(outputs[name] for name in POLICY["FLAGS"] if name != "run_release")
                 )
-        self.assertFalse(classify([".github/workflows/ci.yml"])["run_release"])
-        self.assertFalse(classify([".gitattributes"])["run_release"])
-        self.assertTrue(classify(["unknown-build-input"])["run_release"])
+                self.assertEqual(outputs["run_release"], path == "unknown-build-input")
         self.assertFalse(classify([], full=True)["run_release"])
         self.assertEqual(
             {name for name in POLICY["FLAGS"] if classify([])[name]}, {"run_docs_checks"}

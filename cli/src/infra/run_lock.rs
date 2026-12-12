@@ -27,6 +27,19 @@ pub(crate) struct RunLock {
     file: File,
 }
 
+impl Drop for RunLock {
+    fn drop(&mut self) {
+        // A concurrent fork can retain a duplicate until exec. Restart children
+        // take their own locks on independently opened files.
+        if let Err(error) = self.file.unlock() {
+            tracing::debug!(
+                "could not release run lock {}: {error}",
+                self.path.display()
+            );
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct Owner<'a> {
     pid: u32,

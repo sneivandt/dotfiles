@@ -270,6 +270,31 @@ class StocksCacheTests(unittest.TestCase):
         self.fetch.assert_not_called()
         self.assertFalse(self.lock.exists())
 
+    def test_cached_quotes_use_current_prefix_even_if_refresh_is_unavailable(self):
+        self.write_cache(stale=False)
+        specs = [(q, s, n, "€") for q, s, n, _ in stocks.QUOTES]
+        fresh = stocks.quotes(self.cache, self.fetch, configured=specs)
+        self.fetch.assert_not_called()
+        with self.lock.open("a") as owner:
+            stocks.fcntl.flock(owner, stocks.fcntl.LOCK_EX | stocks.fcntl.LOCK_NB)
+            busy = stocks.quotes(self.cache, self.fetch, force=True, configured=specs)
+        offline = stocks.quotes(self.cache, self.fetch, force=True, configured=specs)
+        for result in (fresh, busy, offline):
+            self.assertEqual(result["quotes"], [dict(q, prefix="€") for q in self.cached["quotes"]])
+        self.assertEqual(json.loads(self.path.read_text()), self.cached)
+
+    def test_cached_fallback_name_tracks_config_without_replacing_provider_names(self):
+        payload = copy.deepcopy(PAYLOAD)
+        del payload["chart"]["result"][0]["meta"]["shortName"]
+        _, symbol, name, prefix = stocks.QUOTES[0]
+        self.cached["quotes"][0].update(stocks.parse_quote(payload, symbol, name, prefix, 5000))
+        self.write_cache(stale=False)
+        specs = [(q, s, "New name", p) for q, s, _, p in stocks.QUOTES]
+        result = stocks.quotes(self.cache, self.fetch, configured=specs)
+        self.fetch.assert_not_called()
+        self.assertEqual(result["quotes"][0]["name"], "New name")
+        self.assertEqual(result["quotes"][1]["name"], "Test Instrument")
+
     def test_removing_and_reordering_symbols_updates_fresh_cache_without_fetching(self):
         self.write_cache(stale=False)
         reordered = tuple(reversed(stocks.QUOTES))
@@ -431,8 +456,35 @@ class StocksCacheTests(unittest.TestCase):
         self.assertTrue(all(q["updated"] > 1 for q in result["quotes"][1:]))
         self.assertEqual(result["updated"], 1)
         self.assertIsNone(stocks.fresh_cache(self.path, time.time()))
+        self.assertEqual(result.pop("failed"), ["MSFT"])
         self.assertEqual(result, json.loads(self.path.read_text()))
         self.assertEqual(list(self.cache.glob(".quotes-prices.*")), [])
+
+    def test_forced_partial_refresh_reports_recent_fallback_without_caching_failure(self):
+        cache_dir = self.cache / "quickshell-stocks"
+        cache_dir.mkdir()
+        self.path = cache_dir / "quotes.json"
+        self.write_cache(stale=False)
+
+        def fetch(query, symbol, name, prefix, now):
+            if symbol == "MSFT":
+                raise OSError("offline")
+            return stocks.parse_quote(PAYLOAD, symbol, name, prefix, now)
+
+        output = io.StringIO()
+        with (
+            patch.dict(os.environ, {"XDG_CACHE_HOME": str(self.cache)}),
+            patch.object(stocks, "load_quotes", return_value=stocks.QUOTES),
+            patch.object(stocks, "fetch_quote", side_effect=fetch),
+            contextlib.redirect_stdout(output),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(stocks.main(["--force"]), 1)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["failed"], ["MSFT"])
+        self.assertEqual(result["missing"], [])
+        self.assertEqual(result["quotes"][0], self.cached["quotes"][0])
+        self.assertNotIn("failed", json.loads(self.path.read_text()))
 
     def test_parallel_fetches_are_bounded_and_preserve_order(self):
         barrier = threading.Barrier(stocks.FETCH_WORKERS)

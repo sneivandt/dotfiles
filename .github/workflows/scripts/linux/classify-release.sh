@@ -30,5 +30,4 @@ if ! git merge-base --is-ancestor "$base" "$HEAD_SHA"; then
 fi
 
 echo "Comparing binary inputs with published release $tag."
-BASE_SHA="$base" GITHUB_EVENT_NAME=release \
-  python3 -B .github/workflows/scripts/classify-ci-changes.py
+BASE_SHA="$base" python3 -B .github/workflows/scripts/release_inputs.py

@@ -72,7 +72,9 @@ Scope {
             root.quotes = payload.quotes;
             root.missingSymbols = Array.isArray(payload.missing) ? payload.missing : [];
             root.updated = payload.updated;
-            root.error = refreshError || (payload.quotes.some(quote => !Number.isFinite(quote.updated) || Date.now() / 1000 - quote.updated >= root.staleAfterSeconds)
+            const failed = Array.isArray(payload.failed) ? payload.failed : [];
+            const cachedWarning = failed.length > 0 ? "Refresh failed for " + failed.join(", ") + ". Showing cached prices." : "";
+            root.error = cachedWarning || refreshError || (payload.quotes.some(quote => !Number.isFinite(quote.updated) || Date.now() / 1000 - quote.updated >= root.staleAfterSeconds)
                 ? "Some market quotes are stale. Showing the last available prices." : "");
         }
     }

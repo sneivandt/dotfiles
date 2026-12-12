@@ -120,8 +120,11 @@ rules.
 A release lookup failure lets the current CLI continue; a download or
 verification failure stops the run. If self-update was interrupted, wait for
 any active run to finish, then run the checkout wrapper with `--version` so it
-can recover a working binary offline (if neither starts, keep both files and
-inspect `bin/`).
+can recover a working binary offline. Each recovery probe allows 30 seconds
+for a successful `--version` response with a single line such as
+`dotfiles v2026.01.01-1`. The shell wrapper uses GNU `timeout` from coreutils.
+If the installed binary fails this check, the wrapper tries the backup.
+If both fail, keep both files and inspect `bin/` before retrying.
 
 Release discovery checks `GH_TOKEN`, then `GITHUB_TOKEN`, then an unattended
 saved `gh` login. Fix or unset an expired explicit token (denied credentials

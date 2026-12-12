@@ -593,7 +593,7 @@ function Get-Binary
     }
 }
 
-function Test-CliStartup([string]$Path)
+function Test-CliStartup([string]$Path, [int]$TimeoutSeconds = 30)
 {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new($Path, '--version')
@@ -609,12 +609,23 @@ function Test-CliStartup([string]$Path)
     try {
         $stdoutTask = $process.StandardOutput.ReadToEndAsync()
         $stderrTask = $process.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
-        $process.WaitForExit()
-        $stdout = $stdoutTask.GetAwaiter().GetResult()
-        [void]$stderrTask.GetAwaiter().GetResult()
-        if ($process.ExitCode -ne 0) { return $false }
-        $lines = @($stdout -replace '\r?\n\z', '' -split '\r?\n')
-        return ($lines.Count -eq 1 -and $lines[0] -cmatch '^dotfiles \S+$')
+        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+            try {
+                if ($PSVersionTable.PSEdition -eq 'Core') { $process.Kill($true) }
+                else { $process.Kill() }
+            } catch [System.InvalidOperationException] {
+                # The process exited between the deadline and Kill.
+                if (-not $process.HasExited) { throw }
+            }
+            [void]$process.WaitForExit(2000)
+            return $false
+        }
+        # Descendants can keep redirected streams open after the probe exits.
+        if ($process.ExitCode -ne 0 -or
+            -not [Threading.Tasks.Task]::WaitAll(@($stdoutTask, $stderrTask), 2000)) {
+            return $false
+        }
+        return ($stdoutTask.Result -cmatch '\Adotfiles [!-~]+\r?\n?\z')
     } finally {
         $process.Dispose()
     }

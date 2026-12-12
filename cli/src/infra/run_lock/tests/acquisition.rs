@@ -377,6 +377,8 @@ fn prevents_overlapping_runs_and_releases_on_drop() {
         error.to_string().contains(&owner_before),
         "contention should identify the current owner"
     );
+    // A concurrent fork can keep the open file description alive until exec.
+    let inherited = first.file.try_clone().unwrap();
     drop(first);
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
@@ -385,6 +387,8 @@ fn prevents_overlapping_runs_and_releases_on_drop() {
     );
 
     let next = RunLock::acquire(root.path(), &env, platform, "check").expect("lock after release");
+    drop(inherited);
+    assert!(RunLock::acquire(root.path(), &env, platform, "third").is_err());
     drop(next);
     let replacement_owner: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();

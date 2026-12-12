@@ -519,6 +519,22 @@ Item {
             compare(market.error, "Still unavailable");
         }
 
+        function test_market_partial_refresh_names_recent_cached_quotes_until_recovery() {
+            const market = make(marketComponent);
+            const query = process(market, "marketQueryProcess");
+            const now = Math.floor(Date.now() / 1000);
+            const quotes = [{ symbol: "OLD", updated: now - 1 }, { symbol: "NEW", updated: now }];
+            market.refresh(true);
+            query.finish(1, JSON.stringify({ quotes, updated: now - 1, failed: ["OLD"], missing: ["NONE"] }), "raw diagnostic");
+            compare(market.error, "Refresh failed for OLD. Showing cached prices.");
+            compare(market.quotes.length, 2);
+            compare(market.missingSymbols, ["NONE"]);
+            market.refresh(true);
+            query.finish(0, JSON.stringify({ quotes, updated: now }));
+            compare(market.error, "");
+            compare(market.missingSymbols, []);
+        }
+
         function test_market_partial_refresh_reports_stale_quotes() {
             const market = make(marketComponent);
             const query = process(market, "marketQueryProcess");

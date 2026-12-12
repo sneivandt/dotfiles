@@ -160,13 +160,17 @@ dedicated launcher script whose failures appear in both its tooltip and log.
 ### Markets
 
 The Markets menu fetches quotes when opened and refreshes every five minutes
-while it remains open, plus on demand via its refresh button. If a fetch fails
-for a symbol, the menu keeps the last good quote and timestamp and marks it
-stale instead of blanking out everything. Defaults live in
+while it remains open, plus on demand via its refresh button. If a refresh
+fails, the menu names the symbols showing cached prices and lists any without
+a quote separately. Each cached price keeps its original timestamp and gets a
+stale label after 15 minutes. Defaults live in
 [stocks.py](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/quickshell/helpers/stocks.py);
 override the tracked list locally in `~/.config/quickshell-stocks.json` (or the
 file named by `DOTFILES_STOCKS_CONFIG`) using a JSON array (or `{"quotes": [...]}`)
 of objects with `query` and optional `symbol`, `name`, and `prefix` fields.
+The menu uses `name` when the provider omits the instrument name. Changes to
+the fallback name or price prefix take effect on the next refresh, even
+when prices come from the cache. The prefix only changes the label.
 
 ## Screen locking and suspend
 

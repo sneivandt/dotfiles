@@ -34,6 +34,9 @@ class WrapperParityTests(unittest.TestCase):
         constants = self.contract["constants"]
         connect = constants["connect_timeout_seconds"]
         transfer = constants["transfer_timeout_seconds"]
+        recovery = constants["recovery_timeout_seconds"]
+        self.assertRegex(self.sh_text, rf"(?m)^RECOVERY_TIMEOUT={recovery}\b")
+        self.assertRegex(self.ps1_text, rf"Test-CliStartup\(.*\$TimeoutSeconds = {recovery}\)")
         self.assertRegex(self.sh_text, rf"(?m)^CONNECT_TIMEOUT={connect}\b")
         self.assertRegex(self.ps1_text, rf"(?m)^\$ConnectTimeout\s*=\s*{connect}\b")
         self.assertRegex(self.sh_text, rf"(?m)^TRANSFER_TIMEOUT={transfer}\b")

@@ -2,6 +2,7 @@
   "constants": {
     "connect_timeout_seconds": 10,
     "transfer_timeout_seconds": 120,
+    "recovery_timeout_seconds": 30,
     "cargo_profile": "dev-opt",
     "cargo_bin": "dotfiles",
     "cargo_message_format": "json-render-diagnostics",
@@ -77,6 +78,15 @@
         "Test-VersionDetection",
         "Test-ChecksumVerification",
         "Test-CliStartupCompletionEnv"
+      ]
+    },
+    "interrupted_update_recovery": {
+      "linux": [
+        "test_wrapper_recovers_truncated_cli",
+        "test_recovery_rejects_malformed_or_hung_probes"
+      ],
+      "windows": [
+        "Test-UpdateRecovery"
       ]
     },
     "release_pinned_urls": {

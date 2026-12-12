@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -185,6 +186,49 @@ class WrapperBootstrapTests(unittest.TestCase):
         for label, kwargs in scenarios:
             with self.subTest(scenario=label):
                 self._run_bootstrap_scenario(**kwargs)
+
+    def test_recovery_rejects_malformed_or_hung_probes(self) -> None:
+        # Use the same executable fixtures for both wrappers when pwsh is available.
+        wrappers = [(WRAPPER_SRC, ["sh"], "RECOVERY_TIMEOUT=30")]
+        if shutil.which("pwsh"):
+            wrappers.append(
+                (
+                    WRAPPER_SRC.with_suffix(".ps1"),
+                    ["pwsh", "-NoProfile", "-File"],
+                    "$TimeoutSeconds = 30",
+                )
+            )
+        for source, command, timeout in wrappers:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                wrapper = root / source.name
+                original = source.read_text(encoding="utf-8")
+                self.assertIn(timeout, original)
+                wrapper.write_text(original.replace(timeout, timeout.replace("30", "1")))
+                binary = root / "bin/dotfiles"
+                backup = root / "bin/.dotfiles.old"
+                journal = root / "bin/.dotfiles.update-state"
+                for probe in (
+                    "printf 'dotfiles v1\\nextra\\n'",
+                    "printf 'dotfiles v1\\n\\n'",
+                    "printf 'dotfiles v1 invalid\\n'",
+                    "printf 'dotfiles v1\\n'; exec sleep 20",
+                ):
+                    with self.subTest(wrapper=source.name, probe=probe):
+                        write_executable(binary, f"#!/bin/sh\n{probe}\n")
+                        write_executable(backup, "#!/bin/sh\nprintf 'dotfiles v0\\r\\n'\n")
+                        journal.write_text("pending")
+                        result = subprocess.run(
+                            [*command, str(wrapper), "--version"],
+                            cwd=root,
+                            text=True,
+                            capture_output=True,
+                            timeout=12,
+                        )
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(result.stdout, "dotfiles v0\n")
+                        self.assertEqual(journal.read_bytes(), b"")
+                        self.assertFalse(backup.exists())
 
     def test_wrapper_recovers_truncated_cli(self) -> None:
         with tempfile.TemporaryDirectory(prefix="wrapper-recovery-") as tmp_str:

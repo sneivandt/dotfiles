@@ -255,12 +255,6 @@ def committed_policy(root, head):
                 return candidate, source
         return None, None
 
-    meta_path, meta_source = _read_first(
-        (
-            ".github/workflows/scripts/ci_metadata.py",
-            ".github/workflows/scripts/linux/ci_metadata.py",
-        )
-    )
     policy_path, policy_source = _read_first(
         (
             ".github/workflows/scripts/classify-ci-changes.py",
@@ -270,21 +264,32 @@ def committed_policy(root, head):
     if policy_path is None or policy_source is None:
         raise RuntimeError(f"Could not read classify-ci-changes.py from {head}")
     sentinel = object()
-    previous = sys.modules.get("ci_metadata", sentinel)
-    meta_module = None
+    previous = {}
     try:
-        if meta_path is not None and meta_source is not None:
-            meta_module = types.ModuleType("ci_metadata")
-            exec(compile(meta_source, meta_path, "exec"), meta_module.__dict__)
-            sys.modules["ci_metadata"] = meta_module
-        namespace = {"__name__": "committed_ci_policy", "_ci_metadata": meta_module}
+        for name in ("ci_metadata", "release_inputs"):
+            path, source = _read_first(
+                (
+                    f".github/workflows/scripts/{name}.py",
+                    f".github/workflows/scripts/linux/{name}.py",
+                )
+            )
+            previous[name] = sys.modules.pop(name, sentinel)
+            if source is not None:
+                module = types.ModuleType(name)
+                exec(compile(source, path, "exec"), module.__dict__)
+                sys.modules[name] = module
+        namespace = {
+            "__name__": "committed_ci_policy",
+            "_ci_metadata": sys.modules.get("ci_metadata"),
+        }
         exec(compile(policy_source, policy_path, "exec"), namespace)
         return namespace
     finally:
-        if previous is sentinel:
-            sys.modules.pop("ci_metadata", None)
-        else:
-            sys.modules["ci_metadata"] = previous
+        for name, original in previous.items():
+            if original is sentinel:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = original
 
 
 def snapshot(root, head, destination):

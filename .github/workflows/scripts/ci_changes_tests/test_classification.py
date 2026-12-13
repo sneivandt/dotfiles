@@ -151,8 +151,9 @@ class ClassificationTests(unittest.TestCase):
             ("symlinks/config/nuget/nuget.config", config | {"lint"}),
             (
                 "symlinks/local/share/applications/GitHub Copilot.desktop",
-                config | {"app_tests"},
+                config | desktop_scripts | {"app_tests"},
             ),
+            ("symlinks/config/hyprland-mimeapps.list", config | desktop_scripts),
             ("symlinks/config/fuzzel/fuzzel.ini", config | {"desktop_qml"}),
             ("symlinks/config/alacritty/alacritty.toml", config | {"desktop_qml", "lint"}),
             ("symlinks/config/lazygit/config.yml", config | {"desktop_qml", "lint"}),

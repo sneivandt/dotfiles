@@ -15,13 +15,18 @@ Item {
         id: audioStubComponent
 
         QtObject {
+            property bool recording: false
+            property QtObject microphone: QtObject {
+                property bool muted: false
+                function refresh() {}
+            }
             property bool available: true
             property bool loading: false
             property bool busy: false
-            property bool switchingOutput: false
-            property string outputId: "sink-1"
-            property string outputName: "Speakers"
-            property var outputs: []
+            property bool switchingDevice: false
+            property string deviceId: "sink-1"
+            property string deviceName: "Speakers"
+            property var devices: []
             property real volume: 0.5
             property bool muted: false
             property string error: ""
@@ -182,7 +187,9 @@ Item {
     Component {
         id: barComponent
 
-        BarModule.Bar {}
+        BarModule.Bar {
+            player: Mpris.players.values[0] || null
+        }
     }
 
     TestCase {
@@ -355,6 +362,18 @@ Item {
             const networkEditor = findChild(bar.contentItem, "barNetworkEditorProcess");
             const workspaceGroup = findChild(bar.contentItem, "barWorkspaceGroup");
             verify(volumeButton !== null && volumeMenu !== null && networkButton !== null && networkMenu !== null && networkEditor !== null && workspaceGroup !== null);
+
+            const mic = findChild(bar.contentItem, "barMicrophoneButton");
+            compare(mic.visible, false);
+            ctx.audio.microphone.muted = true;
+            compare(mic.visible, true);
+            verify(mic.tooltip.includes("muted"));
+            ctx.audio.recording = true;
+            compare(mic.text, "REC");
+            ctx.audio.microphone.muted = false;
+            compare(mic.visible, true);
+            ctx.audio.recording = false;
+            compare(mic.visible, false);
 
             // Volume scroll adjusts by +/- 5%, middle click toggles mute, left click toggles menu.
             volumeButton.scrolled(1);

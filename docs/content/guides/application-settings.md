@@ -138,11 +138,13 @@ shared aliases. Keep cross-shell behavior in `config/shell/` and shell-specific
 tweaks in the corresponding Bash or Zsh startup file. PowerShell has its own
 profile under [PowerShell configuration](windows-and-wsl.md#powershell-configuration).
 
-The Bash, Zsh, and PowerShell prompts stay minimal: they show host and nested
-shell context only when needed, resolve the current Git branch or detached ref
-(exact tag or `@<short-sha>`) without running `git status`, highlight the prompt
-sigil red after a failed command, and (in Zsh and PowerShell) append execution
-time for commands taking 5 seconds or longer. In tmux, `prefix + f` opens a
+Bash, Zsh, and PowerShell show the Git branch even before the first commit.
+For a detached HEAD, they show an exact tag or `@<short-sha>`. Neither lookup
+requires `git status`. The prompts show host and nested shell context only
+when needed and turn the prompt sigil red after a failed command. Zsh and
+PowerShell also show execution time for commands taking 5 seconds or longer.
+
+In tmux, `prefix + f` opens a
 fuzzy session/window switcher popup when `fzf` is installed (falling back to
 `choose-tree`), the session badge highlights while prefix is armed, and zoomed
 windows display `[Z]`.

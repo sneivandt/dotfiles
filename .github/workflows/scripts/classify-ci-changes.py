@@ -333,6 +333,8 @@ SYMLINK_RULES: tuple[PathRule, ...] = (
             {
                 "symlinks/config/hypr/hypridle.conf",
                 "symlinks/config/shell/code-insiders.sh",
+                "symlinks/local/share/applications/GitHub Copilot.desktop",
+                "symlinks/config/hyprland-mimeapps.list",
             }
         ),
         prefixes=("symlinks/config/hypr/scripts/", "symlinks/config/hypr/conf/"),

@@ -57,15 +57,17 @@ add-zsh-hook precmd _zsh_prompt_precmd
 # Fast git prompt info
 git_prompt_info()
 {
-  local current_branch sha
-  current_branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || return
-  if [[ "$current_branch" == "HEAD" ]]; then
+  local current_branch sha result
+  current_branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null) || {
+    result=$?
+    # Only exit 1 means a detached HEAD.
+    (( result == 1 )) || return "$result"
     if ! current_branch=$(git describe --tags --exact-match HEAD 2>/dev/null); then
       sha=$(git rev-parse --short HEAD 2>/dev/null) || return
       [[ -n "$sha" ]] || return
       current_branch="@${sha}"
     fi
-  fi
+  }
   if [ -n "$current_branch" ]; then
     # Keep branch-name percent signs from becoming zsh prompt escapes.
     current_branch=${current_branch//\%/%%}

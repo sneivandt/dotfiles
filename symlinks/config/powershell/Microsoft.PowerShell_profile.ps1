@@ -388,12 +388,14 @@ function Prompt
     {
         try
         {
-            $branchName = git rev-parse --abbrev-ref HEAD 2> $null
-            if ($LASTEXITCODE -ne 0)
+            # Detached HEAD (1) and an absent exact tag are expected native exits.
+            $PSNativeCommandUseErrorActionPreference = $false
+            $branchName = git symbolic-ref --quiet --short HEAD 2> $null
+            if ($LASTEXITCODE -notin 0, 1)
             {
                 $branchName = $null
             }
-            elseif ($branchName -ceq 'HEAD')
+            elseif ($LASTEXITCODE -eq 1)
             {
                 $branchName = git describe --tags --exact-match HEAD 2> $null
                 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($branchName))

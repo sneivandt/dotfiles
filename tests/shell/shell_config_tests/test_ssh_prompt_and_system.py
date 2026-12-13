@@ -228,7 +228,9 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
                 )
                 self.assertEqual(result.stdout, expected)
                 self.assertEqual(result.stderr, "")
-                self.assertEqual(calls.read_text().splitlines(), ["rev-parse --abbrev-ref HEAD"])
+                self.assertEqual(
+                    calls.read_text().splitlines(), ["symbolic-ref --quiet --short HEAD"]
+                )
 
     def test_zsh_prompt_renders_current_branch_in_one_lookup(self):
         result = self.run_shell(r"""
@@ -270,7 +272,21 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
         for call in calls:
             depth, arguments = call.split(":", 1)
             self.assertLessEqual(int(depth), 2)
-            self.assertEqual(arguments, "rev-parse --abbrev-ref HEAD")
+            self.assertEqual(arguments, "symbolic-ref --quiet --short HEAD")
+
+    def test_prompts_show_branch_before_first_commit(self):
+        for shell, script, function, expected in (
+            ("bash", "bash/prompt.bash", "__bash_git_prompt", " project-start"),
+            ("zsh", "zsh/prompt.zsh", "git_prompt_info", " %F{white}project-start%f"),
+        ):
+            with self.subTest(shell=shell):
+                result = self.run_shell(
+                    f'cd "$HOME" && git init -q --template= -b project-start {shell}-repo\n'
+                    f'cd {shell}-repo && . "$ROOT/symlinks/config/{script}"\n'
+                    f"{function}\n",
+                    shell=shell,
+                )
+                self.assertEqual(result.stdout, expected)
 
     def test_prompts_resolve_detached_head_and_reflect_status_and_duration(self):
         # Detached HEAD: exact tag takes precedence over @<short-sha>.

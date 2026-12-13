@@ -5,7 +5,6 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
-import Quickshell.Services.Mpris
 import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
 import Quickshell.Wayland
@@ -25,7 +24,7 @@ PanelWindow {
     readonly property var hyprMonitor: Hyprland.monitorFor(screen)
     readonly property var activeWorkspace: hyprMonitor ? hyprMonitor.activeWorkspace : null
     readonly property bool hasFullscreen: Boolean(activeWorkspace && activeWorkspace.hasFullscreen)
-    readonly property var player: MediaPlayer.select(Mpris.players.values, MprisPlaybackState.Playing, MprisPlaybackState.Paused)
+    required property var player
     readonly property string track: player ? (player.trackArtist ? player.trackArtist + " - " : "") + (player.trackTitle || "Unknown track") : ""
     readonly property var battery: UPower.displayDevice
     readonly property bool hasBattery: battery && battery.ready && battery.isLaptopBattery
@@ -36,6 +35,12 @@ PanelWindow {
 
     function toggleMenu(menu) {
         menuController.toggle(menu);
+    }
+
+    function toggleAudio(input) {
+        if (!volumeMenu.visible || volumeMenu.closing || volumeMenu.showInput === input)
+            toggleMenu(volumeMenu);
+        volumeMenu.showInput = input;
     }
 
     screen: modelData
@@ -112,14 +117,12 @@ PanelWindow {
                 tooltip: bar.track + "\nClick: play/pause | Middle: previous | Right: next"
                 onActivated: button => {
                     bar.menuController.dismiss();
-                    if (!bar.player)
-                        return;
-                    if (button === Qt.MiddleButton && bar.player.canGoPrevious)
-                        bar.player.previous();
-                    else if (button === Qt.RightButton && bar.player.canGoNext)
-                        bar.player.next();
-                    else if (button === Qt.LeftButton && bar.player.canTogglePlaying)
-                        bar.player.togglePlaying();
+                    if (button === Qt.MiddleButton)
+                        MediaPlayer.control(bar.player, "previous");
+                    else if (button === Qt.RightButton)
+                        MediaPlayer.control(bar.player, "next");
+                    else if (button === Qt.LeftButton)
+                        MediaPlayer.control(bar.player, "play-pause");
                 }
             }
         }
@@ -163,17 +166,27 @@ PanelWindow {
                     }
                 }
                 BarBlock {
+                    objectName: "barMicrophoneButton"
+                    visible: bar.audio.microphone.muted || bar.audio.recording
+                    glyph: bar.audio.microphone.muted ? "\uf131" : "\uf130"
+                    text: bar.audio.recording ? "REC" : ""
+                    textColor: bar.audio.recording ? Theme.red : Theme.yellow
+                    tooltip: (bar.audio.microphone.muted ? "Default microphone muted" : "Microphone") + (bar.audio.recording ? "\nAudio capture active" : "")
+                    selected: volumeMenu.visible && volumeMenu.showInput && !volumeMenu.closing
+                    onActivated: bar.toggleAudio(true)
+                }
+                BarBlock {
                     id: volumeButton
                     objectName: "barVolumeButton"
                     glyph: bar.audio.muted ? "\uf6a9" : "\uf028"
                     tooltip: bar.audio.available ? (bar.audio.muted ? "Muted" : "Volume " + Math.round(bar.audio.volume * 100) + "%") + "\nScroll: volume | Middle click: mute" : "No audio output"
                     textColor: bar.audio.available && !bar.audio.muted ? Theme.foreground : Theme.mutedStrong
-                    selected: volumeMenu.visible && !volumeMenu.closing
+                    selected: volumeMenu.visible && !volumeMenu.showInput && !volumeMenu.closing
                     onActivated: button => {
                         if (button === Qt.MiddleButton)
                             bar.audio.toggleMuted();
                         else
-                            bar.toggleMenu(volumeMenu);
+                            bar.toggleAudio(false);
                     }
                     onScrolled: steps => bar.audio.setVolume(bar.audio.volume + steps * 0.05)
                 }

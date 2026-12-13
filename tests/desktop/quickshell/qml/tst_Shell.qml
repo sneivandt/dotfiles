@@ -48,6 +48,37 @@ Item {
             return shell;
         }
 
+        function test_hardware_controls_follow_the_bar_and_respect_player_capabilities() {
+            Quickshell.screens = [{ name: "DP-1", width: 1280, height: 720 }];
+            const shell = createShell();
+            const handler = findChild(shell, "shellMediaIpc");
+            const bar = findChild(shell, "shellBars").instances[0];
+            compare(handler.target, "media");
+            handler.control("next");
+
+            let browserCalls = 0;
+            let spotifyCalls = 0;
+            const browser = {
+                dbusName: "browser", playbackState: MprisPlaybackState.Playing,
+                canTogglePlaying: true, togglePlaying: () => browserCalls++
+            };
+            const spotify = {
+                dbusName: "spotify", playbackState: MprisPlaybackState.Paused,
+                canGoNext: true, next: () => spotifyCalls++
+            };
+            Mpris.players.values = [spotify, browser];
+            compare(bar.player, browser);
+            handler.control("play-pause");
+            handler.control("next");
+            compare(browserCalls, 1);
+            compare(spotifyCalls, 0);
+            spotify.playbackState = MprisPlaybackState.Playing;
+            Mpris.players.values = [browser, spotify];
+            compare(bar.player, spotify);
+            handler.control("next");
+            compare(spotifyCalls, 1);
+        }
+
         function test_popup_lifecycle_state_propagation_and_audio_osd_suppression() {
             const screen = { name: "DP-1", width: 1280, height: 720 };
             Quickshell.screens = [screen];

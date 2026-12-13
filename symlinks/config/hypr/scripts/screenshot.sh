@@ -2,19 +2,32 @@
 set -o errexit
 set -o nounset
 
-# Screenshot via grim + slurp
-# Saves to ~/screenshots/ after selection, reserving a unique destination.
-
-if ! command -v grim >/dev/null 2>&1; then
-  echo "ERROR: grim not found" >&2
+fail() {
+  printf 'ERROR: %s\n' "$1" >&2
+  notify-send --app-name=dotfiles "Screenshot unavailable" "$1" 2>/dev/null || true
   exit 1
-fi
+}
 
-set --
-if command -v slurp >/dev/null 2>&1; then
-  REGION="$(slurp 2>/dev/null)" || exit 0
-  set -- -g "$REGION"
-fi
+command -v grim >/dev/null 2>&1 || fail "grim not found"
+
+case "${1-region}" in
+  region)
+    command -v slurp >/dev/null 2>&1 || fail "slurp not found. Cannot select an area."
+    region=$(slurp 2>/dev/null) || exit 0
+    [ -n "$region" ] || fail "No area selected."
+    set -- -g "$region"
+    ;;
+  monitor)
+    monitors=$(hyprctl -j monitors) || fail "Cannot query monitors."
+    monitor=$(printf '%s\n' "$monitors" | jq -er '
+      [.[] | select(.focused == true) | .name]
+      | select(length == 1) | .[0] | strings | select(length > 0)
+    ') || fail "Cannot identify the focused monitor."
+    set -- -o "$monitor"
+    ;;
+  desktop) set -- ;;
+  *) fail "Expected region, monitor or desktop." ;;
+esac
 
 SCREENSHOT_DIR="$HOME/screenshots"
 mkdir -p "$SCREENSHOT_DIR"

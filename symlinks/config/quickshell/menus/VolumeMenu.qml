@@ -11,11 +11,21 @@ ShellPopup {
 
     required property var audio
     property bool devicesExpanded: false
+    property bool showInput: false
+    readonly property var endpoint: showInput ? audio.microphone : audio
+    readonly property string direction: showInput ? "input" : "output"
+    readonly property string levelName: showInput ? "Microphone gain" : "Output volume"
+    readonly property string deviceIcon: showInput ? (endpoint.muted ? "\uf131" : "\uf130") : (endpoint.muted ? "\uf6a9" : "\uf028")
+
+    onShowInputChanged: devicesExpanded = false
 
     onVisibleChanged: {
         if (visible) {
             audio.refresh();
-            outputSlider.forceActiveFocus();
+            audio.microphone.refresh();
+            levelSlider.forceActiveFocus();
+        } else {
+            showInput = false;
         }
     }
 
@@ -23,15 +33,39 @@ ShellPopup {
         width: parent.width
         spacing: Theme.spacing
 
+        RowLayout {
+            id: directionRow
+
+            Layout.fillWidth: true
+            spacing: Theme.spacing
+
+            MenuButton {
+                Layout.fillWidth: true
+                label: "Output"
+                selected: !root.showInput
+                showChevron: false
+                onTriggered: root.showInput = false
+            }
+
+            MenuButton {
+                objectName: "volumeInputButton"
+                Layout.fillWidth: true
+                label: "Microphone"
+                selected: root.showInput
+                showChevron: false
+                onTriggered: root.showInput = true
+            }
+        }
+
         MenuHeader {
             id: header
 
             Layout.fillWidth: true
-            title: "Volume"
-            subtitle: root.audio.outputName || (root.audio.loading ? "Finding outputs..." : "No output device")
-            icon: root.audio.muted ? "\uf6a9" : "\uf028"
-            accentColor: root.audio.muted ? Theme.red : Theme.blue
-            accentBackground: root.audio.muted ? Theme.redSoft : Theme.blueSoft
+            title: root.levelName
+            subtitle: root.endpoint.deviceName || (root.endpoint.loading ? "Finding devices..." : "No " + root.direction + " device")
+            icon: root.deviceIcon
+            accentColor: root.endpoint.muted ? Theme.red : Theme.blue
+            accentBackground: root.endpoint.muted ? Theme.redSoft : Theme.blueSoft
         }
 
         RowLayout {
@@ -43,46 +77,47 @@ ShellPopup {
             Text {
                 objectName: "volumePercentLabel"
                 Layout.fillWidth: true
-                text: root.audio.available ? Math.round(outputSlider.value * 100) + "%" : "--"
-                color: !root.audio.available || root.audio.muted ? Theme.mutedStrong : (outputSlider.value > 1 ? Theme.purple : Theme.foreground)
+                text: root.endpoint.available ? Math.round(levelSlider.value * 100) + "%" : "--"
+                color: !root.endpoint.available || root.endpoint.muted ? Theme.mutedStrong : (levelSlider.value > 1 ? Theme.purple : Theme.foreground)
                 font.family: Theme.font
                 font.pixelSize: 30
                 font.weight: Font.DemiBold
-                Accessible.name: root.audio.available ? "Volume " + text : "Volume unavailable"
+                Accessible.name: root.endpoint.available ? root.levelName + " " + text : root.levelName + " unavailable"
             }
 
             Text {
-                text: root.audio.muted ? "Muted" : outputSlider.value > 1 ? "Boost" : ""
-                color: root.audio.muted ? Theme.red : Theme.purple
+                text: root.endpoint.muted ? "Muted" : levelSlider.value > 1 ? "Boost" : ""
+                color: root.endpoint.muted ? Theme.red : Theme.purple
                 font.family: Theme.font
                 font.pixelSize: Theme.textBody
             }
 
             MenuIconButton {
-                enabled: root.audio.available && !root.audio.switchingOutput
-                glyph: root.audio.muted ? "\uf6a9" : "\uf028"
-                tooltip: root.audio.muted ? "Unmute output" : "Mute output"
-                selected: root.audio.muted
-                accentColor: root.audio.muted ? Theme.red : Theme.blue
-                accentBackground: root.audio.muted ? Theme.redSoft : Theme.blueSoft
-                onTriggered: root.audio.toggleMuted()
+                enabled: root.endpoint.available && !root.endpoint.switchingDevice
+                glyph: root.deviceIcon
+                tooltip: (root.endpoint.muted ? "Unmute " : "Mute ") + root.direction
+                selected: root.endpoint.muted
+                accentColor: root.endpoint.muted ? Theme.red : Theme.blue
+                accentBackground: root.endpoint.muted ? Theme.redSoft : Theme.blueSoft
+                onTriggered: root.endpoint.toggleMuted()
             }
         }
 
         VolumeSlider {
-            id: outputSlider
+            id: levelSlider
             objectName: "volumeSlider"
+            Accessible.name: root.levelName
 
             Layout.fillWidth: true
-            muted: root.audio.muted
-            enabled: root.audio.available && !root.audio.switchingOutput
-            onMoved: root.audio.setVolume(outputSlider.snapDetent())
+            muted: root.endpoint.muted
+            enabled: root.endpoint.available && !root.endpoint.switchingDevice
+            onMoved: root.endpoint.setVolume(levelSlider.snapDetent())
 
             Binding {
-                target: outputSlider
+                target: levelSlider
                 property: "value"
-                value: root.audio.volume
-                when: !outputSlider.pressed
+                value: root.endpoint.volume
+                when: !levelSlider.pressed
             }
         }
 
@@ -106,15 +141,15 @@ ShellPopup {
                 id: nominalButton
                 objectName: "volumeNominalButton"
 
-                x: outputSlider.leftPadding + outputSlider.handle.width / 2 + (outputSlider.availableWidth - outputSlider.handle.width) * 2 / 3 - width / 2
+                x: levelSlider.leftPadding + levelSlider.handle.width / 2 + (levelSlider.availableWidth - levelSlider.handle.width) * 2 / 3 - width / 2
                 padding: 2
                 hoverEnabled: true
-                enabled: root.audio.available && !root.audio.switchingOutput
+                enabled: root.endpoint.available && !root.endpoint.switchingDevice
                 focusPolicy: Qt.StrongFocus
                 Accessible.name: "Set volume to 100 percent"
-                onClicked: root.audio.setVolume(1.0)
-                Keys.onReturnPressed: root.audio.setVolume(1.0)
-                Keys.onEnterPressed: root.audio.setVolume(1.0)
+                onClicked: root.endpoint.setVolume(1.0)
+                Keys.onReturnPressed: root.endpoint.setVolume(1.0)
+                Keys.onEnterPressed: root.endpoint.setVolume(1.0)
 
                 HoverHandler {
                     cursorShape: nominalButton.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -150,7 +185,7 @@ ShellPopup {
             id: boostBanner
 
             Layout.fillWidth: true
-            visible: root.audio.available && !root.audio.muted && outputSlider.value > 1
+            visible: root.endpoint.available && !root.endpoint.muted && levelSlider.value > 1
             tone: "warning"
             text: "Above 100% may distort audio."
         }
@@ -160,12 +195,12 @@ ShellPopup {
 
             Layout.fillWidth: true
             Layout.topMargin: 4
-            label: "Output device"
+            label: root.showInput ? "Input device" : "Output device"
             trailing: root.devicesExpanded ? "Hide" : "Choose"
             glyph: "\uf390"
             selected: root.devicesExpanded
             showChevron: false
-            Accessible.description: root.devicesExpanded ? "Hide output devices" : "Choose the default output device"
+            Accessible.description: root.devicesExpanded ? "Hide devices" : "Choose the default " + root.direction + " device"
             onTriggered: root.devicesExpanded = !root.devicesExpanded
 
             trailingItem: Text {
@@ -187,11 +222,11 @@ ShellPopup {
         ScrollView {
             id: deviceScroll
 
-            readonly property real fixedChromeHeight: header.implicitHeight + readoutRow.implicitHeight + outputSlider.implicitHeight + scaleRow.implicitHeight + deviceToggle.implicitHeight + (boostBanner.visible ? boostBanner.implicitHeight + Theme.spacing : 0) + (statusBanner.visible ? statusBanner.implicitHeight + Theme.spacing : 0) + (dismissErrorButton.visible ? dismissErrorButton.implicitHeight + Theme.spacing : 0) + Theme.spacing * 5 + 4
+            readonly property real fixedChromeHeight: directionRow.implicitHeight + header.implicitHeight + readoutRow.implicitHeight + levelSlider.implicitHeight + scaleRow.implicitHeight + deviceToggle.implicitHeight + (boostBanner.visible ? boostBanner.implicitHeight + Theme.spacing : 0) + (statusBanner.visible ? statusBanner.implicitHeight + Theme.spacing : 0) + (dismissErrorButton.visible ? dismissErrorButton.implicitHeight + Theme.spacing : 0) + Theme.spacing * 6 + 4
 
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(deviceList.implicitHeight, Math.max(58, root.availableContentHeight - fixedChromeHeight))
-            visible: root.devicesExpanded && root.audio.outputs.length > 0
+            visible: root.devicesExpanded && root.endpoint.devices.length > 0
             clip: true
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -204,7 +239,7 @@ ShellPopup {
                 spacing: 2
 
                 Repeater {
-                    model: root.audio.outputs
+                    model: root.endpoint.devices
 
                     MenuButton {
                         id: deviceButton
@@ -215,15 +250,15 @@ ShellPopup {
                         label: modelData.name
                         detail: modelData.available ? modelData.detail : "Disconnected"
                         trailing: selected ? "Active" : ""
-                        selected: modelData.id === root.audio.outputId
-                        enabled: modelData.available && !root.audio.switchingOutput
+                        selected: modelData.id === root.endpoint.deviceId
+                        enabled: modelData.available && !root.endpoint.switchingDevice
                         showChevron: false
-                        Accessible.description: selected ? "Current default output" : "Make default output"
+                        Accessible.description: (selected ? "Current default " : "Make default ") + root.direction
                         ShellToolTip {
                             text: deviceButton.modelData.name
                             visible: deviceButton.labelTruncated && (deviceButton.hovered || deviceButton.visualFocus)
                         }
-                        onTriggered: root.audio.selectOutput(modelData.id)
+                        onTriggered: root.endpoint.selectDevice(modelData.id)
                         onActiveFocusChanged: {
                             if (!activeFocus)
                                 return;
@@ -245,21 +280,21 @@ ShellPopup {
             id: statusBanner
 
             Layout.fillWidth: true
-            visible: root.audio.error.length > 0 || root.audio.switchingOutput || (root.devicesExpanded && root.audio.outputs.length === 0)
-            tone: root.audio.error.length > 0 ? "error" : "info"
-            spinning: root.audio.error.length === 0 && (root.audio.switchingOutput || root.audio.loading)
-            text: root.audio.error || (root.audio.switchingOutput ? "Switching output..." : root.audio.loading ? "Finding outputs..." : "No output devices connected.")
+            visible: root.endpoint.error.length > 0 || root.endpoint.switchingDevice || (root.devicesExpanded && root.endpoint.devices.length === 0)
+            tone: root.endpoint.error.length > 0 ? "error" : "info"
+            spinning: root.endpoint.error.length === 0 && (root.endpoint.switchingDevice || root.endpoint.loading)
+            text: root.endpoint.error || (root.endpoint.switchingDevice ? "Switching " + root.direction + "..." : root.endpoint.loading ? "Finding devices..." : "No " + root.direction + " devices connected.")
         }
 
         MenuButton {
             id: dismissErrorButton
             objectName: "volumeDismissErrorButton"
             Layout.fillWidth: true
-            visible: root.audio.actionError.length > 0
+            visible: root.endpoint.actionError.length > 0
             label: "Dismiss"
             glyph: "\uf00d"
             showChevron: false
-            onTriggered: root.audio.clearError()
+            onTriggered: root.endpoint.clearError()
         }
     }
 }

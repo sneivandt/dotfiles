@@ -25,21 +25,21 @@ PanelWindow {
             _lastOutputId = "";
             return;
         }
-        _lastOutputId = audio.outputId;
+        _lastOutputId = audio.deviceId;
         _lastVolumePercent = Math.round(audio.volume * 100);
         _lastMuted = audio.muted;
         _audioInitialized = true;
     }
 
     function handleAudioChange() {
-        if (!audio || !audio.available || audio.switchingOutput) {
+        if (!audio || !audio.available || audio.switchingDevice) {
             if (!audio || !audio.available)
                 _audioInitialized = false;
             return;
         }
         const percent = Math.round(audio.volume * 100);
         const muted = audio.muted;
-        if (!_audioInitialized || audio.outputId !== _lastOutputId) {
+        if (!_audioInitialized || audio.deviceId !== _lastOutputId) {
             syncAudioBaseline();
             return;
         }
@@ -78,7 +78,7 @@ PanelWindow {
         if (normalizedKind === "volume" && audio && audio.available) {
             _lastVolumePercent = numericPercent;
             _lastMuted = normalizedMuted;
-            _lastOutputId = audio.outputId;
+            _lastOutputId = audio.deviceId;
             _audioInitialized = true;
         }
 
@@ -148,7 +148,7 @@ PanelWindow {
         function onAvailableChanged() {
             root.syncAudioBaseline();
         }
-        function onOutputIdChanged() {
+        function onDeviceIdChanged() {
             root.syncAudioBaseline();
         }
         function onVolumeChanged() {

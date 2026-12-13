@@ -248,13 +248,27 @@ foreach ($case in $cases)
             }
             Write-Output 'PASS: prompt still renders after a terminating Git error'
 
+            function git
+            {
+                if (($args -join ' ') -ne 'symbolic-ref --quiet --short HEAD')
+                {
+                    throw 'Expected a symbolic branch lookup before the first commit.'
+                }
+                $global:LASTEXITCODE = 0
+                return 'project-start'
+            }
+            if (-not (Prompt).Contains(' project-start') -or $Global:LASTEXITCODE -ne 42)
+            {
+                throw 'Prompt must display the initial branch and preserve LASTEXITCODE.'
+            }
+
             # Detached HEAD resolves exact tag before @<short-sha>.
             function git
             {
-                if ($args[0] -eq 'rev-parse' -and $args[1] -eq '--abbrev-ref')
+                if ($args[0] -eq 'symbolic-ref')
                 {
-                    $global:LASTEXITCODE = 0
-                    return 'HEAD'
+                    $global:LASTEXITCODE = 1
+                    return $null
                 }
                 if ($args[0] -eq 'describe')
                 {
@@ -270,10 +284,10 @@ foreach ($case in $cases)
             }
             function git
             {
-                if ($args[0] -eq 'rev-parse' -and $args[1] -eq '--abbrev-ref')
+                if ($args[0] -eq 'symbolic-ref')
                 {
-                    $global:LASTEXITCODE = 0
-                    return 'HEAD'
+                    $global:LASTEXITCODE = 1
+                    return $null
                 }
                 if ($args[0] -eq 'describe')
                 {

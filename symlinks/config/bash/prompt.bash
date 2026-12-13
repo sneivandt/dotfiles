@@ -17,16 +17,18 @@ fi
 # A per-prompt `git status` is too expensive in large working trees.
 __bash_git_prompt()
 {
-  local branch sha
+  local branch sha result
   # Redirect the group so Bash can exec Git directly in the substitution.
-  { branch=$(git rev-parse --abbrev-ref HEAD); } 2>/dev/null || return
-  if [ "$branch" = "HEAD" ]; then
+  { branch=$(git symbolic-ref --quiet --short HEAD); } 2>/dev/null || {
+    result=$?
+    # Only exit 1 means a detached HEAD.
+    [ "$result" -eq 1 ] || return "$result"
     if ! { branch=$(git describe --tags --exact-match HEAD); } 2>/dev/null; then
       { sha=$(git rev-parse --short HEAD); } 2>/dev/null || return
       [ -n "$sha" ] || return
       branch="@${sha}"
     fi
-  fi
+  }
   if [ -n "$branch" ]; then
     printf " %s" "$branch"
   fi

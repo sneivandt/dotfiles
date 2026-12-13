@@ -74,10 +74,15 @@ app process has fully exited.
 | Super + Shift + 1–9 | Move the window to a workspace without following it |
 | Super + End | Lock the session |
 | Super + Shift + S | Select an area for a screenshot |
+| Print | Capture the focused monitor |
+| Super + Print | Capture the entire desktop |
 
-With Super + Shift + S, `slurp` lets you select an area; cancelling saves
-nothing. **Without `slurp`, the shortcut captures the whole screen.** The PNG
-stays in `~/screenshots` even if copying to the clipboard fails. Move captures
+Press Escape to cancel an area selection. If `slurp` is missing or the focused
+monitor cannot be identified, the corresponding shortcut saves and copies
+nothing. Use Super + Print when you want all monitors in one image.
+
+Each capture saves a PNG in `~/screenshots` and copies it to the clipboard.
+The file stays there even if copying fails. Move captures
 you want to keep out of that directory: the daily
 [cleanup timer](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-screenshots.service)
 deletes files and symlinks after 31 full days since their last modification
@@ -110,9 +115,10 @@ shortcuts are always available:
 | Super + F4 | Toggle microphone mute |
 | Super + F5 / F6 | Lower / raise display brightness by 5% |
 
-Volume follows the default output via `wpctl` (and can go above 100%), while
-media playback uses `playerctl`. Dedicated hardware media keys also work on the
-lock screen; the `Super + F*` fallbacks do not. Volume and brightness changes
+Volume follows the default output via `wpctl` and can go above 100%. Playback
+keys control the same player as the bar. They fall back to `playerctl` when
+Quickshell IPC is unavailable. Dedicated hardware media keys also work on the
+lock screen. The `Super + F*` fallbacks do not. Volume and brightness changes
 appear in Quickshell's bottom-center OSD when the shell is running, falling back
 to Mako progress notifications otherwise.
 
@@ -133,7 +139,13 @@ available, and the clock. Click the clock to open the calendar.
   password, or disconnect from Wi-Fi. Right-click for the connection editor,
   including enterprise Wi-Fi.
 - **Volume:** Scroll the icon to adjust the default output or middle-click to
-  mute. In the menu, choose an output or set its volume up to 150%.
+  mute. Open **Output** or **Microphone** to select the default device,
+  toggle mute, or adjust output volume or microphone gain up to 150%.
+- **Microphone:** A crossed-out microphone means the default input is muted.
+  **REC** appears while an app has an active PipeWire capture connection
+  to an input, including a non-default one. Both indicators can appear
+  together because muting leaves the connection open. Click the indicator
+  to open the microphone controls.
 - **Media:** Click to play or pause, middle-click for the previous track, or
   right-click for the next. A playing player takes precedence over a paused
   one; Spotify wins ties.

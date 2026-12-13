@@ -13,8 +13,8 @@ Item {
 
         QtObject {
             property bool available: true
-            property bool switchingOutput: false
-            property string outputId: "sink-1"
+            property bool switchingDevice: false
+            property string deviceId: "sink-1"
             property real volume: 0.4
             property bool muted: false
         }
@@ -134,11 +134,11 @@ Item {
 
             // Output switching does not trigger a spurious OSD.
             osd.suppressAudio = false;
-            audio.switchingOutput = true;
+            audio.switchingDevice = true;
             audio.volume = 0.8;
             compare(osd.visible, false);
-            audio.switchingOutput = false;
-            audio.outputId = "sink-2";
+            audio.switchingDevice = false;
+            audio.deviceId = "sink-2";
             compare(osd.visible, false);
 
             // Subsequent change on the new output shows again.

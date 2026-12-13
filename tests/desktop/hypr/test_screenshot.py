@@ -1,6 +1,7 @@
 """Mock capture/clipboard commands; files stay inside a checkout-owned fixture."""
 
 from concurrent.futures import ThreadPoolExecutor
+import shutil
 import unittest
 
 from script_test_support import BASH, ScriptFixture
@@ -25,8 +26,13 @@ slurp() {
     fi
     printf '1,2 30x40\n'
 }
+hyprctl() {
+    [ "$*" = "-j monitors" ] || return 1
+    printf '%s\n' "$MONITORS"
+    return "${MONITOR_STATUS:-0}"
+}
 date() {
-    if [ "${NO_SLURP:-0}" = 0 ]; then
+    if [ "${EXPECT_SELECTION:-1}" = 1 ]; then
         [ -f "$HOME/selected" ] || return 1
     fi
     printf 'fixture-timestamp\n'
@@ -114,8 +120,35 @@ class ScreenshotTests(ScriptFixture):
                 result = self.capture(**env)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_fullscreen_fallback_without_slurp(self):
+    def test_missing_selector_never_captures_desktop(self):
         result = self.capture(NO_SLURP="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("slurp", next(self.work.glob("notification-*")).read_text())
+        self.assertFalse((self.work / "screenshots").exists())
+        self.assertEqual(list(self.work.glob("clipboard-*")), [])
+
+    @unittest.skipUnless(shutil.which("jq"), "Requires jq")
+    def test_only_focused_monitor_is_captured(self):
+        monitors = '[{"name":"DP-1","focused":false},{"name":"DP-2","focused":true}]'
+        env = {"EXPECT_SELECTION": "0", "MONITORS": monitors}
+        for payload, status in [("[]", "0"), ("invalid", "0"), (monitors, "1")]:
+            result = self.run_script(
+                "screenshot.sh",
+                MOCKS,
+                "monitor",
+                env={**env, "MONITORS": payload, "MONITOR_STATUS": status},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(list(self.work.glob("arguments-*")), [])
+        result = self.run_script("screenshot.sh", MOCKS, "monitor", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        arguments = next(self.work.glob("arguments-*")).read_text().splitlines()
+        self.assertEqual(arguments[:-1], ["-o", "DP-2"])
+        self.assertFalse((self.work / "selected").exists())
+
+    def test_explicit_desktop_bypasses_selection(self):
+        result = self.run_script("screenshot.sh", MOCKS, "desktop", env={"EXPECT_SELECTION": "0"})
+        self.assertFalse((self.work / "selected").exists())
         self.assertEqual(result.returncode, 0, result.stderr)
         arguments = next(self.work.glob("arguments-*")).read_text().splitlines()
         self.assertEqual(len(arguments), 1)
@@ -126,7 +159,7 @@ class ScreenshotTests(ScriptFixture):
         self.assertEqual(result.returncode, 1)
         self.assertIn("grim not found", result.stderr)
         self.assertFalse((self.work / "screenshots").exists())
-        self.assertEqual(list(self.work.glob("notification-*")), [])
+        self.assertIn("grim", next(self.work.glob("notification-*")).read_text())
 
 
 if __name__ == "__main__":

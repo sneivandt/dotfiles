@@ -16,7 +16,7 @@ TestCase {
         property string playbackState: "Paused"
     }
     property var players: [browser, spotify]
-    readonly property var selected: MediaPlayer.select(players, "Playing", "Paused")
+    readonly property var selected: MediaPlayer.select({values: players}, "Playing", "Paused")
 
     function test_switches_as_playback_changes() {
         compare(selected, spotify);

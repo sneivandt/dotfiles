@@ -26,10 +26,10 @@ mediaBind("XF86AudioRaiseVolume", "F3", "~/.config/hypr/scripts/volume.sh up", t
 mediaBind("XF86AudioMicMute", "F4", "~/.config/hypr/scripts/volume.sh mic-mute", false)
 mediaBind("XF86MonBrightnessDown", "F5", "~/.config/hypr/scripts/brightness.sh down", true)
 mediaBind("XF86MonBrightnessUp", "F6", "~/.config/hypr/scripts/brightness.sh up", true)
-mediaBind("XF86AudioPlay", nil, "playerctl play-pause", false)
-mediaBind("XF86AudioPause", nil, "playerctl play-pause", false)
-mediaBind("XF86AudioNext", nil, "playerctl next", false)
-mediaBind("XF86AudioPrev", nil, "playerctl previous", false)
+mediaBind("XF86AudioPlay", nil, "~/.config/hypr/scripts/media.sh play-pause", false)
+mediaBind("XF86AudioPause", nil, "~/.config/hypr/scripts/media.sh play-pause", false)
+mediaBind("XF86AudioNext", nil, "~/.config/hypr/scripts/media.sh next", false)
+mediaBind("XF86AudioPrev", nil, "~/.config/hypr/scripts/media.sh previous", false)
 
 -- Window management
 hl.bind(mod .. " + q", hl.dsp.window.close())
@@ -52,8 +52,11 @@ hl.bind(mod .. " + period", hl.dsp.layout("removemaster"))
 -- Lock screen
 hl.bind(mod .. " + End", hl.dsp.exec_cmd("~/.config/hypr/scripts/lock-screen.sh"))
 
--- Screenshot (grim + slurp)
-hl.bind(mod .. " + SHIFT + s", hl.dsp.exec_cmd("~/.config/hypr/scripts/screenshot.sh"))
+-- Screenshots
+local capture = "~/.config/hypr/scripts/screenshot.sh "
+hl.bind(mod .. " + SHIFT + s", hl.dsp.exec_cmd(capture .. "region"))
+hl.bind(mod .. " + Print", hl.dsp.exec_cmd(capture .. "desktop"))
+hl.bind("Print", hl.dsp.exec_cmd(capture .. "monitor"))
 
 -- Workspaces
 for i = 1, 9 do

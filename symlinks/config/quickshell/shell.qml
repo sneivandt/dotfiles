@@ -4,6 +4,8 @@ pragma ComponentBehavior: Bound
 import QtQml
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Mpris
+import "lib/MediaPlayer.js" as MediaPlayer
 import "bar"
 import "components"
 import "menus"
@@ -13,6 +15,7 @@ import "state"
 ShellRoot {
     id: shell
     property ShellPopup openMenu: null
+    readonly property var player: MediaPlayer.select(Mpris.players, MprisPlaybackState.Playing, MprisPlaybackState.Paused)
 
     function toggle(menu) {
         if (menu.visible && !menu.closing) {
@@ -69,6 +72,13 @@ ShellRoot {
         suppressAudio: shell.openMenu instanceof VolumeMenu && shell.openMenu.visible
     }
     IpcHandler {
+        objectName: "shellMediaIpc"
+        target: "media"
+        function control(action: string): void {
+            MediaPlayer.control(shell.player, action);
+        }
+    }
+    IpcHandler {
         objectName: "shellOsdIpc"
         target: "osd"
         function display(kind: string, percent: string, muted: string): void {
@@ -95,6 +105,7 @@ ShellRoot {
         model: Quickshell.screens
 
         Bar {
+            player: shell.player
             audio: audioState
             network: networkState
             markets: marketState

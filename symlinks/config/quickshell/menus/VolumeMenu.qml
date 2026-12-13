@@ -51,6 +51,8 @@ ShellPopup {
                 objectName: "volumeInputButton"
                 Layout.fillWidth: true
                 label: "Microphone"
+                badgeGlyph: root.audio.microphone.muted ? "\uf131" : (root.audio.recording ? "\uf130" : "")
+                badgeColor: root.audio.recording ? Theme.red : Theme.yellow
                 selected: root.showInput
                 showChevron: false
                 onTriggered: root.showInput = true

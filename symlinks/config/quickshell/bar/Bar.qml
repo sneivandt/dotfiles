@@ -37,12 +37,6 @@ PanelWindow {
         menuController.toggle(menu);
     }
 
-    function toggleAudio(input) {
-        if (!volumeMenu.visible || volumeMenu.closing || volumeMenu.showInput === input)
-            toggleMenu(volumeMenu);
-        volumeMenu.showInput = input;
-    }
-
     screen: modelData
     visible: false
     implicitHeight: Theme.barHeight
@@ -166,27 +160,19 @@ PanelWindow {
                     }
                 }
                 BarBlock {
-                    objectName: "barMicrophoneButton"
-                    visible: bar.audio.microphone.muted || bar.audio.recording
-                    glyph: bar.audio.microphone.muted ? "\uf131" : "\uf130"
-                    text: bar.audio.recording ? "REC" : ""
-                    textColor: bar.audio.recording ? Theme.red : Theme.yellow
-                    tooltip: (bar.audio.microphone.muted ? "Default microphone muted" : "Microphone") + (bar.audio.recording ? "\nAudio capture active" : "")
-                    selected: volumeMenu.visible && volumeMenu.showInput && !volumeMenu.closing
-                    onActivated: bar.toggleAudio(true)
-                }
-                BarBlock {
                     id: volumeButton
                     objectName: "barVolumeButton"
                     glyph: bar.audio.muted ? "\uf6a9" : "\uf028"
-                    tooltip: bar.audio.available ? (bar.audio.muted ? "Muted" : "Volume " + Math.round(bar.audio.volume * 100) + "%") + "\nScroll: volume | Middle click: mute" : "No audio output"
+                    text: bar.audio.recording ? "REC" : ""
+                    tooltip: (bar.audio.available ? (bar.audio.muted ? "Muted" : "Volume " + Math.round(bar.audio.volume * 100) + "%") : "No audio output") + (bar.audio.microphone.muted ? "\nMicrophone muted" : "") + (bar.audio.recording ? "\nAudio capture active" : "") + (bar.audio.available ? "\nScroll: volume | Middle click: mute" : "")
                     textColor: bar.audio.available && !bar.audio.muted ? Theme.foreground : Theme.mutedStrong
-                    selected: volumeMenu.visible && !volumeMenu.showInput && !volumeMenu.closing
+                    labelColor: Theme.red
+                    selected: volumeMenu.visible && !volumeMenu.closing
                     onActivated: button => {
                         if (button === Qt.MiddleButton)
                             bar.audio.toggleMuted();
                         else
-                            bar.toggleAudio(false);
+                            bar.toggleMenu(volumeMenu);
                     }
                     onScrolled: steps => bar.audio.setVolume(bar.audio.volume + steps * 0.05)
                 }

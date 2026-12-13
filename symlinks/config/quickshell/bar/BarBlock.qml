@@ -10,6 +10,7 @@ AbstractButton {
     property string glyph: ""
     property string tooltip: ""
     property color textColor: Theme.foreground
+    property color labelColor: selected ? Theme.blue : textColor
     property bool interactive: true
     property bool selected: false
     readonly property real naturalTextWidth: label.implicitWidth
@@ -124,7 +125,7 @@ AbstractButton {
             Layout.fillWidth: true
             text: root.text
             textFormat: Text.PlainText
-            color: root.selected ? Theme.blue : root.textColor
+            color: root.labelColor
             font.family: Theme.font
             font.pixelSize: Theme.textBody
             style: Text.Raised

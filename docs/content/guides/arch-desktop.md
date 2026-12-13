@@ -139,13 +139,12 @@ available, and the clock. Click the clock to open the calendar.
   password, or disconnect from Wi-Fi. Right-click for the connection editor,
   including enterprise Wi-Fi.
 - **Volume:** Scroll the icon to adjust the default output or middle-click to
-  mute. Open **Output** or **Microphone** to select the default device,
-  toggle mute, or adjust output volume or microphone gain up to 150%.
-- **Microphone:** A crossed-out microphone means the default input is muted.
-  **REC** appears while an app has an active PipeWire capture connection
-  to an input, including a non-default one. Both indicators can appear
-  together because muting leaves the connection open. Click the indicator
-  to open the microphone controls.
+  mute. **REC** appears next to the icon while an app has an active PipeWire
+  capture connection to an input, including a non-default one; microphone mute
+  and capture status also appear in the tooltip and on the **Microphone** tab.
+  Open the menu and switch between **Output** and **Microphone** to select the
+  default device, toggle mute, or adjust output volume or microphone gain up to
+  150%.
 - **Media:** Click to play or pause, middle-click for the previous track, or
   right-click for the next. A playing player takes precedence over a paused
   one; Spotify wins ties.

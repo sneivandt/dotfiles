@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Services.Pipewire
 import "../../../../symlinks/config/quickshell/state" as State
 import "../../../../symlinks/config/quickshell/menus" as Menus
+import "../../../../symlinks/config/quickshell/lib/Theme.js" as Theme
 
 Item {
     Component {
@@ -124,19 +125,31 @@ Item {
             const stream = node({name: "app", isStream: true});
             const audio = make([speaker, mic, headset, stream]);
             Pipewire.defaultAudioSource = mic;
+            const menu = createMenu(audio);
+            const inputTab = findChild(menu, "volumeInputButton");
+            verify(inputTab !== null);
             const link = createTemporaryObject(linkComponent, parent, { source: headset, target: stream });
             Pipewire.linkGroups.values = [link];
             compare(audio.recording, false);
+            compare(inputTab.badgeGlyph, "");
             link.state = PwLinkState.Active;
             compare(audio.recording, true);
+            compare(inputTab.badgeGlyph, "\uf130");
+            compare(inputTab.badgeColor, Qt.color(Theme.red));
             mic.audio.muted = true;
             compare(audio.recording, true);
+            compare(inputTab.badgeGlyph, "\uf131");
+            compare(inputTab.badgeColor, Qt.color(Theme.red));
             link.source = speaker;
             compare(audio.recording, false);
+            compare(inputTab.badgeGlyph, "\uf131");
+            compare(inputTab.badgeColor, Qt.color(Theme.yellow));
             link.source = headset;
             compare(audio.recording, true);
             Pipewire.linkGroups.values = [];
             compare(audio.recording, false);
+            mic.audio.muted = false;
+            compare(inputTab.badgeGlyph, "");
         }
 
         function test_reactive_volume_and_mute_follow_external_changes() {

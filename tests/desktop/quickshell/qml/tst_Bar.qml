@@ -6,6 +6,7 @@ import Quickshell.Services.Mpris
 import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
 import "../../../../symlinks/config/quickshell/bar" as BarModule
+import "../../../../symlinks/config/quickshell/lib/Theme.js" as Theme
 
 Item {
     width: 1920
@@ -17,7 +18,17 @@ Item {
         QtObject {
             property bool recording: false
             property QtObject microphone: QtObject {
+                property bool available: true
+                property bool loading: false
+                property bool busy: false
+                property bool switchingDevice: false
+                property string deviceId: "source-1"
+                property string deviceName: "Microphone"
+                property var devices: []
+                property real volume: 0.5
                 property bool muted: false
+                property string error: ""
+                property string actionError: ""
                 function refresh() {}
             }
             property bool available: true
@@ -363,17 +374,25 @@ Item {
             const workspaceGroup = findChild(bar.contentItem, "barWorkspaceGroup");
             verify(volumeButton !== null && volumeMenu !== null && networkButton !== null && networkMenu !== null && networkEditor !== null && workspaceGroup !== null);
 
-            const mic = findChild(bar.contentItem, "barMicrophoneButton");
-            compare(mic.visible, false);
+            compare(findChild(bar.contentItem, "barMicrophoneButton"), null);
+            compare(volumeButton.text, "");
+            compare(volumeButton.tooltip.includes("Microphone muted"), false);
+            compare(volumeButton.tooltip.includes("Audio capture active"), false);
+
+            // Mic mute surfaces in the tooltip only; active capture shows red REC on the volume button.
             ctx.audio.microphone.muted = true;
-            compare(mic.visible, true);
-            verify(mic.tooltip.includes("muted"));
+            compare(volumeButton.text, "");
+            verify(volumeButton.tooltip.includes("Microphone muted"));
             ctx.audio.recording = true;
-            compare(mic.text, "REC");
+            compare(volumeButton.text, "REC");
+            compare(volumeButton.labelColor, Qt.color(Theme.red));
+            verify(volumeButton.tooltip.includes("Audio capture active"));
+            verify(volumeButton.tooltip.includes("Microphone muted"));
             ctx.audio.microphone.muted = false;
-            compare(mic.visible, true);
+            compare(volumeButton.text, "REC");
+            compare(volumeButton.tooltip.includes("Microphone muted"), false);
             ctx.audio.recording = false;
-            compare(mic.visible, false);
+            compare(volumeButton.text, "");
 
             // Volume scroll adjusts by +/- 5%, middle click toggles mute, left click toggles menu.
             volumeButton.scrolled(1);
@@ -388,6 +407,11 @@ Item {
 
             volumeButton.activated(Qt.LeftButton);
             compare(ctx.controller.openMenu, volumeMenu);
+            compare(volumeButton.selected, true);
+            volumeMenu.showInput = true;
+            compare(volumeButton.selected, true);
+            volumeButton.activated(Qt.LeftButton);
+            compare(ctx.controller.openMenu, null);
 
             // Network left click switches to NetworkMenu; right click dismisses and launches nm-connection-editor.
             networkButton.activated(Qt.LeftButton);

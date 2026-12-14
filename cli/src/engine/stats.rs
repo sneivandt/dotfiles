@@ -6,6 +6,7 @@ pub(crate) enum ItemOutcome {
     Changed,
     AlreadyOk,
     Skipped,
+    Unmet,
     Failed,
 }
 
@@ -20,12 +21,14 @@ pub(crate) enum ItemOutcome {
 /// let changed = TaskResult::Batch(TaskStats::changed_with_message("installed 1 package"));
 /// let na = TaskResult::NotApplicable("nothing configured".into());
 /// let skipped = TaskResult::skipped("not on arch");
+/// let unmet = TaskResult::unmet("missing authentication");
 /// let failed = TaskResult::Failed("git pull failed".into());
 ///
 /// assert!(matches!(ok, TaskResult::Ok));
 /// assert!(matches!(changed, TaskResult::Batch(_)));
 /// assert!(matches!(na, TaskResult::NotApplicable(_)));
 /// assert!(matches!(skipped, TaskResult::Skipped { .. }));
+/// assert!(matches!(unmet, TaskResult::Unmet { .. }));
 /// assert!(matches!(failed, TaskResult::Failed(_)));
 /// ```
 #[derive(Debug, Clone)]
@@ -41,15 +44,23 @@ pub enum TaskResult {
     NotApplicable(String),
     /// Task was explicitly skipped (e.g., running on a different platform, detached HEAD).
     ///
-    /// Skipped indicates a deliberate decision not to act.  Use [`Failed`] when
-    /// the task attempted work but did not succeed.
+    /// Skipped indicates a deliberate decision not to act.  Use [`Unmet`] when
+    /// applicable work could not converge, or [`Failed`] when the task attempted
+    /// work but did not succeed.
     ///
+    /// [`Unmet`]: Self::Unmet
     /// [`Failed`]: Self::Failed
     Skipped {
         /// Human-readable explanation shown on the task status row.
         reason: String,
-        /// Whether the skip is harmless or leaves desired work incomplete.
-        kind: crate::engine::SkipKind,
+    },
+    /// Applicable work could not converge due to a missing capability,
+    /// prerequisite, or authentication.
+    ///
+    /// Blocks dependents and fails the run under `require_complete`.
+    Unmet {
+        /// Human-readable explanation shown on the task status row.
+        reason: String,
     },
     /// Task attempted work but encountered a non-fatal failure.
     ///
@@ -68,15 +79,13 @@ impl TaskResult {
     pub fn skipped(reason: impl Into<String>) -> Self {
         Self::Skipped {
             reason: reason.into(),
-            kind: crate::engine::SkipKind::Benign,
         }
     }
 
-    /// Skip applicable work that could not be converged.
+    /// Report applicable work that could not be converged.
     pub fn unmet(reason: impl Into<String>) -> Self {
-        Self::Skipped {
+        Self::Unmet {
             reason: reason.into(),
-            kind: crate::engine::SkipKind::UnmetWork,
         }
     }
 }
@@ -96,13 +105,16 @@ impl TaskResult {
 /// assert_eq!(stats.summary(true), "3 would change, 10 already ok");
 /// ```
 ///
-/// When items are skipped or fail non-fatally, the summary includes the counts:
+/// When items are skipped, unmet, or fail non-fatally, the summary includes the counts:
 ///
 /// ```
 /// use dotfiles_cli::testing::tasks::TaskStats;
 ///
-/// let stats = TaskStats::from_counts(1, 2, 3, 1);
-/// assert_eq!(stats.summary(false), "1 changed, 2 already ok, 3 skipped, 1 failed");
+/// let stats = TaskStats::from_counts(1, 2, 3, 1).with_unmet(2);
+/// assert_eq!(
+///     stats.summary(false),
+///     "1 changed, 2 already ok, 3 skipped, 2 unmet, 1 failed"
+/// );
 /// ```
 #[derive(Debug, Clone, Default)]
 pub struct TaskStats {
@@ -112,6 +124,8 @@ pub struct TaskStats {
     already_ok: u32,
     /// Number of items deliberately skipped due to inapplicability.
     skipped: u32,
+    /// Number of applicable items that could not converge.
+    unmet: u32,
     /// Number of items that failed without aborting the enclosing task.
     failed: u32,
     /// Optional domain-specific summary for this batch.
@@ -130,6 +144,7 @@ impl TaskStats {
     /// assert_eq!(stats.changed_count(), 0);
     /// assert_eq!(stats.already_ok_count(), 0);
     /// assert_eq!(stats.skipped_count(), 0);
+    /// assert_eq!(stats.unmet_count(), 0);
     /// assert_eq!(stats.failed_count(), 0);
     /// ```
     #[must_use]
@@ -144,9 +159,17 @@ impl TaskStats {
             changed,
             already_ok,
             skipped,
+            unmet: 0,
             failed,
             message: None,
         }
+    }
+
+    /// Set the count of applicable items that could not converge.
+    #[must_use]
+    pub const fn with_unmet(mut self, unmet: u32) -> Self {
+        self.unmet = unmet;
+        self
     }
 
     /// Create stats representing one changed item.
@@ -156,6 +179,7 @@ impl TaskStats {
             changed: 1,
             already_ok: 0,
             skipped: 0,
+            unmet: 0,
             failed: 0,
             message: None,
         }
@@ -194,6 +218,12 @@ impl TaskStats {
         self.skipped
     }
 
+    /// Number of applicable items that could not converge.
+    #[must_use]
+    pub const fn unmet_count(&self) -> u32 {
+        self.unmet
+    }
+
     /// Number of failed items.
     #[must_use]
     pub const fn failed_count(&self) -> u32 {
@@ -212,6 +242,7 @@ impl TaskStats {
             ItemOutcome::Changed => self.changed = self.changed.saturating_add(1),
             ItemOutcome::AlreadyOk => self.already_ok = self.already_ok.saturating_add(1),
             ItemOutcome::Skipped => self.skipped = self.skipped.saturating_add(1),
+            ItemOutcome::Unmet => self.unmet = self.unmet.saturating_add(1),
             ItemOutcome::Failed => self.failed = self.failed.saturating_add(1),
         }
     }
@@ -237,6 +268,9 @@ impl TaskStats {
         if self.skipped > 0 {
             parts.push(format!("{} skipped", self.skipped));
         }
+        if self.unmet > 0 {
+            parts.push(format!("{} unmet", self.unmet));
+        }
         if self.failed > 0 {
             parts.push(format!("{} failed", self.failed));
         }
@@ -248,6 +282,7 @@ impl TaskStats {
         self.changed = self.changed.saturating_add(other.changed);
         self.already_ok = self.already_ok.saturating_add(other.already_ok);
         self.skipped = self.skipped.saturating_add(other.skipped);
+        self.unmet = self.unmet.saturating_add(other.unmet);
         self.failed = self.failed.saturating_add(other.failed);
     }
 

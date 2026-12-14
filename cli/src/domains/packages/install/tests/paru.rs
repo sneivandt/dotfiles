@@ -723,26 +723,28 @@ fn failed_paru_rebuild_blocks_aur_package_task() {
     let log_output: Arc<dyn Log> = Arc::<crate::infra::logging::Logger>::clone(&log);
     let ctx = make_package_context(fixture.path().to_path_buf(), None, Os::Linux, true, mock)
         .with_log(log_output);
-    let install_paru = FixtureParuTask {
+    let install_paru = crate::engine::RegisteredTask::new(FixtureParuTask {
         inner: InstallParu::new(),
         build_dir: fixture.path().into(),
-    };
-    let install_aur = InstallAurPackages::new(packages);
-    let tasks: Vec<&dyn Task> = vec![&install_paru, &install_aur];
+    });
+    let install_aur = crate::engine::RegisteredTask::new(InstallAurPackages::new(packages))
+        .requires::<InstallParu>();
+    let tasks: Vec<&crate::engine::RegisteredTask> = vec![&install_paru, &install_aur];
     let graph = ResolvedTaskGraph::resolve(&tasks).unwrap();
     let assessments = tasks
         .iter()
         .map(|task| (task.task_id(), TaskAssessment::applicable()))
         .collect::<HashMap<_, _>>();
 
-    let summary = crate::engine::scheduler::run_tasks(
+    let phase = crate::engine::scheduler::ScheduledPhase::new(
         &tasks,
-        &graph,
-        &assessments,
-        &ctx.with_parallel(false),
-        &log,
+        graph,
+        assessments,
+        HashMap::new(),
         None,
-    );
+    )
+    .unwrap();
+    let summary = crate::engine::scheduler::run_phase(&phase, &ctx.with_parallel(false), &log);
 
     assert_eq!(summary.failure_count(), 1);
     assert!(

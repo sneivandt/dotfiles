@@ -194,7 +194,7 @@ fn non_interactive_authentication_never_invokes_chsh() {
             .with_root(false)
             .with_interaction(false);
         assert!(
-            matches!(resource.apply().unwrap(), ResourceChange::Skipped { kind: crate::engine::SkipKind::UnmetWork, reason } if reason.contains("authentication"))
+            matches!(resource.apply().unwrap(), ResourceChange::Unmet { reason } if reason.contains("authentication"))
         );
     }
 }

@@ -14,8 +14,8 @@ use crate::domains::system::resources::systemd_unit::SystemdUnitResource;
 use crate::engine::mode::ProcessOpts;
 use crate::engine::resource::ResourceError;
 use crate::engine::{
-    IntrinsicState as _, RemovableResource as _, Resource as _, ResourceState, TaskResult,
-    process_resources, process_resources_remove,
+    PlannedResource as _, PlannedState, RemovableResource as _, Resource as _, ResourceState,
+    TaskResult, process_planned_resources, process_resources, process_resources_remove,
 };
 use crate::infra::exec::{CommandSpec, Executor};
 use crate::test_helpers::{FailAt, FailingExecutor, FailingResource, ResourceErrorKind};
@@ -35,6 +35,7 @@ fn stats(result: &TaskResult) -> (u32, u32, u32) {
         | TaskResult::CheckPassed
         | TaskResult::NotApplicable(_)
         | TaskResult::Skipped { .. }
+        | TaskResult::Unmet { .. }
         | TaskResult::Failed(_) => None,
     }
     .expect("resource processing should produce a batch result")
@@ -68,7 +69,7 @@ fn a_failing_executor_call_aborts_the_batch_it_belongs_to() {
     );
     let executor: Arc<dyn Executor> = Arc::<FailingExecutor>::clone(&failing);
 
-    let err = process_resources(&ctx, systemd_units(4, &executor), &bail_opts())
+    let err = process_planned_resources(&ctx, systemd_units(4, &executor), &bail_opts())
         .expect_err("a failing state check must surface");
     assert!(
         format!("{err:#}").contains("injected failure"),
@@ -92,12 +93,16 @@ fn a_failing_executor_records_every_invocation_it_saw() {
     let executor: Arc<dyn Executor> = Arc::<FailingExecutor>::clone(&failing);
 
     for unit in &systemd_units(2, &executor) {
+        let PlannedState::Missing(plan) = unit.discover().expect("state check should succeed")
+        else {
+            panic!("a disabled unit should read as missing");
+        };
         assert_eq!(
-            unit.current_state().expect("state check should succeed"),
-            ResourceState::Missing,
-            "a disabled unit should read as missing"
+            unit.apply_plan(plan)
+                .expect_err("failed systemctl should error")
+                .category(),
+            "command_failed"
         );
-        unit.apply().expect("apply should not error");
     }
 
     assert_eq!(

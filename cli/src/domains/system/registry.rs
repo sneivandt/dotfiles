@@ -4,22 +4,29 @@ use anyhow::Result;
 
 use crate::domains::system::config::registry::{RegistryEntry, validate};
 use crate::domains::system::resources::registry::{RegistryResource, batch_check_states};
-use crate::engine::{
-    Context, ProcessOpts, Task, TaskResult, run_batch_resource_task, task_metadata,
-};
+use crate::engine::{Context, ProcessOpts, Task, TaskMeta, TaskResult, run_batch_resource_task};
+use crate::infra::ConfigHandle;
 use crate::infra::config::Severity;
 
-crate::engine::config_task! {
-    /// Apply Windows registry settings.
-    pub(crate) struct ApplyRegistry(Vec<RegistryEntry>);
+/// Apply Windows registry settings.
+#[derive(Debug)]
+pub(crate) struct ApplyRegistry {
+    config: ConfigHandle<Vec<RegistryEntry>>,
+}
+
+impl ApplyRegistry {
+    /// Create the task with a handle to its configuration slice.
+    #[must_use]
+    pub(crate) const fn new(config: ConfigHandle<Vec<RegistryEntry>>) -> Self {
+        Self { config }
+    }
 }
 
 const NAME: &str = "Registry";
 
 impl Task for ApplyRegistry {
-    task_metadata! {
-        name: NAME,
-        selector: "registry",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new(NAME).with_selector("registry")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {

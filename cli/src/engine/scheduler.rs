@@ -1,11 +1,11 @@
 //! Dependency-driven scheduling with a bounded pool of scoped task workers.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, mpsc};
 
-use super::graph::ResolvedTaskGraph;
-use crate::engine::task::{TaskExecution, TaskOutcome, task_entry};
-use crate::engine::{self, Context, Task, TaskAssessment, TaskId};
+use super::graph::{ResolvedTaskGraph, active_ordering_dependencies};
+use crate::engine::task::{TaskExecution, TaskOutcome, TaskSeed, execute_seeded, task_entry};
+use crate::engine::{self, Context, RegisteredTask, TaskAssessment, TaskId};
 use crate::infra::logging::OutputExt as _;
 use crate::infra::logging::{
     self, ActionCounts, BufferedLog, Log, LogEvent, Logger, Output as _, TaskStatus,
@@ -36,8 +36,8 @@ pub(crate) struct ExecutionSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct TaskRecord {
-    name: String,
     outcome: TaskOutcome,
+    signal: DependencySignal,
 }
 
 impl ExecutionSummary {
@@ -61,30 +61,41 @@ impl ExecutionSummary {
         self.tasks.extend(other.tasks);
     }
 
-    /// Include failures detected before scheduler dispatch.
-    pub(crate) const fn add_failures(&mut self, count: usize) {
-        self.failed_tasks = self.failed_tasks.saturating_add(count);
-    }
-
-    /// Record one task's dependency outcome.
-    pub(crate) fn record(
+    /// Record one task's semantic outcome and update failure accounting under `require_complete`.
+    #[cfg(test)]
+    pub(crate) fn record_outcome(
         &mut self,
         task_id: TaskId,
         name: impl Into<String>,
         outcome: TaskOutcome,
+        require_complete: bool,
     ) {
-        self.tasks.insert(
-            task_id,
-            TaskRecord {
-                name: name.into(),
-                outcome,
-            },
-        );
+        let name = name.into();
+        let signal = DependencySignal::from_outcome(&name, outcome);
+        self.record_entry(task_id, outcome, signal, require_complete);
     }
 
-    fn record_completion(&mut self, task: &dyn Task, execution: TaskExecution) {
-        self.add_failures(usize::from(execution.status == TaskStatus::Failed));
-        self.record(task.task_id(), task.name(), execution.outcome);
+    fn record_completion(
+        &mut self,
+        task: &RegisteredTask,
+        execution: TaskExecution,
+        signal: DependencySignal,
+        require_complete: bool,
+    ) {
+        self.record_entry(task.task_id(), execution.outcome, signal, require_complete);
+    }
+
+    fn record_entry(
+        &mut self,
+        task_id: TaskId,
+        outcome: TaskOutcome,
+        signal: DependencySignal,
+        require_complete: bool,
+    ) {
+        self.failed_tasks = self
+            .failed_tasks
+            .saturating_add(usize::from(outcome.is_failure(require_complete)));
+        self.tasks.insert(task_id, TaskRecord { outcome, signal });
     }
 
     /// Look up an outcome recorded by this or an earlier phase.
@@ -93,10 +104,54 @@ impl ExecutionSummary {
         self.tasks.get(task_id).map(|task| task.outcome)
     }
 
-    fn task_name(&self, task_id: &TaskId) -> &str {
-        self.tasks
-            .get(task_id)
-            .map_or("earlier task", |task| task.name.as_str())
+    fn signal(&self, task_id: &TaskId) -> Option<&DependencySignal> {
+        self.tasks.get(task_id).map(|task| &task.signal)
+    }
+}
+
+/// Validated inputs for executing one dependency-scheduled phase.
+#[derive(Debug)]
+pub(crate) struct ScheduledPhase<'a> {
+    tasks: &'a [&'a RegisteredTask],
+    graph: ResolvedTaskGraph,
+    assessments: HashMap<TaskId, TaskAssessment>,
+    seeded: HashMap<TaskId, TaskSeed>,
+    prior: Option<&'a ExecutionSummary>,
+}
+
+impl<'a> ScheduledPhase<'a> {
+    /// Validate that `graph` matches `tasks` and every seed targets a task in
+    /// the phase.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `graph` does not match `tasks` or if `seeded`
+    /// contains a [`TaskId`] not present in `tasks`.
+    pub(crate) fn new(
+        tasks: &'a [&'a RegisteredTask],
+        graph: ResolvedTaskGraph,
+        assessments: HashMap<TaskId, TaskAssessment>,
+        seeded: HashMap<TaskId, TaskSeed>,
+        prior: Option<&'a ExecutionSummary>,
+    ) -> anyhow::Result<Self> {
+        anyhow::ensure!(
+            graph.matches_tasks(tasks),
+            "resolved task graph does not match scheduled phase tasks"
+        );
+        for task_id in seeded.keys() {
+            anyhow::ensure!(
+                graph.contains(task_id),
+                "seeded task {} is not present in the scheduled phase",
+                task_id.record_key()
+            );
+        }
+        Ok(Self {
+            tasks,
+            graph,
+            assessments,
+            seeded,
+            prior,
+        })
     }
 }
 
@@ -161,13 +216,12 @@ impl DependencySignal {
     }
 }
 
-fn record_scheduler_skip(task: &dyn Task, log: &dyn Log, reason: &str, status: TaskStatus) {
+fn record_scheduler_skip(task: &RegisteredTask, log: &dyn Log, reason: &str, status: TaskStatus) {
     let span = tracing::info_span!("task", name = task.name());
     let _enter = span.enter();
     log.debug(reason);
     log.record_task(task_entry(
         task,
-        &task.log_key(),
         status,
         Some(reason),
         ActionCounts::default(),
@@ -180,7 +234,7 @@ fn record_scheduler_skip(task: &dyn Task, log: &dyn Log, reason: &str, status: T
 /// [`TaskStatus::Failed`], any buffered output is flushed, and dependents are
 /// blocked the same way they are for ordinary task failures.
 fn run_task_buffered(
-    task: &dyn Task,
+    task: &RegisteredTask,
     assessment: &TaskAssessment,
     ctx: &Context,
     log: &Arc<Logger>,
@@ -212,7 +266,6 @@ fn run_task_buffered(
             buf.error(format!("{}: {msg}", task.name()));
             log.record_task(task_entry(
                 task,
-                &task.log_key(),
                 TaskStatus::Failed,
                 Some(&msg),
                 ActionCounts::default(),
@@ -224,17 +277,19 @@ fn run_task_buffered(
         }
     };
 
-    buf.flush_and_complete(&task.log_key(), task.name());
+    buf.flush_and_complete(task.log_key(), task.name());
     execution
 }
 
 /// Resolve one task against its dependency outcome, running it only when the
-/// dependencies were satisfied and the run has not been cancelled.
+/// dependencies were satisfied, no seed was pre-determined, and the run has
+/// not been cancelled.
 ///
 /// Parallel runs announce task starts because output can interleave.
 fn dispatch_task(
-    task: &dyn Task,
+    task: &RegisteredTask,
     assessments: &HashMap<TaskId, TaskAssessment>,
+    seeded: &HashMap<TaskId, TaskSeed>,
     ctx: &Context,
     log: &Arc<Logger>,
     dependencies: &DependencySignal,
@@ -245,61 +300,161 @@ fn dispatch_task(
             .reason()
             .map(|reason| (reason, dependencies.clone())),
         DependencySignal::Cancelled => Some(("cancelled".to_string(), DependencySignal::Cancelled)),
-        DependencySignal::Satisfied if ctx.is_cancelled() => {
-            Some(("cancelled".to_string(), DependencySignal::Cancelled))
-        }
         DependencySignal::Satisfied => None,
     };
 
-    let Some((reason, signal)) = skip_reason else {
-        let execution = run_task_buffered(
-            task,
-            assessments
-                .get(&task.task_id())
-                .unwrap_or(&TaskAssessment::applicable()),
-            ctx,
-            log,
-            notify_start,
-        );
+    if let Some((reason, signal)) = skip_reason {
+        let task_id = task.log_key();
+        let (status, outcome) = if signal == DependencySignal::Cancelled {
+            (TaskStatus::Interrupted, TaskOutcome::Cancelled)
+        } else {
+            (TaskStatus::Blocked, TaskOutcome::Blocked)
+        };
+        record_scheduler_skip(task, &**log, &reason, status);
+        log.mark_task_completed(task_id);
+        log.emit_task_result_and_redraw(task_id);
+        return (signal, TaskExecution { status, outcome });
+    }
+
+    if let Some(seed) = seeded.get(&task.task_id()) {
+        let execution = execute_seeded(task, seed, ctx.require_complete(), &**log);
+        let task_id = task.log_key();
+        log.mark_task_completed(task_id);
+        log.emit_task_result_and_redraw(task_id);
         return (
             DependencySignal::from_outcome(task.name(), execution.outcome),
             execution,
         );
-    };
+    }
 
-    let task_id = task.log_key();
-    let (status, outcome) = if signal == DependencySignal::Cancelled {
-        (TaskStatus::Interrupted, TaskOutcome::Cancelled)
-    } else {
-        (TaskStatus::Blocked, TaskOutcome::Blocked)
-    };
-    record_scheduler_skip(task, &**log, &reason, status);
-    log.mark_task_completed(&task_id);
-    log.emit_task_result_and_redraw(&task_id);
-    (signal, TaskExecution { status, outcome })
+    if ctx.is_cancelled() {
+        let task_id = task.log_key();
+        record_scheduler_skip(task, &**log, "cancelled", TaskStatus::Interrupted);
+        log.mark_task_completed(task_id);
+        log.emit_task_result_and_redraw(task_id);
+        return (
+            DependencySignal::Cancelled,
+            TaskExecution {
+                status: TaskStatus::Interrupted,
+                outcome: TaskOutcome::Cancelled,
+            },
+        );
+    }
+
+    let execution = run_task_buffered(
+        task,
+        assessments
+            .get(&task.task_id())
+            .unwrap_or(&TaskAssessment::applicable()),
+        ctx,
+        log,
+        notify_start,
+    );
+    (
+        DependencySignal::from_outcome(task.name(), execution.outcome),
+        execution,
+    )
 }
 
-/// Run a resolved graph with one worker in sequential mode and a bounded
-/// pool in parallel mode. Task workers stay separate from Rayon's resource pool.
-pub(crate) fn run_tasks(
-    tasks: &[&dyn Task],
-    graph: &ResolvedTaskGraph,
-    assessments: &HashMap<TaskId, TaskAssessment>,
+/// Run a validated phase with one worker in sequential mode and a bounded pool
+/// in parallel mode. Task workers stay separate from Rayon's resource pool.
+pub(crate) fn run_phase(
+    phase: &ScheduledPhase<'_>,
     ctx: &Context,
     log: &Arc<Logger>,
-    prior: Option<&ExecutionSummary>,
 ) -> ExecutionSummary {
     let worker_limit = if ctx.parallel() {
         std::thread::available_parallelism().map_or(2, |cpus| cpus.get().max(2))
     } else {
         1
     };
-    run_tasks_with_limit(tasks, graph, assessments, ctx, log, prior, worker_limit)
+    run_phase_with_limit(phase, ctx, log, worker_limit)
+}
+
+/// Return tasks in `tasks` that are already blocked or cancelled directly or
+/// transitively by outcomes recorded in `prior`.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "graph indices refer to tasks validated against this graph"
+)]
+pub(crate) fn blocked_by_prior(
+    tasks: &[&RegisteredTask],
+    graph: &ResolvedTaskGraph,
+    assessments: &HashMap<TaskId, TaskAssessment>,
+    prior: Option<&ExecutionSummary>,
+) -> HashSet<TaskId> {
+    let Some(prior) = prior else {
+        return HashSet::new();
+    };
+    let mut signals: Vec<DependencySignal> = vec![DependencySignal::Satisfied; tasks.len()];
+    let mut blocked = HashSet::new();
+    for idx in graph.execution_order() {
+        let task = tasks[idx];
+        let id = task.task_id();
+        let mut signal = prior_dependency_signal(task, assessments.get(&id), Some(prior));
+        for &dep_idx in graph.dependencies(idx) {
+            let incoming = signals[dep_idx]
+                .clone()
+                .for_edge(graph.blocks_on_failure(idx, dep_idx));
+            signal = signal.combine(incoming);
+        }
+        if signal != DependencySignal::Satisfied {
+            blocked.insert(id);
+        }
+        signals[idx] = signal;
+    }
+    blocked
 }
 
 struct PendingTask {
     remaining_dependencies: usize,
     signal: DependencySignal,
+}
+
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the resolved graph and scheduler queues share indices into the task slice"
+)]
+fn build_pending_tasks(
+    phase: &ScheduledPhase<'_>,
+    ctx: &Context,
+    log: &Logger,
+) -> (VecDeque<usize>, Vec<PendingTask>) {
+    let mut ready = VecDeque::new();
+    let pending = phase
+        .tasks
+        .iter()
+        .enumerate()
+        .map(|(idx, task)| {
+            let dependencies = phase.graph.dependencies(idx);
+            if dependencies.is_empty() {
+                ready.push_back(idx);
+            }
+            if ctx.parallel()
+                && let Some(diag) = log.run_log()
+            {
+                let message = if dependencies.is_empty() {
+                    "no deps, ready".to_owned()
+                } else {
+                    let names: Vec<_> = dependencies
+                        .iter()
+                        .map(|&dep| phase.tasks[dep].name())
+                        .collect();
+                    format!("waiting for: {}", names.join(", "))
+                };
+                diag.emit_task(LogEvent::TaskWait, task.log_key(), &message);
+            }
+            PendingTask {
+                remaining_dependencies: dependencies.len(),
+                signal: prior_dependency_signal(
+                    task,
+                    phase.assessments.get(&task.task_id()),
+                    phase.prior,
+                ),
+            }
+        })
+        .collect();
+    (ready, pending)
 }
 
 #[expect(
@@ -310,41 +465,17 @@ struct PendingTask {
     clippy::indexing_slicing,
     reason = "the resolved graph and scheduler queues share indices into the task slice"
 )]
-fn run_tasks_with_limit(
-    tasks: &[&dyn Task],
-    graph: &ResolvedTaskGraph,
-    assessments: &HashMap<TaskId, TaskAssessment>,
+fn run_phase_with_limit(
+    phase: &ScheduledPhase<'_>,
     ctx: &Context,
     log: &Arc<Logger>,
-    prior: Option<&ExecutionSummary>,
     worker_limit: usize,
 ) -> ExecutionSummary {
-    let mut ready = VecDeque::new();
-    let mut pending: Vec<_> = tasks
-        .iter()
-        .enumerate()
-        .map(|(idx, task)| {
-            let dependencies = graph.dependencies(idx);
-            if dependencies.is_empty() {
-                ready.push_back(idx);
-            }
-            if ctx.parallel()
-                && let Some(diag) = log.run_log()
-            {
-                let message = if dependencies.is_empty() {
-                    "no deps, ready".to_owned()
-                } else {
-                    let names: Vec<_> = dependencies.iter().map(|&dep| tasks[dep].name()).collect();
-                    format!("waiting for: {}", names.join(", "))
-                };
-                diag.emit_task(LogEvent::TaskWait, &task.log_key(), &message);
-            }
-            PendingTask {
-                remaining_dependencies: dependencies.len(),
-                signal: prior_dependency_signal(*task, assessments.get(&task.task_id()), prior),
-            }
-        })
-        .collect();
+    let tasks = phase.tasks;
+    let graph = &phase.graph;
+    let assessments = &phase.assessments;
+    let seeded = &phase.seeded;
+    let (mut ready, mut pending) = build_pending_tasks(phase, ctx, log);
 
     let worker_count = worker_limit.min(tasks.len());
     let mut summary = ExecutionSummary::default();
@@ -361,8 +492,8 @@ fn run_tasks_with_limit(
                     // Report even a panic outside the task body's own panic handler,
                     // so the coordinator never waits for work the worker abandoned.
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        logging::set_log_thread_name(&task.log_key());
-                        dispatch_task(task, assessments, ctx, log, &signal, ctx.parallel())
+                        logging::set_log_thread_name(task.log_key());
+                        dispatch_task(task, assessments, seeded, ctx, log, &signal, ctx.parallel())
                     }));
                     if done.send((worker, idx, result)).is_err() {
                         break;
@@ -396,7 +527,12 @@ fn run_tasks_with_limit(
             idle.push(worker);
             let (signal, execution) =
                 result.unwrap_or_else(|payload| std::panic::resume_unwind(payload));
-            summary.record_completion(tasks[idx], execution);
+            summary.record_completion(
+                tasks[idx],
+                execution,
+                signal.clone(),
+                ctx.require_complete(),
+            );
             for &dependent in graph.dependents(idx) {
                 let state = &mut pending[dependent];
                 let incoming = signal
@@ -415,7 +551,7 @@ fn run_tasks_with_limit(
 }
 
 fn prior_dependency_signal(
-    task: &dyn Task,
+    task: &RegisteredTask,
     assessment: Option<&TaskAssessment>,
     prior: Option<&ExecutionSummary>,
 ) -> DependencySignal {
@@ -425,17 +561,11 @@ fn prior_dependency_signal(
     task.dependencies()
         .iter()
         .map(|dependency| (dependency, true))
-        .chain(
-            task.ordering_dependencies()
-                .iter()
-                .filter(|id| !assessment.is_some_and(|state| state.ordering_satisfied(id)))
-                .map(|dependency| (dependency, false)),
-        )
+        .chain(active_ordering_dependencies(task, assessment).map(|dependency| (dependency, false)))
         .filter_map(|(dependency, blocks_on_failure)| {
-            prior.outcome(dependency).map(|outcome| {
-                DependencySignal::from_outcome(prior.task_name(dependency), outcome)
-                    .for_edge(blocks_on_failure)
-            })
+            prior
+                .signal(dependency)
+                .map(|signal| signal.clone().for_edge(blocks_on_failure))
         })
         .fold(DependencySignal::Satisfied, DependencySignal::combine)
 }

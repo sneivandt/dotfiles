@@ -26,11 +26,13 @@ fn assert_install_command(spec: &CommandSpec, scoped: bool) {
     assert_eq!(spec.working_dir(), None);
 }
 
-fn install_with_result(result: ExecResult) -> ResourceChange {
-    install_with_results([result])
+fn try_install_with_result(result: ExecResult) -> Result<ResourceChange> {
+    try_install_with_results([result])
 }
 
-fn install_with_results(results: impl IntoIterator<Item = ExecResult>) -> ResourceChange {
+fn try_install_with_results(
+    results: impl IntoIterator<Item = ExecResult>,
+) -> Result<ResourceChange> {
     let mut mock = MockExecutor::new();
     let mut sequence = crate::infra::exec::mock::Sequence::new();
     for (index, result) in results.into_iter().enumerate() {
@@ -42,7 +44,11 @@ fn install_with_results(results: impl IntoIterator<Item = ExecResult>) -> Resour
                 Ok(result)
             });
     }
-    WingetProvider.install("Git.Git", &mock).unwrap()
+    WingetProvider.install("Git.Git", &mock)
+}
+
+fn install_with_result(result: ExecResult) -> ResourceChange {
+    try_install_with_result(result).unwrap()
 }
 
 #[test]
@@ -147,9 +153,11 @@ fn winget_unrecognized_exit_preserves_diagnostics_without_retrying() {
                 ": Installer output\nAccess denied",
             ),
         ] {
+            let error = try_install_with_result(ExecResult::failure(stdout, stderr, code))
+                .expect_err("unrecognized winget exit must return an error");
             assert_eq!(
-                install_with_result(ExecResult::failure(stdout, stderr, code)),
-                ResourceChange::unusable(format!("winget install failed ({status}){detail}")),
+                error.to_string(),
+                format!("winget install failed ({status}){detail}"),
                 "exit={code:?}, stderr={stderr:?}",
             );
         }
@@ -164,17 +172,17 @@ fn winget_exit_code_constants_are_negative_hresults() {
     );
     assert_eq!(
         classify_install(Some(-1_978_335_207)),
-        InstallVerdict::Skipped(
+        InstallVerdict::Refused(
             "requires administrator; re-run `dotfiles update --only packages` from an elevated shell"
         )
     );
     assert_eq!(
         classify_install(Some(-1_978_334_964)),
-        InstallVerdict::Skipped("installer elevation was declined")
+        InstallVerdict::Refused("installer elevation was declined")
     );
     assert_eq!(
         classify_install(Some(-1_978_334_961)),
-        InstallVerdict::Skipped("blocked by system policy")
+        InstallVerdict::Refused("blocked by system policy")
     );
     assert_eq!(
         classify_install(Some(-1_978_335_135)),
@@ -205,14 +213,14 @@ fn winget_install_prefers_user_scope() {
 #[test]
 fn winget_scope_retry_preserves_the_final_installer_outcome() {
     for (result, expected) in [
-        (ExecResult::success(""), ResourceChange::Applied),
+        (ExecResult::success(""), Ok(ResourceChange::Applied)),
         (
             ExecResult::failure(
                 "No available upgrade found. No newer package versions are available.",
                 "",
                 Some(-1_978_335_189),
             ),
-            ResourceChange::AlreadyCorrect,
+            Ok(ResourceChange::AlreadyCorrect),
         ),
         (
             ExecResult::failure(
@@ -220,38 +228,33 @@ fn winget_scope_retry_preserves_the_final_installer_outcome() {
                 "no applicable installer",
                 Some(exit_code::NO_APPLICABLE_INSTALLER),
             ),
-            ResourceChange::unusable(format!(
+            Err(format!(
                 "winget install failed (exit {}, 0x8A150010): no applicable installer",
                 exit_code::NO_APPLICABLE_INSTALLER
             )),
         ),
     ] {
-        assert_eq!(
-            install_with_results([
-                ExecResult::failure(
-                    "No user-scope installer",
-                    "no applicable installer",
-                    Some(exit_code::NO_APPLICABLE_INSTALLER)
-                ),
-                result,
-            ]),
-            expected,
-        );
+        let observed = try_install_with_results([
+            ExecResult::failure(
+                "No user-scope installer",
+                "no applicable installer",
+                Some(exit_code::NO_APPLICABLE_INSTALLER),
+            ),
+            result,
+        ])
+        .map_err(|error| error.to_string());
+        assert_eq!(observed, expected);
     }
 }
 
 #[test]
-fn winget_scope_retry_reports_elevation_requirement_as_unmet_work() {
-    let ResourceChange::Skipped { reason, kind } = install_with_results([
+fn winget_scope_retry_fails_with_elevation_diagnostic() {
+    let error = try_install_with_results([
         ExecResult::failure("", "", Some(exit_code::NO_APPLICABLE_INSTALLER)),
         ExecResult::failure("", "", Some(exit_code::COMMAND_REQUIRES_ADMIN)),
-    ]) else {
-        panic!("expected a skip");
-    };
-    assert!(
-        kind.is_failure(),
-        "an admin-required skip must count as a failure"
-    );
+    ])
+    .expect_err("elevation requirement must fail the package item");
+    let reason = error.to_string();
     assert!(reason.starts_with("requires administrator"), "{reason}");
     assert!(reason.contains("--only packages"), "{reason}");
 }
@@ -300,15 +303,14 @@ fn winget_distinguishes_a_pending_reboot_from_completed_installation() {
 }
 
 #[test]
-fn winget_declined_elevation_is_unmet_work() {
-    assert_eq!(
-        install_with_result(ExecResult::failure(
-            "",
-            "",
-            Some(exit_code::INSTALL_CANCELLED_BY_USER),
-        )),
-        ResourceChange::unusable("installer elevation was declined"),
-    );
+fn winget_declined_elevation_fails_with_diagnostic() {
+    let error = try_install_with_result(ExecResult::failure(
+        "",
+        "",
+        Some(exit_code::INSTALL_CANCELLED_BY_USER),
+    ))
+    .expect_err("declined elevation must fail the package item");
+    assert_eq!(error.to_string(), "installer elevation was declined");
 }
 
 #[test]
@@ -371,13 +373,12 @@ fn winget_install_preserves_transport_errors_without_retrying() {
 }
 
 #[test]
-fn winget_policy_block_is_unmet_work_not_an_applied_install() {
-    assert_eq!(
-        install_with_result(ExecResult::failure(
-            "",
-            "",
-            Some(exit_code::INSTALL_BLOCKED_BY_POLICY),
-        )),
-        ResourceChange::unusable("blocked by system policy"),
-    );
+fn winget_policy_block_fails_with_diagnostic() {
+    let error = try_install_with_result(ExecResult::failure(
+        "",
+        "",
+        Some(exit_code::INSTALL_BLOCKED_BY_POLICY),
+    ))
+    .expect_err("policy block must fail the package item");
+    assert_eq!(error.to_string(), "blocked by system policy");
 }

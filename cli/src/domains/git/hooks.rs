@@ -10,8 +10,7 @@ use crate::domains::git::resources::hook::{
     HookFileResource, OWNERSHIP_EXTENSION, REMOVAL_EXTENSION,
 };
 use crate::engine::{
-    Context, ProcessOpts, Task, TaskResult, process_resources, process_resources_remove,
-    task_metadata,
+    Context, ProcessOpts, Task, TaskMeta, TaskResult, process_resources, process_resources_remove,
 };
 
 /// Discover current sources and, for removal, installed copies of retired hooks.
@@ -153,9 +152,8 @@ impl InstallGitHooks {
 }
 
 impl Task for InstallGitHooks {
-    task_metadata! {
-        name: "Git hooks",
-        selector: "git-hooks",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Git hooks").with_selector("git-hooks")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {
@@ -181,9 +179,8 @@ impl UninstallGitHooks {
 }
 
 impl Task for UninstallGitHooks {
-    task_metadata! {
-        name: "Git hooks",
-        selector: "git-hooks",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Git hooks").with_selector("git-hooks")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {

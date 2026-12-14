@@ -64,10 +64,7 @@ fn native_commands_classify_auth_failures_but_propagate_other_failures() {
         if auth_failure {
             assert!(matches!(
                 result.expect("auth failure should leave work unmet"),
-                TaskResult::Skipped {
-                    reason,
-                    kind: crate::engine::SkipKind::UnmetWork,
-                } if reason.contains("GitHub")
+                TaskResult::Unmet { reason } if reason.contains("GitHub")
             ));
         } else {
             let error = result.expect_err("non-auth failure should propagate");
@@ -222,7 +219,7 @@ fn missing_apm_blocks_ordering_and_update_preview_but_not_install_preview() {
         RequirementState::Unsatisfied { .. },
     ));
     assert_task_changed(&install.run(&ctx).unwrap());
-    assert!(task_skipped(&update_task().run(&ctx).unwrap()).contains("apm not found"));
+    assert!(task_unmet(&update_task().run(&ctx).unwrap()).contains("apm not found"));
     assert!(!dir.path().join(".apm/apm.yml").exists());
     assert!(!dir.path().join(".apm/apm.lock.yaml").exists());
 }

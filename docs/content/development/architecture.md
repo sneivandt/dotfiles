@@ -91,15 +91,24 @@ checksum and provenance verification.
 
 Before logging starts, engine commands resolve a single
 [RuntimePolicy](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/runtime.rs)
-from CLI flags, the injected environment, and terminal capabilities. The
-execution context receives the derived `ExecutionPolicy` so prompting, restart
-handling, and elevation all follow one consistent decision:
+from CLI flags, the injected environment, and terminal capabilities. Startup
+splits that decision cleanly between the engine and the application:
 
+- The engine's [Context](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/context.rs)
+  stays lean with four fields: `Arc<SharedRuntime>` (paths, overlay, home,
+  platform, executor, injected environment, and a lazy `HttpSlot` initialized
+  on first network use), `Arc<dyn Log>`, a five-flag `ExecutionPolicy`
+  (`dry_run`, `parallel`, `is_ci`, `require_complete`, `non_interactive`), and
+  a `ConcurrencyScope` owning the cooperative `CancellationToken` and
+  `AccessScope`.
+- Application-only elevation and terminal prompting flags (`elevated_child`,
+  `stdout_terminal`, and `can_prompt`) stay on `ElevationPolicy` inside the
+  application layer rather than leaking into `Context`.
 - `CI` activates whenever the variable is present (even if empty or `"false"`),
-  disabling prompts and requiring applicable tasks to complete.
-- Running non-interactively does **not** by itself turn skips into failures:
-  locally, unmet prerequisites show as skipped unless you pass `--fail-on-skip`,
-  whereas genuine task failures always fail the command.
+  disabling prompts and setting `require_complete`.
+- Running non-interactively does **not** by itself turn unmet work into
+  failures: locally, unmet prerequisites show as skipped unless you pass
+  `--fail-on-skip`, whereas genuine task failures always fail the command.
 - Both the binary self-update restart guard (which carries a runner-verified
   restart lease marker) and the elevated-child marker require nonempty values.
 - Structured JSON Lines output disables interactive prompts, while terminal
@@ -170,40 +179,100 @@ and [execution.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/c
 
 ## Task engine
 
+The [Task](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/task/mod.rs)
+trait has eight focused methods (`meta`, `task_id`, `log_key`, `access_claims`,
+`should_run`, `needs_elevation`, `ordering_requirements`, and `run`), keeping
+dependency plumbing and command membership out of domain structs. Tasks are
+plain structs that implement `fn meta(&self) -> TaskMeta<'_>` explicitly to
+declare their name, `--only`/`--skip` selector, visibility, and result display
+policy.
+
 Each task separates its internal, public, and logging identities:
 
-| Field | Purpose |
+| Identity | Purpose |
 |---|---|
-| `task_id()` | Dependency identity: a static type, or a type plus a stable dynamic key |
-| `selector()` | Stable public `--only` / `--skip` name |
-| `name()` | Human-readable display label |
+| `task_id()` | Dependency identity: a static `TypeId`, or a type plus a stable dynamic key |
+| `selector()` | Stable public `--only` / `--skip` name from `TaskMeta` |
+| `name()` | Human-readable display label from `TaskMeta` |
 | `log_key()` | Persistent log identity, including any dynamic instance key |
 | Visibility | Whether normal discovery, console rows, and totals include the task |
-| `update_only()` | Command membership (not an ordering priority) |
 
-Use `task_metadata!` for standard metadata and `config_task!` for tasks that
-hold a single configuration handle. Dynamic tasks must have stable instance keys
-and are discovered from startup configuration rather than created dynamically
-during execution.
+Command membership belongs to whichever catalog or command registers the task
+(`all_update_tasks`, `all_remove_tasks`, or `check`'s task list) rather than a
+trait method. Dynamic tasks must have stable instance keys and are discovered
+from startup configuration rather than created during execution.
+
+Every scheduled task is wrapped in `RegisteredTask`, which caches `task_id()`
+and `log_key()` at construction and owns all static dependency edges centrally
+in [catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs):
+
+- `.requires::<T>()` and `.requires_ids(...)` add failure-blocking edges.
+- `.after::<T>()` and `.after_ids(...)` add ordering-only waits.
+- `.waive_ordering_when(deps, requirement)` attaches conditional early-dispatch
+  waivers to selected ordering edges.
+
+### Execution outcome model
+
+The engine separates what a resource or task meant from how the console renders
+it and whether the command fails:
+
+- **Item outcomes:** `ResourceChange` has four variants (`Applied`,
+  `AlreadyCorrect`, `Skipped`, and `Unmet`), mapping into `ItemOutcome`
+  (`Changed`, `AlreadyOk`, `Skipped`, `Unmet`, `Failed`) and `TaskStats`
+  counters (including `unmet`). Hard resource errors return `Err(ResourceError)`
+  and count as `Failed`.
+- **Task results:** `TaskResult` distinguishes benign `Skipped` from `Unmet`
+  (applicable work could not converge), `Failed`, and structured `Batch(TaskStats)`.
+- **Semantic vs. presentation outcomes:** Task execution produces a
+  `TaskExecution` pairing console/log `TaskStatus` with semantic `TaskOutcome`
+  (`Satisfied`, `Unmet`, `Failed`, `Blocked`, `Cancelled`). `TaskOutcome::is_failure(require_complete)`
+  defines the single failure rule: `Failed` always fails, `Unmet` fails only
+  under `require_complete` (such as CI or `--fail-on-skip`), and `Blocked` or
+  `Cancelled` never inflate failure counts.
+- **Pre-execution seeds:** `TaskSeed` (`Delegated`, `Unmet`, `Failed`,
+  `Cancelled`) captures outcomes decided before dispatch (such as elevation
+  delegation or refusal) so inconsistent `(TaskStatus, TaskOutcome)` pairs are
+  unrepresentable.
+- **Run accounting:** The scheduler's `ExecutionSummary` records each task's
+  `TaskOutcome` and `DependencySignal` via `record_completion` (and
+  `record_outcome` in tests), preserving dependency signals across phases such
+  as the repository reload boundary.
 
 ### Dependencies and assessment
 
 Execution order comes strictly from dependency edges, never from catalog order:
 
-- **Blocking:** predecessor failure or unmet work blocks the dependent task.
-- **Ordering-only:** waits for the predecessor to finish, then runs and
-  inspects its own state even if the predecessor failed.
+- **Blocking (`requires`):** predecessor failure or unmet work blocks the
+  dependent task.
+- **Ordering-only (`after`):** waits for the predecessor to finish, then runs
+  and inspects its own state even if the predecessor failed.
 
-The graph rejects duplicate task IDs and cycles. Same-domain edges live on the
-task itself, while cross-domain edges live in `app/catalog.rs`. When an
-unavailable task is pruned before scheduling, its transitive blocking
-dependents are marked skipped as well so an absent node doesn't silently drop
-failure propagation.
+The graph rejects duplicate task IDs and cycles. Each phase runs through one
+validated pipeline in
+[phase.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/execution/phase.rs)
+and [scheduler.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/scheduler.rs):
 
-Applicability and elevation are evaluated once per phase and must stay
-read-only and deterministic for that phase. Inputs that a predecessor might
-create belong inside `run()` after dependencies finish. A task with no active
-entries returns `NotApplicable` rather than a changed status.
+1. **Graph reuse or resolution:** `PreparedPhase` reuses the declared
+   `ResolvedTaskGraph` from `FilterSelection` when `--with-deps` already built
+   one for the same task slice, or resolves it once.
+2. **Phase assessment and waivers:** Each task is assessed once for
+   applicability, elevation, and conditional ordering waivers;
+   `ResolvedTaskGraph::apply_waivers` updates active ordering edges without
+   touching blocking edges or static selection.
+3. **Read-only elevation preparation:** `ElevationBroker::prepare` arranges
+   credentials or delegation without mutating the task list, returning a
+   `HashMap<TaskId, TaskSeed>` for any tasks whose outcome is already known.
+4. **Validated dispatch:** `ScheduledPhase::new` verifies that the resolved
+   graph matches the task slice and every seed targets a task in the phase,
+   then `scheduler::run_phase` executes the phase as the single authoritative
+   dependency-propagation path. Seeded `Unmet`, `Failed`, or `Cancelled` tasks
+   propagate their `DependencySignal` to blocking dependents through the exact
+   same rules as executed tasks, while `Delegated` seeds satisfy dependents.
+
+Applicability and elevation must stay read-only and deterministic for a phase.
+Inputs that a predecessor might create belong inside `run()` after dependencies
+finish. A task with no active entries returns `NotApplicable` rather than a
+changed status.
 
 See [Scheduling model](../reference/task-reference.md#scheduling-model) for
 task filtering and how the declared graph relates to runtime assessment.
@@ -218,10 +287,12 @@ though another task could still touch the same underlying file concurrently.
 
 To prevent cross-task collisions on shared state, declare an
 [AccessClaim](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/access.rs).
-Matching namespace/key pairs never overlap inside the run's claim registry:
+Matching namespace/key pairs never overlap inside the run's `AccessScope`
+registry:
 
 - A task acquires its full claim set after dependency waits and before running
-  its body.
+  its body. Tasks and resources with no claims take a zero-cost empty
+  `AccessGuard`.
 - A resource acquires its claims before discovery and holds them through
   preview, apply, or removal.
 - A task that holds claims must declare every claim its nested resources need;
@@ -257,13 +328,15 @@ binary that an earlier task only planned to install (while still noting that a
 passing preview doesn't guarantee apply will succeed).
 
 Requirements also enable conservative early dispatch. A task declares its
-ordering requirements, and the application attaches a provider-stability check
-via `TaskWithExtraDeps`. Only when **all** checks pass at the `Ordering` stage
-are the selected ordering-only waits waived; empty declarations, missing
-inputs, or unknown results keep the waits, and blocking edges are never waived.
-If none of the conditional providers were selected in the run, there is no wait
-to waive and neither probe executes (providers with recorded outcomes from an
-earlier phase still count as selected).
+ordering requirements, and [catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs)
+attaches a provider-stability check via `RegisteredTask::waive_ordering_when`.
+Only when **all** checks pass at the `Ordering` stage are the selected
+ordering-only waits waived; empty declarations, missing inputs, or unknown
+results keep the waits, and blocking edges are never waived. If none of the
+conditional providers were selected in the run, there is no wait to waive and
+neither probe executes (providers with recorded outcomes from an earlier phase
+still count as selected). Consumers sharing the same `Arc<Requirement>` share
+its probe result within a phase.
 
 Only the waived-edge decision carries into dispatch; execution still re-checks
 its requirements once dependencies complete, and requirements never alter task
@@ -281,8 +354,24 @@ The declared graph and `--with-deps` expansion stay unchanged.
 
 A [Resource](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/resource/contract.rs)
 manages one independent item (a symlink, package, registry value, etc.) through
-a **discover -> plan -> preview or apply** lifecycle. Discovery can be
-per-item or use a batch lookup when one query inspects many items at once.
+a **discover -> plan -> preview or apply** lifecycle. Two discovery contracts
+feed the same orchestration pipeline:
+
+- **Planned resources (`PlannedResource` + `PlannedState<P>`):** `discover()`
+  computes the current state and an immutable typed plan `P` once, and the
+  engine passes that exact plan directly to `pre_apply_warning_plan`,
+  `dry_run_preview_plan`, and `apply_plan` via `process_planned_resources`,
+  `process_planned_resources_with_cache`, or `run_planned_resource_task`. Use
+  this when computing desired state or diffs is expensive or multi-step (such
+  as symlinks, system files, systemd units, and agent settings). Resources
+  remain responsible for deliberate safety revalidation right before mutation
+  (such as TOCTOU baseline checks).
+- **Simple resources (`IntrinsicState` + `Resource`):** `current_state()`
+  returns a `ResourceState` without a separate plan payload, driven through
+  `process_resources`, `run_resource_task`, or `run_batch_resource_task` (for a
+  single shared batch query). Internally, `process_resources` and
+  `run_resource_task` adapt `IntrinsicState` resources into the same planned
+  pipeline with a unit `()` plan.
 
 `Correct` items require no action. `Missing` and `Incorrect` items follow the
 selected processing mode:
@@ -298,11 +387,13 @@ Unknown state is **never** treated as missing state: failed discovery must
 never trigger speculative creation, and discovery or pre-apply warning errors
 stay fatal even in `Lenient` mode (continuation applies only to apply errors).
 
-`ResourceChange` distinguishes applied, already-correct, and skipped outcomes
-so an unusable result can't masquerade as a clean no-op. Removal is a separate
-`RemovableResource` trait whose default plan acts only on matching managed
-state; unknown ownership blocks removal and reports a failure rather than
-touching user data.
+`ResourceChange` distinguishes `Applied`, `AlreadyCorrect`, `Skipped`, and
+`Unmet` outcomes so unmet prerequisites block dependents and escalate under
+`require_complete` instead of masquerading as clean no-ops, while hard errors
+return `Err(ResourceError)` and count as failed items regardless of
+`require_complete`. Removal is a separate `RemovableResource` trait whose
+default plan acts only on matching managed state; unknown ownership blocks
+removal and reports a failure rather than touching user data.
 
 Interrupted or stopped batches return a typed
 [BatchReport](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/batch.rs)
@@ -422,7 +513,7 @@ Pick the smallest abstraction that fits your change:
 | Need | Owning layer |
 |---|---|
 | Different packages, recipes, settings, or application content | `conf/`, `symlinks/`, `system/`, or `packages/` |
-| Another independently managed item | A `Resource` and thin task adapter |
+| Another independently managed item | A `Resource` (or `PlannedResource`) and thin task adapter |
 | One multi-step convergence workflow | An `Operation` |
 | A checked input with reusable evidence | A `Requirement` |
 | Eligibility, dependencies, visibility, or elevation | Task metadata and application wiring |

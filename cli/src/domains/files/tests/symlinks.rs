@@ -1,6 +1,6 @@
 use super::*;
 use crate::domains::files::config::symlinks::Symlink;
-use crate::engine::{RemovableResource as _, ResourceChange};
+use crate::engine::{IntrinsicState as _, RemovableResource as _, ResourceChange, ResourceState};
 use crate::infra::ConfigHandle;
 use crate::test_helpers::make_linux_context;
 use crate::test_helpers::symlink;

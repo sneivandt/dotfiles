@@ -1,11 +1,11 @@
 use super::*;
 
 /// Build an update task list backed by a store loaded from a minimal repo.
-fn update_tasks() -> Vec<Box<dyn tasks::Task>> {
+fn update_tasks() -> Vec<tasks::RegisteredTask> {
     update_tasks_for_platform(Platform::detect())
 }
 
-fn update_tasks_for_platform(platform: Platform) -> Vec<Box<dyn tasks::Task>> {
+fn update_tasks_for_platform(platform: Platform) -> Vec<tasks::RegisteredTask> {
     let ctx = common::IntegrationTestContext::new();
     let store = ConfigStore::from_config(ctx.load_config_for_platform("base", platform));
     tasks::all_update_tasks(&store)
@@ -159,7 +159,7 @@ fn minimal_update_catalog_applicability_is_platform_specific_and_scheduler_indep
             let mut applicable: Vec<_> = tasks::all_update_tasks(&ec.store)
                 .into_iter()
                 .filter(|task| task.should_run(&ec.ctx))
-                .map(|task| task.selector().to_string())
+                .map(|task| task.selector().to_owned())
                 .collect();
             applicable.sort_unstable();
             let mut expected = vec![
@@ -184,7 +184,7 @@ fn minimal_update_catalog_applicability_is_platform_specific_and_scheduler_indep
 #[test]
 fn update_task_catalog_contains_required_tasks() {
     let tasks = update_tasks();
-    let selectors: Vec<&str> = tasks.iter().map(|task| task.selector()).collect();
+    let selectors: Vec<&str> = tasks.iter().map(tasks::RegisteredTask::selector).collect();
     for required in ["repo", "symlinks", "git-hooks", "git", "system-files"] {
         assert!(
             selectors.contains(&required),

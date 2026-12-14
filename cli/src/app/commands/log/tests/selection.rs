@@ -321,8 +321,10 @@ fn install_and_update_have_separate_command_filters() {
 #[test]
 fn task_filtered_verbose_log_retains_scheduler_wait_records() {
     use crate::engine::graph::ResolvedTaskGraph;
-    use crate::engine::scheduler::run_tasks;
-    use crate::engine::{AssessmentInputs, Context, Task, TaskId, TaskMeta, TaskResult};
+    use crate::engine::scheduler::{ScheduledPhase, run_phase};
+    use crate::engine::{
+        AssessmentInputs, Context, RegisteredTask, Task, TaskId, TaskMeta, TaskResult,
+    };
     use crate::infra::logging::{Log, Logger, Output as _};
     use crate::test_helpers::ContextBuilder;
     use std::sync::Arc;
@@ -338,16 +340,10 @@ fn task_filtered_verbose_log_retains_scheduler_wait_records() {
         }
     }
 
-    struct DependentTask {
-        deps: [TaskId; 1],
-    }
+    struct DependentTask;
     impl Task for DependentTask {
         fn meta(&self) -> TaskMeta<'_> {
             TaskMeta::new("Dependent task").with_selector("dependent-task")
-        }
-
-        fn dependencies(&self) -> &[TaskId] {
-            &self.deps
         }
 
         fn run(&self, _ctx: &Context) -> Result<TaskResult> {
@@ -366,11 +362,9 @@ fn task_filtered_verbose_log_retains_scheduler_wait_records() {
         .with_log(output)
         .with_parallel(true);
 
-    let root = RootTask;
-    let dependent = DependentTask {
-        deps: [root.task_id()],
-    };
-    let tasks: [&dyn Task; 2] = [&dependent, &root];
+    let root = RegisteredTask::new(RootTask);
+    let dependent = RegisteredTask::new(DependentTask).requires::<RootTask>();
+    let tasks = [&dependent, &root];
     let has_provider = |id: &TaskId| tasks.iter().any(|task| task.task_id() == *id);
     let mut inputs = AssessmentInputs::new(&has_provider);
     let assessments = tasks
@@ -378,7 +372,8 @@ fn task_filtered_verbose_log_retains_scheduler_wait_records() {
         .map(|task| (task.task_id(), task.assess(&ctx, &mut inputs)))
         .collect();
     let graph = ResolvedTaskGraph::resolve_assessed(&tasks, &assessments).unwrap();
-    let _summary = run_tasks(&tasks, &graph, &assessments, &ctx, &log, None);
+    let phase = ScheduledPhase::new(&tasks, graph, assessments, HashMap::new(), None).unwrap();
+    let _summary = run_phase(&phase, &ctx, &log);
     let _ = log.finish_run(0);
 
     let selected = LogOpts {

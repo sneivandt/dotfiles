@@ -324,7 +324,6 @@ fn recipe_discovery_and_platform_control_release_updates() {
                 .build()
         )
     );
-    assert!(task().update_only());
     std::fs::write(
         dir.path().join("packages/tool-bin/release.json"),
         "invalid json",
@@ -416,17 +415,27 @@ fn failed_release_does_not_block_other_updates_or_aur_installs() {
                 .with_http(Arc::new(release_failure_http(retained)))
                 .with_log(Arc::<crate::infra::logging::Logger>::clone(&logger))
                 .with_parallel(parallel);
-            let versions = UpdateRecipeVersions;
-            let config = paru_task(&ctx);
-            let install = release_failure_install();
+            let versions = crate::engine::RegisteredTask::new(UpdateRecipeVersions);
+            let config =
+                crate::engine::RegisteredTask::new(paru_task(&ctx)).after::<UpdateRecipeVersions>();
+            let install = crate::engine::RegisteredTask::new(release_failure_install())
+                .after::<PreparePackageRecipes>();
             // Reverse the intended order to ensure dependency edges schedule it.
-            let tasks: Vec<&dyn Task> = vec![&install, &config, &versions];
+            let tasks: Vec<&crate::engine::RegisteredTask> = vec![&install, &config, &versions];
             let graph = ResolvedTaskGraph::resolve(&tasks).unwrap();
             let assessments = tasks
                 .iter()
                 .map(|task| (task.task_id(), TaskAssessment::applicable()))
                 .collect::<HashMap<_, _>>();
-            let summary = run_tasks(&tasks, &graph, &assessments, &ctx, &logger, None);
+            let phase = crate::engine::scheduler::ScheduledPhase::new(
+                &tasks,
+                graph,
+                assessments,
+                HashMap::new(),
+                None,
+            )
+            .unwrap();
+            let summary = crate::engine::scheduler::run_phase(&phase, &ctx, &logger);
             assert!(
                 summary.failure_count() > 0,
                 "refresh failure must remain a failed run"

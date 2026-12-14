@@ -14,7 +14,7 @@ use crate::infra::exec::{ExecError, ExecResult, MockExecutor};
 use crate::infra::logging::{self, Log, Logger};
 use crate::infra::platform::{Os, Platform};
 use crate::test_helpers::{
-    CapturingOutput, assert_task_changed, assert_task_ok, task_batch, task_skipped,
+    CapturingOutput, assert_task_changed, assert_task_ok, task_batch, task_unmet,
 };
 
 fn command_failure(message: &str) -> ExecError {
@@ -140,7 +140,7 @@ fn install_skips_when_apm_is_missing() {
 
     let result = install_task().run(&ctx).expect("run install");
 
-    assert!(task_skipped(&result).contains("apm not found"));
+    assert!(task_unmet(&result).contains("apm not found"));
 }
 
 #[test]

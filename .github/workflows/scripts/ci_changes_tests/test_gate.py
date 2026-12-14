@@ -478,13 +478,16 @@ class GateTests(unittest.TestCase):
         offline = "domains/system/resources/systemd_unit/offline"
         equivalent = (
             "replace match guard error.kind() == std::io::ErrorKind::NotFound with true "
-            "in SystemdUnitResource::reconcile_user_links"
+            "in SystemdUnitResource::reconcile_planned_user_links"
         )
         self.assertTrue(excluded(offline, equivalent))
         for path, description in (
             (offline, equivalent.replace("with true", "with false")),
             (offline, equivalent.replace("NotFound", "PermissionDenied")),
-            (offline, equivalent.replace("::reconcile_user_links", "::enable_offline")),
+            (
+                offline,
+                equivalent.replace("::reconcile_planned_user_links", "::enable_offline"),
+            ),
             ("another_module", equivalent),
         ):
             with self.subTest(path=path, description=description):
@@ -826,12 +829,12 @@ class GateTests(unittest.TestCase):
         for suite, example, expected_target in (
             (
                 "liveness",
-                "src/engine/access.rs:6:3: replace AccessRegistry::try_acquire -> Option<AccessGuard> with None",
+                "src/engine/access.rs:6:3: delete ! in AccessScope::enter",
                 "engine::access::tests::",
             ),
             (
                 "context",
-                "src/engine/context.rs:6:3: delete ! in Context::scoped_access",
+                "src/engine/context.rs:6:3: replace Context::try_access -> Option<AccessGuard> with None",
                 "engine::context::tests::",
             ),
             (

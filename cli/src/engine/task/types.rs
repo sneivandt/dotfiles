@@ -15,16 +15,15 @@ use crate::infra::logging::{TaskResultDisplay, TaskVisibility};
 /// # Examples
 ///
 /// ```
-/// use std::any::TypeId;
 /// use dotfiles_cli::testing::tasks::TaskId;
 ///
 /// // Type-based ID (the usual case):
-/// let id = TaskId::Type(TypeId::of::<u32>());
+/// let id = TaskId::of::<u32>();
 ///
 /// // Instance-based ID (for dynamic tasks):
-/// let id = TaskId::dynamic::<String>("instance-42");
+/// let dynamic = TaskId::dynamic::<String>("instance-42");
 ///
-/// assert_ne!(id, TaskId::Type(TypeId::of::<u32>()));
+/// assert_ne!(dynamic, id);
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TaskId {
@@ -43,6 +42,12 @@ pub enum TaskId {
 }
 
 impl TaskId {
+    /// Create a type-derived identity for a static singleton task type.
+    #[must_use]
+    pub const fn of<T: ?Sized + 'static>() -> Self {
+        Self::Type(TypeId::of::<T>())
+    }
+
     /// Create a collision-free identity for one dynamic task instance.
     #[must_use]
     pub fn dynamic<T: 'static>(key: impl Into<Arc<str>>) -> Self {
@@ -79,7 +84,7 @@ pub(super) enum Applicability {
 /// The coordinator computes this once before elevation planning and scheduling,
 /// so filesystem and tool probes cannot disagree between those stages.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TaskAssessment {
+pub(crate) struct TaskAssessment {
     /// Eligibility for this run.
     applicability: Applicability,
     /// Predicted privilege requirement.
@@ -90,7 +95,7 @@ pub struct TaskAssessment {
 impl TaskAssessment {
     /// Build an applicable, unelevated assessment.
     #[must_use]
-    pub const fn applicable() -> Self {
+    pub(crate) const fn applicable() -> Self {
         Self {
             applicability: Applicability::Applicable,
             requires_elevation: false,
@@ -100,7 +105,7 @@ impl TaskAssessment {
 
     /// Build a non-applicable assessment with an optional reason.
     #[must_use]
-    pub fn not_applicable(reason: Option<impl Into<String>>) -> Self {
+    pub(crate) fn not_applicable(reason: Option<impl Into<String>>) -> Self {
         Self {
             applicability: Applicability::NotApplicable {
                 reason: reason.map(Into::into),
@@ -112,7 +117,7 @@ impl TaskAssessment {
 
     /// Set whether this task requires elevation.
     #[must_use]
-    pub const fn with_elevation(mut self, required: bool) -> Self {
+    pub(crate) const fn with_elevation(mut self, required: bool) -> Self {
         self.requires_elevation = required;
         self
     }
@@ -120,7 +125,7 @@ impl TaskAssessment {
     /// Record ordering-only edges whose prerequisites are already satisfied.
     /// Blocking edges can never be waived by readiness.
     #[must_use]
-    pub fn with_satisfied_ordering(mut self, ids: &[TaskId]) -> Self {
+    pub(crate) fn with_satisfied_ordering(mut self, ids: &[TaskId]) -> Self {
         self.satisfied_ordering.extend_from_slice(ids);
         self
     }
@@ -131,13 +136,13 @@ impl TaskAssessment {
 
     /// Whether this task applies to the current run.
     #[must_use]
-    pub const fn is_applicable(&self) -> bool {
+    pub(crate) const fn is_applicable(&self) -> bool {
         matches!(self.applicability, Applicability::Applicable)
     }
 
     /// Why this task does not apply, when a reason is available.
     #[must_use]
-    pub fn not_applicable_reason(&self) -> Option<&str> {
+    pub(crate) fn not_applicable_reason(&self) -> Option<&str> {
         match &self.applicability {
             Applicability::Applicable => None,
             Applicability::NotApplicable { reason } => reason.as_deref(),
@@ -146,19 +151,16 @@ impl TaskAssessment {
 
     /// Whether this task predicts an elevated mutation.
     #[must_use]
-    pub const fn requires_elevation(&self) -> bool {
+    pub(crate) const fn requires_elevation(&self) -> bool {
         self.requires_elevation
     }
 }
 
 /// Static descriptive metadata for a [`Task`](crate::engine::Task).
 ///
-/// The four values here used to be four separately defaulted trait methods.
-/// Bundling them into one required method means a task declares its identity
-/// in exactly one place, and a decorator such as
-/// `TaskWithExtraDeps` forwards one method
-/// instead of four — it can no longer silently drop a selector or a visibility
-/// override by forgetting to forward it.
+/// Bundling these values into one required method means a task declares its
+/// presentation identity in exactly one place, and [`RegisteredTask`](crate::engine::RegisteredTask)
+/// exposes consistent accessors without duplicating metadata fields.
 ///
 /// # Examples
 ///
@@ -169,7 +171,6 @@ impl TaskAssessment {
 ///
 /// assert_eq!(meta.name, "Install symlinks");
 /// assert_eq!(meta.selector(), "symlinks");
-/// assert!(!meta.update_only);
 ///
 /// // The selector falls back to the name when none is given.
 /// assert_eq!(TaskMeta::new("checks").selector(), "checks");
@@ -187,12 +188,10 @@ pub struct TaskMeta<'a> {
     pub visibility: TaskVisibility,
     /// How the completed task result is presented on the console.
     pub result_display: TaskResultDisplay,
-    /// Whether the task is included only by `update`.
-    pub update_only: bool,
 }
 
 impl<'a> TaskMeta<'a> {
-    /// Metadata for a visible, always-included task named `name`.
+    /// Metadata for a visible task named `name`.
     #[must_use]
     pub const fn new(name: &'a str) -> Self {
         Self {
@@ -200,7 +199,6 @@ impl<'a> TaskMeta<'a> {
             selector: None,
             visibility: TaskVisibility::Visible,
             result_display: TaskResultDisplay::Standard,
-            update_only: false,
         }
     }
 
@@ -222,13 +220,6 @@ impl<'a> TaskMeta<'a> {
     #[must_use]
     pub const fn with_result_display(mut self, result_display: TaskResultDisplay) -> Self {
         self.result_display = result_display;
-        self
-    }
-
-    /// Mark the task as included only by `update`.
-    #[must_use]
-    pub const fn with_update_only(mut self, update_only: bool) -> Self {
-        self.update_only = update_only;
         self
     }
 

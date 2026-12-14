@@ -8,8 +8,7 @@
 
 use crate::domains::dotfiles::resources::launcher::{LauncherResource, LauncherType};
 use crate::engine::{
-    Context, ProcessOpts, Task, TaskResult, process_resources, process_resources_remove,
-    task_metadata,
+    Context, ProcessOpts, Task, TaskMeta, TaskResult, process_resources, process_resources_remove,
 };
 
 /// Install the CLI launcher script in `~/.local/bin`.
@@ -17,9 +16,8 @@ use crate::engine::{
 pub(crate) struct InstallLauncher;
 
 impl Task for InstallLauncher {
-    task_metadata! {
-        name: "Launcher",
-        selector: "launcher",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Launcher").with_selector("launcher")
     }
 
     fn run(&self, ctx: &Context) -> anyhow::Result<TaskResult> {
@@ -38,9 +36,8 @@ impl Task for InstallLauncher {
 pub(crate) struct UninstallLauncher;
 
 impl Task for UninstallLauncher {
-    task_metadata! {
-        name: "Launcher",
-        selector: "launcher",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Launcher").with_selector("launcher")
     }
 
     fn run(&self, ctx: &Context) -> anyhow::Result<TaskResult> {

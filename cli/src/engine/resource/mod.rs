@@ -5,7 +5,9 @@ mod contract;
 mod error;
 
 pub use contract::{IntrinsicState, ResourceChange, ResourceState};
-pub(crate) use contract::{RemovableResource, Resource, ResourceResult, SkipKind};
+pub(crate) use contract::{
+    PlannedResource, PlannedState, RemovableResource, Resource, ResourceResult, apply_discovered,
+};
 pub use error::ResourceError;
 
 #[cfg(test)]

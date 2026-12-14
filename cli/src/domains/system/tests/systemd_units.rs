@@ -1,7 +1,7 @@
 use super::*;
 use crate::domains::system::config::systemd_units::SystemdUnit;
 use crate::domains::system::systemd_fixture::{runtime_probe, systemctl};
-use crate::engine::{Context, SkipKind, Task, TaskResult};
+use crate::engine::{Context, Task, TaskResult};
 use crate::infra::ConfigHandle;
 #[cfg(unix)]
 use crate::infra::env::MapEnv;

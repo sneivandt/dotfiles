@@ -54,7 +54,7 @@ fn paccache_drop_in_never_replaces_custom_environment_lists() {
 
 #[test]
 fn paccache_policy_file_is_required_before_publishing_its_drop_in() {
-    use crate::engine::{ProcessOpts, process_resources_with_cache};
+    use crate::engine::{ProcessOpts, process_planned_resources};
     use crate::test_helpers::make_linux_context;
 
     let fixture = tempfile::tempdir_in(".").unwrap();
@@ -87,14 +87,12 @@ fn paccache_policy_file_is_required_before_publishing_its_drop_in() {
     let customized = "# site-specific mirror cache\nPACCACHE_ARGS=-k10\n";
     fs::write(&env_path, customized).unwrap();
     let run = || {
-        process_resources_with_cache(
+        process_planned_resources(
             &make_linux_context(root.clone(), None),
             entries
                 .iter()
                 .cloned()
                 .map(|entry| fixture_resource(entry, Arc::new(MockExecutor::new()))),
-            &(),
-            |resource, ()| resource.installation_state(),
             &ProcessOpts::strict("configure").sequential(),
         )
     };
@@ -107,13 +105,14 @@ fn paccache_policy_file_is_required_before_publishing_its_drop_in() {
     // After the first installation step is interrupted the old service still
     // has no reference to the new env file, and retry need only add the drop-in.
     fs::write(&env_path, "PACCACHE_ARGS=-k2\n").unwrap();
-    let states: Vec<_> = entries
+    let states: Vec<ResourceState> = entries
         .iter()
         .cloned()
         .map(|entry| {
             fixture_resource(entry, Arc::new(MockExecutor::new()))
-                .installation_state()
+                .discover()
                 .unwrap()
+                .into()
         })
         .collect();
     assert_eq!(states, [ResourceState::Correct, ResourceState::Missing]);
@@ -265,7 +264,7 @@ fn malformed_ini_section_cannot_claim_a_key_from_another_section() {
         let original = format!("[boot]\n[other\ncommand={value}\n");
         fs::write(&target, &original).unwrap();
         assert!(merge_ini(&original, "[boot]\ncommand=managed\n").is_err());
-        assert!(matches!(resource.current_state().unwrap(),
+        assert!(matches!(resource.inspect_state().unwrap(),
                 ResourceState::Invalid { reason } if reason.contains("line 2")));
         assert!(resource.apply().is_err());
         assert_eq!(fs::read_to_string(&target).unwrap(), original);

@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use crate::domains::files::config::symlinks::{InspectedSource, inspect_source};
 use crate::engine::{
-    IntrinsicState, RemovableResource, Resource, ResourceChange, ResourceResult, ResourceState,
+    IntrinsicState, PlannedResource, PlannedState, RemovableResource, Resource, ResourceChange,
+    ResourceResult, ResourceState, apply_discovered,
 };
 use crate::infra::exec::Executor;
 
@@ -21,7 +22,39 @@ use crate::infra::fs::{
 
 use materialize::copy_into_place;
 use platform::{create_symlink, is_link_like};
-use state::current_state;
+use state::discover_state;
+
+/// Convergence action planned by [`SymlinkResource::discover`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SymlinkAction {
+    /// Create a new managed symlink at the absent target path.
+    Create,
+    /// Atomically replace a retired historical managed symlink with the new
+    /// managed symlink.
+    MigrateLegacy {
+        /// Historical managed source that the existing target link points to.
+        legacy_source: PathBuf,
+    },
+}
+
+/// Immutable convergence plan produced once by [`SymlinkResource::discover`]
+/// and consumed by warnings, dry-run preview, and [`PlannedResource::apply_plan`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SymlinkPlan {
+    pub(super) target: PathBuf,
+    pub(super) action: SymlinkAction,
+}
+
+#[cfg(all(test, unix))]
+impl SymlinkPlan {
+    pub(crate) fn target(&self) -> &Path {
+        &self.target
+    }
+
+    pub(crate) const fn action(&self) -> &SymlinkAction {
+        &self.action
+    }
+}
 
 /// A symlink resource that can be checked and applied.
 #[derive(Debug, Clone)]
@@ -220,6 +253,61 @@ impl SymlinkResource {
                 crate::infra::logging::display_path,
             )
     }
+
+    fn apply_create(&self, target: &Path) -> ResourceResult<ResourceChange> {
+        if let Some(meta) = crate::infra::fs::symlink_metadata_optional(target, "stat target")? {
+            if let Some(existing) = state::read_link_target(target, &meta)?
+                && link_points_to_source(target, &existing, &self.source)?
+            {
+                return Ok(ResourceChange::AlreadyCorrect);
+            }
+            return Err(crate::engine::resource::ResourceError::conflicting_state(
+                target.display().to_string(),
+                "an absent target",
+                "target already exists; move it aside before installing the link",
+            ));
+        }
+        crate::infra::fs::ensure_parent_dir(target)?;
+        create_symlink(&self.source, target, &*self.executor)
+            .with_context(|| format!("create link: {}", target.display()))?;
+        Ok(ResourceChange::Applied)
+    }
+
+    fn apply_migrate_legacy(
+        &self,
+        target: &Path,
+        legacy_source: &Path,
+    ) -> ResourceResult<ResourceChange> {
+        let Some(meta) = crate::infra::fs::symlink_metadata_optional(target, "stat target")? else {
+            return Err(crate::engine::resource::ResourceError::conflicting_state(
+                target.display().to_string(),
+                "a historical managed link",
+                "historical link disappeared before migration",
+            ));
+        };
+        let Some(existing) = state::read_link_target(target, &meta)? else {
+            return Err(crate::engine::resource::ResourceError::conflicting_state(
+                target.display().to_string(),
+                "a historical managed link",
+                "target is no longer a symlink; move it aside before installing the link",
+            ));
+        };
+        if link_points_to_source(target, &existing, &self.source)? {
+            return Ok(ResourceChange::AlreadyCorrect);
+        }
+        if self.legacy_link(target, &existing)? != Some(legacy_source) {
+            return Err(crate::engine::resource::ResourceError::conflicting_state(
+                target.display().to_string(),
+                "a retired historical managed link",
+                format!(
+                    "historical link changed while inspecting {}",
+                    target.display()
+                ),
+            ));
+        }
+        materialize::replace_link(&self.source, target, legacy_source, &*self.executor)?;
+        Ok(ResourceChange::Applied)
+    }
 }
 
 impl Resource for SymlinkResource {
@@ -238,34 +326,53 @@ impl Resource for SymlinkResource {
     }
 
     fn apply(&self) -> ResourceResult<ResourceChange> {
-        let target = self.checked_target()?;
-        materialize::check_recovery(&target)?;
-        match current_state(self, &target)? {
-            ResourceState::Correct => return Ok(ResourceChange::AlreadyCorrect),
-            ResourceState::Missing => {}
-            ResourceState::Incorrect { .. } => {
-                let existing = std::fs::read_link(&target)?;
-                let legacy = self.legacy_link(&target, &existing)?.with_context(|| {
-                    format!(
-                        "historical link changed while inspecting {}",
-                        target.display()
-                    )
-                })?;
-                materialize::replace_link(&self.source, &target, legacy, &*self.executor)?;
-                return Ok(ResourceChange::Applied);
+        apply_discovered(self)
+    }
+}
+
+impl PlannedResource for SymlinkResource {
+    type Plan = SymlinkPlan;
+
+    fn discover(&self) -> ResourceResult<PlannedState<SymlinkPlan>> {
+        match self.checked_target() {
+            Ok(target) => {
+                if let Err(error) = materialize::check_recovery(&target) {
+                    return Ok(PlannedState::Invalid {
+                        reason: format!("{error:#}"),
+                    });
+                }
+                discover_state(self, &target)
             }
-            ResourceState::Invalid { reason } | ResourceState::Unknown { reason } => {
-                return Err(crate::engine::resource::ResourceError::conflicting_state(
-                    target.display().to_string(),
-                    "an absent target or the correct managed link",
-                    reason,
-                ));
+            Err(error) => Ok(PlannedState::Invalid {
+                reason: format!("{error:#}"),
+            }),
+        }
+    }
+
+    fn apply_plan(&self, plan: SymlinkPlan) -> ResourceResult<ResourceChange> {
+        let target = self.checked_target()?;
+        if target != plan.target {
+            return Err(crate::engine::resource::ResourceError::conflicting_state(
+                target.display().to_string(),
+                plan.target.display().to_string(),
+                "target path resolution changed since discovery",
+            ));
+        }
+        materialize::check_recovery(&target)?;
+        if let Some(reason) = state::invalid_source_reason(self, &target)? {
+            return Err(crate::engine::resource::ResourceError::conflicting_state(
+                target.display().to_string(),
+                "a valid managed source",
+                reason,
+            ));
+        }
+
+        match plan.action {
+            SymlinkAction::Create => self.apply_create(&target),
+            SymlinkAction::MigrateLegacy { legacy_source } => {
+                self.apply_migrate_legacy(&target, &legacy_source)
             }
         }
-        crate::infra::fs::ensure_parent_dir(&target)?;
-        create_symlink(&self.source, &target, &*self.executor)
-            .with_context(|| format!("create link: {}", target.display()))?;
-        Ok(ResourceChange::Applied)
     }
 }
 
@@ -366,19 +473,7 @@ impl RemovableResource for SymlinkResource {
 
 impl IntrinsicState for SymlinkResource {
     fn current_state(&self) -> ResourceResult<ResourceState> {
-        match self.checked_target() {
-            Ok(target) => {
-                if let Err(error) = materialize::check_recovery(&target) {
-                    return Ok(ResourceState::Invalid {
-                        reason: format!("{error:#}"),
-                    });
-                }
-                current_state(self, &target)
-            }
-            Err(error) => Ok(ResourceState::Invalid {
-                reason: format!("{error:#}"),
-            }),
-        }
+        self.discover().map(ResourceState::from)
     }
 }
 

@@ -67,7 +67,7 @@ fn fixture_resource(entry: SystemFile, executor: Arc<dyn Executor>) -> SystemFil
 }
 
 #[test]
-fn debug_format_and_non_create_only_invalid_installation_state() {
+fn debug_format_and_non_create_only_invalid_discovery_state() {
     let dir = tempfile::tempdir().unwrap();
     let source_dir = dir.path().join("system");
     fs::create_dir_all(&source_dir).unwrap();
@@ -80,8 +80,8 @@ fn debug_format_and_non_create_only_invalid_installation_state() {
     let dbg = format!("{res:?}");
     assert!(dbg.contains("SystemFileResource"), "{dbg}");
     assert!(matches!(
-        res.installation_state().unwrap(),
-        ResourceState::Invalid { .. }
+        res.discover().unwrap(),
+        PlannedState::Invalid { .. }
     ));
 }
 

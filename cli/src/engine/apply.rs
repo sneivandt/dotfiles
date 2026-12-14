@@ -6,9 +6,18 @@ use super::context::Context;
 use super::mode::ProcessOpts;
 use super::plan::{ApplyOperation, RemoveOperation};
 use super::stats::{ItemOutcome, TaskStats};
-use crate::engine::{RemovableResource, Resource, ResourceChange, ResourceResult, ResourceState};
+use crate::engine::{
+    PlannedResource, PlannedState, RemovableResource, Resource, ResourceChange, ResourceResult,
+    ResourceState,
+};
 use crate::infra::logging::LogEvent;
 use crate::infra::logging::OutputExt as _;
+
+struct PlanHooks<W, Pr, M> {
+    warning: W,
+    preview: Pr,
+    mutate: M,
+}
 
 /// Process a single resource given its current state, returning a stats delta.
 pub(super) fn process_single<R: Resource>(
@@ -17,46 +26,90 @@ pub(super) fn process_single<R: Resource>(
     resource_state: &ResourceState,
     opts: &ProcessOpts,
 ) -> Result<TaskStats> {
+    dispatch_planned_apply(
+        ctx,
+        resource,
+        PlannedState::from(resource_state.clone()),
+        opts,
+        PlanHooks {
+            warning: |r: &R, (): &()| r.pre_apply_warning(),
+            preview: |r: &R, (): &()| r.dry_run_preview(),
+            mutate: |r: &R, (): ()| r.apply(),
+        },
+    )
+}
+
+/// Process a single [`PlannedResource`] given its discovered [`PlannedState`],
+/// returning a stats delta.
+///
+/// The discovered plan moves directly into dry-run preview, pre-apply warning,
+/// or apply without rediscovering or cloning.
+pub(super) fn process_single_planned<R: PlannedResource>(
+    ctx: &Context,
+    resource: &R,
+    planned_state: PlannedState<R::Plan>,
+    opts: &ProcessOpts,
+) -> Result<TaskStats> {
+    dispatch_planned_apply(
+        ctx,
+        resource,
+        planned_state,
+        opts,
+        PlanHooks {
+            warning: PlannedResource::pre_apply_warning_plan,
+            preview: PlannedResource::dry_run_preview_plan,
+            mutate: PlannedResource::apply_plan,
+        },
+    )
+}
+
+fn dispatch_planned_apply<R, P, W, Pr, M>(
+    ctx: &Context,
+    resource: &R,
+    planned_state: PlannedState<P>,
+    opts: &ProcessOpts,
+    hooks: PlanHooks<W, Pr, M>,
+) -> Result<TaskStats>
+where
+    R: Resource,
+    W: FnOnce(&R, &P) -> ResourceResult<Option<String>>,
+    Pr: FnOnce(&R, &P) -> Option<Vec<String>>,
+    M: FnOnce(&R, P) -> ResourceResult<ResourceChange>,
+{
     let description = resource.description();
-    let plan = ApplyOperation::from_state(resource_state, opts);
     ctx.log().run_event(
         LogEvent::ResourceCheck,
-        &format!("{description} state={resource_state}"),
+        &format!("{description} state={planned_state}"),
     );
+    let op = ApplyOperation::from_planned(planned_state, opts);
+    let dry_run_message = op.dry_run_message(&description);
     let mut delta = TaskStats::new();
-    match &plan {
+    match op {
         ApplyOperation::Noop => {
             ctx.debug_fmt(|| format!("ok {description}"));
             delta.record(ItemOutcome::AlreadyOk);
         }
-        ApplyOperation::Skip { reason, kind } => {
-            if kind.is_failure() {
-                ctx.log()
-                    .warn(format!("cannot {} {description}: {reason}", opts.verb));
-            } else {
-                ctx.debug_fmt(|| format!("skipping {description}: {reason}"));
-            }
-            delta.record(if kind.is_failure() {
-                ItemOutcome::Failed
-            } else {
-                ItemOutcome::Skipped
-            });
+        ApplyOperation::Skip { reason } => {
+            ctx.debug_fmt(|| format!("skipping {description}: {reason}"));
+            delta.record(ItemOutcome::Skipped);
+        }
+        ApplyOperation::Fail { reason } => {
+            ctx.log()
+                .warn(format!("cannot {} {description}: {reason}", opts.verb));
+            delta.record(ItemOutcome::Failed);
         }
         ApplyOperation::Apply {
             verb,
             bail_on_error,
+            plan,
             ..
         } => {
             return execute_mutation(
                 ctx,
                 resource,
-                ResourceMutation::apply(
-                    &description,
-                    verb,
-                    plan.dry_run_message(&description),
-                    *bail_on_error,
-                ),
-                Resource::apply,
+                ResourceMutation::apply(&description, verb, dry_run_message, bail_on_error),
+                plan,
+                hooks,
             );
         }
     }
@@ -86,26 +139,19 @@ fn record_resource_change(
                 .run_event(LogEvent::ResourceResult, &format!("{desc} already_correct"));
             delta.record(ItemOutcome::AlreadyOk);
         }
-        ResourceChange::Skipped { reason, kind } => {
-            let outcome = if kind.is_failure() {
-                "failed"
-            } else {
-                "skipped"
-            };
+        ResourceChange::Skipped { reason } => {
             ctx.log().run_event(
                 LogEvent::ResourceResult,
-                &format!("{desc} {outcome}: {reason}"),
+                &format!("{desc} skipped: {reason}"),
             );
-            if kind.is_failure() {
-                ctx.log().warn(format!("cannot {verb} {desc}: {reason}"));
-            } else {
-                ctx.log().warn(format!("skipping {desc}: {reason}"));
-            }
-            delta.record(if kind.is_failure() {
-                ItemOutcome::Failed
-            } else {
-                ItemOutcome::Skipped
-            });
+            ctx.log().warn(format!("skipping {desc}: {reason}"));
+            delta.record(ItemOutcome::Skipped);
+        }
+        ResourceChange::Unmet { reason } => {
+            ctx.log()
+                .run_event(LogEvent::ResourceResult, &format!("{desc} unmet: {reason}"));
+            ctx.log().warn(format!("skipping {desc}: {reason}"));
+            delta.record(ItemOutcome::Unmet);
         }
     }
 }
@@ -149,15 +195,18 @@ impl<'a> ResourceMutation<'a> {
     }
 }
 
-fn execute_mutation<R, F>(
+fn execute_mutation<R, P, W, Pr, M>(
     ctx: &Context,
     resource: &R,
     mutation: ResourceMutation<'_>,
-    mutate: F,
+    plan: P,
+    hooks: PlanHooks<W, Pr, M>,
 ) -> Result<TaskStats>
 where
     R: Resource,
-    F: FnOnce(&R) -> ResourceResult<ResourceChange>,
+    W: FnOnce(&R, &P) -> ResourceResult<Option<String>>,
+    Pr: FnOnce(&R, &P) -> Option<Vec<String>>,
+    M: FnOnce(&R, P) -> ResourceResult<ResourceChange>,
 {
     if ctx.dry_run() {
         if let Some(message) = mutation.dry_run_message {
@@ -166,7 +215,7 @@ where
         }
         if mutation.warn_before_apply
             && ctx.log().debug_enabled()
-            && let Some(preview) = resource.dry_run_preview()
+            && let Some(preview) = (hooks.preview)(resource, &plan)
         {
             for line in preview {
                 ctx.log().debug(line);
@@ -175,7 +224,7 @@ where
         return Ok(TaskStats::changed());
     }
     if mutation.warn_before_apply
-        && let Some(warning) = resource.pre_apply_warning().with_context(|| {
+        && let Some(warning) = (hooks.warning)(resource, &plan).with_context(|| {
             format!(
                 "failed to check pre-apply warning for {}",
                 mutation.description
@@ -189,7 +238,7 @@ where
         &format!("{} {}", mutation.verb, mutation.description),
     );
     let mut delta = TaskStats::new();
-    let change = match mutate(resource) {
+    let change = match (hooks.mutate)(resource, plan) {
         Ok(change) => change,
         Err(e) => {
             if e.is_cancelled() {
@@ -252,11 +301,16 @@ pub(super) fn remove_single<R: RemovableResource>(
                     remove_verb,
                     plan.dry_run_message(&description),
                 ),
-                RemovableResource::remove,
+                (),
+                PlanHooks {
+                    warning: |_: &R, (): &()| Ok(None),
+                    preview: |_: &R, (): &()| None,
+                    mutate: |r: &R, (): ()| RemovableResource::remove(r),
+                },
             );
         }
-        RemoveOperation::Skip { reason } => {
-            // Cannot determine if this resource is ours — skip removal rather
+        RemoveOperation::Fail { reason } => {
+            // Cannot determine if this resource is ours — fail removal rather
             // than risking removing something we did not install. Unlike a
             // known unmanaged target, this leaves removal unverified.
             ctx.log()

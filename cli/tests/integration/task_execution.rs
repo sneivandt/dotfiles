@@ -216,26 +216,24 @@ fn dry_run_pipeline_produces_no_failures() {
     std::fs::write(&git_config, original).unwrap();
     let mut executed = Vec::new();
     for mut task in tasks::all_update_tasks(&ec.store) {
-        if FILESYSTEM_TASKS.contains(&task.selector()) {
-            if task.selector() == "git" {
+        let selector = task.selector().to_owned();
+        if FILESYSTEM_TASKS.contains(&selector.as_str()) {
+            if selector == "git" {
                 // Native libgit2 is not scoped by Context's injected HOME.
-                task = Box::new(tasks::git::git_config::ConfigureGit::with_config_path(
-                    ec.store.git_settings.clone(),
-                    git_config.clone(),
-                ));
+                task = tasks::RegisteredTask::new(
+                    tasks::git::git_config::ConfigureGit::with_config_path(
+                        ec.store.git_settings.clone(),
+                        git_config.clone(),
+                    ),
+                );
             }
-            assert!(
-                task.should_run(&ec.ctx),
-                "{} must be applicable",
-                task.selector()
-            );
+            assert!(task.should_run(&ec.ctx), "{selector} must be applicable");
             assert_eq!(
-                tasks::execute(task.as_ref(), &ec.ctx),
+                tasks::execute(task.task(), &ec.ctx),
                 test_api::logging::TaskStatus::DryRun,
-                "{} must plan a real change",
-                task.selector()
+                "{selector} must plan a real change",
             );
-            executed.push(task.selector().to_string());
+            executed.push(selector);
         }
     }
     executed.sort_unstable();

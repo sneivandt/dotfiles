@@ -388,11 +388,11 @@ fn failed_install_preserves_target_without_user_staging_and_can_be_retried() {
     assert_eq!(fs::read_to_string(&target).unwrap(), "unmanaged = 'keep'\n");
     assert_eq!(fs::read_dir(&staging).unwrap().count(), 0);
     assert!(matches!(
-        resource.current_state().unwrap(),
+        resource.inspect_state().unwrap(),
         ResourceState::Incorrect { .. }
     ));
     assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(resource.inspect_state().unwrap(), ResourceState::Correct);
     assert_eq!(resource.apply().unwrap(), ResourceChange::AlreadyCorrect);
     assert_eq!(fs::read_dir(&staging).unwrap().count(), 0);
     let content = fs::read_to_string(target).unwrap();

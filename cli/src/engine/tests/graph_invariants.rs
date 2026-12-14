@@ -13,18 +13,16 @@ use std::collections::{HashMap, HashSet};
 use anyhow::Result;
 
 use crate::engine::graph::{GraphError, ResolvedTaskGraph};
-use crate::engine::{Context, Task, TaskId, TaskMeta, TaskResult};
+use crate::engine::{Context, RegisteredTask, Task, TaskAssessment, TaskId, TaskMeta, TaskResult};
 use crate::test_helpers::numeric_task_id;
 
-/// A task whose identity and dependencies are supplied at construction time.
+/// A task whose identity is supplied at construction time.
 ///
 /// [`TaskId::dynamic`] makes it possible to build arbitrary graph shapes at
 /// runtime, which type-derived ids cannot express.
 struct GeneratedTask {
     name: String,
     id: TaskId,
-    dependencies: Vec<TaskId>,
-    ordering: Vec<TaskId>,
 }
 
 impl Task for GeneratedTask {
@@ -36,14 +34,6 @@ impl Task for GeneratedTask {
         self.id.clone()
     }
 
-    fn dependencies(&self) -> &[TaskId] {
-        &self.dependencies
-    }
-
-    fn ordering_dependencies(&self) -> &[TaskId] {
-        &self.ordering
-    }
-
     fn should_run(&self, _ctx: &Context) -> bool {
         true
     }
@@ -51,6 +41,17 @@ impl Task for GeneratedTask {
     fn run(&self, _ctx: &Context) -> Result<TaskResult> {
         Ok(TaskResult::Ok)
     }
+}
+
+fn register_task(
+    name: String,
+    id: TaskId,
+    dependencies: Vec<TaskId>,
+    ordering: Vec<TaskId>,
+) -> RegisteredTask {
+    RegisteredTask::new(GeneratedTask { name, id })
+        .requires_ids(dependencies)
+        .after_ids(ordering)
 }
 
 /// Deterministic linear congruential generator (the numeric constants are the
@@ -78,26 +79,26 @@ impl Rng {
 
 /// Build `size` tasks whose edges always point from a lower index to a higher
 /// one, which makes the graph acyclic by construction.
-fn generate_dag(seed: u64, size: usize, edge_chance: u32) -> Vec<GeneratedTask> {
+fn generate_dag(seed: u64, size: usize, edge_chance: u32) -> Vec<RegisteredTask> {
     let mut rng = Rng::new(seed);
-    let mut tasks: Vec<GeneratedTask> = Vec::with_capacity(size);
+    let mut tasks: Vec<RegisteredTask> = Vec::with_capacity(size);
     for idx in 0..size {
         let dependencies = (0..idx)
             .filter(|_| rng.chance(edge_chance))
             .map(numeric_task_id)
             .collect();
-        tasks.push(GeneratedTask {
-            name: format!("task-{idx}"),
-            id: numeric_task_id(idx),
+        tasks.push(register_task(
+            format!("task-{idx}"),
+            numeric_task_id(idx),
             dependencies,
-            ordering: Vec::new(),
-        });
+            Vec::new(),
+        ));
     }
     tasks
 }
 
-fn as_dyn(tasks: &[GeneratedTask]) -> Vec<&dyn Task> {
-    tasks.iter().map(|task| -> &dyn Task { task }).collect()
+fn as_refs(tasks: &[RegisteredTask]) -> Vec<&RegisteredTask> {
+    tasks.iter().collect()
 }
 
 /// Seeds and shapes exercised by every invariant below.
@@ -117,7 +118,7 @@ fn execution_order_is_a_permutation_of_every_task() {
     for &(seed, size, edge_chance) in SHAPES {
         let tasks = generate_dag(seed, size, edge_chance);
         let graph =
-            ResolvedTaskGraph::resolve(&as_dyn(&tasks)).expect("acyclic graph should resolve");
+            ResolvedTaskGraph::resolve(&as_refs(&tasks)).expect("acyclic graph should resolve");
 
         let order: Vec<usize> = graph.execution_order().collect();
         assert_eq!(
@@ -140,7 +141,7 @@ fn every_dependency_is_scheduled_before_its_dependent() {
         let mut tasks = generate_dag(seed, size, edge_chance);
         tasks.reverse();
         let graph =
-            ResolvedTaskGraph::resolve(&as_dyn(&tasks)).expect("acyclic graph should resolve");
+            ResolvedTaskGraph::resolve(&as_refs(&tasks)).expect("acyclic graph should resolve");
 
         let mut position = vec![usize::MAX; size];
         for (slot, task_idx) in graph.execution_order().enumerate() {
@@ -148,10 +149,10 @@ fn every_dependency_is_scheduled_before_its_dependent() {
         }
 
         for (task_idx, task) in tasks.iter().enumerate() {
-            for dep in &task.dependencies {
+            for dep in task.dependencies() {
                 let dep_idx = tasks
                     .iter()
-                    .position(|candidate| &candidate.id == dep)
+                    .position(|candidate| &candidate.task_id() == dep)
                     .unwrap();
                 assert!(
                     position[dep_idx] < position[task_idx],
@@ -168,14 +169,17 @@ fn dependents_are_the_exact_reverse_of_dependencies() {
     for &(seed, size, edge_chance) in SHAPES {
         let tasks = generate_dag(seed, size, edge_chance);
         let graph =
-            ResolvedTaskGraph::resolve(&as_dyn(&tasks)).expect("acyclic graph should resolve");
+            ResolvedTaskGraph::resolve(&as_refs(&tasks)).expect("acyclic graph should resolve");
 
         let mut forward: HashSet<(usize, usize)> = HashSet::new();
         let mut reverse: HashSet<(usize, usize)> = HashSet::new();
         let mut expected: HashSet<(usize, usize)> = HashSet::new();
         for task_idx in 0..size {
-            for dep in &tasks[task_idx].dependencies {
-                let dep_idx = tasks.iter().position(|task| &task.id == dep).unwrap();
+            for dep in tasks[task_idx].dependencies() {
+                let dep_idx = tasks
+                    .iter()
+                    .position(|task| &task.task_id() == dep)
+                    .unwrap();
                 expected.insert((dep_idx, task_idx));
             }
             for &dep_idx in graph.dependencies(task_idx) {
@@ -206,25 +210,31 @@ fn adding_a_back_edge_always_produces_a_cycle() {
 
         // Force a path from the first task to the last, then close it with a
         // back edge from the first task to the last.
-        for (idx, task) in tasks.iter_mut().enumerate().skip(1) {
+        for (idx, slot) in tasks.iter_mut().enumerate().skip(1) {
             let dep = numeric_task_id(idx - 1);
-            if !task.dependencies.contains(&dep) {
-                task.dependencies.push(dep);
-            }
+            let task = std::mem::replace(
+                slot,
+                register_task(String::new(), numeric_task_id(usize::MAX), vec![], vec![]),
+            );
+            *slot = task.requires_ids([dep]);
         }
-        tasks[0].dependencies.push(numeric_task_id(size - 1));
+        let first = std::mem::replace(
+            &mut tasks[0],
+            register_task(String::new(), numeric_task_id(usize::MAX), vec![], vec![]),
+        );
+        tasks[0] = first.requires_ids([numeric_task_id(size - 1)]);
 
-        let GraphError::Cycle { path } = ResolvedTaskGraph::resolve(&as_dyn(&tasks)).unwrap_err()
+        let GraphError::Cycle { path } = ResolvedTaskGraph::resolve(&as_refs(&tasks)).unwrap_err()
         else {
             panic!("back edge must produce a cycle (seed {seed}, size {size})");
         };
         assert!(path.len() >= 3, "seed {seed}, size {size}");
         assert_eq!(path.first(), path.last(), "cycle must be closed");
         for edge in path.windows(2) {
-            let source = tasks.iter().find(|task| task.name == edge[0]).unwrap();
-            let target = tasks.iter().find(|task| task.name == edge[1]).unwrap();
+            let source = tasks.iter().find(|task| task.name() == edge[0]).unwrap();
+            let target = tasks.iter().find(|task| task.name() == edge[1]).unwrap();
             assert!(
-                source.dependencies.contains(&target.id),
+                source.dependencies().contains(&target.task_id()),
                 "diagnostic invented an edge: {edge:?} (seed {seed}, size {size})"
             );
         }
@@ -233,14 +243,14 @@ fn adding_a_back_edge_always_produces_a_cycle() {
 
 #[test]
 fn a_self_dependency_is_a_cycle() {
-    let tasks = vec![GeneratedTask {
-        name: "self".to_string(),
-        id: numeric_task_id(0),
-        dependencies: vec![numeric_task_id(0)],
-        ordering: Vec::new(),
-    }];
+    let tasks = vec![register_task(
+        "self".to_string(),
+        numeric_task_id(0),
+        vec![numeric_task_id(0)],
+        Vec::new(),
+    )];
     assert!(matches!(
-        ResolvedTaskGraph::resolve(&as_dyn(&tasks)).err(),
+        ResolvedTaskGraph::resolve(&as_refs(&tasks)).err(),
         Some(GraphError::Cycle { path }) if path == ["self", "self"]
     ));
 }
@@ -252,11 +262,17 @@ fn duplicate_ids_are_rejected_regardless_of_shape() {
             continue;
         }
         let mut tasks = generate_dag(seed, size, edge_chance);
-        tasks[size - 1].id = numeric_task_id(0);
+        let deps = tasks[size - 1].dependencies().to_vec();
+        tasks[size - 1] = register_task(
+            format!("task-{}", size - 1),
+            numeric_task_id(0),
+            deps,
+            Vec::new(),
+        );
 
         assert!(
             matches!(
-                ResolvedTaskGraph::resolve(&as_dyn(&tasks)).err(),
+                ResolvedTaskGraph::resolve(&as_refs(&tasks)).err(),
                 Some(GraphError::DuplicateId { .. })
             ),
             "duplicate id not rejected (seed {seed}, size {size})"
@@ -269,33 +285,36 @@ fn dependencies_outside_the_filtered_slice_are_ignored() {
     // Command filters can remove a dependency from the active task list; the
     // remaining tasks must still resolve against each other.
     let tasks = vec![
-        GeneratedTask {
-            name: "present".to_string(),
-            id: numeric_task_id(0),
-            dependencies: vec![numeric_task_id(99)],
-            ordering: Vec::new(),
-        },
-        GeneratedTask {
-            name: "dependent".to_string(),
-            id: numeric_task_id(1),
-            dependencies: vec![numeric_task_id(0), numeric_task_id(99)],
-            ordering: Vec::new(),
-        },
+        register_task(
+            "present".to_string(),
+            numeric_task_id(0),
+            vec![numeric_task_id(99)],
+            Vec::new(),
+        ),
+        register_task(
+            "dependent".to_string(),
+            numeric_task_id(1),
+            vec![numeric_task_id(0), numeric_task_id(99)],
+            Vec::new(),
+        ),
     ];
 
-    let graph = ResolvedTaskGraph::resolve(&as_dyn(&tasks)).expect("missing deps are not an error");
+    let graph =
+        ResolvedTaskGraph::resolve(&as_refs(&tasks)).expect("missing deps are not an error");
     assert!(graph.dependencies(0).is_empty());
     assert_eq!(graph.dependencies(1), &[0]);
     assert_eq!(graph.execution_order().collect::<Vec<_>>(), vec![0, 1]);
 }
 
 #[test]
-fn closures_and_blocking_preserve_edge_kinds_after_deduplication() {
-    let make_task = |index, dependencies: &[usize], ordering: &[usize]| GeneratedTask {
-        name: format!("task-{index}"),
-        id: numeric_task_id(index),
-        dependencies: dependencies.iter().copied().map(numeric_task_id).collect(),
-        ordering: ordering.iter().copied().map(numeric_task_id).collect(),
+fn closures_preserve_edge_kinds_after_deduplication() {
+    let make_task = |index, dependencies: &[usize], ordering: &[usize]| {
+        register_task(
+            format!("task-{index}"),
+            numeric_task_id(index),
+            dependencies.iter().copied().map(numeric_task_id).collect(),
+            ordering.iter().copied().map(numeric_task_id).collect(),
+        )
     };
     let mut tasks = vec![
         make_task(0, &[], &[]),
@@ -306,11 +325,11 @@ fn closures_and_blocking_preserve_edge_kinds_after_deduplication() {
         make_task(5, &[], &[4]),
     ];
     tasks.reverse();
-    let graph = ResolvedTaskGraph::resolve(&as_dyn(&tasks)).unwrap();
+    let graph = ResolvedTaskGraph::resolve(&as_refs(&tasks)).unwrap();
     let index_of = |id| {
         tasks
             .iter()
-            .position(|task| task.id == numeric_task_id(id))
+            .position(|task| task.task_id() == numeric_task_id(id))
             .unwrap()
     };
     let leaf = index_of(3);
@@ -330,75 +349,61 @@ fn closures_and_blocking_preserve_edge_kinds_after_deduplication() {
     let once = selected.clone();
     graph.extend_dependency_closure(&mut selected);
     assert_eq!(selected, once, "dependency closure must be idempotent");
-
-    let roots = HashMap::from([(numeric_task_id(0), "root unavailable")]);
-    assert_eq!(
-        graph.blocked_dependents(&roots),
-        [1, 3, 4]
-            .into_iter()
-            .map(|id| (numeric_task_id(id), "root unavailable"))
-            .collect(),
-        "only blocking descendants inherit the original cause, not roots or ordering-only peers"
-    );
 }
 
 #[test]
-fn blocking_cause_prefers_declared_dependency_order_across_catalog_orders() {
-    // The first declared dependency reaches a root through a longer chain.
-    // Catalog order must not let the shorter path steal the diagnostic cause.
-    let mut tasks = [
-        (0, vec![]),
-        (1, vec![0]),
-        (2, vec![1]),
-        (3, vec![]),
-        (4, vec![2, 3]),
-        (5, vec![4]),
-        (6, vec![]),
-    ]
-    .into_iter()
-    .map(|(index, dependencies)| GeneratedTask {
-        name: format!("task-{index}"),
-        id: numeric_task_id(index),
-        dependencies: dependencies.into_iter().map(numeric_task_id).collect(),
-        ordering: if index == 6 {
-            vec![numeric_task_id(5)]
-        } else {
-            Vec::new()
-        },
-    })
-    .collect::<Vec<_>>();
-    let roots = HashMap::from([
-        (numeric_task_id(0), "first root"),
-        (numeric_task_id(3), "second root"),
+fn apply_waivers_preserves_unwaived_and_blocking_edges_while_dropping_waived_ordering_edges() {
+    let provider = register_task("provider".into(), numeric_task_id(0), vec![], vec![]);
+    let ordered = register_task(
+        "ordered".into(),
+        numeric_task_id(1),
+        vec![],
+        vec![numeric_task_id(0)],
+    );
+    let both = register_task(
+        "both".into(),
+        numeric_task_id(2),
+        vec![numeric_task_id(0)],
+        vec![numeric_task_id(0)],
+    );
+    let tasks = [provider, ordered, both];
+    let refs = as_refs(&tasks);
+    let static_graph = ResolvedTaskGraph::resolve(&refs).unwrap();
+
+    // Fast path: no active ordering-only edge is waived (waiving a blocking edge
+    // or an absent task does not change the graph).
+    let no_op_assessments = HashMap::from([(
+        numeric_task_id(2),
+        TaskAssessment::applicable()
+            .with_satisfied_ordering(&[numeric_task_id(0), numeric_task_id(99)]),
+    )]);
+    let unchanged = static_graph
+        .apply_waivers(&refs, &no_op_assessments)
+        .unwrap();
+    assert_eq!(unchanged.dependencies(1), &[0]);
+    assert_eq!(unchanged.dependencies(2), &[0]);
+    assert!(unchanged.blocks_on_failure(2, 0));
+    assert_eq!(
+        unchanged.execution_order().collect::<Vec<_>>(),
+        static_graph.execution_order().collect::<Vec<_>>()
+    );
+
+    // Active waiver: only the ordering-only edge on `ordered` is removed.
+    let active_assessments = HashMap::from([
+        (
+            numeric_task_id(1),
+            TaskAssessment::applicable().with_satisfied_ordering(&[numeric_task_id(0)]),
+        ),
+        (
+            numeric_task_id(2),
+            TaskAssessment::applicable().with_satisfied_ordering(&[numeric_task_id(0)]),
+        ),
     ]);
-    for _ in 0..tasks.len() {
-        for reverse in [false, true] {
-            if reverse {
-                tasks.reverse();
-            }
-            let graph = ResolvedTaskGraph::resolve(&as_dyn(&tasks)).unwrap();
-            let blocked = graph.blocked_dependents(&roots);
-            assert_eq!(
-                blocked,
-                [1, 2, 4, 5]
-                    .into_iter()
-                    .map(|id| (numeric_task_id(id), "first root"))
-                    .collect()
-            );
-            if reverse {
-                tasks.reverse();
-            }
-        }
-        tasks.rotate_left(1);
-    }
-    // A root remains authoritative even when it has blocked prerequisites.
-    let explicit_roots = HashMap::from([
-        (numeric_task_id(0), "first root"),
-        (numeric_task_id(4), "explicit root"),
-    ]);
-    let blocked = ResolvedTaskGraph::resolve(&as_dyn(&tasks))
-        .unwrap()
-        .blocked_dependents(&explicit_roots);
-    assert_eq!(blocked.get(&numeric_task_id(5)), Some(&"explicit root"));
-    assert!(!blocked.contains_key(&numeric_task_id(4)));
+    let waived = static_graph
+        .apply_waivers(&refs, &active_assessments)
+        .unwrap();
+    assert!(waived.dependencies(1).is_empty());
+    assert_eq!(waived.dependencies(2), &[0]);
+    assert!(waived.blocks_on_failure(2, 0));
+    assert_eq!(waived.dependents(0), &[2]);
 }

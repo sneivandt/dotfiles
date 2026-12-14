@@ -5,7 +5,6 @@ use crate::engine::{
 use crate::infra::logging::{ActionCounts, TaskStatus};
 use crate::test_helpers::{make_static_context, numeric_task_id};
 use anyhow::Result;
-use std::any::TypeId;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -79,8 +78,6 @@ struct DelegationCalls {
 
 struct DelegatedTask {
     calls: Arc<DelegationCalls>,
-    deps: Vec<TaskId>,
-    ordering_deps: Vec<TaskId>,
 }
 
 impl Task for DelegatedTask {
@@ -88,19 +85,10 @@ impl Task for DelegatedTask {
         TaskMeta::new("delegated-task")
             .with_selector("delegated")
             .with_visibility(TaskVisibility::Internal)
-            .with_update_only(true)
     }
 
     fn task_id(&self) -> TaskId {
         numeric_task_id(17)
-    }
-
-    fn dependencies(&self) -> &[TaskId] {
-        &self.deps
-    }
-
-    fn ordering_dependencies(&self) -> &[TaskId] {
-        &self.ordering_deps
     }
 
     fn should_run(&self, _ctx: &Context) -> bool {
@@ -120,34 +108,29 @@ impl Task for DelegatedTask {
 }
 
 #[test]
-fn task_with_extra_deps_forwards_task_contract_and_deduplicates_dependencies() {
+fn registered_task_forwards_task_contract_and_deduplicates_dependencies() {
     let (ctx, _) = make_static_context(PathBuf::from("/tmp"), None);
     let calls = Arc::new(DelegationCalls::default());
-    let existing = TaskId::Type(TypeId::of::<u8>());
-    let additional = TaskId::Type(TypeId::of::<u16>());
-    let task = TaskWithExtraDeps::new(
-        Box::new(DelegatedTask {
-            calls: Arc::clone(&calls),
-            deps: vec![existing.clone(), existing.clone()],
-            ordering_deps: Vec::new(),
-        }),
-        &[existing.clone(), additional.clone(), additional.clone()],
-        &[],
-    );
+    let existing = TaskId::of::<u8>();
+    let additional = TaskId::of::<u16>();
+    let task = RegisteredTask::new(DelegatedTask {
+        calls: Arc::clone(&calls),
+    })
+    .requires::<u8>()
+    .requires_ids([existing.clone(), additional.clone(), additional.clone()]);
 
     assert_eq!(task.name(), "delegated-task");
     assert_eq!(task.selector(), "delegated");
     assert_eq!(task.visibility(), TaskVisibility::Internal);
-    assert!(task.update_only());
     assert_eq!(task.task_id(), numeric_task_id(17));
     let diagnostic = format!("{task:?}");
     assert!(diagnostic.contains("delegated-task"));
-    assert!(diagnostic.contains("ordering_deps"));
+    assert!(diagnostic.contains("ordering_dependencies"));
     assert!(diagnostic.contains("conditional_ordering"));
     assert_eq!(task.dependencies(), &[existing, additional]);
     assert!(task.should_run(&ctx));
     assert!(task.needs_elevation(&ctx));
-    assert!(requires_elevation(&task, &ctx));
+    assert!(requires_elevation(task.task(), &ctx));
     assert!(matches!(
         task.run(&ctx).unwrap(),
         TaskResult::Failed(reason) if reason == "direct"
@@ -159,20 +142,15 @@ fn task_with_extra_deps_forwards_task_contract_and_deduplicates_dependencies() {
 }
 
 #[test]
-fn task_with_extra_deps_merges_both_edge_kinds() {
+fn registered_task_merges_both_edge_kinds() {
     let calls = Arc::new(DelegationCalls::default());
-    let blocking = TaskId::Type(TypeId::of::<u8>());
-    let existing = TaskId::Type(TypeId::of::<u16>());
-    let additional = TaskId::Type(TypeId::of::<u32>());
-    let task = TaskWithExtraDeps::new(
-        Box::new(DelegatedTask {
-            calls,
-            deps: vec![blocking.clone()],
-            ordering_deps: vec![existing.clone(), existing.clone()],
-        }),
-        &[],
-        &[existing.clone(), additional.clone(), additional.clone()],
-    );
+    let blocking = TaskId::of::<u8>();
+    let existing = TaskId::of::<u16>();
+    let additional = TaskId::of::<u32>();
+    let task = RegisteredTask::new(DelegatedTask { calls })
+        .requires::<u8>()
+        .after::<u16>()
+        .after_ids([existing.clone(), additional.clone(), additional.clone()]);
 
     assert_eq!(task.dependencies(), &[blocking]);
     assert_eq!(task.ordering_dependencies(), &[existing, additional]);
@@ -250,6 +228,7 @@ fn execute_records_status_reason_and_action_counts() {
         ),
     ] {
         let (ctx, log) = make_static_context("/tmp".into(), None);
+        let debug_result = format!("{result:?}");
         let task = MockTask {
             name: "outcome",
             should_run: true,
@@ -258,8 +237,7 @@ fn execute_records_status_reason_and_action_counts() {
         assert_eq!(
             execute(&task, &ctx.with_dry_run(dry_run)),
             status,
-            "{:?}",
-            task.result
+            "{debug_result}"
         );
         assert_eq!(
             log.failure_count(),
@@ -376,11 +354,9 @@ fn execute_detects_cancellation_through_resource_error_wrappers() {
     }
 
     let (ctx, log) = make_static_context(PathBuf::from("/tmp"), None);
+    let task = WrappedCancellationTask;
 
-    assert_eq!(
-        execute(&WrappedCancellationTask, &ctx),
-        TaskStatus::Interrupted
-    );
+    assert_eq!(execute(&task, &ctx), TaskStatus::Interrupted);
     assert_eq!(log.failure_count(), 0);
 }
 
@@ -487,11 +463,11 @@ fn precomputed_assessment_is_reused_during_execution() {
     let should_run_calls = Arc::new(AtomicUsize::new(0));
     let elevation_calls = Arc::new(AtomicUsize::new(0));
     let ran = Arc::new(AtomicBool::new(false));
-    let task = CountingAssessment {
+    let task = RegisteredTask::new(CountingAssessment {
         should_run_calls: Arc::clone(&should_run_calls),
         elevation_calls: Arc::clone(&elevation_calls),
         ran: Arc::clone(&ran),
-    };
+    });
 
     let assessment = task.assess(&ctx, &mut AssessmentInputs::new(&|_| false));
     assert!(!assessment.requires_elevation());
@@ -506,8 +482,8 @@ fn precomputed_assessment_is_reused_during_execution() {
 }
 
 #[test]
-fn task_id_record_key_assessment_debug_and_update_only_defaults() {
-    let type_key = TaskId::Type(std::any::TypeId::of::<()>()).record_key();
+fn task_id_record_key_and_assessment_debug() {
+    let type_key = TaskId::of::<()>().record_key();
     assert!(type_key.starts_with("type:"), "{type_key}");
     let dyn_key = TaskId::dynamic::<()>("slot-a").record_key();
     assert!(
@@ -521,13 +497,6 @@ fn task_id_record_key_assessment_debug_and_update_only_defaults() {
         format!("{inputs:?}"),
         "AssessmentInputs { provider_stability: [], .. }"
     );
-
-    let task = GatedTask {
-        ran: Arc::new(AtomicBool::new(false)),
-        should_run: true,
-        needs_elevation: false,
-    };
-    assert!(!task.update_only());
 }
 
 #[test]
@@ -718,19 +687,23 @@ fn batch_load_failure_and_cancellation_record_every_unattempted_resource() {
 }
 
 #[test]
-fn task_wrapper_forwards_custom_assessment_without_reassessing_hooks() {
-    struct CustomAssessment;
-    impl Task for CustomAssessment {
+fn inapplicable_registered_task_skips_elevation_and_conditional_ordering_probes() {
+    struct InapplicableTask;
+    impl Task for InapplicableTask {
         fn meta(&self) -> TaskMeta<'_> {
-            TaskMeta::new("custom-assessment")
+            TaskMeta::new("inapplicable-task")
         }
 
         fn should_run(&self, _ctx: &Context) -> bool {
-            panic!("the custom assessment supersedes the default hooks")
+            false
         }
 
-        fn assess(&self, _ctx: &Context, _inputs: &mut AssessmentInputs<'_>) -> TaskAssessment {
-            TaskAssessment::not_applicable(Some("custom gate"))
+        fn needs_elevation(&self, _ctx: &Context) -> bool {
+            panic!("inapplicable tasks must not probe elevation")
+        }
+
+        fn ordering_requirements(&self) -> Vec<Requirement<'_>> {
+            panic!("inapplicable tasks must not probe ordering requirements")
         }
 
         fn run(&self, _ctx: &Context) -> Result<TaskResult> {
@@ -739,17 +712,31 @@ fn task_wrapper_forwards_custom_assessment_without_reassessing_hooks() {
     }
 
     let (ctx, log) = make_static_context("/fixture".into(), None);
-    let wrapped = TaskWithExtraDeps::new(Box::new(CustomAssessment), &[], &[]);
-    assert_eq!(execute(&wrapped, &ctx), TaskStatus::NotApplicable);
+    let dependency = TaskId::of::<DummyResource>();
+    let registered = RegisteredTask::new(InapplicableTask)
+        .after::<DummyResource>()
+        .waive_ordering_when(
+            std::slice::from_ref(&dependency),
+            Requirement::new("provider-stable", |_, _| {
+                panic!("inapplicable tasks must not probe provider stability")
+            }),
+        );
+    let assessment = registered.assess(&ctx, &mut AssessmentInputs::new(&|_| true));
+    assert!(!assessment.is_applicable());
+    assert!(!assessment.requires_elevation());
+    assert!(!assessment.ordering_satisfied(&dependency));
+    assert_eq!(
+        execute_assessed(&registered, &assessment, &ctx).status,
+        TaskStatus::NotApplicable
+    );
     let entries = log.task_entries();
     assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].message.as_deref(), Some("custom gate"));
-    assert_eq!(entries[0].task_id, CustomAssessment.log_key());
+    assert_eq!(entries[0].task_id, InapplicableTask.log_key());
     assert_eq!(entries[0].duration, None);
 }
 
 #[test]
-fn persistent_task_identity_preserves_dynamic_kind_and_wrapper_identity() {
+fn persistent_task_identity_preserves_dynamic_kind_and_registered_identity() {
     struct IdentityTask {
         id: TaskId,
     }
@@ -777,8 +764,8 @@ fn persistent_task_identity_preserves_dynamic_kind_and_wrapper_identity() {
         format!("{}#named:5", std::any::type_name::<IdentityTask>())
     );
     let key = named.log_key();
-    let decorated = TaskWithExtraDeps::new(Box::new(named), &[], &[]);
-    assert_eq!(decorated.log_key(), key);
+    let registered = RegisteredTask::new(named);
+    assert_eq!(registered.log_key(), key);
 }
 
 #[test]
@@ -886,27 +873,22 @@ fn conditional_ordering_is_assessed_once_without_changing_static_edges() {
         for provider_ready in [false, true] {
             let probes = Arc::new(AtomicUsize::new(0));
             let count = Arc::clone(&probes);
-            let id = TaskId::Type(TypeId::of::<DummyResource>());
-            let task = TaskWithExtraDeps::new(
-                Box::new(TaskWithExtraDeps::new(
-                    Box::new(ReadyTask(consumer_ready)),
-                    &[],
-                    &[],
-                )),
-                &[],
-                std::slice::from_ref(&id),
-            )
-            .with_conditional_ordering(
-                std::slice::from_ref(&id),
-                Requirement::new("provider-stable", move |_, _| {
-                    count.fetch_add(1, Ordering::SeqCst);
-                    Ok(if provider_ready {
-                        crate::engine::RequirementState::Satisfied(())
-                    } else {
-                        crate::engine::RequirementState::unsatisfied("provider has pending work")
-                    })
-                }),
-            );
+            let id = TaskId::of::<DummyResource>();
+            let task = RegisteredTask::new(ReadyTask(consumer_ready))
+                .after::<DummyResource>()
+                .waive_ordering_when(
+                    std::slice::from_ref(&id),
+                    Requirement::new("provider-stable", move |_, _| {
+                        count.fetch_add(1, Ordering::SeqCst);
+                        Ok(if provider_ready {
+                            crate::engine::RequirementState::Satisfied(())
+                        } else {
+                            crate::engine::RequirementState::unsatisfied(
+                                "provider has pending work",
+                            )
+                        })
+                    }),
+                );
             assert!(
                 !task
                     .assess(&ctx, &mut AssessmentInputs::new(&|_| false))
@@ -930,17 +912,14 @@ fn conditional_ordering_is_assessed_once_without_changing_static_edges() {
 #[test]
 fn default_readiness_keeps_conditional_dependencies() {
     let (ctx, _log) = make_static_context(PathBuf::from("/tmp"), None);
-    let dependency = TaskId::Type(TypeId::of::<DummyResource>());
-    let task = TaskWithExtraDeps::new(
-        Box::new(MockTask {
-            name: "no readiness declaration",
-            should_run: true,
-            result: Ok(TaskResult::Ok),
-        }),
-        &[],
-        std::slice::from_ref(&dependency),
-    )
-    .with_conditional_ordering(
+    let dependency = TaskId::of::<DummyResource>();
+    let task = RegisteredTask::new(MockTask {
+        name: "no readiness declaration",
+        should_run: true,
+        result: Ok(TaskResult::Ok),
+    })
+    .after::<DummyResource>()
+    .waive_ordering_when(
         std::slice::from_ref(&dependency),
         Requirement::new("provider-stable", |_, _| {
             panic!("without consumer requirements, provider proof must not be queried")
@@ -972,21 +951,18 @@ fn unknown_consumer_or_provider_requirements_never_waive_ordering() {
     }
     let (ctx, _) = make_static_context("/tmp".into(), None);
     for consumer_unknown in [false, true] {
-        let dependency = TaskId::Type(TypeId::of::<DummyResource>());
+        let dependency = TaskId::of::<DummyResource>();
         let calls = Arc::new(AtomicUsize::new(0));
         let probe_calls = Arc::clone(&calls);
-        let task = TaskWithExtraDeps::new(
-            Box::new(Consumer(consumer_unknown)),
-            &[],
-            std::slice::from_ref(&dependency),
-        )
-        .with_conditional_ordering(
-            std::slice::from_ref(&dependency),
-            Requirement::new("provider-stable", move |_, _| {
-                probe_calls.fetch_add(1, Ordering::SeqCst);
-                anyhow::bail!("cannot inspect provider")
-            }),
-        );
+        let task = RegisteredTask::new(Consumer(consumer_unknown))
+            .after::<DummyResource>()
+            .waive_ordering_when(
+                std::slice::from_ref(&dependency),
+                Requirement::new("provider-stable", move |_, _| {
+                    probe_calls.fetch_add(1, Ordering::SeqCst);
+                    anyhow::bail!("cannot inspect provider")
+                }),
+            );
         assert!(
             !task
                 .assess(&ctx, &mut AssessmentInputs::new(&|_| true))

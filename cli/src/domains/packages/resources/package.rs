@@ -201,24 +201,12 @@ pub(crate) trait PackageProvider: std::fmt::Debug + Send + Sync {
                 Ok((ResourceChange::AlreadyCorrect, _)) => {
                     report.record_already_correct(resource.name.clone());
                 }
-                Ok((
-                    ResourceChange::Skipped {
-                        reason,
-                        kind: crate::engine::SkipKind::UnmetWork,
-                    },
-                    _,
-                )) => {
+                Ok((ResourceChange::Unmet { reason }, _)) => {
                     report.record_failure(resource.name.clone(), reason);
                 }
-                // A benign skip is neither an install nor a failure, so it
-                // contributes to neither bucket in the report.
-                Ok((
-                    ResourceChange::Skipped {
-                        kind: crate::engine::SkipKind::Benign,
-                        ..
-                    },
-                    _,
-                )) => {}
+                Ok((ResourceChange::Skipped { .. }, _)) => {
+                    report.record_skipped(resource.name.clone());
+                }
                 Err(err) => {
                     if err
                         .downcast_ref::<ExecError>()

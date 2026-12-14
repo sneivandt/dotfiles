@@ -18,6 +18,7 @@ pub(crate) struct PackageInstallReport {
     applied: Vec<String>,
     pending_reboot: Vec<String>,
     already_correct: Vec<String>,
+    skipped: Vec<String>,
     failures: Vec<PackageInstallFailure>,
 }
 
@@ -29,6 +30,7 @@ impl PackageInstallReport {
             applied: Vec::new(),
             pending_reboot: Vec::new(),
             already_correct: Vec::new(),
+            skipped: Vec::new(),
             failures: Vec::new(),
         }
     }
@@ -65,7 +67,7 @@ impl PackageInstallReport {
         TaskStats::from_counts(
             u32::try_from(self.applied_count()).unwrap_or(u32::MAX),
             u32::try_from(self.already_correct_count()).unwrap_or(u32::MAX),
-            0,
+            u32::try_from(self.skipped.len()).unwrap_or(u32::MAX),
             u32::try_from(self.failures.len()).unwrap_or(u32::MAX),
         )
     }
@@ -110,6 +112,10 @@ impl PackageInstallReport {
 
     pub(super) fn record_already_correct(&mut self, package: String) {
         self.already_correct.push(package);
+    }
+
+    pub(super) fn record_skipped(&mut self, package: String) {
+        self.skipped.push(package);
     }
 
     pub(super) fn record_failure(&mut self, package: String, reason: String) {

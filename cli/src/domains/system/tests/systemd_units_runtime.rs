@@ -1026,3 +1026,109 @@ fn assessment_reuses_system_batch_probe_and_skips_user_probes_when_system_unit_n
         assert_eq!(stats.changed_count(), 0, "no units should change");
     }
 }
+
+#[test]
+fn process_planned_resources_with_cache_discovers_once_and_invalidates_only_mutated_scope() {
+    use crate::domains::system::resources::systemd_unit::{
+        BATCH_SHOW_PROPERTIES, ScopeBatchCache, SystemdUnitResource,
+    };
+    use crate::engine::{PlannedState, ProcessOpts, process_planned_resources_with_cache};
+
+    let prop_arg = format!("--property={BATCH_SHOW_PROPERTIES}");
+    let executor = script()
+        // Batch prepare probes both scopes once.
+        .command(
+            systemctl(&["is-enabled", "sshd.service", "docker.service"]),
+            Ok(ExecResult::success("enabled\nenabled\n")),
+        )
+        .command(
+            systemctl(&["show", &prop_arg, "sshd.service", "docker.service"]),
+            Ok(ExecResult::success(
+                "Id=sshd.service\nLoadState=loaded\nActiveState=active\n\n\
+                 Id=docker.service\nLoadState=loaded\nActiveState=active\n",
+            )),
+        )
+        .command(
+            systemctl(&["--user", "is-enabled", "waybar.service", "dunst.service"]),
+            Ok(ExecResult::failure("disabled\ndisabled\n", "", Some(1))),
+        )
+        .command(
+            systemctl(&[
+                "--user",
+                "show",
+                &prop_arg,
+                "waybar.service",
+                "dunst.service",
+            ]),
+            Ok(ExecResult::success(
+                "Id=waybar.service\nLoadState=loaded\nActiveState=inactive\n\n\
+                 Id=dunst.service\nLoadState=loaded\nActiveState=inactive\n",
+            )),
+        )
+        // First user unit mutates directly from its cached plan (no extra is-enabled)
+        // and invalidates ONLY the user scope cache.
+        .command(
+            systemctl(&["--user", "enable", "--now", "waybar.service"]),
+            Ok(ExecResult::success("")),
+        )
+        // System units still hit their cached batch probe with zero extra probes.
+        // Second user unit re-probes once after user-scope invalidation, then applies.
+        .command(
+            systemctl(&["--user", "is-enabled", "dunst.service"]),
+            Ok(ExecResult::failure("disabled\n", "", Some(1))),
+        )
+        .command(
+            systemctl(&["--user", "enable", "--now", "dunst.service"]),
+            Ok(ExecResult::success("")),
+        );
+
+    let ctx = context(executor);
+    let exec_arc = ctx.executor_arc();
+    let make_entry = |name: &str, scope: UnitScope, enabled: bool| SystemdUnit {
+        name: name.into(),
+        scope,
+        graphical: false,
+        enabled,
+    };
+    let entries = [
+        make_entry("waybar.service", UnitScope::User, true),
+        make_entry("sshd.service", UnitScope::System, true),
+        make_entry("docker.service", UnitScope::System, true),
+        make_entry("dunst.service", UnitScope::User, true),
+    ];
+    let resources: Vec<_> = entries
+        .iter()
+        .map(|entry| {
+            SystemdUnitResource::from_entry(entry, Arc::clone(&exec_arc), ctx.home(), true, true)
+        })
+        .collect();
+    let cache = ScopeBatchCache::prepare(exec_arc.as_ref(), &resources, false).unwrap();
+    let result = process_planned_resources_with_cache(
+        &ctx,
+        resources,
+        &cache,
+        |resource, cache| {
+            let state = resource.discover_with_cache(cache)?;
+            if matches!(
+                state,
+                PlannedState::Missing(_) | PlannedState::Incorrect { .. }
+            ) {
+                cache.invalidate_scope(&resource.scope);
+            }
+            Ok(state)
+        },
+        &ProcessOpts::lenient("configure").sequential(),
+    )
+    .unwrap();
+    let stats = crate::test_helpers::task_batch(&result);
+    assert_eq!(
+        stats.changed_count(),
+        2,
+        "both disabled user units should converge"
+    );
+    assert_eq!(
+        stats.already_ok_count(),
+        2,
+        "both active system units should stay cached as already ok"
+    );
+}

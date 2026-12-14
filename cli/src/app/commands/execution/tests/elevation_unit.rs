@@ -43,10 +43,35 @@ fn elevation_helper_failure_is_not_a_benign_skip() {
 #[test]
 fn windows_elevation_only_prompts_for_interactive_pending_work() {
     let (ctx, log) = make_static_context("fixture-root".into(), None);
-    let ctx = ctx.with_non_interactive(true);
+    let non_interactive = ctx.with_non_interactive(true);
+    let interactive_elevation = ElevationPolicy::default();
+    let headless_elevation = ElevationPolicy {
+        elevated_child: false,
+        stdout_terminal: false,
+    };
     assert_eq!(
-        prepare_windows_elevation(&ctx, &log, &[], &[], None),
+        prepare_windows_elevation(
+            &non_interactive,
+            &log,
+            &[],
+            &[],
+            None,
+            interactive_elevation
+        ),
         ElevationPlan::Ready
+    );
+    assert_eq!(
+        prepare_windows_elevation(
+            &non_interactive,
+            &log,
+            &["Windows Developer Mode"],
+            &["developer-mode"],
+            None,
+            interactive_elevation,
+        ),
+        ElevationPlan::Unavailable {
+            reason: "elevation unavailable in a non-interactive session",
+        }
     );
     assert_eq!(
         prepare_windows_elevation(
@@ -55,6 +80,7 @@ fn windows_elevation_only_prompts_for_interactive_pending_work() {
             &["Windows Developer Mode"],
             &["developer-mode"],
             None,
+            headless_elevation,
         ),
         ElevationPlan::Unavailable {
             reason: "elevation unavailable in a non-interactive session",
@@ -379,12 +405,11 @@ fn sudo_interrupted_during_prime_returns_interrupted_without_auth_error() {
 #[test]
 fn broker_records_interrupted_elevation_and_dependents_without_failures() {
     use crate::app::commands::error::CommandInterrupted;
-    use crate::engine::{TaskMeta, TaskResult};
+    use crate::engine::{Task, TaskMeta, TaskResult};
 
     struct StubTask {
         id: u8,
         name: &'static str,
-        deps: Vec<TaskId>,
     }
     impl Task for StubTask {
         fn meta(&self) -> TaskMeta<'_> {
@@ -393,31 +418,26 @@ fn broker_records_interrupted_elevation_and_dependents_without_failures() {
         fn task_id(&self) -> TaskId {
             TaskId::dynamic::<Self>(self.id.to_string())
         }
-        fn dependencies(&self) -> &[TaskId] {
-            &self.deps
-        }
         fn run(&self, _ctx: &Context) -> anyhow::Result<TaskResult> {
             panic!("interrupted task should not run");
         }
     }
 
     for require_complete in [false, true] {
-        let root = StubTask {
+        let root = RegisteredTask::new(StubTask {
             id: 1,
             name: "System configuration files",
-            deps: Vec::new(),
-        };
-        let dependent = StubTask {
+        });
+        let dependent = RegisteredTask::new(StubTask {
             id: 2,
             name: "Systemd units",
-            deps: vec![root.task_id()],
-        };
-        let unrelated = StubTask {
+        })
+        .requires_ids([root.task_id()]);
+        let unrelated = RegisteredTask::new(StubTask {
             id: 3,
             name: "Home symlinks",
-            deps: Vec::new(),
-        };
-        let mut tasks: Vec<&dyn Task> = vec![&root, &dependent, &unrelated];
+        });
+        let tasks: Vec<&RegisteredTask> = vec![&root, &dependent, &unrelated];
         let assessments = HashMap::from([(
             root.task_id(),
             TaskAssessment::applicable().with_elevation(true),
@@ -429,37 +449,35 @@ fn broker_records_interrupted_elevation_and_dependents_without_failures() {
             .with_require_complete(require_complete)
             .with_cancellation(token.clone());
 
-        let summary = ElevationBroker::new(&ctx, &log, None).prepare_with(
-            &mut tasks,
-            &assessments,
-            &graph,
-            |_, _, _, _, _| {
+        let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default())
+            .prepare_with(&tasks, &assessments, &graph, None, |_, _, _, _, _, _| {
                 token.cancel();
                 ElevationPlan::Interrupted
-            },
-        );
+            });
+        let phase = scheduler::ScheduledPhase::new(&tasks, graph, assessments, seeded, None)
+            .expect("valid phase");
+        let summary = scheduler::run_phase(&phase, &ctx, &log);
 
-        assert_eq!(
-            tasks.iter().map(|task| task.name()).collect::<Vec<_>>(),
-            vec!["Home symlinks"],
-            "require_complete={require_complete}"
-        );
         assert_eq!(summary.failure_count(), 0);
         assert!(summary.was_interrupted());
         assert_eq!(
             summary.outcome(&root.task_id()),
-            Some(TaskOutcome::Cancelled)
+            Some(crate::engine::TaskOutcome::Cancelled)
         );
         assert_eq!(
             summary.outcome(&dependent.task_id()),
-            Some(TaskOutcome::Cancelled)
+            Some(crate::engine::TaskOutcome::Cancelled)
+        );
+        assert_eq!(
+            summary.outcome(&unrelated.task_id()),
+            Some(crate::engine::TaskOutcome::Cancelled)
         );
         let entries = log.task_entries();
-        assert_eq!(entries.len(), 2);
+        assert_eq!(entries.len(), 3);
         assert!(
             entries
                 .iter()
-                .all(|entry| entry.status == TaskStatus::Interrupted),
+                .all(|entry| entry.status == crate::infra::logging::TaskStatus::Interrupted),
             "elevating task and dependents must be Interrupted: {entries:?}"
         );
         let finish_err =
@@ -474,19 +492,15 @@ fn broker_records_interrupted_elevation_and_dependents_without_failures() {
 struct RecordingStubTask {
     id: u8,
     name: &'static str,
-    deps: Vec<TaskId>,
     executed: Arc<std::sync::atomic::AtomicBool>,
 }
 
-impl Task for RecordingStubTask {
+impl crate::engine::Task for RecordingStubTask {
     fn meta(&self) -> crate::engine::TaskMeta<'_> {
         crate::engine::TaskMeta::new(self.name)
     }
     fn task_id(&self) -> TaskId {
         TaskId::dynamic::<Self>(self.id.to_string())
-    }
-    fn dependencies(&self) -> &[TaskId] {
-        &self.deps
     }
     fn run(&self, _ctx: &Context) -> anyhow::Result<crate::engine::TaskResult> {
         self.executed
@@ -507,26 +521,24 @@ fn interrupted_elevation_cancels_parent_token_and_skips_remaining_tasks() {
     for (parallel, require_complete) in [(false, false), (false, true), (true, false), (true, true)]
     {
         let executed = Arc::new(AtomicBool::new(false));
-        let root = RecordingStubTask {
+        let root = RegisteredTask::new(RecordingStubTask {
             id: 1,
             name: "Windows Developer Mode",
-            deps: Vec::new(),
             executed: Arc::clone(&executed),
-        };
-        let dependent = RecordingStubTask {
+        });
+        let dependent = RegisteredTask::new(RecordingStubTask {
             id: 2,
             name: "Dependent task",
-            deps: vec![root.task_id()],
             executed: Arc::clone(&executed),
-        };
-        let unrelated = RecordingStubTask {
+        })
+        .requires_ids([root.task_id()]);
+        let unrelated = RegisteredTask::new(RecordingStubTask {
             id: 3,
             name: "Home symlinks",
-            deps: Vec::new(),
             executed: Arc::clone(&executed),
-        };
-        let mut tasks: Vec<&dyn Task> = vec![&root, &dependent, &unrelated];
-        let mut assessments = HashMap::from([
+        });
+        let tasks: Vec<&RegisteredTask> = vec![&root, &dependent, &unrelated];
+        let assessments = HashMap::from([
             (
                 root.task_id(),
                 TaskAssessment::applicable().with_elevation(true),
@@ -543,39 +555,31 @@ fn interrupted_elevation_cancels_parent_token_and_skips_remaining_tasks() {
 
         // Return Interrupted without pre-cancelling the token, modeling a
         // Windows elevated child that exited with Ctrl-C (130).
-        let mut summary = ElevationBroker::new(&ctx, &log, None).prepare_with(
-            &mut tasks,
-            &assessments,
-            &graph,
-            |_, _, _, _, _| ElevationPlan::Interrupted,
-        );
+        let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default())
+            .prepare_with(&tasks, &assessments, &graph, None, |_, _, _, _, _, _| {
+                ElevationPlan::Interrupted
+            });
         assert!(ctx.is_cancelled());
 
-        let remaining_graph =
-            ResolvedTaskGraph::resolve_assessed(&tasks, &assessments).expect("valid graph");
-        assessments.retain(|id, _| remaining_graph.contains(id));
-        let prior = summary.clone();
-        summary.merge(crate::engine::scheduler::run_tasks(
-            &tasks,
-            &remaining_graph,
-            &assessments,
-            &ctx,
-            &log,
-            Some(&prior),
-        ));
+        let phase = scheduler::ScheduledPhase::new(&tasks, graph, assessments, seeded, None)
+            .expect("valid phase");
+        let summary = scheduler::run_phase(&phase, &ctx, &log);
 
         assert!(!executed.load(Ordering::SeqCst));
         assert_eq!(summary.failure_count(), 0);
         assert!(summary.was_interrupted());
         for task_id in [root.task_id(), dependent.task_id(), unrelated.task_id()] {
-            assert_eq!(summary.outcome(&task_id), Some(TaskOutcome::Cancelled));
+            assert_eq!(
+                summary.outcome(&task_id),
+                Some(crate::engine::TaskOutcome::Cancelled)
+            );
         }
         let entries = log.task_entries();
         assert_eq!(entries.len(), 3);
         assert!(
             entries
                 .iter()
-                .all(|entry| entry.status == TaskStatus::Interrupted)
+                .all(|entry| entry.status == crate::infra::logging::TaskStatus::Interrupted)
         );
         let finish_err =
             crate::app::commands::execution::finish_run(&ctx, &log, &summary, None).unwrap_err();
@@ -617,7 +621,10 @@ fn sudo_priming_failure_leaves_elevation_unavailable() {
 }
 
 #[test]
-fn elevation_disposition_distinguishes_delegation_unavailability_and_failure() {
+fn elevation_seed_distinguishes_delegation_unavailability_and_failure() {
+    use crate::engine::TaskOutcome;
+    use crate::infra::logging::TaskStatus;
+
     for strict in [false, true] {
         for (plan, expected) in [
             (ElevationPlan::Ready, None),
@@ -649,16 +656,22 @@ fn elevation_disposition_distinguishes_delegation_unavailability_and_failure() {
                 },
                 Some((
                     "elevated step failed",
-                    TaskOutcome::Unmet,
+                    TaskOutcome::Failed,
                     TaskStatus::Failed,
                 )),
             ),
         ] {
-            assert_eq!(
-                elevation_plan_disposition(plan, strict),
-                expected,
-                "{plan:?}, strict={strict}"
-            );
+            let actual = elevation_plan_seed(plan).map(|seed| {
+                let classified = seed.classify(strict);
+                (
+                    seed.reason().to_string(),
+                    classified.execution.outcome,
+                    classified.execution.status,
+                )
+            });
+            let expected =
+                expected.map(|(reason, outcome, status)| (reason.to_string(), outcome, status));
+            assert_eq!(actual, expected, "{plan:?}, strict={strict}");
         }
     }
 }
@@ -676,13 +689,12 @@ fn elevation_broker_sets_and_clears_checking_privileges_for_all_plans() {
             reason: "elevated step failed",
         },
     ] {
-        let root = RecordingStubTask {
+        let root = RegisteredTask::new(RecordingStubTask {
             id: 1,
             name: "System configuration files",
-            deps: Vec::new(),
             executed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        };
-        let mut tasks: Vec<&dyn Task> = vec![&root];
+        });
+        let tasks: Vec<&RegisteredTask> = vec![&root];
         let assessments = HashMap::from([(
             root.task_id(),
             TaskAssessment::applicable().with_elevation(true),
@@ -691,15 +703,17 @@ fn elevation_broker_sets_and_clears_checking_privileges_for_all_plans() {
         let (ctx, log) = make_static_context("fixture-root".into(), None);
         let observed = std::cell::RefCell::new(None);
 
-        ElevationBroker::new(&ctx, &log, None).prepare_with(
-            &mut tasks,
-            &assessments,
-            &graph,
-            |_, arrange_log, _, _, _| {
-                *observed.borrow_mut() = arrange_log.phase_status_labels().0;
-                plan
-            },
-        );
+        let _seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default())
+            .prepare_with(
+                &tasks,
+                &assessments,
+                &graph,
+                None,
+                |_, arrange_log, _, _, _, _| {
+                    *observed.borrow_mut() = arrange_log.phase_status_labels().0;
+                    plan
+                },
+            );
 
         assert_eq!(
             observed.borrow().as_deref(),

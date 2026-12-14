@@ -41,8 +41,14 @@ use std::sync::Arc;
 use anyhow::{Context as _, anyhow};
 
 use crate::domains::system::config::system_files::{MergeStrategy, SystemFile};
-use crate::engine::{IntrinsicState, Resource, ResourceChange, ResourceResult, ResourceState};
+use crate::engine::{
+    PlannedResource, PlannedState, Resource, ResourceChange, ResourceResult, ResourceState,
+    apply_discovered,
+};
 use crate::infra::exec::{CommandSpec, Executor, OutputLog};
+
+const PRIVILEGED_ASSESSMENT_REASON: &str =
+    "requires privileged assessment; destination was not read";
 
 /// Converges one system file from a tracked source fragment.
 pub(crate) struct SystemFileResource {
@@ -51,10 +57,111 @@ pub(crate) struct SystemFileResource {
     executor: Arc<dyn Executor>,
 }
 
-enum CurrentFile {
+/// Immutable convergence plan produced by [`SystemFileResource::discover`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SystemFilePlan {
+    target: PathBuf,
+    source: PathBuf,
+    fragment_hash: String,
+    content: PlanContent,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PlanContent {
+    Observed {
+        current: Option<String>,
+        desired: String,
+        baseline: Option<TargetFingerprint>,
+    },
+    PrivilegedOnly {
+        target_resolved: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TargetFingerprint {
+    content_hash: String,
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+    #[cfg(unix)]
+    uid: u32,
+    #[cfg(unix)]
+    gid: u32,
+    #[cfg(unix)]
+    mode: u32,
+    #[cfg(unix)]
+    ctime: i64,
+    #[cfg(unix)]
+    ctime_nsec: i64,
+}
+
+enum ObservedFile {
+    Missing,
+    NonRegular,
+    Present {
+        content: String,
+        fingerprint: TargetFingerprint,
+    },
+}
+
+#[cfg(unix)]
+pub(super) enum CurrentFile {
     Missing,
     NonRegular,
     Present(String),
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum CurrentContent<'a> {
+    Missing,
+    NonRegular,
+    Present(&'a str),
+}
+
+pub(super) enum MergeOutcome {
+    Correct,
+    NeedsWrite { desired: String },
+    Invalid { reason: String },
+}
+
+#[derive(Debug)]
+enum TargetAssessment {
+    Missing {
+        target: PathBuf,
+        desired: String,
+    },
+    Correct,
+    Incorrect {
+        target: PathBuf,
+        current: String,
+        desired: String,
+        baseline: TargetFingerprint,
+    },
+    PrivilegedOnly {
+        target: PathBuf,
+        target_resolved: bool,
+    },
+    Invalid {
+        reason: String,
+    },
+}
+
+impl TargetAssessment {
+    fn into_resource_state(self) -> ResourceState {
+        match self {
+            Self::Missing { .. } => ResourceState::Missing,
+            Self::Correct => ResourceState::Correct,
+            Self::Incorrect { .. } => ResourceState::Incorrect {
+                current: "managed content differs".to_string(),
+            },
+            Self::PrivilegedOnly { .. } => ResourceState::Unknown {
+                reason: PRIVILEGED_ASSESSMENT_REASON.to_string(),
+            },
+            Self::Invalid { reason } => ResourceState::Invalid { reason },
+        }
+    }
 }
 
 impl std::fmt::Debug for SystemFileResource {
@@ -84,26 +191,6 @@ impl SystemFileResource {
             .and_then(|bytes| String::from_utf8(bytes).map_err(Into::into))
             .with_context(|| format!("reading {}", source.display()))
             .map_err(Into::into)
-    }
-
-    pub(in crate::domains::system) fn installation_state(&self) -> ResourceResult<ResourceState> {
-        match self.current_state()? {
-            // A later declaration may reference this dedicated file. Never publish
-            // such a reference when its prerequisite belongs to the administrator.
-            ResourceState::Invalid { reason } if self.entry.merge == MergeStrategy::CreateOnly => {
-                Err(crate::engine::resource::ResourceError::conflicting_state(
-                    self.description(),
-                    "a missing or identical dedicated file",
-                    reason,
-                ))
-            }
-            // Read protected destinations only inside the scoped installer.
-            ResourceState::Unknown { reason } => Ok(ResourceState::Incorrect { current: reason }),
-            state @ (ResourceState::Correct
-            | ResourceState::Missing
-            | ResourceState::Incorrect { .. }
-            | ResourceState::Invalid { .. }) => Ok(state),
-        }
     }
 
     fn checked_target(&self) -> anyhow::Result<PathBuf> {
@@ -145,37 +232,77 @@ impl SystemFileResource {
         Ok(())
     }
 
-    fn assessment_with_target(
+    fn assess_with_target(
         &self,
         fragment: &str,
         resolved: anyhow::Result<PathBuf>,
-    ) -> ResourceResult<(ResourceState, PathBuf)> {
+    ) -> ResourceResult<TargetAssessment> {
         self.validate_installation_target()?;
         let target = match resolved {
             Ok(target) => target,
             Err(error) if permission_denied(&error) => {
-                return Ok((
-                    ResourceState::Unknown {
-                        reason: "requires privileged assessment; destination was not read"
-                            .to_string(),
-                    },
-                    self.entry.target.clone(),
-                ));
+                return Ok(TargetAssessment::PrivilegedOnly {
+                    target: self.entry.target.clone(),
+                    target_resolved: false,
+                });
             }
             Err(error) => return Err(error.into()),
         };
-        let state = match Self::current_content(&target).map_err(anyhow::Error::from) {
-            Ok(current) => self.state_for(&current, fragment),
-            Err(error) if permission_denied(&error) => ResourceState::Unknown {
-                reason: "requires privileged assessment; destination was not read".to_string(),
-            },
+        let observed = match Self::observe_target(&target).map_err(anyhow::Error::from) {
+            Ok(observed) => observed,
+            Err(error) if permission_denied(&error) => {
+                return Ok(TargetAssessment::PrivilegedOnly {
+                    target,
+                    target_resolved: true,
+                });
+            }
             Err(error) => return Err(error.into()),
         };
-        Ok((state, target))
+        match observed {
+            ObservedFile::Missing => match self.evaluate_content(CurrentContent::Missing, fragment)
+            {
+                MergeOutcome::NeedsWrite { desired } => {
+                    Ok(TargetAssessment::Missing { target, desired })
+                }
+                MergeOutcome::Invalid { reason } => Ok(TargetAssessment::Invalid { reason }),
+                MergeOutcome::Correct => Ok(TargetAssessment::Correct),
+            },
+            ObservedFile::NonRegular => {
+                match self.evaluate_content(CurrentContent::NonRegular, fragment) {
+                    MergeOutcome::Invalid { reason } => Ok(TargetAssessment::Invalid { reason }),
+                    MergeOutcome::Correct => Ok(TargetAssessment::Correct),
+                    MergeOutcome::NeedsWrite { desired } => {
+                        Ok(TargetAssessment::Missing { target, desired })
+                    }
+                }
+            }
+            ObservedFile::Present {
+                content,
+                fingerprint,
+            } => match self.evaluate_content(CurrentContent::Present(&content), fragment) {
+                MergeOutcome::Correct => Ok(TargetAssessment::Correct),
+                MergeOutcome::NeedsWrite { desired } => Ok(TargetAssessment::Incorrect {
+                    target,
+                    current: content,
+                    desired,
+                    baseline: fingerprint,
+                }),
+                MergeOutcome::Invalid { reason } => Ok(TargetAssessment::Invalid { reason }),
+            },
+        }
     }
 
+    fn observe_target(target: &std::path::Path) -> ResourceResult<ObservedFile> {
+        observe_target_impl(target)
+    }
+
+    #[cfg(unix)]
     fn current_content(target: &std::path::Path) -> ResourceResult<CurrentFile> {
-        current_content_impl(target)
+        Ok(match Self::observe_target(target)? {
+            ObservedFile::Missing => CurrentFile::Missing,
+            ObservedFile::NonRegular => CurrentFile::NonRegular,
+            ObservedFile::Present { content, .. } => CurrentFile::Present(content),
+        })
     }
 
     fn desired_content(&self, current: &str, fragment: &str) -> anyhow::Result<String> {
@@ -198,40 +325,143 @@ impl SystemFileResource {
         }
     }
 
-    fn state_for(&self, current: &CurrentFile, fragment: &str) -> ResourceState {
-        let content = match current {
-            CurrentFile::Missing if self.entry.merge == MergeStrategy::Pam => {
-                return ResourceState::Invalid {
+    pub(super) fn evaluate_content(
+        &self,
+        current: CurrentContent<'_>,
+        fragment: &str,
+    ) -> MergeOutcome {
+        match current {
+            CurrentContent::NonRegular => MergeOutcome::Invalid {
+                reason: format!("{} is not a regular file", self.entry.target.display()),
+            },
+            CurrentContent::Missing if self.entry.merge == MergeStrategy::Pam => {
+                MergeOutcome::Invalid {
                     reason: format!(
                         "required PAM service file {} is missing",
                         self.entry.target.display()
                     ),
-                };
+                }
             }
-            CurrentFile::Missing => "",
-            CurrentFile::NonRegular => {
-                return ResourceState::Invalid {
-                    reason: format!("{} is not a regular file", self.entry.target.display()),
-                };
-            }
-            CurrentFile::Present(content) => content,
-        };
-        match self.content_is_correct(content, fragment) {
-            Err(error) => ResourceState::Invalid {
-                reason: error.to_string(),
+            CurrentContent::Missing => match self.desired_content("", fragment) {
+                Ok(desired) => MergeOutcome::NeedsWrite { desired },
+                Err(error) => MergeOutcome::Invalid {
+                    reason: error.to_string(),
+                },
             },
-            Ok(_) if matches!(current, CurrentFile::Missing) => ResourceState::Missing,
-            Ok(true) => ResourceState::Correct,
-            Ok(false) if self.entry.merge == MergeStrategy::CreateOnly => ResourceState::Invalid {
-                reason: format!(
-                    "{} already exists with different content; review the existing file before retrying",
-                    self.entry.target.display()
-                ),
-            },
-            Ok(false) => ResourceState::Incorrect {
-                current: "managed content differs".to_string(),
+            CurrentContent::Present(content) => match self.entry.merge {
+                MergeStrategy::Pam => match merge_pam(content, fragment) {
+                    Err(error) => MergeOutcome::Invalid {
+                        reason: error.to_string(),
+                    },
+                    Ok(desired) if desired == content => MergeOutcome::Correct,
+                    Ok(desired) => MergeOutcome::NeedsWrite { desired },
+                },
+                MergeStrategy::CreateOnly => {
+                    if content == fragment {
+                        MergeOutcome::Correct
+                    } else {
+                        MergeOutcome::Invalid {
+                            reason: format!(
+                                "{} already exists with different content; review the existing file before retrying",
+                                self.entry.target.display()
+                            ),
+                        }
+                    }
+                }
+                MergeStrategy::Toml | MergeStrategy::Json | MergeStrategy::Ini => {
+                    match self.content_is_correct(content, fragment) {
+                        Err(error) => MergeOutcome::Invalid {
+                            reason: error.to_string(),
+                        },
+                        Ok(true) => MergeOutcome::Correct,
+                        Ok(false) => match self.desired_content(content, fragment) {
+                            Ok(desired) => MergeOutcome::NeedsWrite { desired },
+                            Err(error) => MergeOutcome::Invalid {
+                                reason: error.to_string(),
+                            },
+                        },
+                    }
+                }
             },
         }
+    }
+
+    fn revalidate_plan(&self, plan: &SystemFilePlan) -> ResourceResult<()> {
+        self.validate_installation_target()?;
+
+        let source_path = self.entry.source_path();
+        let source_bytes = read_fragment(&source_path)
+            .with_context(|| format!("reading {}", source_path.display()))?;
+        let canonical_source = dunce::canonicalize(&source_path)
+            .with_context(|| format!("resolving {}", source_path.display()))?;
+        if canonical_source != plan.source
+            || crate::infra::fs::content_hash(&source_bytes) != plan.fragment_hash
+        {
+            return Err(crate::engine::resource::ResourceError::conflicting_state(
+                self.description(),
+                "unchanged system file fragment",
+                "system file fragment changed after discovery; retry the update",
+            ));
+        }
+
+        match (&plan.content, self.checked_target()) {
+            (
+                PlanContent::PrivilegedOnly {
+                    target_resolved: false,
+                },
+                Err(error),
+            ) if permission_denied(&error) => {}
+            (_, Ok(resolved)) if resolved == plan.target => {}
+            (_, Ok(resolved)) => {
+                return Err(crate::engine::resource::ResourceError::conflicting_state(
+                    self.description(),
+                    plan.target.display().to_string(),
+                    format!(
+                        "system file target resolution changed after discovery to {}; retry the update",
+                        resolved.display()
+                    ),
+                ));
+            }
+            (_, Err(error)) if permission_denied(&error) => {
+                return Err(crate::engine::resource::ResourceError::conflicting_state(
+                    self.description(),
+                    "readable system file target",
+                    "system file target permissions changed after discovery; retry the update",
+                ));
+            }
+            (_, Err(error)) => return Err(error.into()),
+        }
+
+        if let PlanContent::Observed { baseline, .. } = &plan.content {
+            let observed = match Self::observe_target(&plan.target).map_err(anyhow::Error::from) {
+                Ok(observed) => observed,
+                Err(error) if permission_denied(&error) => {
+                    return Err(crate::engine::resource::ResourceError::conflicting_state(
+                        self.description(),
+                        "readable system file target",
+                        "system file target permissions changed after discovery; retry the update",
+                    ));
+                }
+                Err(error) => return Err(error.into()),
+            };
+            let unchanged = match (baseline, observed) {
+                (None, ObservedFile::Missing) => true,
+                (Some(expected), ObservedFile::Present { fingerprint, .. }) => {
+                    fingerprint == *expected
+                }
+                (None, ObservedFile::NonRegular | ObservedFile::Present { .. })
+                | (Some(_), ObservedFile::Missing | ObservedFile::NonRegular) => false,
+            };
+            if !unchanged {
+                return Err(crate::engine::resource::ResourceError::conflicting_state(
+                    self.description(),
+                    "unchanged system file target",
+                    "system file target changed after discovery; retry the update",
+                ));
+            }
+        }
+
+        Ok(())
     }
 }
 
@@ -240,44 +470,95 @@ impl Resource for SystemFileResource {
         self.entry.target.display().to_string()
     }
 
-    fn dry_run_preview(&self) -> Option<Vec<String>> {
-        let fragment = self.fragment().ok()?;
-        validate_fragment(self.entry.merge, &fragment).ok()?;
-        self.validate_installation_target().ok()?;
-        let target = self.checked_target().ok()?;
-        let current = match Self::current_content(&target).ok()? {
-            CurrentFile::Missing => String::new(),
-            CurrentFile::Present(content) => content,
-            CurrentFile::NonRegular => return None,
+    fn apply(&self) -> ResourceResult<ResourceChange> {
+        apply_discovered(self)
+    }
+}
+
+impl PlannedResource for SystemFileResource {
+    type Plan = SystemFilePlan;
+
+    fn discover(&self) -> ResourceResult<PlannedState<Self::Plan>> {
+        let fragment = self.fragment()?;
+        if let Err(error) = validate_fragment(self.entry.merge, &fragment) {
+            return Ok(PlannedState::Invalid {
+                reason: error.to_string(),
+            });
+        }
+        let assessment = self.assess_with_target(&fragment, self.checked_target())?;
+        let make_plan = |target, content| -> ResourceResult<SystemFilePlan> {
+            let source = dunce::canonicalize(self.entry.source_path())
+                .with_context(|| format!("resolving {}", self.entry.source_path().display()))?;
+            Ok(SystemFilePlan {
+                target,
+                source,
+                fragment_hash: crate::infra::fs::content_hash(fragment.as_bytes()),
+                content,
+            })
         };
-        let desired = self.desired_content(&current, &fragment).ok()?;
-        let diff = crate::engine::diff::preview_diff(&current, &desired);
+        match assessment {
+            TargetAssessment::Correct => Ok(PlannedState::Correct),
+            TargetAssessment::Missing { target, desired } => Ok(PlannedState::Missing(make_plan(
+                target,
+                PlanContent::Observed {
+                    current: None,
+                    desired,
+                    baseline: None,
+                },
+            )?)),
+            TargetAssessment::Incorrect {
+                target,
+                current,
+                desired,
+                baseline,
+            } => Ok(PlannedState::Incorrect {
+                current: "managed content differs".to_string(),
+                plan: make_plan(
+                    target,
+                    PlanContent::Observed {
+                        current: Some(current),
+                        desired,
+                        baseline: Some(baseline),
+                    },
+                )?,
+            }),
+            TargetAssessment::PrivilegedOnly {
+                target,
+                target_resolved,
+            } => Ok(PlannedState::Incorrect {
+                current: PRIVILEGED_ASSESSMENT_REASON.to_string(),
+                plan: make_plan(target, PlanContent::PrivilegedOnly { target_resolved })?,
+            }),
+            TargetAssessment::Invalid { reason }
+                if self.entry.merge == MergeStrategy::CreateOnly =>
+            {
+                // A later declaration may reference this dedicated file. Never
+                // publish such a reference when its prerequisite belongs to the
+                // administrator.
+                Err(crate::engine::resource::ResourceError::conflicting_state(
+                    self.description(),
+                    "a missing or identical dedicated file",
+                    reason,
+                ))
+            }
+            TargetAssessment::Invalid { reason } => Ok(PlannedState::Invalid { reason }),
+        }
+    }
+
+    fn dry_run_preview_plan(&self, plan: &Self::Plan) -> Option<Vec<String>> {
+        let PlanContent::Observed {
+            current, desired, ..
+        } = &plan.content
+        else {
+            return None;
+        };
+        let current = current.as_deref().unwrap_or("");
+        let diff = crate::engine::diff::preview_diff(current, desired);
         (!diff.is_empty()).then_some(diff)
     }
 
-    fn apply(&self) -> ResourceResult<ResourceChange> {
-        let fragment = self.fragment()?;
-        if let Err(error) = validate_fragment(self.entry.merge, &fragment) {
-            return Err(crate::engine::resource::ResourceError::conflicting_state(
-                self.entry.target.display().to_string(),
-                "a valid system file and fragment",
-                error.to_string(),
-            ));
-        }
-        let (state, target) = self.assessment_with_target(&fragment, self.checked_target())?;
-        match state {
-            ResourceState::Correct => return Ok(ResourceChange::AlreadyCorrect),
-            ResourceState::Invalid { reason } => {
-                return Err(crate::engine::resource::ResourceError::conflicting_state(
-                    self.entry.target.display().to_string(),
-                    "a valid system file and fragment",
-                    reason,
-                ));
-            }
-            ResourceState::Missing
-            | ResourceState::Incorrect { .. }
-            | ResourceState::Unknown { .. } => {}
-        }
+    fn apply_plan(&self, plan: Self::Plan) -> ResourceResult<ResourceChange> {
+        self.revalidate_plan(&plan)?;
         let result = self
             .executor
             .execute(
@@ -291,11 +572,11 @@ impl Resource for SystemFileResource {
                         "dotfiles-system-file",
                     ])
                     .arg(std::env::current_exe()?)
-                    .arg(&target)
-                    .arg(dunce::canonicalize(self.entry.source_path())?)
+                    .arg(&plan.target)
+                    .arg(&plan.source)
                     .arg(&self.target_root)
                     .arg(self.entry.merge.as_str())
-                    .arg(crate::infra::fs::content_hash(fragment.as_bytes()))
+                    .arg(&plan.fragment_hash)
                     .redact_arguments()
                     .output_log(OutputLog::Omit),
             )
@@ -308,23 +589,30 @@ impl Resource for SystemFileResource {
     }
 }
 
-impl IntrinsicState for SystemFileResource {
-    fn current_state(&self) -> ResourceResult<ResourceState> {
+impl SystemFileResource {
+    /// Read-only inspection of the target state without escalating privileges.
+    ///
+    /// Used by `explain` and `ConfigureSystemFiles::needs_elevation`: unreadable
+    /// privileged targets report [`ResourceState::Unknown`] and `CreateOnly`
+    /// conflicts report [`ResourceState::Invalid`], whereas [`PlannedResource::discover`]
+    /// plans privileged convergence or halts sequential batches with a conflict error.
+    pub(crate) fn inspect_state(&self) -> ResourceResult<ResourceState> {
         let fragment = self.fragment()?;
         if let Err(error) = validate_fragment(self.entry.merge, &fragment) {
             return Ok(ResourceState::Invalid {
                 reason: error.to_string(),
             });
         }
-        self.assessment_with_target(&fragment, self.checked_target())
-            .map(|(state, _)| state)
+        Ok(self
+            .assess_with_target(&fragment, self.checked_target())?
+            .into_resource_state())
     }
 }
 
 #[cfg(unix)]
-fn current_content_unix(target: &std::path::Path) -> ResourceResult<CurrentFile> {
+fn observe_target_unix(target: &std::path::Path) -> ResourceResult<ObservedFile> {
     use std::io::Read as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
+    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 
     let flags = rustix::fs::OFlags::NOFOLLOW
         .union(rustix::fs::OFlags::NONBLOCK)
@@ -337,7 +625,7 @@ fn current_content_unix(target: &std::path::Path) -> ResourceResult<CurrentFile>
     {
         Ok(file) => file,
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            return Ok(CurrentFile::Missing);
+            return Ok(ObservedFile::Missing);
         }
         Err(error)
             if matches!(
@@ -347,7 +635,7 @@ fn current_content_unix(target: &std::path::Path) -> ResourceResult<CurrentFile>
                         || code == rustix::io::Errno::NXIO.raw_os_error()
             ) =>
         {
-            return Ok(CurrentFile::NonRegular);
+            return Ok(ObservedFile::NonRegular);
         }
         Err(error) => {
             return Err(anyhow!(error)
@@ -359,7 +647,7 @@ fn current_content_unix(target: &std::path::Path) -> ResourceResult<CurrentFile>
         .metadata()
         .with_context(|| format!("reading metadata for {}", target.display()))?;
     if !metadata.is_file() {
-        return Ok(CurrentFile::NonRegular);
+        return Ok(ObservedFile::NonRegular);
     }
     let mut content = String::new();
     #[expect(
@@ -368,15 +656,28 @@ fn current_content_unix(target: &std::path::Path) -> ResourceResult<CurrentFile>
     )]
     file.read_to_string(&mut content)
         .with_context(|| format!("reading {}", target.display()))?;
-    Ok(CurrentFile::Present(content))
+    let fingerprint = TargetFingerprint {
+        content_hash: crate::infra::fs::content_hash(content.as_bytes()),
+        dev: metadata.dev(),
+        ino: metadata.ino(),
+        uid: metadata.uid(),
+        gid: metadata.gid(),
+        mode: metadata.mode(),
+        ctime: metadata.ctime(),
+        ctime_nsec: metadata.ctime_nsec(),
+    };
+    Ok(ObservedFile::Present {
+        content,
+        fingerprint,
+    })
 }
 
 #[cfg(not(unix))]
-fn current_content_non_unix(target: &std::path::Path) -> ResourceResult<CurrentFile> {
+fn observe_target_non_unix(target: &std::path::Path) -> ResourceResult<ObservedFile> {
     let metadata = match fs::symlink_metadata(target) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            return Ok(CurrentFile::Missing);
+            return Ok(ObservedFile::Missing);
         }
         Err(error) => {
             return Err(anyhow!(error)
@@ -385,17 +686,23 @@ fn current_content_non_unix(target: &std::path::Path) -> ResourceResult<CurrentF
         }
     };
     if !metadata.is_file() {
-        return Ok(CurrentFile::NonRegular);
+        return Ok(ObservedFile::NonRegular);
     }
     let content =
         fs::read_to_string(target).with_context(|| format!("reading {}", target.display()))?;
-    Ok(CurrentFile::Present(content))
+    let fingerprint = TargetFingerprint {
+        content_hash: crate::infra::fs::content_hash(content.as_bytes()),
+    };
+    Ok(ObservedFile::Present {
+        content,
+        fingerprint,
+    })
 }
 
 #[cfg(not(unix))]
-use current_content_non_unix as current_content_impl;
+use observe_target_non_unix as observe_target_impl;
 #[cfg(unix)]
-use current_content_unix as current_content_impl;
+use observe_target_unix as observe_target_impl;
 
 fn permission_denied(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {

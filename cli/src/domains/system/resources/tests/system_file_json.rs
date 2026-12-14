@@ -130,25 +130,19 @@ fn json_resource_assesses_missing_matching_and_invalid_targets() {
         Arc::new(MockExecutor::new()),
     );
 
-    assert!(matches!(
-        res.installation_state().unwrap(),
-        ResourceState::Missing
-    ));
+    assert!(matches!(res.discover().unwrap(), PlannedState::Missing(_)));
 
     fs::write(
         &target,
         "{\n  \"PromotionsEnabled\": false,\n  \"AdminOnly\": true\n}\n",
     )
     .unwrap();
-    assert!(matches!(
-        res.installation_state().unwrap(),
-        ResourceState::Correct
-    ));
+    assert!(matches!(res.discover().unwrap(), PlannedState::Correct));
 
     fs::write(&target, "[]\n").unwrap();
     assert!(matches!(
-        res.installation_state().unwrap(),
-        ResourceState::Invalid { .. }
+        res.discover().unwrap(),
+        PlannedState::Invalid { .. }
     ));
 }
 

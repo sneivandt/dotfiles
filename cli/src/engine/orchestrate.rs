@@ -6,13 +6,14 @@ use std::collections::VecDeque;
 use anyhow::{Context as _, Result};
 
 use super::apply;
-use super::batch::BatchProgress;
+use super::batch::{BatchCompletion, BatchProgress, BatchReport, is_interrupted};
 use super::context::Context;
 use super::mode::ProcessOpts;
 use super::parallel;
 use super::stats::{TaskResult, TaskStats};
 use crate::engine::{
-    AccessClaim, IntrinsicState, RemovableResource, Resource, ResourceResult, ResourceState,
+    AccessClaim, IntrinsicState, PlannedResource, PlannedState, RemovableResource, Resource,
+    ResourceResult, ResourceState,
 };
 use crate::infra::logging::OutputExt as _;
 
@@ -45,7 +46,7 @@ fn process_items<T: Send>(
             let Some((item, claims)) = pending.pop_front() else {
                 break;
             };
-            if let Some(guard) = ctx.try_access(&claims) {
+            if let Some(guard) = ctx.try_access(&claims)? {
                 ready.push((item, guard));
             } else if sequential {
                 pending.push_front((item, claims));
@@ -89,6 +90,42 @@ fn process_items<T: Send>(
     progress.finish()
 }
 
+fn dispatch_apply_resources<R, S>(
+    ctx: &Context,
+    resources: impl IntoIterator<Item = R>,
+    kind: &'static str,
+    opts: &ProcessOpts,
+    discover: impl Fn(&R) -> ResourceResult<S> + Sync,
+    process_one: impl Fn(&R, S) -> Result<TaskStats> + Sync,
+) -> Result<TaskResult>
+where
+    R: Resource + Send,
+{
+    let resources: Vec<R> = resources.into_iter().collect();
+    if resources.is_empty() {
+        return Ok(TaskResult::Ok);
+    }
+
+    let span = tracing::debug_span!(
+        "process_apply_items",
+        kind,
+        verb = opts.verb,
+        count = resources.len()
+    );
+    let _enter = span.enter();
+    process_items(
+        ctx,
+        resources,
+        opts.sequential || !ctx.parallel(),
+        Resource::access_claims,
+        |resource| {
+            let discovered = discover(&resource)
+                .with_context(|| format!("failed to check {}", resource.description()))?;
+            process_one(&resource, discovered)
+        },
+    )
+}
+
 /// Process resources with a state-discovery function.
 ///
 /// The function may check each resource intrinsically or answer from bulk state
@@ -107,28 +144,13 @@ pub(super) fn process_resources_with_state<R>(
 where
     R: Resource + Send,
 {
-    let resources: Vec<R> = resources.into_iter().collect();
-    if resources.is_empty() {
-        return Ok(TaskResult::Ok);
-    }
-
-    let span = tracing::debug_span!(
-        "process_apply_items",
-        kind = "state_discovery",
-        verb = opts.verb,
-        count = resources.len()
-    );
-    let _enter = span.enter();
-    process_items(
+    dispatch_apply_resources(
         ctx,
         resources,
-        opts.sequential || !ctx.parallel(),
-        Resource::access_claims,
-        |resource| {
-            let current = state(&resource)
-                .with_context(|| format!("failed to check {}", resource.description()))?;
-            apply::process_single(ctx, &resource, &current, opts)
-        },
+        "state_discovery",
+        opts,
+        state,
+        |resource, current| apply::process_single(ctx, resource, &current, opts),
     )
 }
 
@@ -155,10 +177,61 @@ where
     process_resources_with_state(ctx, resources, |resource| state(resource, cache), opts)
 }
 
-/// Process resources by checking each one's intrinsic current state.
+/// Process [`PlannedResource`] items by discovering each resource's state and
+/// convergence plan once, then passing the discovered plan directly to
+/// warnings, dry-run preview, and apply.
 ///
-/// This is a convenience wrapper around `process_resources_with_state` for
-/// resources that implement [`IntrinsicState`].
+/// # Errors
+///
+/// Returns an error if any resource fails discovery or applying changes,
+/// depending on the `bail_on_error` setting in `opts`.
+pub(crate) fn process_planned_resources<R: PlannedResource + Send>(
+    ctx: &Context,
+    resources: impl IntoIterator<Item = R>,
+    opts: &ProcessOpts,
+) -> Result<TaskResult> {
+    process_planned_resources_with_cache(
+        ctx,
+        resources,
+        &(),
+        |resource, ()| resource.discover(),
+        opts,
+    )
+}
+
+/// Process [`PlannedResource`] items whose state and convergence plan are
+/// derived from a borrowed cache.
+///
+/// Do not snapshot mutable claimed state before entering this function. Gather
+/// that state inside a task-level claim, or use intrinsic discovery instead.
+///
+/// # Errors
+///
+/// Returns an error if resource discovery or applying changes fails,
+/// depending on the `bail_on_error` setting in `opts`.
+pub(crate) fn process_planned_resources_with_cache<R, Cache, Discover>(
+    ctx: &Context,
+    resources: impl IntoIterator<Item = R>,
+    cache: &Cache,
+    discover: Discover,
+    opts: &ProcessOpts,
+) -> Result<TaskResult>
+where
+    R: PlannedResource + Send,
+    Cache: Sync + ?Sized,
+    Discover: for<'a> Fn(&'a R, &Cache) -> ResourceResult<PlannedState<R::Plan>> + Sync,
+{
+    dispatch_apply_resources(
+        ctx,
+        resources,
+        "planned_discovery",
+        opts,
+        |resource| discover(resource, cache),
+        |resource, discovered| apply::process_single_planned(ctx, resource, discovered, opts),
+    )
+}
+
+/// Process resources by checking each one's intrinsic current state.
 ///
 /// # Errors
 ///
@@ -170,6 +243,86 @@ pub fn process_resources<R: IntrinsicState + Send>(
     opts: &ProcessOpts,
 ) -> Result<TaskResult> {
     process_resources_with_state(ctx, resources, IntrinsicState::current_state, opts)
+}
+
+/// Run the body shared by resource tasks: skip empty resource lists, then
+/// process the resources prepared by the domain.
+pub(crate) fn run_resource_task<R>(
+    ctx: &Context,
+    resources: Vec<R>,
+    opts: &ProcessOpts,
+) -> Result<TaskResult>
+where
+    R: IntrinsicState + Send,
+{
+    if resources.is_empty() {
+        return Ok(TaskResult::NotApplicable("nothing configured".to_string()));
+    }
+    process_resources(ctx, resources, opts)
+}
+
+/// Run the body shared by planned resource tasks: skip empty resource lists,
+/// then discover each resource's convergence plan once and apply it.
+pub(crate) fn run_planned_resource_task<R>(
+    ctx: &Context,
+    resources: Vec<R>,
+    opts: &ProcessOpts,
+) -> Result<TaskResult>
+where
+    R: PlannedResource + Send,
+{
+    if resources.is_empty() {
+        return Ok(TaskResult::NotApplicable("nothing configured".to_string()));
+    }
+    process_planned_resources(ctx, resources, opts)
+}
+
+/// Run a resource task whose state for every resource comes from one shared
+/// query rather than from each resource individually.
+///
+/// A failed or cancelled shared query leaves every resource unattempted; retain
+/// that count without assigning the shared failure to an arbitrary resource.
+pub(crate) fn run_batch_resource_task<Cache, R>(
+    ctx: &Context,
+    resources: Vec<R>,
+    load: impl Fn(&[R], &Context) -> Result<Cache> + Sync,
+    state: impl for<'a> Fn(&'a R, &Cache) -> ResourceResult<ResourceState> + Sync,
+    opts: &ProcessOpts,
+) -> Result<TaskResult>
+where
+    R: Resource + Send,
+    Cache: Sync,
+{
+    if resources.is_empty() {
+        return Ok(TaskResult::NotApplicable("nothing configured".to_string()));
+    }
+    let unstarted = |completion| {
+        BatchReport::new(
+            TaskStats::new(),
+            completion,
+            0,
+            u32::try_from(resources.len()).unwrap_or(u32::MAX),
+        )
+    };
+    if ctx.is_cancelled() {
+        return Err(unstarted(BatchCompletion::Interrupted).into());
+    }
+    ctx.trace_fmt(|| {
+        format!(
+            "batch-checking {} resources with a single query",
+            resources.len()
+        )
+    });
+
+    let cache = load(&resources, ctx).map_err(|error| {
+        let completion = if is_interrupted(&error) {
+            BatchCompletion::Interrupted
+        } else {
+            BatchCompletion::Failed
+        };
+        error.context(unstarted(completion))
+    })?;
+    process_resources_with_cache(ctx, resources, &cache, state, opts)
 }
 
 /// Process resources for removal.

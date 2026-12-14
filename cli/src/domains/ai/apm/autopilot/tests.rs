@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::engine::Task;
 use crate::infra::exec::{ExecError, ExecResult, MockExecutor};
-use crate::test_helpers::{assert_task_changed, assert_task_ok, task_skipped};
+use crate::test_helpers::{assert_task_changed, assert_task_ok, task_unmet};
 
 use super::super::test_fixture::{
     ApmRun, INSTALL, install_task, make_context_with_home, make_home_context_with_executor,

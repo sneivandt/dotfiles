@@ -113,8 +113,9 @@ enum InstallVerdict {
     AlreadyInstalled,
     /// The requested scope has no installer; retry without `--scope`.
     RetryWithoutScope,
-    /// Expected on an unelevated run; report it rather than failing the task.
-    Skipped(&'static str),
+    /// Installer refused by privilege, user cancellation, or system policy;
+    /// fails the package item with a specific user-facing diagnostic.
+    Refused(&'static str),
     /// Anything else, reported with winget's own output.
     Failed,
 }
@@ -122,8 +123,8 @@ enum InstallVerdict {
 /// Classify a winget exit code into the action the caller should take.
 ///
 /// Recognising "already installed" as success keeps installs idempotent when
-/// inventory discovery under-reports a package, and recognising the privilege codes
-/// lets an unelevated run degrade to a skip instead of a hard failure.
+/// inventory discovery under-reports a package, and recognising refusal exit
+/// codes attaches actionable diagnostics while still failing the package item.
 const fn classify_install(code: Option<i32>) -> InstallVerdict {
     match code {
         Some(exit_code::NO_APPLICABLE_INSTALLER) => InstallVerdict::RetryWithoutScope,
@@ -133,14 +134,14 @@ const fn classify_install(code: Option<i32>) -> InstallVerdict {
             | exit_code::UPDATE_NOT_APPLICABLE,
         ) => InstallVerdict::AlreadyInstalled,
         Some(exit_code::INSTALL_REBOOT_REQUIRED_TO_FINISH) => InstallVerdict::PendingReboot,
-        Some(exit_code::COMMAND_REQUIRES_ADMIN) => InstallVerdict::Skipped(
+        Some(exit_code::COMMAND_REQUIRES_ADMIN) => InstallVerdict::Refused(
             "requires administrator; re-run `dotfiles update --only packages` from an elevated shell",
         ),
         Some(exit_code::INSTALL_CANCELLED_BY_USER) => {
-            InstallVerdict::Skipped("installer elevation was declined")
+            InstallVerdict::Refused("installer elevation was declined")
         }
         Some(exit_code::INSTALL_BLOCKED_BY_POLICY) => {
-            InstallVerdict::Skipped("blocked by system policy")
+            InstallVerdict::Refused("blocked by system policy")
         }
         _ => InstallVerdict::Failed,
     }
@@ -240,7 +241,7 @@ impl PackageProvider for WingetProvider {
         match classify_install(result.code) {
             InstallVerdict::PendingReboot => Ok((ResourceChange::Applied, true)),
             InstallVerdict::AlreadyInstalled => Ok((ResourceChange::AlreadyCorrect, false)),
-            InstallVerdict::Skipped(reason) => Ok((ResourceChange::unusable(reason), false)),
+            InstallVerdict::Refused(reason) => Err(anyhow::anyhow!(reason)),
             InstallVerdict::RetryWithoutScope | InstallVerdict::Failed => {
                 let status = match result.code {
                     Some(code) if code < 0 => format!("exit {code}, {code:#010X}"),
@@ -253,7 +254,7 @@ impl PackageProvider for WingetProvider {
                     ("", text) | (text, "") => format!("{reason}: {text}"),
                     (stdout, stderr) => format!("{reason}: {stdout}\n{stderr}"),
                 };
-                Ok((ResourceChange::unusable(reason), false))
+                Err(anyhow::anyhow!(reason))
             }
         }
     }

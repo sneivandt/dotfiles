@@ -55,8 +55,8 @@ pub mod logging {
 pub mod tasks {
     pub use crate::app::catalog::{all_remove_tasks, all_update_tasks};
     pub use crate::engine::{
-        Context, ContextOpts, ProcessMode, ProcessOpts, Task, TaskId, TaskMeta, TaskResult,
-        TaskStats, execute,
+        Context, ContextOpts, ProcessMode, ProcessOpts, RegisteredTask, Task, TaskId, TaskMeta,
+        TaskResult, TaskStats, execute,
     };
 
     pub mod files {

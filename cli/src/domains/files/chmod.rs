@@ -4,11 +4,21 @@ use anyhow::Result;
 
 use crate::domains::files::config::chmod::ChmodEntry;
 use crate::domains::files::resources::chmod::ChmodResource;
-use crate::engine::{Context, ProcessOpts, Task, TaskResult, run_resource_task, task_metadata};
+use crate::engine::{Context, ProcessOpts, Task, TaskMeta, TaskResult, run_resource_task};
+use crate::infra::ConfigHandle;
 
-crate::engine::config_task! {
-    /// Configure file permissions from chmod.toml.
-    pub struct ApplyFilePermissions(Vec<ChmodEntry>);
+/// Configure file permissions from chmod.toml.
+#[derive(Debug)]
+pub struct ApplyFilePermissions {
+    config: ConfigHandle<Vec<ChmodEntry>>,
+}
+
+impl ApplyFilePermissions {
+    /// Create the task with a handle to its configuration slice.
+    #[must_use]
+    pub const fn new(config: ConfigHandle<Vec<ChmodEntry>>) -> Self {
+        Self { config }
+    }
 }
 
 const NAME: &str = "File permissions";
@@ -23,10 +33,8 @@ impl ApplyFilePermissions {
 }
 
 impl Task for ApplyFilePermissions {
-    task_metadata! {
-        name: NAME,
-        selector: "permissions",
-        deps: [crate::domains::files::symlinks::InstallSymlinks],
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new(NAME).with_selector("permissions")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {

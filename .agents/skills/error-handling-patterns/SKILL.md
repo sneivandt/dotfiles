@@ -36,12 +36,14 @@ See [result types](../../../cli/src/engine/stats.rs),
 
 ## Unmet vs skipped semantics
 
-- Distinguish benign `TaskResult::skipped` / `ResourceChange::skipped` from
-  `TaskResult::unmet` (applicable work could not converge) and
-  `ResourceChange::unusable` (item failure).
-- Task-level `unmet` blocks dependents and escalates to failure under
-  `require_complete` (including CI); failed batch items (`unusable` / `failed`)
-  fail the run regardless.
+- Distinguish benign `TaskResult::skipped` / `ResourceChange::skipped`
+  (`ItemOutcome::Skipped`, work satisfied) from `TaskResult::unmet` /
+  `ResourceChange::unmet` (`ItemOutcome::Unmet`, `TaskStats::unmet`, applicable
+  work could not converge) and hard failures returning `Err(ResourceError::...)`
+  (`ItemOutcome::Failed`) or `TaskResult::Failed`.
+- Both task-level and item-level `unmet` block blocking dependents, degrade to
+  skip locally, and escalate to failure under `require_complete` (including
+  CI); hard failures (`Failed` / `Err(...)`) fail the run regardless.
 - Prefer `TaskStats::changed().finish()` over `TaskResult::Ok` when a mutation
   actually occurred; use `TaskResult::DryRun` only when planned changes cannot
   be quantified.

@@ -27,10 +27,13 @@ Before writing Rust types, spell out what the feature owns:
 | What can a preview know? | Read-only observations and prerequisites that only apply will create |
 | What survives removal? | Whether the feature can safely remove owned state or only apply changes |
 
-Pick a `Resource` when items can be inspected and converged independently, or
-an `Operation` when a multi-step workflow must plan and report as one unit.
-The task itself owns eligibility, dependencies, and privilege assessment around
-either model; avoid inventing a new engine abstraction for a single domain.
+Pick a `Resource` when items can be inspected and converged independently
+(`IntrinsicState` + `run_resource_task` for simple items, or `PlannedResource`
++ `run_planned_resource_task` when discovery computes a typed plan or diff
+reused by warnings, preview, and apply), or an `Operation` when a multi-step
+workflow must plan and report as one unit. The task itself owns eligibility and
+privilege assessment while `app/catalog.rs` owns static dependency wiring;
+avoid inventing a new engine abstraction for a single domain.
 
 In the File permissions example, each declared path is an independent resource.
 The task runs on Unix-capable platforms after Symlinks, the resource owns
@@ -62,22 +65,32 @@ Here is how that single entry flows through the codebase:
 | Decode and select | The [chmod decoder](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/files/config/chmod.rs) parses `permissions` into `ChmodEntry` values while the shared loader filters active categories |
 | Share the input | The [configuration inventory](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/mod.rs) exposes the selected entries as `store.chmod` |
 | Construct the task | The update catalog registers `ApplyFilePermissions` with `store.chmod`; the remove catalog omits it |
-| Schedule it | Task metadata sets selector `permissions` and a blocking dependency on `InstallSymlinks`; `should_run` checks for chmod-capable platforms |
+| Schedule it | `Task::meta` sets selector `permissions`, `app/catalog.rs` wires `.requires::<InstallSymlinks>()`, and `should_run` checks for chmod-capable platforms |
 | Inspect and apply | Each entry builds a `ChmodResource` via `from_entry` against `ctx.home()`; the adapter passes managed source roots and descendant exclusions into the shared lifecycle |
 
-Here are the core metadata and lifecycle calls from the task adapter (with
-surrounding setup omitted):
+Here are the core metadata, catalog registration, and lifecycle calls from the
+task adapter and catalog (with surrounding setup omitted):
 
 ```rust
-task_metadata! {
-    name: NAME,
-    selector: "permissions",
-    deps: [crate::domains::files::symlinks::InstallSymlinks],
+impl Task for ApplyFilePermissions {
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new(NAME).with_selector("permissions")
+    }
+    // ...
 }
 ```
 
 ```rust
-run_resource_task(ctx, resources, &ProcessOpts::fix_existing("configure"))
+RegisteredTask::new(ApplyFilePermissions::new(store.chmod.clone()))
+    .requires::<InstallSymlinks>()
+```
+
+```rust
+run_resource_task(
+    ctx,
+    resources,
+    &ProcessOpts::fix_existing("configure").sequential(),
+)
 ```
 
 The dependency ensures symlinks succeed first, and `fix_existing` repairs
@@ -137,10 +150,23 @@ Keep constructors and discovery strictly read-only. Never collapse a failed
 inspection query into "missing": return a typed resource error so the engine
 doesn't speculatively overwrite or reinstall state.
 
-Delegate previewing, applying, skipping, and no-op detection to
-`run_resource_task`, `run_batch_resource_task`, or `process_resources`. Pick
-`ProcessOpts` for its actual policy rather than just a verb (File permissions
-uses `fix_existing` specifically so missing files are never created).
+Delegate previewing, applying, skipping, and no-op detection to the shared
+orchestration helpers instead of writing custom apply loops:
+
+- Use `IntrinsicState` with `run_resource_task`, `run_batch_resource_task`, or
+  `process_resources` for simple resources whose `apply()` does not need a
+  discovery-built plan.
+- Use `PlannedResource` with `run_planned_resource_task`,
+  `process_planned_resources`, or `process_planned_resources_with_cache` when
+  discovery computes a typed plan or diff that pre-apply warnings, dry-run
+  previews, and `apply_plan` should reuse directly (still revalidating safety
+  immediately before mutation to prevent TOCTOU races).
+- Use `Operation` with `process_operation` when the task models one cohesive
+  multi-step workflow rather than independent items.
+
+Pick `ProcessOpts` for its actual policy rather than just a verb (File
+permissions uses `fix_existing` specifically so missing files are never
+created).
 
 Route subprocesses and environment lookups through the injected executor and
 environment, and declare `AccessClaim` entries whenever concurrent tasks or
@@ -155,9 +181,10 @@ needs a remove counterpart.
 ## Define task metadata and readiness
 
 Pick a stable public selector and a clear console label. Static tasks use their
-type identity, while dynamic tasks also supply a stable instance key. Use
-`task_metadata!` (and `config_task!` for single-handle tasks) to avoid
-repeating boilerplate.
+type identity, while dynamic tasks also supply a stable instance key. Implement
+`Task` on a plain struct with an explicit `fn meta(&self) -> TaskMeta<'_>`
+(using `TaskMeta::new(NAME).with_selector(...)`, plus `.with_visibility(...)`
+or `.with_result_display(...)` when needed).
 
 Keep applicability and runtime requirements cleanly separated: applicability
 decides whether the task belongs in this run, whereas a requirement checks
@@ -178,21 +205,23 @@ and validation tasks in the
 Only add a task to the `remove` catalog if it promises a supported removal
 action.
 
-Declare same-domain dependencies on the task itself and cross-domain
-dependencies in `app/catalog.rs` (never import a sibling domain directly).
-Catalog order does not control execution order:
+Wire all static dependencies (both intra-domain and cross-domain) centrally on
+`RegisteredTask::new(...)` in `app/catalog.rs` so domain structs stay free of
+dependency plumbing and sibling-domain imports. Catalog order does not control
+execution order:
 
-| Relationship | Use it when |
-|---|---|
-| Requires success | The task cannot safely run if its predecessor fails or stays unmet |
-| Runs after | The task should wait, then inspect its own state even if the predecessor failed |
-| Conditional ordering wait | Readiness evidence can safely waive an ordering-only wait early |
+| Relationship | Registration method | Use it when |
+|---|---|---|
+| Requires success | `.requires::<T>()` / `.requires_ids(...)` | The task cannot safely run if its predecessor fails or stays unmet |
+| Runs after | `.after::<T>()` / `.after_ids(...)` | The task should wait, then inspect its own state even if the predecessor failed |
+| Conditional ordering wait | `.waive_ordering_when(deps, req)` | Readiness evidence can safely waive selected ordering-only waits early |
 
-For example, File permissions declares a same-domain blocking dependency on
-Symlinks, while Systemd's waits on packages and files are app-owned
-ordering waits. Keep those distinctions consistent across tests and task
-reference tables, and remember that `remove` defines its own graph rather than
-inheriting `update` edges.
+For example, `app/catalog.rs` wires File permissions with
+`.requires::<InstallSymlinks>()`, while Systemd's waits on packages and files
+use `.after_ids(...)` paired with `.waive_ordering_when(...)` for package
+stability. Keep those distinctions consistent across tests and task reference
+tables, and remember that `remove` defines its own graph rather than inheriting
+`update` edges.
 
 Test task selection with and without `--with-deps`, skipped predecessors,
 inapplicable tasks, and command membership using the existing

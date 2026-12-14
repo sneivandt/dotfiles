@@ -6,7 +6,8 @@ use anyhow::Result;
 
 use super::*;
 use crate::engine::{
-    AccessClaim, AssessmentInputs, TaskMeta, TaskResult, TaskStats, TaskWithExtraDeps,
+    AccessClaim, AssessmentInputs, Requirement, RequirementState, Task, TaskMeta, TaskResult,
+    TaskStats,
 };
 use crate::infra::exec::{ExecError, ExecResult};
 use crate::infra::logging::TaskEntry;
@@ -25,7 +26,18 @@ enum Mode {
 impl Mode {
     fn run(
         self,
-        tasks: &[&dyn Task],
+        tasks: &[&RegisteredTask],
+        ctx: &Context,
+        log: &Arc<Logger>,
+        prior: Option<&ExecutionSummary>,
+    ) -> ExecutionSummary {
+        self.run_seeded(tasks, HashMap::new(), ctx, log, prior)
+    }
+
+    fn run_seeded(
+        self,
+        tasks: &[&RegisteredTask],
+        seeded: HashMap<TaskId, TaskSeed>,
         ctx: &Context,
         log: &Arc<Logger>,
         prior: Option<&ExecutionSummary>,
@@ -39,8 +51,10 @@ impl Mode {
             .iter()
             .map(|task| (task.task_id(), task.assess(ctx, &mut inputs)))
             .collect();
-        let graph = ResolvedTaskGraph::resolve_assessed(tasks, &assessments).unwrap();
-        let summary = run_tasks(tasks, &graph, &assessments, ctx, log, prior);
+        let declared = ResolvedTaskGraph::resolve(tasks).unwrap();
+        let graph = declared.apply_waivers(tasks, &assessments).unwrap();
+        let phase = ScheduledPhase::new(tasks, graph.clone(), assessments, seeded, prior).unwrap();
+        let summary = run_phase(&phase, ctx, log);
         let entries = log.task_entries();
         for (idx, task) in tasks.iter().enumerate() {
             let positions: Vec<_> = entries
@@ -145,22 +159,38 @@ enum Behavior {
     Interrupted,
 }
 
-struct TestTask {
+struct TestTaskInner {
     key: &'static str,
     name: &'static str,
-    deps: Vec<TaskId>,
-    ordering: Vec<TaskId>,
     behavior: Behavior,
     metadata: Option<TaskMeta<'static>>,
     applicable: bool,
-    satisfied_ordering: Vec<TaskId>,
+    ready_to_waive: bool,
     claims: Vec<AccessClaim>,
-    runs: AtomicUsize,
+    runs: Arc<AtomicUsize>,
+}
+
+struct TestTask {
+    key: &'static str,
+    runs: Arc<AtomicUsize>,
+    registered: RegisteredTask,
+}
+
+impl std::ops::Deref for TestTask {
+    type Target = RegisteredTask;
+
+    fn deref(&self) -> &Self::Target {
+        &self.registered
+    }
 }
 
 impl TestTask {
     fn new(name: &'static str) -> Self {
-        Self {
+        Self::builder(name).build()
+    }
+
+    fn builder(name: &'static str) -> TestTaskBuilder {
+        TestTaskBuilder {
             key: name,
             name,
             deps: Vec::new(),
@@ -170,23 +200,7 @@ impl TestTask {
             applicable: true,
             satisfied_ordering: Vec::new(),
             claims: Vec::new(),
-            runs: AtomicUsize::new(0),
         }
-    }
-
-    fn returning(mut self, behavior: Behavior) -> Self {
-        self.behavior = behavior;
-        self
-    }
-
-    fn after(mut self, tasks: &[&Self]) -> Self {
-        self.deps = tasks.iter().map(|task| task.task_id()).collect();
-        self
-    }
-
-    fn ordered_after(mut self, tasks: &[&Self]) -> Self {
-        self.ordering = tasks.iter().map(|task| task.task_id()).collect();
-        self
     }
 
     fn assert_ran(&self, expected: bool) {
@@ -222,21 +236,98 @@ impl TestTask {
     }
 }
 
-impl Task for TestTask {
+struct TestTaskBuilder {
+    key: &'static str,
+    name: &'static str,
+    deps: Vec<TaskId>,
+    ordering: Vec<TaskId>,
+    behavior: Behavior,
+    metadata: Option<TaskMeta<'static>>,
+    applicable: bool,
+    satisfied_ordering: Vec<TaskId>,
+    claims: Vec<AccessClaim>,
+}
+
+impl TestTaskBuilder {
+    fn returning(mut self, behavior: Behavior) -> Self {
+        self.behavior = behavior;
+        self
+    }
+
+    fn name(mut self, name: &'static str) -> Self {
+        self.name = name;
+        self
+    }
+
+    fn metadata(mut self, metadata: TaskMeta<'static>) -> Self {
+        self.metadata = Some(metadata);
+        self
+    }
+
+    fn applicable(mut self, applicable: bool) -> Self {
+        self.applicable = applicable;
+        self
+    }
+
+    fn claims(mut self, claims: Vec<AccessClaim>) -> Self {
+        self.claims = claims;
+        self
+    }
+
+    fn after(mut self, tasks: &[&TestTask]) -> Self {
+        self.deps = tasks.iter().map(|task| task.task_id()).collect();
+        self
+    }
+
+    fn ordered_after(mut self, tasks: &[&TestTask]) -> Self {
+        self.ordering = tasks.iter().map(|task| task.task_id()).collect();
+        self
+    }
+
+    fn satisfied_ordering(mut self, ids: Vec<TaskId>) -> Self {
+        self.satisfied_ordering = ids;
+        self
+    }
+
+    fn build(self) -> TestTask {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let ready_to_waive = !self.satisfied_ordering.is_empty();
+        let inner = TestTaskInner {
+            key: self.key,
+            name: self.name,
+            behavior: self.behavior,
+            metadata: self.metadata,
+            applicable: self.applicable,
+            ready_to_waive,
+            claims: self.claims,
+            runs: Arc::clone(&runs),
+        };
+        let mut registered = RegisteredTask::new(inner)
+            .requires_ids(self.deps)
+            .after_ids(self.ordering);
+        if !self.satisfied_ordering.is_empty() {
+            registered = registered.waive_ordering_when(
+                &self.satisfied_ordering,
+                Requirement::new("provider-stable", |_, _| {
+                    Ok(RequirementState::Satisfied(()))
+                }),
+            );
+        }
+        TestTask {
+            key: self.key,
+            runs,
+            registered,
+        }
+    }
+}
+
+impl Task for TestTaskInner {
     fn meta(&self) -> TaskMeta<'_> {
         self.metadata.unwrap_or_else(|| TaskMeta::new(self.name))
     }
 
     fn task_id(&self) -> TaskId {
         TaskId::dynamic::<Self>(self.key)
-    }
-
-    fn dependencies(&self) -> &[TaskId] {
-        &self.deps
-    }
-
-    fn ordering_dependencies(&self) -> &[TaskId] {
-        &self.ordering
     }
 
     fn access_claims(&self, _ctx: &Context) -> Vec<AccessClaim> {
@@ -247,11 +338,14 @@ impl Task for TestTask {
         self.applicable
     }
 
-    fn assess(&self, _ctx: &Context, _inputs: &mut AssessmentInputs<'_>) -> TaskAssessment {
-        if !self.applicable {
-            return TaskAssessment::not_applicable(None::<String>);
+    fn ordering_requirements(&self) -> Vec<Requirement<'_>> {
+        if self.ready_to_waive {
+            vec![Requirement::new("consumer-ready", |_, _| {
+                Ok(RequirementState::Satisfied(()))
+            })]
+        } else {
+            vec![]
         }
-        TaskAssessment::applicable().with_satisfied_ordering(&self.satisfied_ordering)
     }
 
     #[expect(clippy::panic, reason = "exercise scheduler panic payload handling")]

@@ -28,7 +28,6 @@ fn custom_config_home_rejects_install_and_preview_before_writing() {
 #[cfg(unix)]
 #[test]
 fn file_capability_is_checked_at_execution_without_delegating_home_links() {
-    use crate::engine::SkipKind;
     use crate::test_helpers::make_windows_context;
 
     for (name, capability, dry_run, file_created) in [
@@ -60,9 +59,7 @@ fn file_capability_is_checked_at_execution_without_delegating_home_links() {
             .with_dry_run(dry_run);
         assert!(!task.needs_elevation(&ctx), "{name}");
         assert!(
-            !task
-                .assess(&ctx, &mut crate::engine::AssessmentInputs::new(&|_| false))
-                .requires_elevation(),
+            !crate::engine::task::assess_task(&task, &ctx).requires_elevation(),
             "{name}: phase assessment must not cache missing file capability"
         );
         let result =
@@ -74,28 +71,40 @@ fn file_capability_is_checked_at_execution_without_delegating_home_links() {
             0,
             "{name}: a different administrator's home must remain untouched"
         );
+        let TaskResult::Batch(stats) = result else {
+            panic!("{name}: expected batch result, got {result:?}");
+        };
         if !capability && !dry_run {
+            assert_eq!(
+                stats.changed_count(),
+                1,
+                "{name}: directory junction must be preserved alongside unmet file link"
+            );
+            assert_eq!(
+                stats.unmet_count(),
+                1,
+                "{name}: pending file work must be recorded as unmet"
+            );
+            assert_eq!(stats.failed_count(), 0, "{name}");
             assert!(
-                matches!(
-                    result,
-                    TaskResult::Skipped {
-                        kind: SkipKind::UnmetWork,
-                        ..
-                    }
-                ),
-                "{name}: pending file work must block dependents"
+                stats
+                    .message()
+                    .is_some_and(|message| message.contains("Developer Mode")),
+                "{name}: {:?}",
+                stats.message()
             );
         } else {
-            assert!(matches!(result, TaskResult::Batch(_)), "{name}");
+            assert_eq!(stats.unmet_count(), 0, "{name}");
         }
         if file_created {
             let repeated =
                 install_resources(&ctx, build_resources(&ctx, task.config.get()), false).unwrap();
-            let TaskResult::Batch(stats) = repeated else {
+            let TaskResult::Batch(repeated_stats) = repeated else {
                 panic!("converged links must remain runnable")
             };
-            assert_eq!(stats.already_ok_count(), 2);
-            assert_eq!(stats.changed_count(), 0);
+            assert_eq!(repeated_stats.already_ok_count(), 2);
+            assert_eq!(repeated_stats.changed_count(), 0);
+            assert_eq!(repeated_stats.unmet_count(), 0);
         }
     }
 }
@@ -118,7 +127,88 @@ fn unavailable_file_links_do_not_hide_other_resource_failures() {
         panic!("an invalid source must remain a failed batch, not an elevation skip");
     };
     assert_eq!(stats.failed_count(), 1);
+    assert_eq!(stats.unmet_count(), 1);
     assert!(!home.join(".file").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn aborted_runnable_batch_preserves_unavailable_file_link_warning_and_unmet_count() {
+    use crate::engine::{BatchCompletion, BatchReport};
+    use crate::infra::logging::MsgKind;
+    use crate::test_helpers::{CapturingOutput, make_windows_context};
+
+    // Case 1: cancellation aborts runnable links before dispatch.
+    {
+        let fixture = tempfile::tempdir_in(".").unwrap();
+        let root = crate::infra::fs::canonicalize(fixture.path()).unwrap();
+        let home = root.join("home");
+        std::fs::create_dir_all(root.join("symlinks/directory")).unwrap();
+        std::fs::create_dir(&home).unwrap();
+        std::fs::write(root.join("symlinks/file"), "managed file").unwrap();
+
+        let log = Arc::new(CapturingOutput::default());
+        let ctx = make_windows_context(root, None)
+            .with_home(home)
+            .with_log(Arc::<CapturingOutput>::clone(&log));
+        ctx.cancellation_token().cancel();
+        let config = [symlink("file", None), symlink("directory", None)];
+
+        let error = install_resources(&ctx, build_resources(&ctx, &config), false)
+            .expect_err("cancelled runnable batch must return an error");
+        let report = error
+            .downcast_ref::<BatchReport>()
+            .expect("aborted batch must attach a BatchReport");
+        assert_eq!(report.completion(), BatchCompletion::Interrupted);
+        assert_eq!(report.stats().unmet_count(), 1);
+        assert_eq!(report.not_attempted_count(), 1);
+        let warnings = log.messages_of(MsgKind::Warn);
+        assert!(
+            warnings.iter().any(|w| w.contains("Developer Mode")),
+            "{warnings:?}"
+        );
+    }
+
+    // Case 2: an apply-time error aborts the strict runnable batch.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let fixture = tempfile::tempdir_in(".").unwrap();
+        let root = crate::infra::fs::canonicalize(fixture.path()).unwrap();
+        let home = root.join("home");
+        let readonly = home.join("readonly");
+        std::fs::create_dir_all(root.join("symlinks/directory")).unwrap();
+        std::fs::create_dir_all(&readonly).unwrap();
+        std::fs::write(root.join("symlinks/file"), "managed file").unwrap();
+        // Read + execute allows discovery to observe Missing while apply fails
+        // with PermissionDenied when creating the link inside `readonly`.
+        std::fs::set_permissions(&readonly, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+        let log = Arc::new(CapturingOutput::default());
+        let ctx = make_windows_context(root, None)
+            .with_home(home)
+            .with_log(Arc::<CapturingOutput>::clone(&log));
+        let config = [
+            symlink("file", None),
+            symlink("directory", Some("readonly/dir")),
+        ];
+
+        let result = install_resources(&ctx, build_resources(&ctx, &config), false);
+        std::fs::set_permissions(&readonly, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let error = result.expect_err("apply-time failure must abort strict batch");
+        let report = error
+            .downcast_ref::<BatchReport>()
+            .expect("aborted batch must attach a BatchReport");
+        assert_eq!(report.completion(), BatchCompletion::Failed);
+        assert_eq!(report.stats().failed_count(), 1);
+        assert_eq!(report.stats().unmet_count(), 1);
+        let warnings = log.messages_of(MsgKind::Warn);
+        assert!(
+            warnings.iter().any(|w| w.contains("Developer Mode")),
+            "{warnings:?}"
+        );
+    }
 }
 
 #[test]

@@ -178,7 +178,7 @@ pub(super) fn build_reexec_command(
 }
 
 pub(super) const fn should_check_self_update(runtime: &RuntimePolicy<'_>) -> bool {
-    !runtime.execution.elevated_child && !runtime.self_update_child && !runtime.reexec_guarded
+    !runtime.elevation.elevated_child && !runtime.self_update_child && !runtime.reexec_guarded
 }
 
 /// Run the shared self-update preflight and re-exec if the binary changed.

@@ -653,7 +653,7 @@ fn install_report_counts_already_correct_packages_separately_from_applied() {
 fn cancellation_retains_completed_packages_and_prior_failures() {
     #[derive(Debug)]
     struct CancellingProvider {
-        first: ResourceChange,
+        first: Option<ResourceChange>,
         calls: std::sync::atomic::AtomicUsize,
     }
 
@@ -668,7 +668,10 @@ fn cancellation_retains_completed_packages_and_prior_failures() {
 
         fn install(&self, _name: &str, _executor: &dyn Executor) -> Result<ResourceChange> {
             match self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
-                0 => Ok(self.first.clone()),
+                0 => self
+                    .first
+                    .clone()
+                    .ok_or_else(|| anyhow::anyhow!("first failed")),
                 1 => Err(ExecError::Cancelled {
                     command: "package install".into(),
                     result: ExecResult::failure("", "", None),
@@ -679,10 +682,15 @@ fn cancellation_retains_completed_packages_and_prior_failures() {
         }
     }
 
-    for (first, expected) in [
-        (ResourceChange::Applied, (1, 0, 0)),
-        (ResourceChange::AlreadyCorrect, (0, 1, 0)),
-        (ResourceChange::unusable("first failed"), (0, 0, 1)),
+    for (first, expected, expected_failure) in [
+        (Some(ResourceChange::Applied), (1, 0, 0, 0), None),
+        (Some(ResourceChange::AlreadyCorrect), (0, 1, 0, 0), None),
+        (
+            Some(ResourceChange::unmet("first unmet")),
+            (0, 0, 0, 1),
+            Some("first unmet"),
+        ),
+        (None, (0, 0, 0, 1), Some("first failed")),
     ] {
         let provider = CancellingProvider {
             first,
@@ -701,6 +709,7 @@ fn cancellation_retains_completed_packages_and_prior_failures() {
             (
                 stats.changed_count(),
                 stats.already_ok_count(),
+                stats.unmet_count(),
                 stats.failed_count()
             ),
             expected
@@ -709,12 +718,10 @@ fn cancellation_retains_completed_packages_and_prior_failures() {
         assert_eq!(report.not_attempted_count(), 1);
         assert_eq!(
             report.completion(),
-            if expected.2 == 0 {
-                crate::engine::BatchCompletion::Interrupted
-            } else {
-                assert!(format!("{error:#}").contains("first failed"));
+            expected_failure.map_or(crate::engine::BatchCompletion::Interrupted, |detail| {
+                assert!(format!("{error:#}").contains(detail));
                 crate::engine::BatchCompletion::Failed
-            }
+            })
         );
         assert!(error.downcast_ref::<ExecError>().unwrap().is_cancelled());
     }

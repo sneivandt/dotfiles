@@ -9,7 +9,7 @@ use std::path::{Component, Path, PathBuf};
 use anyhow::{Context as _, Result};
 
 use crate::app::config::Config;
-use crate::engine::{Context, Task, TaskResult, task_metadata};
+use crate::engine::{Context, Task, TaskMeta, TaskResult};
 use crate::infra::ConfigHandle;
 use crate::infra::exec::{CommandSpec, ExecResult};
 use crate::infra::logging::{Log, OutputExt as _};
@@ -68,9 +68,8 @@ impl ValidateConfigDiagnostics {
 }
 
 impl Task for ValidateConfigDiagnostics {
-    task_metadata! {
-        name: "Config diagnostics",
-        selector: "diagnostics",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Config diagnostics").with_selector("diagnostics")
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
@@ -120,9 +119,8 @@ impl ValidateSymlinkSources {
 }
 
 impl Task for ValidateSymlinkSources {
-    task_metadata! {
-        name: "Symlink sources",
-        selector: "symlink-sources",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Symlink sources").with_selector("symlink-sources")
     }
 
     fn should_run(&self, _ctx: &Context) -> bool {
@@ -229,9 +227,8 @@ impl Task for ValidateSymlinkSources {
 pub(crate) struct ValidateConfigFiles;
 
 impl Task for ValidateConfigFiles {
-    task_metadata! {
-        name: "Config files",
-        selector: "config-files",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Config files").with_selector("config-files")
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
@@ -280,9 +277,8 @@ impl Task for ValidateConfigFiles {
 pub(crate) struct ValidateApmPlugins;
 
 impl Task for ValidateApmPlugins {
-    task_metadata! {
-        name: "APM plugins",
-        selector: "apm-plugins",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("APM plugins").with_selector("apm-plugins")
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {

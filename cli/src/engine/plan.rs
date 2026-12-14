@@ -5,19 +5,22 @@
 //! rendered for dry-run output, and then handed to the apply layer for mutation.
 
 use super::mode::ProcessOpts;
-use crate::engine::{ResourceState, SkipKind};
+use crate::engine::{PlannedState, ResourceState};
 
 /// Planned operation for installing or updating one resource.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ApplyOperation {
+pub(crate) enum ApplyOperation<P = ()> {
     /// Resource is already in the desired state.
     Noop,
-    /// Resource should not be changed.
+    /// Resource should not be changed (benign mode skip).
     Skip {
         /// Human-readable reason for skipping the resource.
         reason: String,
-        /// Whether the skip is benign or represents unmet work.
-        kind: SkipKind,
+    },
+    /// Resource cannot be applied because its state is invalid or unknown.
+    Fail {
+        /// Human-readable reason why the resource cannot be applied.
+        reason: String,
     },
     /// Resource should be applied.
     Apply {
@@ -27,10 +30,12 @@ pub(crate) enum ApplyOperation {
         current: Option<String>,
         /// Whether apply errors should abort the enclosing task.
         bail_on_error: bool,
+        /// Typed immutable convergence plan produced during discovery.
+        plan: P,
     },
 }
 
-impl ApplyOperation {
+impl ApplyOperation<()> {
     /// Choose an apply operation from current state and processing options.
     ///
     /// This is the resource lifecycle state machine: it maps every combination
@@ -38,32 +43,38 @@ impl ApplyOperation {
     /// [`ApplyOperation`].
     #[must_use]
     pub(crate) fn from_state(state: &ResourceState, opts: &ProcessOpts) -> Self {
-        let apply = |current| Self::Apply {
+        Self::from_planned(PlannedState::from(state.clone()), opts)
+    }
+}
+
+impl<P> ApplyOperation<P> {
+    /// Choose an apply operation from discovered planned state and processing options.
+    ///
+    /// Consumes `state` by value so the discovered plan `P` moves directly into
+    /// [`ApplyOperation::Apply`] without cloning.
+    #[must_use]
+    pub(crate) fn from_planned(state: PlannedState<P>, opts: &ProcessOpts) -> Self {
+        let apply = |current, plan| Self::Apply {
             verb: opts.verb,
             current,
             bail_on_error: opts.mode.bail_on_error(),
+            plan,
         };
         match state {
-            ResourceState::Correct => Self::Noop,
-            ResourceState::Invalid { reason } => Self::Skip {
-                reason: reason.clone(),
-                kind: SkipKind::UnmetWork,
-            },
-            ResourceState::Unknown { reason } => Self::Skip {
+            PlannedState::Correct => Self::Noop,
+            PlannedState::Invalid { reason } => Self::Fail { reason },
+            PlannedState::Unknown { reason } => Self::Fail {
                 reason: format!("state unknown: {reason}"),
-                kind: SkipKind::UnmetWork,
             },
-            ResourceState::Missing if opts.mode.fix_missing() => apply(None),
-            ResourceState::Missing => Self::Skip {
+            PlannedState::Missing(plan) if opts.mode.fix_missing() => apply(None, plan),
+            PlannedState::Missing(_) => Self::Skip {
                 reason: "mode skips missing resources".into(),
-                kind: SkipKind::Benign,
             },
-            ResourceState::Incorrect { current } if opts.mode.fix_incorrect() => {
-                apply(Some(current.clone()))
+            PlannedState::Incorrect { current, plan } if opts.mode.fix_incorrect() => {
+                apply(Some(current), plan)
             }
-            ResourceState::Incorrect { .. } => Self::Skip {
+            PlannedState::Incorrect { .. } => Self::Skip {
                 reason: "mode skips incorrect resources".into(),
-                kind: SkipKind::Benign,
             },
         }
     }
@@ -82,7 +93,7 @@ impl ApplyOperation {
                 current: None,
                 ..
             } => Some(format!("{verb} {description}")),
-            Self::Noop | Self::Skip { .. } => None,
+            Self::Noop | Self::Skip { .. } | Self::Fail { .. } => None,
         }
     }
 }
@@ -92,9 +103,9 @@ impl ApplyOperation {
 pub(crate) enum RemoveOperation {
     /// Resource is absent, not managed by us, or otherwise does not need removal.
     Noop,
-    /// Resource should not be removed.
-    Skip {
-        /// Human-readable reason for skipping removal.
+    /// Resource ownership cannot be verified, so removal fails safely.
+    Fail {
+        /// Human-readable reason why removal cannot proceed.
         reason: String,
     },
     /// Resource should be removed.
@@ -110,7 +121,7 @@ impl RemoveOperation {
     pub(crate) fn from_state(state: &ResourceState, verb: &'static str) -> Self {
         match state {
             ResourceState::Correct => Self::Remove { verb },
-            ResourceState::Unknown { reason } => Self::Skip {
+            ResourceState::Unknown { reason } => Self::Fail {
                 reason: format!("state unknown ({reason})"),
             },
             ResourceState::Missing
@@ -124,7 +135,7 @@ impl RemoveOperation {
     pub(crate) fn dry_run_message(&self, description: &str) -> Option<String> {
         match self {
             Self::Remove { verb } => Some(format!("{verb} {description}")),
-            Self::Noop | Self::Skip { .. } => None,
+            Self::Noop | Self::Fail { .. } => None,
         }
     }
 }
@@ -160,9 +171,8 @@ mod tests {
                 plan_for(&ResourceState::Invalid {
                     reason: "invalid target".to_string(),
                 }),
-                ApplyOperation::Skip {
+                ApplyOperation::Fail {
                     reason: "invalid target".to_string(),
-                    kind: SkipKind::UnmetWork,
                 },
                 "mode {mode:?}, state Invalid",
             );
@@ -170,9 +180,8 @@ mod tests {
                 plan_for(&ResourceState::Unknown {
                     reason: "tool missing".to_string(),
                 }),
-                ApplyOperation::Skip {
+                ApplyOperation::Fail {
                     reason: "state unknown: tool missing".to_string(),
-                    kind: SkipKind::UnmetWork,
                 },
                 "mode {mode:?}, state Unknown",
             );
@@ -183,11 +192,11 @@ mod tests {
                         verb: "install",
                         current: None,
                         bail_on_error: mode.bail_on_error(),
+                        plan: (),
                     }
                 } else {
                     ApplyOperation::Skip {
                         reason: "mode skips missing resources".to_string(),
-                        kind: SkipKind::Benign,
                     }
                 },
                 "mode {mode:?}, state Missing",
@@ -201,16 +210,64 @@ mod tests {
                         verb: "install",
                         current: Some("old".to_string()),
                         bail_on_error: mode.bail_on_error(),
+                        plan: (),
                     }
                 } else {
                     ApplyOperation::Skip {
                         reason: "mode skips incorrect resources".to_string(),
-                        kind: SkipKind::Benign,
                     }
                 },
                 "mode {mode:?}, state Incorrect",
             );
         }
+    }
+
+    #[test]
+    fn from_planned_moves_non_clone_plan_without_cloning() {
+        #[derive(Debug, PartialEq, Eq)]
+        struct UniquePlan(&'static str);
+
+        let missing = ApplyOperation::from_planned(
+            PlannedState::Missing(UniquePlan("create-payload")),
+            &ProcessOpts::strict("install"),
+        );
+        assert_eq!(
+            missing,
+            ApplyOperation::Apply {
+                verb: "install",
+                current: None,
+                bail_on_error: true,
+                plan: UniquePlan("create-payload"),
+            }
+        );
+
+        let incorrect = ApplyOperation::from_planned(
+            PlannedState::Incorrect {
+                current: "stale".into(),
+                plan: UniquePlan("update-payload"),
+            },
+            &ProcessOpts::lenient("configure"),
+        );
+        assert_eq!(
+            incorrect,
+            ApplyOperation::Apply {
+                verb: "configure",
+                current: Some("stale".into()),
+                bail_on_error: false,
+                plan: UniquePlan("update-payload"),
+            }
+        );
+
+        let skipped = ApplyOperation::from_planned(
+            PlannedState::Missing(UniquePlan("unused")),
+            &ProcessOpts::fix_existing("configure"),
+        );
+        assert_eq!(
+            skipped,
+            ApplyOperation::Skip {
+                reason: "mode skips missing resources".into(),
+            }
+        );
     }
 
     #[test]
@@ -233,6 +290,7 @@ mod tests {
                 verb: "install",
                 current: None,
                 bail_on_error: true,
+                plan: (),
             }
         );
         assert_eq!(
@@ -256,6 +314,7 @@ mod tests {
                 verb: "replace",
                 current: Some("old".to_string()),
                 bail_on_error: false,
+                plan: (),
             }
         );
         assert_eq!(
@@ -283,7 +342,7 @@ mod tests {
     }
 
     #[test]
-    fn remove_plan_skips_unknown_resources() {
+    fn remove_plan_fails_unknown_resources() {
         let plan = RemoveOperation::from_state(
             &ResourceState::Unknown {
                 reason: "tool missing".to_string(),
@@ -293,7 +352,7 @@ mod tests {
 
         assert_eq!(
             plan,
-            RemoveOperation::Skip {
+            RemoveOperation::Fail {
                 reason: "state unknown (tool missing)".to_string()
             }
         );

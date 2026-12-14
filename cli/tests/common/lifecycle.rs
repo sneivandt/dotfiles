@@ -181,6 +181,7 @@ impl Run {
             | TaskResult::CheckPassed
             | TaskResult::NotApplicable(_)
             | TaskResult::Skipped { .. }
+            | TaskResult::Unmet { .. }
             | TaskResult::Failed(_)) => {
                 panic!("expected an empty successful task, got {result:?}");
             }

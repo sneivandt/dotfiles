@@ -1,6 +1,7 @@
 #[cfg(unix)]
 use super::{
-    Arc, CurrentFile, MergeStrategy, PathBuf, ResourceState, SystemFile, SystemFileResource,
+    Arc, CurrentContent, CurrentFile, MergeOutcome, MergeStrategy, PathBuf, SystemFile,
+    SystemFileResource,
 };
 use anyhow::bail;
 #[cfg(unix)]
@@ -223,25 +224,22 @@ fn prepare_contents(
         Arc::new(crate::infra::exec::ProcessExecutor::system()),
     );
     let current = SystemFileResource::current_content(target)?;
-    match resource.state_for(&current, fragment) {
-        ResourceState::Correct => return Ok("already-correct"),
-        ResourceState::Invalid { reason } => bail!("{reason}"),
-        ResourceState::Missing | ResourceState::Incorrect { .. } => {}
-        ResourceState::Unknown { .. } => bail!("unknown system file state"),
-    }
-    let text = match &current {
-        CurrentFile::Missing => "",
-        CurrentFile::Present(text) => text,
+    let current_ref = match &current {
+        CurrentFile::Missing => CurrentContent::Missing,
+        CurrentFile::NonRegular => CurrentContent::NonRegular,
+        CurrentFile::Present(text) => CurrentContent::Present(text),
+    };
+    let desired = match resource.evaluate_content(current_ref, fragment) {
+        MergeOutcome::Correct => return Ok("already-correct"),
+        MergeOutcome::Invalid { reason } => bail!("{reason}"),
+        MergeOutcome::NeedsWrite { desired } => desired,
+    };
+    let original = match &current {
+        CurrentFile::Missing => None,
+        CurrentFile::Present(text) => Some(text.as_str()),
         CurrentFile::NonRegular => bail!("not a regular file"),
     };
-    let desired = resource.desired_content(text, fragment)?;
-    for (name, content) in [
-        ("input", Some(desired.as_str())),
-        (
-            "original",
-            matches!(current, CurrentFile::Present(_)).then_some(text),
-        ),
-    ] {
+    for (name, content) in [("input", Some(desired.as_str())), ("original", original)] {
         if let Some(content) = content {
             let mut file = fs::OpenOptions::new()
                 .write(true)

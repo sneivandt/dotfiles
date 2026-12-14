@@ -55,6 +55,7 @@ fn task_records_persist_all_outcomes_and_actions_through_the_log_trait() {
         applied: 4,
         planned: 2,
         skipped: 1,
+        unmet: 7,
         failed: 3,
         interrupted: 6,
         not_attempted: 5,

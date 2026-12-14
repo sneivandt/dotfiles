@@ -18,7 +18,8 @@ use serde_json::{Map, Value};
 
 use crate::domains::ai::config::agent_settings::{format_key_path, value_is_finite};
 use crate::engine::{
-    AccessClaim, IntrinsicState, Resource, ResourceChange, ResourceResult, ResourceState,
+    AccessClaim, IntrinsicState, PlannedResource, PlannedState, Resource, ResourceChange,
+    ResourceResult, ResourceState, apply_discovered,
 };
 
 /// Serialization format of an agent settings document.
@@ -203,20 +204,36 @@ fn read_baseline(path: &Path) -> Result<Option<Vec<u8>>> {
     }
 }
 
+/// Immutable convergence plan produced by discovering an [`AgentSettingsDocument`].
+///
+/// Captures the exact baseline document text observed during discovery along
+/// with the merged target document so dry-run preview and apply reuse the
+/// planned content without re-reading or re-merging, while apply re-verifies
+/// the baseline immediately before atomic publication.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct AgentSettingsPlan {
+    before: Option<String>,
+    serialized: String,
+}
+
 fn apply_document(settings: &[AgentSettingResource], path: &Path) -> Result<ResourceChange> {
-    let before = read_baseline(path)?;
-    let Some(serialized) = planned_document(settings, path, before.as_deref())? else {
+    let Some(plan) = plan_document(settings, path)? else {
         return Ok(ResourceChange::AlreadyCorrect);
     };
-    publish_document(settings, path, before.as_deref(), serialized)?;
+    publish_document(
+        settings,
+        path,
+        plan.before.as_deref().map(str::as_bytes),
+        plan.serialized,
+    )?;
     Ok(ResourceChange::Applied)
 }
 
-fn planned_document(
+fn plan_document(
     settings: &[AgentSettingResource],
     path: &Path,
-    before: Option<&[u8]>,
-) -> Result<Option<String>> {
+) -> Result<Option<AgentSettingsPlan>> {
+    let before = read_baseline(path)?;
     let first = settings.first().context("settings document has no keys")?;
     for setting in settings {
         anyhow::ensure!(
@@ -229,8 +246,27 @@ fn planned_document(
             "settings value contains NaN or infinity"
         );
     }
-    let contents = std::str::from_utf8(before.unwrap_or_default())?;
-    let mut serialized = match first.format {
+    let before = before
+        .map(|bytes| {
+            String::from_utf8(bytes)
+                .with_context(|| format!("decoding {} as UTF-8", path.display()))
+        })
+        .transpose()?;
+    let Some(serialized) = planned_document(first.format, settings, path, before.as_deref())?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(AgentSettingsPlan { before, serialized }))
+}
+
+fn planned_document(
+    format: SettingsFormat,
+    settings: &[AgentSettingResource],
+    path: &Path,
+    before: Option<&str>,
+) -> Result<Option<String>> {
+    let contents = before.unwrap_or_default();
+    let mut serialized = match format {
         SettingsFormat::Json => {
             let Some(serialized) = json::plan(contents, settings)? else {
                 return Ok(None);
@@ -383,33 +419,42 @@ impl Resource for AgentSettingsDocument {
         )
     }
 
-    fn dry_run_preview(&self) -> Option<Vec<String>> {
-        let before = read_baseline(&self.path).ok()?;
-        let after = planned_document(&self.settings, &self.path, before.as_deref()).ok()??;
-        let before_text = std::str::from_utf8(before.as_deref().unwrap_or_default()).ok()?;
-        let diff = crate::engine::diff::preview_diff(before_text, &after);
-        (!diff.is_empty()).then_some(diff)
-    }
-
     fn apply(&self) -> ResourceResult<ResourceChange> {
-        Ok(apply_document(&self.settings, &self.path)?)
+        apply_discovered(self)
     }
 }
 
-impl IntrinsicState for AgentSettingsDocument {
-    fn current_state(&self) -> ResourceResult<ResourceState> {
-        let before = read_baseline(&self.path)?;
-        Ok(
-            if planned_document(&self.settings, &self.path, before.as_deref())?.is_none() {
-                ResourceState::Correct
-            } else if before.is_none() {
-                ResourceState::Missing
-            } else {
-                ResourceState::Incorrect {
-                    current: "managed settings differ".into(),
-                }
-            },
-        )
+impl PlannedResource for AgentSettingsDocument {
+    type Plan = AgentSettingsPlan;
+
+    fn discover(&self) -> ResourceResult<PlannedState<Self::Plan>> {
+        let Some(plan) = plan_document(&self.settings, &self.path)? else {
+            return Ok(PlannedState::Correct);
+        };
+        Ok(if plan.before.is_none() {
+            PlannedState::Missing(plan)
+        } else {
+            PlannedState::Incorrect {
+                current: "managed settings differ".into(),
+                plan,
+            }
+        })
+    }
+
+    fn dry_run_preview_plan(&self, plan: &Self::Plan) -> Option<Vec<String>> {
+        let before_text = plan.before.as_deref().unwrap_or_default();
+        let diff = crate::engine::diff::preview_diff(before_text, &plan.serialized);
+        (!diff.is_empty()).then_some(diff)
+    }
+
+    fn apply_plan(&self, plan: Self::Plan) -> ResourceResult<ResourceChange> {
+        publish_document(
+            &self.settings,
+            &self.path,
+            plan.before.as_deref().map(str::as_bytes),
+            plan.serialized,
+        )?;
+        Ok(ResourceChange::Applied)
     }
 }
 

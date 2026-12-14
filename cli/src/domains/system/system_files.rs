@@ -5,8 +5,7 @@ use anyhow::Result;
 use crate::domains::system::config::system_files::SystemFile;
 use crate::domains::system::resources::system_file::SystemFileResource;
 use crate::engine::{
-    Context, IntrinsicState, ProcessOpts, ResourceState, Task, TaskResult,
-    process_resources_with_cache, task_metadata,
+    Context, ProcessOpts, ResourceState, Task, TaskMeta, TaskResult, run_planned_resource_task,
 };
 use crate::infra::ConfigHandle;
 
@@ -42,9 +41,8 @@ impl ConfigureSystemFiles {
 }
 
 impl Task for ConfigureSystemFiles {
-    task_metadata! {
-        name: "System files",
-        selector: "system-files",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("System files").with_selector("system-files")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {
@@ -54,18 +52,16 @@ impl Task for ConfigureSystemFiles {
     fn needs_elevation(&self, ctx: &Context) -> bool {
         self.resources(ctx).iter().any(|resource| {
             !matches!(
-                resource.current_state(),
+                resource.inspect_state(),
                 Ok(ResourceState::Correct | ResourceState::Invalid { .. })
             )
         })
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
-        process_resources_with_cache(
+        run_planned_resource_task(
             ctx,
             self.resources(ctx),
-            &(),
-            |resource, ()| resource.installation_state(),
             &ProcessOpts::strict("configure").sequential(),
         )
     }
@@ -123,7 +119,7 @@ mod tests {
         assert!(
             task.resources(&ctx)
                 .iter()
-                .all(|resource| resource.current_state().is_err())
+                .all(|resource| resource.inspect_state().is_err())
         );
     }
 
@@ -143,8 +139,21 @@ mod tests {
         let task = ConfigureSystemFiles::new(ConfigHandle::new(files));
         assert!(!task.needs_elevation(&ctx));
         assert!(task.resources(&ctx).iter().all(|resource| matches!(
-            resource.current_state().unwrap(),
+            resource.inspect_state().unwrap(),
             ResourceState::Invalid { .. }
         )));
+    }
+
+    #[test]
+    fn run_returns_not_applicable_when_no_system_files_are_configured() {
+        let fixture = tempfile::tempdir_in(".").unwrap();
+        let ctx = ContextBuilder::new(fixture.path().to_path_buf())
+            .overlay(None)
+            .build();
+        let task = ConfigureSystemFiles::new(ConfigHandle::new(Vec::new()));
+        assert!(matches!(
+            task.run(&ctx).unwrap(),
+            TaskResult::NotApplicable(_)
+        ));
     }
 }

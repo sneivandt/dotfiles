@@ -5,19 +5,27 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, ensure};
 
 use super::snapshots::Snapshot;
-use super::versions::UpdateRecipeVersions;
 use super::{
     ReleaseSource, check_publication, map_recipes, read_optional, recipes, report_failures,
 };
 use crate::engine::{
-    Context, Operation, OperationState, Task, TaskResult, TaskStats, process_operation,
-    task_metadata,
+    Context, Operation, OperationState, Task, TaskMeta, TaskResult, TaskStats, process_operation,
 };
+use crate::infra::ConfigHandle;
 use crate::infra::logging::OutputExt as _;
 
-crate::engine::config_task! {
-    /// Prepare package recipe snapshots and Paru local-repository configuration.
-    pub(crate) struct PreparePackageRecipes(Option<ParuBase>);
+/// Prepare package recipe snapshots and Paru local-repository configuration.
+#[derive(Debug)]
+pub(crate) struct PreparePackageRecipes {
+    config: ConfigHandle<Option<ParuBase>>,
+}
+
+impl PreparePackageRecipes {
+    /// Create the task with a handle to its configuration slice.
+    #[must_use]
+    pub(crate) const fn new(config: ConfigHandle<Option<ParuBase>>) -> Self {
+        Self { config }
+    }
 }
 
 /// Selected base file and its owning managed source tree.
@@ -30,14 +38,8 @@ pub(crate) struct ParuBase {
 }
 
 impl Task for PreparePackageRecipes {
-    task_metadata! { name: "Package recipes", selector: "recipes", }
-
-    fn ordering_dependencies(&self) -> &[crate::engine::TaskId] {
-        const DEPS: &[crate::engine::TaskId] =
-            &[crate::engine::TaskId::Type(std::any::TypeId::of::<
-                UpdateRecipeVersions,
-            >())];
-        DEPS
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Package recipes").with_selector("recipes")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {

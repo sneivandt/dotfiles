@@ -34,8 +34,6 @@ macro_rules! test_task {
             name: $display:expr,
             $(selector: $selector:expr,)?
             $(visibility: $visibility:expr,)?
-            $(deps: [$($dep:ty),* $(,)?],)?
-            $(ordering: [$($order:ty),* $(,)?],)?
         }
     )+) => {
         $(
@@ -47,20 +45,6 @@ macro_rules! test_task {
                         $(.with_selector($selector))?
                         $(.with_visibility($visibility))?
                 }
-
-                $(fn dependencies(&self) -> &[$crate::engine::TaskId] {
-                    const DEPS: &[$crate::engine::TaskId] = &[
-                        $($crate::engine::TaskId::Type(::std::any::TypeId::of::<$dep>())),*
-                    ];
-                    DEPS
-                })?
-
-                $(fn ordering_dependencies(&self) -> &[$crate::engine::TaskId] {
-                    const DEPS: &[$crate::engine::TaskId] = &[
-                        $($crate::engine::TaskId::Type(::std::any::TypeId::of::<$order>())),*
-                    ];
-                    DEPS
-                })?
 
                 fn run(&self, _ctx: &$crate::engine::Context)
                     -> ::anyhow::Result<$crate::engine::TaskResult>
@@ -318,9 +302,9 @@ pub(crate) fn task_batch(result: &TaskResult) -> &TaskStats {
 }
 
 #[track_caller]
-pub(crate) fn task_skipped(result: &TaskResult) -> &str {
-    let TaskResult::Skipped { reason, .. } = result else {
-        panic!("expected TaskResult::Skipped, got {result:?}");
+pub(crate) fn task_unmet(result: &TaskResult) -> &str {
+    let TaskResult::Unmet { reason } = result else {
+        panic!("expected TaskResult::Unmet, got {result:?}");
     };
     reason
 }

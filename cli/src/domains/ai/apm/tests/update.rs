@@ -139,10 +139,7 @@ fn update_does_not_report_current_when_followup_install_fails() {
         if message.contains("Authentication") {
             assert!(matches!(
                 result.unwrap(),
-                TaskResult::Skipped {
-                    reason,
-                    kind: crate::engine::SkipKind::UnmetWork,
-                } if reason.contains("GitHub")
+                TaskResult::Unmet { reason } if reason.contains("GitHub")
             ));
         } else {
             assert!(format!("{:#}", result.unwrap_err()).contains(message));
@@ -367,10 +364,7 @@ fn update_preview_failure_preserves_files_and_failure_classification() {
         match failure {
             "authentication failed" => assert!(matches!(
                 result.unwrap(),
-                TaskResult::Skipped {
-                    reason,
-                    kind: crate::engine::SkipKind::UnmetWork,
-                } if reason.contains("apm update requires GitHub authentication")
+                TaskResult::Unmet { reason } if reason.contains("apm update requires GitHub authentication")
             )),
             "cancelled" => assert!(
                 result

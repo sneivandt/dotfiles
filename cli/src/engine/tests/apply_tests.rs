@@ -296,49 +296,49 @@ fn process_single_classifies_apply_outcomes_in_each_mode() {
             "applied",
             Ok(ResourceChange::Applied),
             default_opts(),
-            (1, 0, 0, 0),
+            (1, 0, 0, 0, 0),
         ),
         (
             "already correct",
             Ok(ResourceChange::AlreadyCorrect),
             default_opts(),
-            (0, 1, 0, 0),
+            (0, 1, 0, 0, 0),
         ),
         (
-            "unusable",
-            Ok(ResourceChange::unusable("not supported")),
+            "unmet",
+            Ok(ResourceChange::unmet("not supported")),
             default_opts(),
-            (0, 0, 0, 1),
+            (0, 0, 0, 1, 0),
         ),
         (
             "benign skip",
             Ok(ResourceChange::skipped("not supported on this platform")),
             default_opts(),
-            (0, 0, 1, 0),
+            (0, 0, 1, 0, 0),
         ),
         (
             "lenient error",
             Err("boom".to_string()),
             default_opts(),
-            (0, 0, 0, 1),
+            (0, 0, 0, 0, 1),
         ),
         (
             "strict applied",
             Ok(ResourceChange::Applied),
             bail_opts(),
-            (1, 0, 0, 0),
+            (1, 0, 0, 0, 0),
         ),
         (
             "strict already correct",
             Ok(ResourceChange::AlreadyCorrect),
             bail_opts(),
-            (0, 1, 0, 0),
+            (0, 1, 0, 0, 0),
         ),
         (
-            "strict unusable",
-            Ok(ResourceChange::unusable("denied")),
+            "strict unmet",
+            Ok(ResourceChange::unmet("denied")),
             bail_opts(),
-            (0, 0, 0, 1),
+            (0, 0, 0, 1, 0),
         ),
     ];
 
@@ -346,7 +346,17 @@ fn process_single_classifies_apply_outcomes_in_each_mode() {
         let (ctx, _) = test_context(PathBuf::from("/tmp"), None);
         let resource = MockResource::new(ResourceState::Missing).with_apply(outcome);
         let stats = apply::process_single(&ctx, &resource, &ResourceState::Missing, &opts).unwrap();
-        assert_eq!(counts(&stats), expected, "{case}");
+        assert_eq!(
+            (
+                stats.changed_count(),
+                stats.already_ok_count(),
+                stats.skipped_count(),
+                stats.unmet_count(),
+                stats.failed_count(),
+            ),
+            expected,
+            "{case}"
+        );
     }
 }
 

@@ -12,11 +12,11 @@ use test_api::platform::{Os, Platform};
 use test_api::tasks;
 
 /// Build a remove task list backed by a store loaded from a minimal repo.
-fn remove_tasks() -> Vec<Box<dyn tasks::Task>> {
+fn remove_tasks() -> Vec<tasks::RegisteredTask> {
     remove_tasks_for_platform(Platform::detect())
 }
 
-fn remove_tasks_for_platform(platform: Platform) -> Vec<Box<dyn tasks::Task>> {
+fn remove_tasks_for_platform(platform: Platform) -> Vec<tasks::RegisteredTask> {
     let ctx = common::IntegrationTestContext::new();
     let store = ConfigStore::from_config(ctx.load_config_for_platform("base", platform));
     tasks::all_remove_tasks(&store, false)
@@ -39,7 +39,7 @@ fn remove_task_catalog_satisfies_structural_contract() {
 #[test]
 fn remove_task_catalog_contains_required_tasks() {
     let tasks = remove_tasks();
-    let selectors: Vec<&str> = tasks.iter().map(|task| task.selector()).collect();
+    let selectors: Vec<&str> = tasks.iter().map(tasks::RegisteredTask::selector).collect();
     for required in ["symlinks", "git-hooks"] {
         assert!(
             selectors.contains(&required),
@@ -90,7 +90,7 @@ fn remove_catalog_applicability_tracks_managed_inputs_on_both_platforms() {
             let mut applicable: Vec<_> = tasks::all_remove_tasks(&ec.store, false)
                 .into_iter()
                 .filter(|task| task.should_run(&ec.ctx))
-                .map(|task| task.selector().to_string())
+                .map(|task| task.selector().to_owned())
                 .collect();
             applicable.sort_unstable();
             let expected = if configured {

@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use crate::engine::{Task, TaskAssessment, TaskId};
+use crate::engine::{RegisteredTask, TaskAssessment, TaskId};
 
 /// Reason a task dependency graph failed validation.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -36,8 +36,19 @@ pub enum GraphError {
 ///
 /// Returns [`GraphError::DuplicateId`] if two tasks share a task ID,
 /// or [`GraphError::Cycle`] if the graph contains a cycle.
-pub fn validate(tasks: &[&dyn Task]) -> Result<(), GraphError> {
+pub fn validate(tasks: &[&RegisteredTask]) -> Result<(), GraphError> {
     ResolvedTaskGraph::resolve(tasks).map(|_| ())
+}
+
+/// Return the ordering-only dependencies of `task` that have not been waived
+/// by `assessment`. Blocking dependencies are never waived.
+pub(crate) fn active_ordering_dependencies<'a>(
+    task: &'a RegisteredTask,
+    assessment: Option<&'a TaskAssessment>,
+) -> impl Iterator<Item = &'a TaskId> + 'a {
+    task.ordering_dependencies()
+        .iter()
+        .filter(move |id| !assessment.is_some_and(|state| state.ordering_satisfied(id)))
 }
 
 /// Dependency graph resolved against one filtered task slice.
@@ -45,7 +56,7 @@ pub fn validate(tasks: &[&dyn Task]) -> Result<(), GraphError> {
 /// Missing dependencies are intentionally ignored: command filters can remove a
 /// dependency from the active task list, and the remaining tasks should be
 /// scheduled relative to the tasks that are still present.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct ResolvedTaskGraph {
     ids: Vec<TaskId>,
     id_to_idx: HashMap<TaskId, usize>,
@@ -62,14 +73,14 @@ impl ResolvedTaskGraph {
     ///
     /// Returns [`GraphError::DuplicateId`] if two tasks share a [`TaskId`], or
     /// [`GraphError::Cycle`] if the graph contains at least one dependency cycle.
-    pub(crate) fn resolve(tasks: &[&dyn Task]) -> Result<Self, GraphError> {
+    pub(crate) fn resolve(tasks: &[&RegisteredTask]) -> Result<Self, GraphError> {
         Self::resolve_assessed(tasks, &HashMap::new())
     }
 
     /// Resolve execution edges from immutable phase assessments. Static graph
     /// discovery and selection continue to include every declared dependency.
     pub(crate) fn resolve_assessed(
-        tasks: &[&dyn Task],
+        tasks: &[&RegisteredTask],
         assessments: &HashMap<TaskId, TaskAssessment>,
     ) -> Result<Self, GraphError> {
         let mut id_to_idx: HashMap<TaskId, usize> = HashMap::new();
@@ -99,9 +110,7 @@ impl ResolvedTaskGraph {
                 let assessment = assessments.get(&task.task_id());
                 extend_resolved_dependencies(
                     &mut resolved,
-                    task.ordering_dependencies()
-                        .iter()
-                        .filter(|id| !assessment.is_some_and(|state| state.ordering_satisfied(id))),
+                    active_ordering_dependencies(task, assessment),
                     &id_to_idx,
                 );
                 resolved
@@ -136,6 +145,51 @@ impl ResolvedTaskGraph {
         self.id_to_idx.contains_key(task_id)
     }
 
+    /// Whether this graph's indexed node table matches `tasks` in order and identity.
+    #[must_use]
+    pub(crate) fn matches_tasks(&self, tasks: &[&RegisteredTask]) -> bool {
+        self.ids.len() == tasks.len()
+            && self
+                .ids
+                .iter()
+                .zip(tasks)
+                .all(|(id, task)| *id == task.task_id())
+    }
+
+    /// Return a graph reflecting any ordering edges waived by `assessments`.
+    ///
+    /// When `self` already matches `tasks` and no active ordering-only edge is
+    /// waived, returns a clone without rebuilding or re-sorting.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GraphError`] if rebuilding the assessed graph detects a
+    /// duplicate task identifier or dependency cycle.
+    pub(crate) fn apply_waivers(
+        &self,
+        tasks: &[&RegisteredTask],
+        assessments: &HashMap<TaskId, TaskAssessment>,
+    ) -> Result<Self, GraphError> {
+        if self.matches_tasks(tasks) {
+            let has_waived_edge = tasks.iter().enumerate().any(|(idx, task)| {
+                let Some(assessment) = assessments.get(&task.task_id()) else {
+                    return false;
+                };
+                task.ordering_dependencies().iter().any(|dep_id| {
+                    assessment.ordering_satisfied(dep_id)
+                        && self.id_to_idx.get(dep_id).is_some_and(|&dep_idx| {
+                            self.dependencies[idx].contains(&dep_idx)
+                                && !self.blocks_on_failure(idx, dep_idx)
+                        })
+                })
+            });
+            if !has_waived_edge {
+                return Ok(self.clone());
+            }
+        }
+        Self::resolve_assessed(tasks, assessments)
+    }
+
     /// Add every reachable blocking and ordering dependency of the selected tasks.
     pub(crate) fn extend_dependency_closure(&self, selected: &mut HashSet<TaskId>) {
         let mut pending = selected
@@ -151,36 +205,6 @@ impl ResolvedTaskGraph {
                 }
             }
         }
-    }
-
-    /// Tasks transitively blocked by a set of unmet prerequisite roots.
-    pub(crate) fn blocked_dependents<'task>(
-        &self,
-        roots: &HashMap<TaskId, &'task str>,
-    ) -> HashMap<TaskId, &'task str> {
-        let mut blocked = HashMap::new();
-        for task_idx in self.execution_order() {
-            let task_id = &self.ids[task_idx];
-            if roots.contains_key(task_id) {
-                continue;
-            }
-            // Every prerequisite has been visited. Prefer the first declared
-            // blocking dependency with a cause, independent of catalog order.
-            let cause = self
-                .blocking_dependencies(task_idx)
-                .iter()
-                .map(|dependency_idx| &self.ids[*dependency_idx])
-                .find_map(|dependency_id| {
-                    roots
-                        .get(dependency_id)
-                        .or_else(|| blocked.get(dependency_id))
-                        .copied()
-                });
-            if let Some(cause) = cause {
-                blocked.insert(task_id.clone(), cause);
-            }
-        }
-        blocked
     }
 
     /// Task indices this task depends on.
@@ -260,7 +284,7 @@ fn topological_order(dependencies: &[Vec<usize>], dependents: &[Vec<usize>]) -> 
     clippy::unreachable,
     reason = "the DFS stack and state values are established by this traversal"
 )]
-fn find_cycle_path(dependencies: &[Vec<usize>], tasks: &[&dyn Task]) -> Vec<String> {
+fn find_cycle_path(dependencies: &[Vec<usize>], tasks: &[&RegisteredTask]) -> Vec<String> {
     fn visit(
         node: usize,
         dependencies: &[Vec<usize>],
@@ -312,9 +336,8 @@ fn find_cycle_path(dependencies: &[Vec<usize>], tasks: &[&dyn Task]) -> Vec<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::any::TypeId;
 
-    use crate::engine::{Context, TaskId, TaskMeta, TaskResult};
+    use crate::engine::{Context, Task, TaskId, TaskMeta, TaskResult};
 
     use anyhow::Result;
 
@@ -323,53 +346,19 @@ mod tests {
     // -----------------------------------------------------------------------
 
     crate::test_helpers::test_task! {
-        TaskA {
-            name: "a",
-        }
-        TaskB {
-            name: "b",
-        }
-        TaskC {
-            name: "c",
-        }
-        DepA {
-            name: "dep-a",
-        }
-        DepB {
-            name: "dep-b",
-            deps: [DepA],
-        }
-        DepC {
-            name: "dep-c",
-            deps: [DepB],
-        }
-        DiaA {
-            name: "dia-a",
-        }
-        DiaB {
-            name: "dia-b",
-            deps: [DiaA],
-        }
-        DiaC {
-            name: "dia-c",
-            deps: [DiaA],
-        }
-        DiaD {
-            name: "dia-d",
-            deps: [DiaB, DiaC],
-        }
-        CycA {
-            name: "cyc-a",
-            deps: [TaskA, CycB],
-        }
-        CycB {
-            name: "cyc-b",
-            deps: [CycA],
-        }
-        MissingDepTask {
-            name: "missing-dep",
-            deps: [DepC],
-        }
+        TaskA { name: "a", }
+        TaskB { name: "b", }
+        TaskC { name: "c", }
+        DepA { name: "dep-a", }
+        DepB { name: "dep-b", }
+        DepC { name: "dep-c", }
+        DiaA { name: "dia-a", }
+        DiaB { name: "dia-b", }
+        DiaC { name: "dia-c", }
+        DiaD { name: "dia-d", }
+        CycA { name: "cyc-a", }
+        CycB { name: "cyc-b", }
+        MissingDepTask { name: "missing-dep", }
     }
 
     // -----------------------------------------------------------------------
@@ -378,28 +367,53 @@ mod tests {
 
     #[test]
     fn no_cycle_independent_tasks() {
-        let tasks: Vec<&dyn Task> = vec![&TaskA, &TaskB, &TaskC];
-        assert_eq!(validate(&tasks), Ok(()));
+        let tasks = [
+            RegisteredTask::new(TaskA),
+            RegisteredTask::new(TaskB),
+            RegisteredTask::new(TaskC),
+        ];
+        let refs: Vec<&RegisteredTask> = tasks.iter().collect();
+        assert_eq!(validate(&refs), Ok(()));
     }
 
     #[test]
     fn no_cycle_linear_chain() {
-        let tasks: Vec<&dyn Task> = vec![&DepA, &DepB, &DepC];
-        assert_eq!(validate(&tasks), Ok(()));
+        let tasks = [
+            RegisteredTask::new(DepA),
+            RegisteredTask::new(DepB).requires::<DepA>(),
+            RegisteredTask::new(DepC).requires::<DepB>(),
+        ];
+        let refs: Vec<&RegisteredTask> = tasks.iter().collect();
+        assert_eq!(validate(&refs), Ok(()));
     }
 
     #[test]
     fn no_cycle_diamond() {
-        let tasks: Vec<&dyn Task> = vec![&DiaA, &DiaB, &DiaC, &DiaD];
-        assert_eq!(validate(&tasks), Ok(()));
+        let tasks = [
+            RegisteredTask::new(DiaA),
+            RegisteredTask::new(DiaB).requires::<DiaA>(),
+            RegisteredTask::new(DiaC).requires::<DiaA>(),
+            RegisteredTask::new(DiaD)
+                .requires::<DiaB>()
+                .requires::<DiaC>(),
+        ];
+        let refs: Vec<&RegisteredTask> = tasks.iter().collect();
+        assert_eq!(validate(&refs), Ok(()));
     }
 
     #[test]
     fn cycle_detected() {
         // Complete TaskA before traversing the cycle that depends on it.
-        let tasks: Vec<&dyn Task> = vec![&TaskA, &CycA, &CycB];
+        let tasks = [
+            RegisteredTask::new(TaskA),
+            RegisteredTask::new(CycA)
+                .requires::<TaskA>()
+                .requires::<CycB>(),
+            RegisteredTask::new(CycB).requires::<CycA>(),
+        ];
+        let refs: Vec<&RegisteredTask> = tasks.iter().collect();
         assert!(matches!(
-            validate(&tasks),
+            validate(&refs),
             Err(GraphError::Cycle { ref path })
                 if path == &["cyc-a", "cyc-b", "cyc-a"]
                     || path == &["cyc-b", "cyc-a", "cyc-b"]
@@ -408,8 +422,12 @@ mod tests {
 
     #[test]
     fn missing_dep_not_a_cycle() {
-        let tasks: Vec<&dyn Task> = vec![&MissingDepTask, &TaskA];
-        assert_eq!(validate(&tasks), Ok(()));
+        let tasks = [
+            RegisteredTask::new(MissingDepTask).requires::<DepC>(),
+            RegisteredTask::new(TaskA),
+        ];
+        let refs: Vec<&RegisteredTask> = tasks.iter().collect();
+        assert_eq!(validate(&refs), Ok(()));
     }
 
     crate::test_helpers::test_task! {
@@ -423,11 +441,7 @@ mod tests {
         }
         fn task_id(&self) -> TaskId {
             // Deliberately returns DuplicateIdA's TypeId to simulate a collision.
-            TaskId::Type(TypeId::of::<DuplicateIdA>())
-        }
-        fn dependencies(&self) -> &[TaskId] {
-            const DEPS: &[TaskId] = &[TaskId::Type(TypeId::of::<DuplicateIdA>())];
-            DEPS
+            TaskId::of::<DuplicateIdA>()
         }
         fn run(&self, _ctx: &Context) -> Result<TaskResult> {
             Ok(TaskResult::Ok)
@@ -436,9 +450,13 @@ mod tests {
 
     #[test]
     fn duplicate_task_ids_are_treated_as_invalid() {
-        let tasks: Vec<&dyn Task> = vec![&DuplicateIdA, &DuplicateIdB];
+        let tasks = [
+            RegisteredTask::new(DuplicateIdA),
+            RegisteredTask::new(DuplicateIdB).requires::<DuplicateIdA>(),
+        ];
+        let refs: Vec<&RegisteredTask> = tasks.iter().collect();
         assert!(matches!(
-            validate(&tasks),
+            validate(&refs),
             Err(GraphError::DuplicateId {
                 ref first,
                 ref second,
@@ -446,20 +464,21 @@ mod tests {
             }) if first == "duplicate-a" && second == "duplicate-b"
         ));
     }
+
     #[test]
     fn assessed_graph_waives_only_selected_ordering_edges() {
-        let task = crate::engine::TaskWithExtraDeps::new(
-            Box::new(TaskC),
-            &[TaskA.task_id()],
-            &[TaskA.task_id(), TaskB.task_id()],
-        );
-        let tasks: &[&dyn Task] = &[&TaskA, &TaskB, &task];
+        let a = RegisteredTask::new(TaskA);
+        let b = RegisteredTask::new(TaskB);
+        let task = RegisteredTask::new(TaskC)
+            .requires::<TaskA>()
+            .after::<TaskA>()
+            .after::<TaskB>();
+        let tasks: &[&RegisteredTask] = &[&a, &b, &task];
         let static_graph = ResolvedTaskGraph::resolve(tasks).unwrap();
         assert_eq!(static_graph.dependencies(2), &[0, 1]);
         let assessments = HashMap::from([(
             task.task_id(),
-            TaskAssessment::applicable()
-                .with_satisfied_ordering(&[TaskA.task_id(), TaskB.task_id()]),
+            TaskAssessment::applicable().with_satisfied_ordering(&[a.task_id(), b.task_id()]),
         )]);
         let graph = ResolvedTaskGraph::resolve_assessed(tasks, &assessments).unwrap();
         assert_eq!(graph.dependencies(2), &[0]);
@@ -467,6 +486,6 @@ mod tests {
         // Selection still follows the full static graph.
         let mut selected = HashSet::from([task.task_id()]);
         static_graph.extend_dependency_closure(&mut selected);
-        assert!(selected.contains(&TaskB.task_id()));
+        assert!(selected.contains(&b.task_id()));
     }
 }

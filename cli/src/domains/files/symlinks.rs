@@ -6,8 +6,8 @@ use std::sync::Arc;
 use crate::domains::files::config::symlinks::{Symlink, default_target, validate_target_paths};
 use crate::domains::files::resources::symlink::SymlinkResource;
 use crate::engine::{
-    Context, IntrinsicState as _, ProcessOpts, Resource as _, ResourceState, Task, TaskMeta,
-    TaskResult, process_resources_remove, run_resource_task, task_metadata,
+    BatchReport, Context, PlannedResource as _, PlannedState, ProcessOpts, Resource as _, Task,
+    TaskMeta, TaskResult, TaskStats, process_resources_remove, run_planned_resource_task,
 };
 use crate::infra::logging::OutputExt as _;
 
@@ -126,17 +126,25 @@ pub(crate) fn check_install_config_home(
     Ok(())
 }
 
-crate::engine::config_task! {
-    /// Create symlinks from symlinks/ to $HOME.
-    pub struct InstallSymlinks(Vec<Symlink>);
+/// Create symlinks from symlinks/ to $HOME.
+#[derive(Debug)]
+pub struct InstallSymlinks {
+    config: crate::infra::ConfigHandle<Vec<Symlink>>,
+}
+
+impl InstallSymlinks {
+    /// Create the task with a handle to its configuration slice.
+    #[must_use]
+    pub const fn new(config: crate::infra::ConfigHandle<Vec<Symlink>>) -> Self {
+        Self { config }
+    }
 }
 
 const INSTALL_NAME: &str = "Symlinks";
 
 impl Task for InstallSymlinks {
-    task_metadata! {
-        name: INSTALL_NAME,
-        selector: "symlinks",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new(INSTALL_NAME).with_selector("symlinks")
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
@@ -156,34 +164,52 @@ fn install_resources(
     can_create_symlinks: bool,
 ) -> Result<TaskResult> {
     if ctx.dry_run() || can_create_symlinks {
-        return run_resource_task(ctx, resources, &ProcessOpts::strict("link"));
+        return run_planned_resource_task(ctx, resources, &ProcessOpts::strict("link"));
     }
 
     let (unavailable, runnable): (Vec<_>, Vec<_>) = resources.into_iter().partition(|resource| {
         resource.source.is_file()
             && matches!(
-                resource.current_state(),
-                Ok(ResourceState::Missing | ResourceState::Incorrect { .. })
+                resource.discover(),
+                Ok(PlannedState::Missing(_) | PlannedState::Incorrect { .. })
             )
     });
-    let result = run_resource_task(ctx, runnable, &ProcessOpts::strict("link"))?;
+    let result = run_planned_resource_task(ctx, runnable, &ProcessOpts::strict("link"));
     if unavailable.is_empty() {
-        return Ok(result);
+        return result;
     }
+    let unmet = u32::try_from(unavailable.len()).unwrap_or(u32::MAX);
     let reason = format!(
         "{} file link(s) require Developer Mode in the original user's session; home symlinks are never delegated through UAC",
         unavailable.len()
     );
     ctx.log().warn(&reason);
-    if matches!(&result, TaskResult::Batch(stats) if stats.failed_count() > 0) {
-        return Ok(result);
-    }
-    let detail = if let TaskResult::Batch(stats) = result {
-        format!("{}; {reason}", stats.summary(false))
+    let result = match result {
+        Ok(result) => result,
+        Err(mut error) => {
+            if let Some(report) = error.downcast_mut::<BatchReport>() {
+                report.merge_stats(&TaskStats::new().with_unmet(unmet));
+            }
+            return Err(error);
+        }
+    };
+    let (mut stats, had_runnable) = match result {
+        TaskResult::Batch(stats) => (stats, true),
+        TaskResult::Ok
+        | TaskResult::DryRun
+        | TaskResult::CheckPassed
+        | TaskResult::NotApplicable(_)
+        | TaskResult::Skipped { .. }
+        | TaskResult::Unmet { .. }
+        | TaskResult::Failed(_) => (TaskStats::new(), false),
+    };
+    stats.merge(&TaskStats::new().with_unmet(unmet));
+    let detail = if had_runnable {
+        format!("{}; {reason}", stats.summary(ctx.dry_run()))
     } else {
         reason
     };
-    Ok(TaskResult::unmet(detail))
+    Ok(stats.with_message(detail).finish())
 }
 
 /// Materialize installed symlinks into real files and directories.

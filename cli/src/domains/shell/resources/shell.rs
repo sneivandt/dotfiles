@@ -263,7 +263,7 @@ impl Resource for DefaultShellResource {
                 user.as_str(),
             ]))?;
         } else {
-            return Ok(ResourceChange::unusable(
+            return Ok(ResourceChange::unmet(
                 "changing the login shell requires authentication; run interactively or configure passwordless sudo for usermod",
             ));
         }

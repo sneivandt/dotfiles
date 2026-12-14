@@ -97,12 +97,18 @@ fn batch_probe_state_transitions_and_not_found_short_circuits() {
         true,
     );
 
-    // state_from_batch_probe: static, not-found, global_enablement_conflict, live_user_link_state, runtime short-circuits.
+    // discover_from_batch_probe: static, not-found, global_enablement_conflict, live_user_link_assessment, runtime short-circuits.
     let probe = |name: &str, is_enabled: &str, active: &str| BatchUnitProbe {
         is_enabled: is_enabled.into(),
         properties: format!(
             "Id={name}\nActiveState={active}\nType=simple\nResult=success\nExecMainStartTimestampMonotonic=1\nConditionResult=yes\nNeedDaemonReload=no\n"
         ),
+    };
+    let batch_state = |resource: &SystemdUnitResource, batch: &BatchUnitProbe| {
+        resource
+            .discover_from_batch_probe(batch)
+            .unwrap()
+            .map(ResourceState::from)
     };
     let disabled_user = SystemdUnitResource::from_entry(
         &entry("demo.service", UnitScope::User, false),
@@ -112,32 +118,27 @@ fn batch_probe_state_transitions_and_not_found_short_circuits() {
         true,
     );
     assert!(matches!(
-        live.state_from_batch_probe(&probe("demo.service", "static", "inactive"))
-            .unwrap(),
+        batch_state(&live, &probe("demo.service", "static", "inactive")),
         Some(ResourceState::Invalid { .. })
     ));
     assert_eq!(
-        disabled_user
-            .state_from_batch_probe(&probe("demo.service", "static", "inactive"))
-            .unwrap(),
+        batch_state(&disabled_user, &probe("demo.service", "static", "inactive")),
         Some(ResourceState::Correct)
     );
     assert_eq!(
-        live.state_from_batch_probe(&probe("demo.service", "not-found", "inactive"))
-            .unwrap(),
+        batch_state(&live, &probe("demo.service", "not-found", "inactive")),
         None
     );
     assert_eq!(
-        disabled_user
-            .state_from_batch_probe(&probe("demo.service", "not-found", "active"))
-            .unwrap(),
+        batch_state(
+            &disabled_user,
+            &probe("demo.service", "not-found", "active")
+        ),
         Some(ResourceState::Correct)
     );
     // Disabled but active unit must proceed to runtime_state -> Incorrect.
     assert!(matches!(
-        disabled_user
-            .state_from_batch_probe(&probe("demo.service", "disabled", "active"))
-            .unwrap(),
+        batch_state(&disabled_user, &probe("demo.service", "disabled", "active")),
         Some(ResourceState::Incorrect { .. })
     ));
     // Enabled with start=false skips runtime_state -> Correct.
@@ -150,15 +151,12 @@ fn batch_probe_state_transitions_and_not_found_short_circuits() {
     );
     no_start.start = false;
     assert_eq!(
-        no_start
-            .state_from_batch_probe(&probe("demo.service", "enabled", "inactive"))
-            .unwrap(),
+        batch_state(&no_start, &probe("demo.service", "enabled", "inactive")),
         Some(ResourceState::Correct)
     );
     // Enabled with start=true and inactive -> proceeds to runtime_state -> Incorrect.
     assert!(matches!(
-        live.state_from_batch_probe(&probe("demo.service", "enabled", "inactive"))
-            .unwrap(),
+        batch_state(&live, &probe("demo.service", "enabled", "inactive")),
         Some(ResourceState::Incorrect { .. })
     ));
 }
@@ -210,8 +208,9 @@ fn batch_probe_global_conflict_live_link_and_not_found_fallbacks() {
     disabled_with_global.system_user_unit_dirs = vec![global_dir.clone()];
     assert!(matches!(
         disabled_with_global
-            .state_from_batch_probe(&probe("demo.service", "enabled", "inactive"))
-            .unwrap(),
+            .discover_from_batch_probe(&probe("demo.service", "enabled", "inactive"))
+            .unwrap()
+            .map(ResourceState::from),
         Some(ResourceState::Invalid { .. })
     ));
     let mut disabled_system = SystemdUnitResource::from_entry(
@@ -224,12 +223,13 @@ fn batch_probe_global_conflict_live_link_and_not_found_fallbacks() {
     disabled_system.system_user_unit_dirs = vec![global_dir];
     assert!(matches!(
         disabled_system
-            .state_from_batch_probe(&probe("demo.service", "enabled", "inactive"))
-            .unwrap(),
+            .discover_from_batch_probe(&probe("demo.service", "enabled", "inactive"))
+            .unwrap()
+            .map(ResourceState::from),
         Some(ResourceState::Incorrect { .. })
     ));
 
-    // live_user_link_state returning Some(Correct) must NOT short-circuit an inactive unit.
+    // live_user_link_assessment returning Correct must NOT short-circuit an inactive unit.
     let user_dir = home.join(".config/systemd/user");
     let wants_dir = user_dir.join("default.target.wants");
     std::fs::create_dir_all(&wants_dir).unwrap();
@@ -237,8 +237,9 @@ fn batch_probe_global_conflict_live_link_and_not_found_fallbacks() {
     std::fs::write(&unit_file, "[Unit]\n[Install]\nWantedBy=default.target\n").unwrap();
     std::os::unix::fs::symlink(&unit_file, wants_dir.join("demo.service")).unwrap();
     assert!(matches!(
-        live.state_from_batch_probe(&probe("demo.service", "enabled", "inactive"))
-            .unwrap(),
+        live.discover_from_batch_probe(&probe("demo.service", "enabled", "inactive"))
+            .unwrap()
+            .map(ResourceState::from),
         Some(ResourceState::Incorrect { .. })
     ));
 
@@ -251,9 +252,66 @@ fn batch_probe_global_conflict_live_link_and_not_found_fallbacks() {
         None,
     );
     assert_eq!(
-        not_found_unit.current_state().unwrap(),
+        discover_state(&not_found_unit).unwrap(),
         ResourceState::Correct
     );
+}
+
+#[test]
+fn scope_batch_cache_invalidate_system_clears_system_units_current() {
+    let mut system_probes = std::collections::HashMap::new();
+    system_probes.insert(
+        "demo.service".to_string(),
+        BatchUnitProbe {
+            is_enabled: "enabled".into(),
+            properties: "Id=demo.service\nActiveState=active\n".into(),
+        },
+    );
+    let mut user_probes = std::collections::HashMap::new();
+    user_probes.insert(
+        "user.service".to_string(),
+        BatchUnitProbe {
+            is_enabled: "enabled".into(),
+            properties: "Id=user.service\nActiveState=active\n".into(),
+        },
+    );
+    let cache = ScopeBatchCache::from_probes(true, system_probes, user_probes);
+    assert!(cache.system_units_current());
+
+    // Invalidating user scope must not clear system_units_current or system probes.
+    cache.invalidate_scope(&UnitScope::User);
+    assert!(cache.system_units_current());
+    assert!(cache.get(&UnitScope::User, "user.service").is_none());
+    assert!(cache.get(&UnitScope::System, "demo.service").is_some());
+
+    // While system_units_current is true, discover_with_cache short-circuits without probing.
+    let cached_unit = SystemdUnitResource::new(
+        "demo.service",
+        UnitScope::System,
+        Arc::new(MockExecutor::new()),
+    );
+    assert_eq!(
+        cached_unit.discover_with_cache(&cache).unwrap(),
+        PlannedState::Correct
+    );
+
+    // Invalidating system scope clears both cached probes and system_units_current,
+    // so subsequent discover_with_cache re-probes live.
+    cache.invalidate_scope(&UnitScope::System);
+    assert!(!cache.system_units_current());
+    assert!(cache.get(&UnitScope::System, "demo.service").is_none());
+
+    let live_unit = queried_unit(
+        "demo.service",
+        UnitScope::System,
+        true,
+        ExecResult::failure("disabled\n", "", Some(1)),
+        None,
+    );
+    assert!(matches!(
+        live_unit.discover_with_cache(&cache).unwrap(),
+        PlannedState::Missing(SystemdUnitPlan::LiveEnable(LiveEnableAction::EnableNow))
+    ));
 }
 
 #[cfg(unix)]
@@ -280,6 +338,10 @@ fn apply_reconciles_user_links_and_offline_helpers_propagate_errors() {
     // apply on a non-FIRST_LOGIN_UNIT with incomplete/obsolete user links uses `start`, not `start --no-block`.
     std::os::unix::fs::symlink(&unit_file, obsolete_wants.join("demo.service")).unwrap();
     let script = ScriptedExecutor::new()
+        .command(
+            systemctl(&["--user", "is-enabled", "demo.service"]),
+            Ok(ExecResult::success("enabled")),
+        )
         .command(
             CommandSpec::new("systemctl").args(&["--user", "daemon-reload"]),
             Ok(ExecResult::success("")),
@@ -308,7 +370,7 @@ fn apply_reconciles_user_links_and_offline_helpers_propagate_errors() {
     bad_dir_unit.system_user_unit_dirs = vec![not_a_dir];
     assert!(bad_dir_unit.offline_unit_path().is_err());
 
-    // live_user_link_state: returns Ok(None) for System scope even when enabled and home is Some.
+    // live_user_link_assessment: returns NotApplicable for System scope even when enabled and home is Some.
     let mut sys_unit = SystemdUnitResource::from_entry(
         &entry("demo.service", UnitScope::System, true),
         Arc::new(MockExecutor::new()),
@@ -316,13 +378,19 @@ fn apply_reconciles_user_links_and_offline_helpers_propagate_errors() {
         true,
         true,
     );
-    assert_eq!(sys_unit.live_user_link_state().unwrap(), None);
-    // And returns Ok(None) when home is None for an enabled user unit.
+    assert_eq!(
+        sys_unit.live_user_link_assessment().unwrap(),
+        LiveUserLinkAssessment::NotApplicable
+    );
+    // And returns NotApplicable when home is None for an enabled user unit.
     sys_unit.scope = UnitScope::User;
     sys_unit.home = None;
-    assert_eq!(sys_unit.live_user_link_state().unwrap(), None);
+    assert_eq!(
+        sys_unit.live_user_link_assessment().unwrap(),
+        LiveUserLinkAssessment::NotApplicable
+    );
 
-    // live_user_link_state: non-file unit path (directory) yields Ok(None) even when
+    // live_user_link_assessment: non-file unit path (directory) yields NotApplicable even when
     // an enablement link exists; ELOOP yields Err.
     let dir_unit_path = user_dir.join("dir.service");
     std::fs::create_dir(&dir_unit_path).unwrap();
@@ -334,7 +402,10 @@ fn apply_reconciles_user_links_and_offline_helpers_propagate_errors() {
         true,
         true,
     );
-    assert_eq!(dir_unit.live_user_link_state().unwrap(), None);
+    assert_eq!(
+        dir_unit.live_user_link_assessment().unwrap(),
+        LiveUserLinkAssessment::NotApplicable
+    );
     let loop_unit_path = user_dir.join("loop.service");
     std::os::unix::fs::symlink(&loop_unit_path, &loop_unit_path).unwrap();
     let loop_unit = SystemdUnitResource::from_entry(
@@ -344,7 +415,7 @@ fn apply_reconciles_user_links_and_offline_helpers_propagate_errors() {
         true,
         true,
     );
-    assert!(loop_unit.live_user_link_state().is_err());
+    assert!(loop_unit.live_user_link_assessment().is_err());
 }
 
 #[cfg(unix)]
@@ -371,7 +442,7 @@ fn offline_enablement_and_reconcile_propagate_filesystem_errors() {
     std::fs::write(conflict_wants.join("demo.service"), "not-a-link").unwrap();
     let conflict_unit = offline_unit(&conflict_home, "demo.service", true);
     assert!(matches!(
-        conflict_unit.current_state().unwrap(),
+        discover_state(&conflict_unit).unwrap(),
         ResourceState::Invalid { .. }
     ));
 
@@ -388,7 +459,7 @@ fn offline_enablement_and_reconcile_propagate_filesystem_errors() {
     // symlink_metadata on the enablement link fail with PermissionDenied (not NotFound).
     std::fs::set_permissions(&eacces_wants, std::fs::Permissions::from_mode(0o000)).unwrap();
     let eacces_unit = offline_unit(&eacces_home, "demo.service", true);
-    let eacces_err = eacces_unit.current_state().unwrap_err();
+    let eacces_err = eacces_unit.discover().unwrap_err();
     std::fs::set_permissions(&eacces_wants, std::fs::Permissions::from_mode(0o700)).unwrap();
     assert!(
         matches!(
@@ -398,24 +469,24 @@ fn offline_enablement_and_reconcile_propagate_filesystem_errors() {
         "expected PermissionDenied Io error from enablement_link_state, got: {eacces_err:?}"
     );
 
-    // reconcile_user_links: non-NotFound symlink_metadata error (ENAMETOOLONG) propagates as Err.
+    // reconcile_planned_user_links: non-NotFound symlink_metadata error (ENAMETOOLONG) propagates as Err.
     let long_name = "x".repeat(300);
     let long_link = conflict_wants.join(&long_name);
     assert!(
         conflict_unit
-            .reconcile_user_links(&[(long_link, conflict_unit_file)], false)
+            .reconcile_planned_user_links(&[(long_link, conflict_unit_file)], Vec::new(), false)
             .is_err()
     );
 
     // enablement_links_in: non-NotFound read_dir error (ENOTDIR) and symlink_metadata error
-    // (ENAMETOOLONG) both propagate as Err via global_enablement_conflict / disable_offline.
+    // (ENAMETOOLONG) both propagate as Err via global_enablement_conflict_reason / apply.
     let mut enotdir_global = offline_unit(&conflict_home, "demo.service", false);
     enotdir_global.system_user_unit_dirs = vec![not_a_dir];
-    assert!(enotdir_global.global_enablement_conflict().is_err());
+    assert!(enotdir_global.global_enablement_conflict_reason().is_err());
 
     let mut long_name_unit = offline_unit(&conflict_home, "demo.service", false);
     long_name_unit.name = long_name;
-    assert!(long_name_unit.disable_offline().is_err());
+    assert!(long_name_unit.apply().is_err());
 }
 
 #[test]
@@ -431,7 +502,7 @@ fn is_enabled_rejects_generated_transient_and_unexpected_exit_zero_states() {
             );
             assert!(
                 matches!(
-                    resource.current_state().unwrap(),
+                    discover_state(&resource).unwrap(),
                     ResourceState::Invalid { ref reason }
                         if reason.contains(state)
                             && reason.contains("cannot be persistently enabled or disabled")
@@ -450,7 +521,7 @@ fn is_enabled_rejects_generated_transient_and_unexpected_exit_zero_states() {
             );
             assert!(
                 matches!(
-                    resource.current_state().unwrap(),
+                    discover_state(&resource).unwrap(),
                     ResourceState::Unknown { ref reason }
                         if reason.contains("unrecognized state")
                 ),
@@ -484,13 +555,17 @@ fn is_enabled_rejects_generated_transient_and_unexpected_exit_zero_states() {
                     properties: "Id=dynamic.service\nActiveState=active\nType=simple\n".into(),
                 };
                 assert_eq!(
-                    resource.state_from_batch_probe(&probe).unwrap(),
+                    resource.discover_from_batch_probe(&probe).unwrap(),
                     None,
                     "batch probe should fall back to single-unit classification for enabled={enabled}, state={state:?}"
                 );
             }
         }
     }
+}
+
+fn discover_state(resource: &SystemdUnitResource) -> ResourceResult<ResourceState> {
+    Ok(resource.discover()?.into())
 }
 
 #[cfg(unix)]

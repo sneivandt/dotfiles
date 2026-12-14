@@ -243,7 +243,7 @@ mod tests {
                     assert!(error.to_string().contains("fixture-input"));
                 } else {
                     assert!(
-                        matches!(result.unwrap(), TaskResult::Skipped { reason, kind: super::super::SkipKind::UnmetWork } if reason == "fixture input is missing")
+                        matches!(result.unwrap(), TaskResult::Unmet { reason } if reason == "fixture input is missing")
                     );
                 }
             }

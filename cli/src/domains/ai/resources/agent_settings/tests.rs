@@ -170,14 +170,11 @@ fn agent_setting_and_document_state_claims_description_and_baseline_errors() {
 }
 
 #[test]
-fn dry_run_preview_shows_planned_document_diff_without_writing() {
+fn dry_run_preview_plan_uses_discovered_plan_without_rereading_or_writing() {
     let dir = tempfile::tempdir().unwrap();
     let json_path = dir.path().join("settings.json");
-    std::fs::write(
-        &json_path,
-        "{\n  \"keep\": true,\n  \"theme\": \"light\"\n}\n",
-    )
-    .unwrap();
+    let before = "{\n  \"keep\": true,\n  \"theme\": \"light\"\n}\n";
+    std::fs::write(&json_path, before).unwrap();
 
     let docs = AgentSettingsDocument::group(vec![AgentSettingResource::new(
         "copilot".into(),
@@ -187,7 +184,12 @@ fn dry_run_preview_shows_planned_document_diff_without_writing() {
         json_path.clone(),
     )])
     .unwrap();
-    let preview = docs[0].dry_run_preview().unwrap();
+    let PlannedState::Incorrect { current, plan } = docs[0].discover().unwrap() else {
+        panic!("expected Incorrect planned state");
+    };
+    assert_eq!(current, "managed settings differ");
+
+    let preview = docs[0].dry_run_preview_plan(&plan).unwrap();
     assert!(
         preview.iter().any(|line| line.starts_with("@@ ")),
         "{preview:?}"
@@ -204,12 +206,74 @@ fn dry_run_preview_shows_planned_document_diff_without_writing() {
             .any(|line| line.contains("+  \"theme\": \"dark\"")),
         "{preview:?}"
     );
-    assert!(
-        std::fs::read_to_string(&json_path)
-            .unwrap()
-            .contains("\"light\""),
+    assert_eq!(
+        std::fs::read_to_string(&json_path).unwrap(),
+        before,
         "preview must not modify the target file"
     );
+
+    // Removing the file on disk after discovery must not change the preview:
+    // dry_run_preview_plan renders directly from the captured plan.
+    std::fs::remove_file(&json_path).unwrap();
+    assert_eq!(docs[0].dry_run_preview_plan(&plan).unwrap(), preview);
+}
+
+#[test]
+fn discover_preview_and_apply_plan_converge_missing_and_existing_documents() {
+    for format in [SettingsFormat::Json, SettingsFormat::Toml] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings");
+        let doc = AgentSettingsDocument::group(vec![AgentSettingResource::new(
+            "fixture".into(),
+            segments("theme"),
+            toml::Value::String("dark".into()),
+            format,
+            path.clone(),
+        )])
+        .unwrap()
+        .pop()
+        .unwrap();
+
+        let PlannedState::Missing(missing_plan) = doc.discover().unwrap() else {
+            panic!("expected Missing planned state");
+        };
+        let missing_preview = doc.dry_run_preview_plan(&missing_plan).unwrap();
+        assert!(
+            missing_preview.iter().any(|line| line.contains('+')),
+            "{missing_preview:?}"
+        );
+        assert!(!path.exists(), "discover and preview must not create file");
+
+        assert_eq!(
+            doc.apply_plan(missing_plan).unwrap(),
+            ResourceChange::Applied
+        );
+        assert_eq!(doc.discover().unwrap(), PlannedState::Correct);
+
+        let updated_doc = AgentSettingsDocument::group(vec![AgentSettingResource::new(
+            "fixture".into(),
+            segments("theme"),
+            toml::Value::String("solarized".into()),
+            format,
+            path.clone(),
+        )])
+        .unwrap()
+        .pop()
+        .unwrap();
+        let PlannedState::Incorrect { plan, .. } = updated_doc.discover().unwrap() else {
+            panic!("expected Incorrect planned state");
+        };
+        assert_eq!(
+            updated_doc.apply_plan(plan).unwrap(),
+            ResourceChange::Applied
+        );
+        assert_eq!(updated_doc.discover().unwrap(), PlannedState::Correct);
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("solarized")
+        );
+    }
 }
 
 mod documents;

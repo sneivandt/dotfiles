@@ -6,10 +6,14 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context as _, Result};
 
 use crate::domains::system::config::systemd_units::{SystemdUnit, UnitScope};
-use crate::domains::system::resources::systemd_unit::{BatchUnitProbe, SystemdUnitResource};
+use crate::domains::system::resources::systemd_unit::{
+    BatchUnitProbe, ScopeBatchCache, SystemdUnitPlan, SystemdUnitResource,
+    batch_probe_scope_resources,
+};
 use crate::engine::{
-    Context, IntrinsicState, ProcessOpts, Requirement, RequirementState, ResourceResult,
-    ResourceState, Task, TaskMeta, TaskResult, process_requirement, process_resources_with_cache,
+    Context, PlannedResource as _, PlannedState, ProcessOpts, Requirement, RequirementState,
+    ResourceResult, Task, TaskMeta, TaskResult, process_planned_resources_with_cache,
+    process_requirement,
 };
 use crate::infra::exec::{CommandSpec, Executor, OutputLog};
 use crate::infra::logging::OutputExt as _;
@@ -200,16 +204,13 @@ impl Task for ConfigureSystemd {
             reload_daemons(ctx, user_manager_available, system_reload_required)?;
             // Reinspect the whole system scope after a reload or when any unit
             // was unconfirmed. Changes to one unit can affect another.
-            let batch_cache = Mutex::new(ScopeBatchCache::prepare(
-                executor.as_ref(),
-                &resources,
-                system_units_current,
-            )?);
-            process_resources_with_cache(
+            let batch_cache =
+                ScopeBatchCache::prepare(executor.as_ref(), &resources, system_units_current)?;
+            process_planned_resources_with_cache(
                 ctx,
                 resources,
                 &batch_cache,
-                |resource, cache| resolve_cached_unit_state(ctx, resource, cache),
+                |resource, cache| resolve_cached_unit_plan(ctx, resource, cache),
                 &ProcessOpts::lenient("configure").sequential(),
             )
         })
@@ -228,48 +229,6 @@ fn target_manager_available(ctx: &Context, scope: &UnitScope, user_manager: bool
     }
 }
 
-struct ScopeBatchCache {
-    system_units_current: bool,
-    system: HashMap<String, BatchUnitProbe>,
-    user: HashMap<String, BatchUnitProbe>,
-}
-
-impl ScopeBatchCache {
-    fn prepare(
-        executor: &dyn Executor,
-        resources: &[SystemdUnitResource],
-        system_units_current: bool,
-    ) -> ResourceResult<Self> {
-        let system = if system_units_current {
-            HashMap::new()
-        } else {
-            batch_probe_scope_resources(executor, &UnitScope::System, resources)?
-        };
-        let user = batch_probe_scope_resources(executor, &UnitScope::User, resources)?;
-        Ok(Self {
-            system_units_current,
-            system,
-            user,
-        })
-    }
-
-    fn get(&self, scope: &UnitScope, name: &str) -> Option<BatchUnitProbe> {
-        match scope {
-            UnitScope::System => self.system.get(name).cloned(),
-            UnitScope::User => self.user.get(name).cloned(),
-            UnitScope::Invalid(_) => None,
-        }
-    }
-
-    fn invalidate_scope(&mut self, scope: &UnitScope) {
-        match scope {
-            UnitScope::System => self.system.clear(),
-            UnitScope::User => self.user.clear(),
-            UnitScope::Invalid(_) => {}
-        }
-    }
-}
-
 fn probe_system_reload_state(
     executor: &dyn Executor,
     resources: &[SystemdUnitResource],
@@ -285,13 +244,13 @@ fn probe_system_reload_state(
         .iter()
         .filter(|resource| resource.scope == UnitScope::System)
     {
-        match resource_state_with_batch(resource, Some(&pre_reload_system_batch)) {
-            Ok(ResourceState::Correct) => {}
-            Ok(ResourceState::Missing | ResourceState::Incorrect { .. }) => {
+        match resource_plan_with_batch(resource, Some(&pre_reload_system_batch)) {
+            Ok(PlannedState::Correct) => {}
+            Ok(PlannedState::Missing(_) | PlannedState::Incorrect { .. }) => {
                 return Ok((false, true));
             }
             Err(error) if error.is_cancelled() => return Err(error),
-            Ok(ResourceState::Invalid { .. } | ResourceState::Unknown { .. }) | Err(_) => {
+            Ok(PlannedState::Invalid { .. } | PlannedState::Unknown { .. }) | Err(_) => {
                 system_units_current = false;
             }
         }
@@ -299,70 +258,33 @@ fn probe_system_reload_state(
     Ok((system_units_current, false))
 }
 
-fn resolve_cached_unit_state(
+fn resolve_cached_unit_plan(
     ctx: &Context,
     resource: &SystemdUnitResource,
-    cache: &Mutex<ScopeBatchCache>,
-) -> ResourceResult<ResourceState> {
-    let cached = {
-        let guard = cache
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if resource.scope == UnitScope::System && guard.system_units_current {
-            return Ok(ResourceState::Correct);
-        }
-        guard.get(&resource.scope, &resource.name)
-    };
-    let state = match cached {
-        Some(probe) => match resource.state_from_batch_probe(&probe)? {
-            Some(state) => state,
-            None => resource.current_state()?,
-        },
-        None => resource.current_state()?,
-    };
+    cache: &ScopeBatchCache,
+) -> ResourceResult<PlannedState<SystemdUnitPlan>> {
+    let state = resource.discover_with_cache(cache)?;
     if !ctx.dry_run()
         && matches!(
             state,
-            ResourceState::Missing | ResourceState::Incorrect { .. }
+            PlannedState::Missing(_) | PlannedState::Incorrect { .. }
         )
     {
-        cache
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .invalidate_scope(&resource.scope);
+        cache.invalidate_scope(&resource.scope);
     }
     Ok(state)
 }
 
-fn batch_probe_scope_resources(
-    executor: &dyn Executor,
-    scope: &UnitScope,
-    resources: &[SystemdUnitResource],
-) -> ResourceResult<HashMap<String, BatchUnitProbe>> {
-    let names: Vec<&str> = resources
-        .iter()
-        .filter(|resource| resource.scope == *scope && resource.is_batch_probeable())
-        .map(|resource| resource.name.as_str())
-        .collect();
-    // Propagate typed cancellation; fall back to per-unit discovery on other
-    // batch errors so one scope's failure does not abort unrelated units.
-    match SystemdUnitResource::batch_probe_scope(executor, scope, &names) {
-        Ok(batch) => Ok(batch),
-        Err(error) if error.is_cancelled() => Err(error),
-        Err(_) => Ok(HashMap::new()),
-    }
-}
-
-fn resource_state_with_batch(
+fn resource_plan_with_batch(
     resource: &SystemdUnitResource,
     batch: Option<&HashMap<String, BatchUnitProbe>>,
-) -> ResourceResult<ResourceState> {
+) -> ResourceResult<PlannedState<SystemdUnitPlan>> {
     if let Some(probe) = batch.and_then(|batch| batch.get(&resource.name))
-        && let Some(state) = resource.state_from_batch_probe(probe)?
+        && let Some(state) = resource.discover_from_batch_probe(probe)?
     {
         return Ok(state);
     }
-    resource.current_state()
+    resource.discover()
 }
 
 fn check_units_current(
@@ -375,16 +297,16 @@ fn check_units_current(
             UnitScope::System | UnitScope::User => batch,
             UnitScope::Invalid(_) => None,
         };
-        match resource_state_with_batch(resource, resource_batch)
+        match resource_plan_with_batch(resource, resource_batch)
             .with_context(|| format!("checking systemd unit {}", resource.name))?
         {
-            ResourceState::Correct => {}
-            ResourceState::Unknown { reason } => {
+            PlannedState::Correct => {}
+            PlannedState::Unknown { reason } => {
                 anyhow::bail!("{}: {reason}", resource.name)
             }
-            state @ (ResourceState::Missing
-            | ResourceState::Incorrect { .. }
-            | ResourceState::Invalid { .. }) => {
+            state @ (PlannedState::Missing(_)
+            | PlannedState::Incorrect { .. }
+            | PlannedState::Invalid { .. }) => {
                 return Ok(Some(RequirementState::unsatisfied(format!(
                     "{} is {state}",
                     resource.name
@@ -419,8 +341,8 @@ fn system_unit_needs_change(
     };
     let needs_change = resources.iter().any(|resource| {
         matches!(
-            resource_state_with_batch(resource, Some(&batch)),
-            Ok(ResourceState::Missing | ResourceState::Incorrect { .. })
+            resource_plan_with_batch(resource, Some(&batch)),
+            Ok(PlannedState::Missing(_) | PlannedState::Incorrect { .. })
         )
     });
     (needs_change, Some(batch))

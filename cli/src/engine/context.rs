@@ -1,26 +1,28 @@
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 
 use crate::infra::env::Env;
 use crate::infra::exec::Executor;
+use crate::infra::github::{HttpClient, UreqClient};
 use crate::infra::logging::Log;
 use crate::infra::platform::Platform;
 
-use super::access::{AccessGuard, AccessRegistry};
+use super::access::{AccessGuard, ConcurrencyScope};
 use super::{AccessClaim, CancellationToken};
 use crate::infra::logging::OutputExt as _;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct RepoPaths {
-    root: std::path::PathBuf,
-    symlinks_dir: std::path::PathBuf,
-    hooks_dir: std::path::PathBuf,
+    root: PathBuf,
+    symlinks_dir: PathBuf,
+    hooks_dir: PathBuf,
 }
 
 impl RepoPaths {
-    fn new(root: std::path::PathBuf) -> Self {
+    fn new(root: PathBuf) -> Self {
         Self {
             symlinks_dir: root.join("symlinks"),
             hooks_dir: root.join("hooks"),
@@ -29,9 +31,69 @@ impl RepoPaths {
     }
 }
 
-// Note: `Platform` is `Copy` (two small fields), so it is stored by value
-// rather than behind an `Arc`.  This avoids atomic refcount overhead for a
-// type that is cheaper to copy than to reference-count.
+#[derive(Clone)]
+enum HttpSlot {
+    Lazy(Arc<OnceLock<Arc<dyn HttpClient>>>),
+    #[cfg(test)]
+    Injected(Arc<dyn HttpClient>),
+}
+
+impl HttpSlot {
+    fn lazy() -> Self {
+        Self::Lazy(Arc::new(OnceLock::new()))
+    }
+
+    fn get(&self) -> &Arc<dyn HttpClient> {
+        match self {
+            Self::Lazy(cell) => {
+                cell.get_or_init(|| Arc::new(UreqClient::new(Duration::from_secs(60))))
+            }
+            #[cfg(test)]
+            Self::Injected(client) => client,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct SharedRuntime {
+    paths: RepoPaths,
+    /// Optional path to a private overlay repository.
+    ///
+    /// Path state fixed at construction time, resolved by the application layer
+    /// from CLI arguments, environment, or persisted git config.
+    overlay: Option<PathBuf>,
+    home: PathBuf,
+    platform: Platform,
+    executor: Arc<dyn Executor>,
+    /// Read-only access to the process environment.
+    ///
+    /// Injected rather than read inline so that resources depending on
+    /// environment variables (`PATH`, `SHELL`, `DOTFILES_WRAPPER`) can be
+    /// tested deterministically without `unsafe` process-global mutation.
+    env: Arc<dyn Env>,
+    http: HttpSlot,
+}
+
+impl SharedRuntime {
+    fn new(
+        root: PathBuf,
+        overlay: Option<PathBuf>,
+        home: PathBuf,
+        platform: Platform,
+        executor: Arc<dyn Executor>,
+        env: Arc<dyn Env>,
+    ) -> Self {
+        Self {
+            paths: RepoPaths::new(root),
+            overlay,
+            home,
+            platform,
+            executor,
+            env,
+            http: HttpSlot::lazy(),
+        }
+    }
+}
 
 /// Boolean flags for context construction.
 ///
@@ -51,15 +113,13 @@ pub struct ContextOpts {
 }
 
 /// Resolved execution decisions, shared unchanged by startup and task execution.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ExecutionPolicy {
     pub dry_run: bool,
     pub parallel: bool,
     pub is_ci: bool,
     pub require_complete: bool,
     pub non_interactive: bool,
-    pub stdout_terminal: bool,
-    pub elevated_child: bool,
 }
 
 impl ExecutionPolicy {
@@ -70,127 +130,74 @@ impl ExecutionPolicy {
             is_ci,
             require_complete: is_ci,
             non_interactive: is_ci,
-            stdout_terminal: true,
-            elevated_child: false,
         }
-    }
-
-    /// Whether a consent dialog can be answered on the interactive desktop.
-    #[cfg_attr(
-        not(any(windows, test)),
-        expect(dead_code, reason = "Windows UAC policy")
-    )]
-    pub(crate) const fn can_prompt_for_elevation(self) -> bool {
-        !self.non_interactive && !self.is_ci && self.stdout_terminal
     }
 }
 
 /// Shared context for task execution.
 #[derive(Clone)]
 pub struct Context {
-    paths: Arc<RepoPaths>,
-    /// Optional path to a private overlay repository.
-    ///
-    /// Path state fixed at construction time, resolved by the application layer
-    /// from CLI arguments, environment, or persisted git config.
-    overlay: Option<std::path::PathBuf>,
-    platform: Platform,
+    shared: Arc<SharedRuntime>,
     log: Arc<dyn Log>,
-    home: Arc<std::path::PathBuf>,
-    executor: Arc<dyn Executor>,
-    http: Arc<dyn crate::infra::github::HttpClient>,
-    execution_policy: ExecutionPolicy,
-    /// Read-only access to the process environment.
-    ///
-    /// Injected rather than read inline so that resources depending on
-    /// environment variables (`PATH`, `SHELL`, `DOTFILES_WRAPPER`) can be
-    /// tested deterministically without `unsafe` process-global mutation.
-    env: Arc<dyn Env>,
-    /// Token for cooperative cancellation (e.g. Ctrl-C).
-    ///
-    /// Processing loops check this before dispatching each work item so that
-    /// in-flight operations finish cleanly and a partial summary is printed.
-    cancelled: CancellationToken,
-    access: Arc<AccessRegistry>,
-    held_claims: Arc<Vec<AccessClaim>>,
-    nested_access: Arc<AccessRegistry>,
+    policy: ExecutionPolicy,
+    /// Cooperative cancellation and scoped exclusive access ownership.
+    concurrency: ConcurrencyScope,
 }
 
 impl std::fmt::Debug for Context {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Context")
-            .field("paths", &self.paths)
-            .field("overlay", &self.overlay)
-            .field("platform", &self.platform)
+            .field("paths", &self.shared.paths)
+            .field("overlay", &self.shared.overlay)
+            .field("platform", &self.shared.platform)
             .field("log", &"<dyn Log>")
-            .field("home", &self.home)
+            .field("home", &self.shared.home)
             .field("executor", &"<dyn Executor>")
             .field("http", &"<dyn HttpClient>")
-            .field("execution_policy", &self.execution_policy)
+            .field("execution_policy", &self.policy)
             .field("env", &"<dyn Env>")
-            .field("cancelled", &self.cancelled)
-            .field("access", &self.access)
-            .field("held_claims", &self.held_claims)
-            .field("nested_access", &self.nested_access)
+            .field("concurrency", &self.concurrency)
             .finish()
     }
 }
 
 impl Context {
     pub(crate) fn scoped_access(&self, claims: Vec<AccessClaim>) -> Result<(Self, AccessGuard)> {
-        self.validate_access(&claims)?;
-        let guard = self
-            .access
-            .acquire(self.unheld_claims(&claims), &self.cancelled)?;
-        let scoped = self.clone_with(|ctx| {
-            if !claims.is_empty() {
-                if self.held_claims.is_empty() {
-                    ctx.nested_access = Arc::default();
-                }
-                ctx.held_claims = Arc::new(claims);
-            }
-        });
+        let (concurrency, guard) = self.concurrency.enter_access(claims)?;
+        let scoped = self.clone_with(|ctx| ctx.concurrency = concurrency);
         Ok((scoped, guard))
     }
 
     pub(crate) fn validate_access(&self, claims: &[AccessClaim]) -> Result<()> {
-        anyhow::ensure!(
-            self.held_claims.is_empty()
-                || claims.iter().all(|claim| self.held_claims.contains(claim)),
-            "nested work must declare a subset of its task's access claims"
-        );
-        Ok(())
+        self.concurrency.validate_access(claims)
     }
 
-    fn unheld_claims<'a>(&self, claims: &'a [AccessClaim]) -> &'a [AccessClaim] {
-        if self.held_claims.is_empty() {
-            claims
-        } else {
-            &[]
-        }
-    }
-
-    pub(crate) fn try_access(&self, claims: &[AccessClaim]) -> Option<AccessGuard> {
-        if self.held_claims.is_empty() {
-            self.access.try_acquire(claims)
-        } else {
-            self.nested_access.try_acquire(claims)
-        }
+    pub(crate) fn try_access(&self, claims: &[AccessClaim]) -> Result<Option<AccessGuard>> {
+        self.concurrency.try_access(claims)
     }
 
     pub(crate) fn wait_for_access(&self) -> Result<()> {
-        let registry = if self.held_claims.is_empty() {
-            &self.access
-        } else {
-            &self.nested_access
-        };
-        Ok(registry.wait(&self.cancelled)?)
+        self.concurrency.wait_for_access()
     }
 
     fn clone_with(&self, update: impl FnOnce(&mut Self)) -> Self {
         let mut cloned = self.clone();
         update(&mut cloned);
         cloned
+    }
+
+    fn from_parts(
+        shared: SharedRuntime,
+        log: Arc<dyn Log>,
+        policy: ExecutionPolicy,
+        cancelled: CancellationToken,
+    ) -> Self {
+        Self {
+            shared: Arc::new(shared),
+            log,
+            policy,
+            concurrency: ConcurrencyScope::new(cancelled),
+        }
     }
 
     /// Creates a new context for task execution.
@@ -204,8 +211,8 @@ impl Context {
     /// Returns an error if the HOME (or USERPROFILE on Windows) environment variable
     /// is not set.
     pub fn new(
-        root: std::path::PathBuf,
-        overlay: Option<std::path::PathBuf>,
+        root: PathBuf,
+        overlay: Option<PathBuf>,
         platform: Platform,
         log: Arc<dyn Log>,
         executor: Arc<dyn Executor>,
@@ -221,81 +228,69 @@ impl Context {
             executor,
             env,
             ExecutionPolicy::from_options(opts, is_ci),
+            CancellationToken::new(),
         )
     }
 
     /// Build a context without reinterpreting the application's runtime policy.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "constructs an execution context directly from resolved startup inputs"
+    )]
     pub(crate) fn new_with_policy(
-        root: std::path::PathBuf,
-        overlay: Option<std::path::PathBuf>,
+        root: PathBuf,
+        overlay: Option<PathBuf>,
         platform: Platform,
         log: Arc<dyn Log>,
         executor: Arc<dyn Executor>,
         env: Arc<dyn Env>,
-        execution_policy: ExecutionPolicy,
+        policy: ExecutionPolicy,
+        cancelled: CancellationToken,
     ) -> Result<Self> {
         let home = home_directory(env.as_ref(), platform)?;
-
-        Ok(Self {
-            paths: Arc::new(RepoPaths::new(root)),
-            overlay,
-            platform,
-            log,
-            home: Arc::new(home),
-            executor,
-            http: Arc::new(crate::infra::github::UreqClient::new(
-                std::time::Duration::from_secs(60),
-            )),
-            execution_policy,
-            env,
-            cancelled: CancellationToken::new(),
-            access: Arc::default(),
-            held_claims: Arc::default(),
-            nested_access: Arc::default(),
-        })
+        let shared = SharedRuntime::new(root, overlay, home, platform, executor, env);
+        Ok(Self::from_parts(shared, log, policy, cancelled))
     }
 
     /// Create a [`Context`] directly from its constituent parts.
     ///
-    /// Intended for test helpers and integration-test scaffolding that supply
+    /// Intended for test helpers and unit-test scaffolding that supply
     /// fully-constructed components rather than deriving them from the
     /// environment.  Prefer [`Context::new`] in production code.
     ///
     /// The environment defaults to the real process environment; call
     /// [`Context::with_env`] to inject a test double.
-    pub fn from_raw(
-        root: std::path::PathBuf,
-        overlay: Option<std::path::PathBuf>,
+    #[cfg(test)]
+    pub(crate) fn from_raw(
+        root: PathBuf,
+        overlay: Option<PathBuf>,
         platform: Platform,
         log: Arc<dyn Log>,
         executor: Arc<dyn Executor>,
-        home: std::path::PathBuf,
+        home: PathBuf,
         opts: ContextOpts,
     ) -> Self {
-        Self {
-            paths: Arc::new(RepoPaths::new(root)),
+        let shared = SharedRuntime::new(
+            root,
             overlay,
+            home,
             platform,
-            log,
-            home: Arc::new(home),
             executor,
-            http: Arc::new(crate::infra::github::UreqClient::new(
-                std::time::Duration::from_secs(60),
-            )),
-            execution_policy: ExecutionPolicy::from_options(opts, opts.is_ci.unwrap_or(false)),
-            env: crate::infra::env::system(),
-            cancelled: CancellationToken::new(),
-            access: Arc::default(),
-            held_claims: Arc::default(),
-            nested_access: Arc::default(),
-        }
+            crate::infra::env::system(),
+        );
+        Self::from_parts(
+            shared,
+            log,
+            ExecutionPolicy::from_options(opts, opts.is_ci.unwrap_or(false)),
+            CancellationToken::new(),
+        )
     }
 
     /// Return a copy of this context that reads environment variables from
     /// `env`.
     #[must_use]
     pub fn with_env(&self, env: Arc<dyn Env>) -> Self {
-        self.clone_with(|ctx| ctx.env = env)
+        self.clone_with(|ctx| Arc::make_mut(&mut ctx.shared).env = env)
     }
 
     /// Read-only access to the process environment.
@@ -304,46 +299,46 @@ impl Context {
     /// that behaviour is injectable under test.
     #[must_use]
     pub fn env(&self) -> &Arc<dyn Env> {
-        &self.env
+        &self.shared.env
     }
 
-    pub(crate) fn http(&self) -> &dyn crate::infra::github::HttpClient {
-        &*self.http
+    pub(crate) fn http(&self) -> &dyn HttpClient {
+        &**self.shared.http.get()
     }
 
     #[cfg(test)]
-    pub(crate) fn with_http(&self, http: Arc<dyn crate::infra::github::HttpClient>) -> Self {
-        self.clone_with(|ctx| ctx.http = http)
+    pub(crate) fn with_http(&self, http: Arc<dyn HttpClient>) -> Self {
+        self.clone_with(|ctx| Arc::make_mut(&mut ctx.shared).http = HttpSlot::Injected(http))
     }
 
     /// Path to the optional overlay repository, if one is configured.
     #[must_use]
     pub fn overlay(&self) -> Option<&Path> {
-        self.overlay.as_deref()
+        self.shared.overlay.as_deref()
     }
 
     /// Root directory of the dotfiles repository.
     #[must_use]
     pub fn root(&self) -> &Path {
-        &self.paths.root
+        &self.shared.paths.root
     }
 
     /// Symlink source directory inside the repository.
     #[must_use]
     pub(crate) fn symlinks_dir(&self) -> &Path {
-        &self.paths.symlinks_dir
+        &self.shared.paths.symlinks_dir
     }
 
     /// Git hook source directory inside the repository.
     #[must_use]
     pub(crate) fn hooks_dir(&self) -> &Path {
-        &self.paths.hooks_dir
+        &self.shared.paths.hooks_dir
     }
 
     /// Detected platform information.
     #[must_use]
-    pub const fn platform(&self) -> Platform {
-        self.platform
+    pub fn platform(&self) -> Platform {
+        self.shared.platform
     }
 
     /// Logger used for output and task recording.
@@ -355,37 +350,37 @@ impl Context {
     /// Whether mutations are being previewed rather than applied.
     #[must_use]
     pub const fn dry_run(&self) -> bool {
-        self.execution_policy.dry_run
+        self.policy.dry_run
     }
 
     /// User home directory.
     #[must_use]
     pub fn home(&self) -> &Path {
-        self.home.as_path()
+        self.shared.home.as_path()
     }
 
     /// Command executor.
     #[must_use]
     pub fn executor(&self) -> &dyn Executor {
-        &*self.executor
+        &*self.shared.executor
     }
 
     /// Clone the shared command executor for resource construction.
     #[must_use]
     pub fn executor_arc(&self) -> Arc<dyn Executor> {
-        Arc::clone(&self.executor)
+        Arc::clone(&self.shared.executor)
     }
 
     /// Return whether the process is running in CI.
     #[must_use]
     pub(crate) const fn is_ci(&self) -> bool {
-        self.execution_policy.is_ci
+        self.policy.is_ci
     }
 
     /// Return whether `program` is available on PATH.
     #[must_use]
     pub(crate) fn which(&self, program: &str) -> bool {
-        self.executor.which(program)
+        self.shared.executor.which(program)
     }
 
     /// Return whether the current process holds administrator/root privileges.
@@ -411,7 +406,7 @@ impl Context {
     /// Return whether symlinks can be created without elevation.
     #[must_use]
     pub(crate) fn can_create_symlinks(&self) -> bool {
-        if self.platform.is_windows() {
+        if self.shared.platform.is_windows() {
             windows_can_create_symlinks(
                 crate::infra::platform::developer_mode_enabled(),
                 self.is_elevated(),
@@ -424,29 +419,33 @@ impl Context {
     /// Whether task and resource parallelism is enabled.
     #[must_use]
     pub const fn parallel(&self) -> bool {
-        self.execution_policy.parallel
+        self.policy.parallel
     }
 
+    #[cfg_attr(
+        not(any(windows, test)),
+        expect(dead_code, reason = "Windows UAC prompting policy")
+    )]
     pub(crate) const fn execution_policy(&self) -> &ExecutionPolicy {
-        &self.execution_policy
+        &self.policy
     }
 
     /// Whether unmet work must make the command fail.
     #[must_use]
     pub const fn require_complete(&self) -> bool {
-        self.execution_policy.require_complete
+        self.policy.require_complete
     }
 
     /// Whether interactive prompts are disabled.
     #[must_use]
     pub const fn non_interactive(&self) -> bool {
-        self.execution_policy.non_interactive
+        self.policy.non_interactive
     }
 
     /// Clone the cooperative cancellation token.
     #[must_use]
     pub fn cancellation_token(&self) -> CancellationToken {
-        self.cancelled.clone()
+        self.concurrency.cancellation_token()
     }
 
     /// Create a copy of this context with a different logger.
@@ -462,56 +461,62 @@ impl Context {
     /// Create a copy of this context with dry-run mode set.
     #[must_use]
     pub fn with_dry_run(&self, dry_run: bool) -> Self {
-        self.clone_with(|ctx| ctx.execution_policy.dry_run = dry_run)
+        self.clone_with(|ctx| ctx.policy.dry_run = dry_run)
     }
 
     /// Create a copy of this context with parallel mode set.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_parallel(&self, parallel: bool) -> Self {
-        self.clone_with(|ctx| ctx.execution_policy.parallel = parallel)
+    pub(crate) fn with_parallel(&self, parallel: bool) -> Self {
+        self.clone_with(|ctx| ctx.policy.parallel = parallel)
     }
 
     /// Create a copy of this context with strict completion policy set.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_require_complete(&self, require_complete: bool) -> Self {
-        self.clone_with(|ctx| ctx.execution_policy.require_complete = require_complete)
+    pub(crate) fn with_require_complete(&self, require_complete: bool) -> Self {
+        self.clone_with(|ctx| ctx.policy.require_complete = require_complete)
     }
 
     /// Create a copy of this context with prompt policy set.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_non_interactive(&self, non_interactive: bool) -> Self {
-        self.clone_with(|ctx| ctx.execution_policy.non_interactive = non_interactive)
+    pub(crate) fn with_non_interactive(&self, non_interactive: bool) -> Self {
+        self.clone_with(|ctx| ctx.policy.non_interactive = non_interactive)
     }
 
     /// Create a copy of this context with a different home directory.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_home(&self, home: std::path::PathBuf) -> Self {
-        self.clone_with(|ctx| ctx.home = Arc::new(home))
+    pub(crate) fn with_home(&self, home: PathBuf) -> Self {
+        self.clone_with(|ctx| Arc::make_mut(&mut ctx.shared).home = home)
     }
 
     /// Create a copy of this context with the CI flag overridden.
     ///
     /// Used in tests to validate CI-gated task behaviour without mutating
     /// process-global environment variables.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_ci(&self, is_ci: bool) -> Self {
-        self.clone_with(|ctx| ctx.execution_policy.is_ci = is_ci)
+    pub(crate) fn with_ci(&self, is_ci: bool) -> Self {
+        self.clone_with(|ctx| ctx.policy.is_ci = is_ci)
     }
 
     /// Create a copy of this context with the given cancellation token.
     ///
-    /// Used to wire the signal handler's token into the execution context.
+    /// Used in tests to wire a controllable token into the execution context.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_cancellation(&self, cancelled: CancellationToken) -> Self {
-        self.clone_with(|ctx| ctx.cancelled = cancelled)
+    pub(crate) fn with_cancellation(&self, cancelled: CancellationToken) -> Self {
+        self.clone_with(|ctx| ctx.concurrency = ctx.concurrency.with_cancellation(cancelled))
     }
 
     /// Returns `true` if the process has been asked to shut down.
     ///
-    /// Convenience wrapper around `self.cancelled.is_cancelled()`.
+    /// Convenience wrapper around `self.concurrency.is_cancelled()`.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.cancelled.is_cancelled()
+        self.concurrency.is_cancelled()
     }
 
     /// Log a debug message, evaluating the format string lazily.
@@ -562,7 +567,7 @@ pub(crate) const fn windows_can_create_symlinks(dev_mode: bool, elevated: bool) 
     dev_mode || elevated
 }
 
-pub(crate) fn home_directory(env: &dyn Env, platform: Platform) -> Result<std::path::PathBuf> {
+pub(crate) fn home_directory(env: &dyn Env, platform: Platform) -> Result<PathBuf> {
     let home = if platform.is_windows() {
         env.var_os("USERPROFILE")
             .or_else(|| env.var_os("HOME"))

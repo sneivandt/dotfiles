@@ -117,8 +117,8 @@ fn configured_context() -> Context {
 fn script_task_name_matches_entry() {
     let entry = script_entry("Setup database", "scripts/setup-db.ps1");
     let task = OverlayScriptTask::new(entry, PathBuf::from("/overlay"));
-    assert_eq!(task.name(), "Setup database");
-    assert_eq!(task.selector(), "script-setup-database");
+    assert_eq!(task.meta().name, "Setup database");
+    assert_eq!(task.meta().selector(), "script-setup-database");
 }
 
 #[test]
@@ -274,7 +274,7 @@ fn overlay_script_tasks_have_unique_task_ids() {
         script_entry("C", "c.sh"),
     ];
     let tasks = overlay_script_tasks(&scripts, Path::new("/overlay"));
-    let ids: Vec<TaskId> = tasks.iter().map(|t| t.task_id()).collect();
+    let ids: Vec<TaskId> = tasks.iter().map(RegisteredTask::task_id).collect();
     let unique: HashSet<TaskId> = ids.iter().cloned().collect();
     assert_eq!(
         ids.len(),
@@ -311,7 +311,7 @@ fn script_task_execute_records_changed_status_and_stdout() {
     let ctx = case.ctx.with_log(Arc::<BufferedLog>::clone(&buffered));
     let status = execute(&case.task, &ctx);
     assert_eq!(status, TaskStatus::Changed);
-    buffered.flush_and_complete(&case.task.log_key(), case.task.name());
+    buffered.flush_and_complete(&case.task.log_key(), case.task.meta().name);
 
     let entries = logger.task_entries();
     assert_eq!(entries.len(), 1);

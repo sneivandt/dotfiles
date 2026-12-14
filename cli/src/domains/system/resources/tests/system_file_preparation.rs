@@ -36,7 +36,7 @@ fn fragment_reads_reject_pipes_and_accept_symlinks_to_regular_files() {
     );
 
     for error in [
-        resource.current_state().unwrap_err(),
+        resource.inspect_state().unwrap_err(),
         resource.apply().unwrap_err(),
     ] {
         assert!(
@@ -51,7 +51,7 @@ fn fragment_reads_reject_pipes_and_accept_symlinks_to_regular_files() {
     fs::write(system.join("regular"), content).unwrap();
     fs::remove_file(&source).unwrap();
     std::os::unix::fs::symlink("regular", &source).unwrap();
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(resource.inspect_state().unwrap(), ResourceState::Correct);
     assert_eq!(resource.apply().unwrap(), ResourceChange::AlreadyCorrect);
     assert_eq!(verified_fragment(&source, &fingerprint).unwrap(), content);
 }

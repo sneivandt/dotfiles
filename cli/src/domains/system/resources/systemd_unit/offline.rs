@@ -1,8 +1,39 @@
 use super::install_targets::{has_install_directives, install_targets};
 use super::{
-    Path, PathBuf, ResourceChange, ResourceError, ResourceResult, ResourceState,
+    Path, PathBuf, PlannedState, ResourceChange, ResourceError, ResourceResult, SystemdUnitPlan,
     SystemdUnitResource, UnitScope,
 };
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum LiveUserLinkAssessment {
+    /// Not applicable (not an enabled live user unit with home, unit file
+    /// absent, no existing user links, or unsupported `[Install]` directives).
+    NotApplicable,
+    /// Existing user links already match `[Install]` with no obsolete links.
+    Correct,
+    /// A desired link path conflicts with a non-symlink or foreign entry.
+    Invalid { reason: String },
+    /// User links are missing, incomplete, or accompanied by obsolete links.
+    NeedsReconcile {
+        current: Option<String>,
+        links: Vec<(PathBuf, PathBuf)>,
+        obsolete: Vec<PathBuf>,
+    },
+}
+
+pub(super) enum EnablementLinkOutcome {
+    Correct,
+    Missing {
+        obsolete: Vec<PathBuf>,
+    },
+    Incorrect {
+        current: String,
+        obsolete: Vec<PathBuf>,
+    },
+    Invalid {
+        reason: String,
+    },
+}
 
 impl SystemdUnitResource {
     pub(super) fn offline_enablement_links(&self) -> ResourceResult<Vec<(PathBuf, PathBuf)>> {
@@ -17,10 +48,22 @@ impl SystemdUnitResource {
                 self.name
             )
         })?;
+        self.offline_enablement_links_for(&unit_path)
+    }
+
+    fn offline_enablement_links_for(
+        &self,
+        unit_path: &Path,
+    ) -> ResourceResult<Vec<(PathBuf, PathBuf)>> {
+        if self.name.contains('@') {
+            return Err(ResourceError::not_supported(
+                "offline enablement of template units requires a live user systemd manager",
+            ));
+        }
         // Keep the installed path, even when it is a symlink into the checkout.
         // Uninstall materializes that path and may be followed by checkout removal.
-        let source = unit_path.clone();
-        let content = self.offline_install_contents(&unit_path)?;
+        let source = unit_path.to_path_buf();
+        let content = self.offline_install_contents(unit_path)?;
         let targets = install_targets(&content)?;
         if targets.is_empty() {
             return Err(ResourceError::not_supported(format!(
@@ -154,57 +197,99 @@ impl SystemdUnitResource {
         Ok(contents)
     }
 
-    pub(super) fn offline_current_state(&self) -> ResourceResult<ResourceState> {
+    pub(super) fn offline_discover(&self) -> ResourceResult<PlannedState<SystemdUnitPlan>> {
         if !self.enabled {
-            if let Some(state) = self.global_enablement_conflict()? {
-                return Ok(state);
+            if let Some(reason) = self.global_enablement_conflict_reason()? {
+                return Ok(PlannedState::Invalid { reason });
             }
-            return Ok(if self.offline_enabled_links()?.is_empty() {
-                ResourceState::Correct
+            let links = self.offline_enabled_links()?;
+            return Ok(if links.is_empty() {
+                PlannedState::Correct
             } else {
-                ResourceState::Incorrect {
+                PlannedState::Incorrect {
                     current: "enabled".to_string(),
+                    plan: SystemdUnitPlan::OfflineUserDisable { links },
                 }
             });
         }
-        if self.offline_unit_path()?.is_none() {
+        let Some(unit_path) = self.offline_unit_path()? else {
             // This is expected during a fresh dry run: the preceding symlink
             // task reports the unit definition it would install but does not
             // create it. The enablement link would therefore also be missing.
-            return Ok(ResourceState::Missing);
-        }
-        self.enablement_link_state(&self.offline_enablement_links()?, false)
+            return Ok(PlannedState::Missing(
+                SystemdUnitPlan::OfflineUserEnableMissingDefinition,
+            ));
+        };
+        let links = self.offline_enablement_links_for(&unit_path)?;
+        Ok(match self.assess_enablement_links(&links, false, None)? {
+            EnablementLinkOutcome::Correct => PlannedState::Correct,
+            EnablementLinkOutcome::Invalid { reason } => PlannedState::Invalid { reason },
+            EnablementLinkOutcome::Missing { obsolete } => {
+                PlannedState::Missing(SystemdUnitPlan::OfflineUserEnable { links, obsolete })
+            }
+            EnablementLinkOutcome::Incorrect { current, obsolete } => PlannedState::Incorrect {
+                current,
+                plan: SystemdUnitPlan::OfflineUserEnable { links, obsolete },
+            },
+        })
     }
 
-    pub(super) fn live_user_link_state(&self) -> ResourceResult<Option<ResourceState>> {
+    pub(super) fn live_user_link_assessment(&self) -> ResourceResult<LiveUserLinkAssessment> {
         if !self.enabled || self.scope != UnitScope::User || self.home.is_none() {
-            return Ok(None);
+            return Ok(LiveUserLinkAssessment::NotApplicable);
         }
         let unit = self.offline_user_dir()?.join(&self.name);
         match std::fs::metadata(unit) {
             Ok(metadata) if metadata.is_file() => {}
-            Ok(_) => return Ok(None),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Ok(_) => return Ok(LiveUserLinkAssessment::NotApplicable),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(LiveUserLinkAssessment::NotApplicable);
+            }
             Err(error) => return Err(error.into()),
         }
-        if self.offline_enabled_links()?.is_empty() {
-            return Ok(None);
+        let existing_links = self.offline_enabled_links()?;
+        if existing_links.is_empty() {
+            return Ok(LiveUserLinkAssessment::NotApplicable);
         }
         let links = match self.offline_enablement_links() {
             Ok(links) => links,
             // Keep native enablement for aliases, templates and directives
             // the per-user link reconciler cannot model.
-            Err(ResourceError::NotSupported { .. }) => return Ok(None),
+            Err(ResourceError::NotSupported { .. }) => {
+                return Ok(LiveUserLinkAssessment::NotApplicable);
+            }
             Err(error) => return Err(error),
         };
-        Ok(Some(self.enablement_link_state(&links, true)?))
+        Ok(
+            match self.assess_enablement_links(&links, true, Some(existing_links))? {
+                EnablementLinkOutcome::Correct => LiveUserLinkAssessment::Correct,
+                EnablementLinkOutcome::Invalid { reason } => {
+                    LiveUserLinkAssessment::Invalid { reason }
+                }
+                EnablementLinkOutcome::Missing { obsolete } => {
+                    LiveUserLinkAssessment::NeedsReconcile {
+                        current: None,
+                        links,
+                        obsolete,
+                    }
+                }
+                EnablementLinkOutcome::Incorrect { current, obsolete } => {
+                    LiveUserLinkAssessment::NeedsReconcile {
+                        current: Some(current),
+                        links,
+                        obsolete,
+                    }
+                }
+            },
+        )
     }
 
-    pub(super) fn enablement_link_state(
+    pub(super) fn assess_enablement_links(
         &self,
         links: &[(PathBuf, PathBuf)],
         accept_direct_links: bool,
-    ) -> ResourceResult<ResourceState> {
+        existing_links: Option<Vec<PathBuf>>,
+    ) -> ResourceResult<EnablementLinkOutcome> {
         let mut all_enabled = true;
         let mut any_enabled = false;
         for (link, source) in links {
@@ -220,7 +305,7 @@ impl SystemdUnitResource {
                     all_enabled = false;
                 }
                 Ok(_) => {
-                    return Ok(ResourceState::Invalid {
+                    return Ok(EnablementLinkOutcome::Invalid {
                         reason: format!(
                             "{} conflicts with the expected systemd enablement link",
                             link.display()
@@ -233,44 +318,58 @@ impl SystemdUnitResource {
                 Err(error) => return Err(error.into()),
             }
         }
-        Ok(if !self.offline_obsolete_links(links)?.is_empty() {
-            ResourceState::Incorrect {
+        let obsolete = match existing_links {
+            Some(mut existing) => {
+                existing.retain(|link| !links.iter().any(|(wanted, _)| wanted == link));
+                existing
+            }
+            None => self.offline_obsolete_links(links)?,
+        };
+        Ok(if !obsolete.is_empty() {
+            EnablementLinkOutcome::Incorrect {
                 current: "obsolete enablement links remain".into(),
+                obsolete,
             }
         } else if all_enabled {
-            ResourceState::Correct
+            EnablementLinkOutcome::Correct
         } else if any_enabled {
-            ResourceState::Incorrect {
+            EnablementLinkOutcome::Incorrect {
                 current: "enablement links are incomplete or bypass the installed unit".to_string(),
+                obsolete,
             }
         } else {
-            ResourceState::Missing
+            EnablementLinkOutcome::Missing { obsolete }
         })
     }
 
     pub(super) fn enable_offline(&self) -> ResourceResult<ResourceChange> {
         let links = self.offline_enablement_links()?;
-        self.reconcile_user_links(&links, false)
+        let obsolete = self.offline_obsolete_links(&links)?;
+        self.reconcile_planned_user_links(&links, obsolete, false)
     }
 
-    pub(super) fn reconcile_user_links(
+    pub(super) fn reconcile_planned_user_links(
         &self,
         links: &[(PathBuf, PathBuf)],
+        obsolete: Vec<PathBuf>,
         accept_direct_links: bool,
     ) -> ResourceResult<ResourceChange> {
-        let obsolete = self.offline_obsolete_links(links)?;
         for (link, source) in links {
             let parent = link
                 .parent()
                 .ok_or_else(|| anyhow::anyhow!("enablement link has no parent"))?;
-            std::fs::create_dir_all(parent)?;
             let user_dir = self.offline_user_dir()?;
-            crate::infra::fs::checked_directory_chain(
-                &user_dir,
-                parent
-                    .strip_prefix(&user_dir)
-                    .map_err(anyhow::Error::from)?,
-            )?;
+            let relative_parent = parent
+                .strip_prefix(&user_dir)
+                .map_err(anyhow::Error::from)?;
+            // Revalidate the entire directory chain from `$HOME` both before
+            // and after directory creation so a symlink inserted between
+            // discovery and apply cannot redirect `create_dir_all` or
+            // `create_symlink` outside the user directory.
+            crate::infra::fs::checked_directory_chain(&user_dir, relative_parent)?;
+            std::fs::create_dir_all(parent)?;
+            let checked_user_dir = self.offline_user_dir()?;
+            crate::infra::fs::checked_directory_chain(&checked_user_dir, relative_parent)?;
             match std::fs::symlink_metadata(link) {
                 Ok(_)
                     if symlink_references(link, source)
@@ -299,7 +398,7 @@ impl SystemdUnitResource {
         Ok(ResourceChange::Applied)
     }
 
-    fn offline_obsolete_links(
+    pub(super) fn offline_obsolete_links(
         &self,
         desired: &[(PathBuf, PathBuf)],
     ) -> ResourceResult<Vec<PathBuf>> {
@@ -308,20 +407,18 @@ impl SystemdUnitResource {
         Ok(links)
     }
 
-    fn offline_enabled_links(&self) -> ResourceResult<Vec<PathBuf>> {
+    pub(super) fn offline_enabled_links(&self) -> ResourceResult<Vec<PathBuf>> {
         self.enablement_links_in(&self.offline_user_dir()?)
     }
 
-    pub(super) fn global_enablement_conflict(&self) -> ResourceResult<Option<ResourceState>> {
+    pub(super) fn global_enablement_conflict_reason(&self) -> ResourceResult<Option<String>> {
         for directory in &self.system_user_unit_dirs {
             if let Some(link) = self.enablement_links_in(directory)?.first() {
-                return Ok(Some(ResourceState::Invalid {
-                    reason: format!(
-                        "{} is enabled for all users by {}; ask an administrator to disable it",
-                        self.name,
-                        link.display()
-                    ),
-                }));
+                return Ok(Some(format!(
+                    "{} is enabled for all users by {}; ask an administrator to disable it",
+                    self.name,
+                    link.display()
+                )));
             }
         }
         Ok(None)
@@ -371,19 +468,7 @@ impl SystemdUnitResource {
         Ok(links)
     }
 
-    pub(super) fn disable_offline(&self) -> ResourceResult<ResourceChange> {
-        if let Some(ResourceState::Invalid { reason }) = self.global_enablement_conflict()? {
-            return Ok(ResourceChange::unusable(reason));
-        }
-        let links = self.offline_enabled_links()?;
-        if links.is_empty() {
-            return Ok(ResourceChange::AlreadyCorrect);
-        }
-        self.remove_offline_links(links)?;
-        Ok(ResourceChange::Applied)
-    }
-
-    fn remove_offline_links(&self, links: Vec<PathBuf>) -> ResourceResult<()> {
+    pub(super) fn remove_offline_links(&self, links: Vec<PathBuf>) -> ResourceResult<()> {
         for link in links {
             let user_dir = self.offline_user_dir()?;
             let parent = link

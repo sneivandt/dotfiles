@@ -1,17 +1,15 @@
 //! Task: ensure `~/.local/bin` is on the user's `PATH`.
 
 use crate::domains::dotfiles::resources::path_entry::PathEntryResource;
-use crate::engine::{Context, ProcessOpts, Task, TaskResult, process_resources, task_metadata};
+use crate::engine::{Context, ProcessOpts, Task, TaskMeta, TaskResult, process_resources};
 
 /// Ensure `~/.local/bin` is on the user's `PATH`.
 #[derive(Debug)]
 pub(crate) struct ConfigurePath;
 
 impl Task for ConfigurePath {
-    task_metadata! {
-        name: "PATH",
-        selector: "path",
-        deps: [crate::domains::dotfiles::launcher::InstallLauncher],
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("PATH").with_selector("path")
     }
 
     fn run(&self, ctx: &Context) -> anyhow::Result<TaskResult> {
@@ -248,15 +246,5 @@ mod tests {
             );
             assert_eq!(std::fs::read(&profile).unwrap(), original);
         }
-    }
-
-    #[test]
-    fn depends_on_install_launcher() {
-        let deps = ConfigurePath.dependencies();
-        assert_eq!(
-            deps,
-            &[crate::domains::dotfiles::launcher::InstallLauncher.task_id()],
-            "ConfigurePath should depend on InstallLauncher"
-        );
     }
 }

@@ -8,7 +8,7 @@ use crate::app::filter::apply_task_filters;
 use crate::app::validation::{
     ValidateApmPlugins, ValidateConfigDiagnostics, ValidateConfigFiles, ValidateSymlinkSources,
 };
-use crate::engine::Task;
+use crate::engine::RegisteredTask;
 use crate::infra::logging::Logger;
 
 /// Run repository validation checks.
@@ -38,12 +38,12 @@ pub(crate) fn run(
 #[must_use]
 pub(crate) fn validation_tasks(
     handle: crate::infra::ConfigHandle<crate::app::config::Config>,
-) -> Vec<Box<dyn Task>> {
+) -> Vec<RegisteredTask> {
     vec![
-        Box::new(ValidateConfigDiagnostics::new(handle.clone())),
-        Box::new(ValidateSymlinkSources::new(handle)),
-        Box::new(ValidateConfigFiles),
-        Box::new(ValidateApmPlugins),
+        RegisteredTask::new(ValidateConfigDiagnostics::new(handle.clone())),
+        RegisteredTask::new(ValidateSymlinkSources::new(handle)),
+        RegisteredTask::new(ValidateConfigFiles),
+        RegisteredTask::new(ValidateApmPlugins),
     ]
 }
 

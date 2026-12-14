@@ -80,7 +80,7 @@ fn missing_pam_target_cannot_be_created_by_direct_apply() {
         );
 
         assert!(matches!(
-            resource.current_state().unwrap(),
+            resource.inspect_state().unwrap(),
             ResourceState::Invalid { reason } if reason.contains("is missing")
         ));
         let error = resource.apply().unwrap_err();
@@ -355,7 +355,7 @@ fn pam_resource_accepts_an_already_converged_single_module_stack() {
         Arc::new(MockExecutor::new()),
     );
 
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(resource.inspect_state().unwrap(), ResourceState::Correct);
     assert_eq!(resource.apply().unwrap(), ResourceChange::AlreadyCorrect);
     assert_eq!(resource.apply().unwrap(), ResourceChange::AlreadyCorrect);
     assert_eq!(fs::read_to_string(target).unwrap(), content);

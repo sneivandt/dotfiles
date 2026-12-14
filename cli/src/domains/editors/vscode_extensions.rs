@@ -4,8 +4,8 @@ mod launcher;
 
 use crate::domains::editors::resources::deferred_extensions::DeferredExtensionsResource;
 use crate::engine::{
-    Context, ProcessOpts, Requirement, RequirementState, Task, TaskResult, process_operation,
-    process_requirement, process_resources, task_metadata,
+    Context, ProcessOpts, Requirement, RequirementState, Task, TaskMeta, TaskResult,
+    process_operation, process_requirement, process_resources,
 };
 use crate::infra::logging::OutputExt as _;
 use crate::infra::provisioning::{DEFERRED_EXTENSIONS_IDS, resuming_extensions};
@@ -37,9 +37,8 @@ impl InstallVsCodeExtensions {
 }
 
 impl Task for InstallVsCodeExtensions {
-    task_metadata! {
-        name: "VS Code extensions",
-        selector: "vscode",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("VS Code extensions").with_selector("vscode")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {

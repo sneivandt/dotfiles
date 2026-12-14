@@ -7,14 +7,14 @@ use std::collections::{BTreeMap, HashSet};
 use crate::app::cli::{DiscoveryFormat, ListOpts, TaskGraphCommand};
 use crate::app::config::Config;
 use crate::app::config::store::ConfigStore;
-use crate::app::filter::{resolve_filters, selected_task_ids};
+use crate::app::filter::resolve_selection;
 use crate::domains::ai::apm::ApmPackageMode;
 use crate::domains::files::chmod::ApplyFilePermissions;
 use crate::domains::repository::update::RepositoryUpdateSignal;
 use crate::domains::shell::login_shell::ConfigureShell;
 use crate::domains::system::{system_files::ConfigureSystemFiles, systemd_units::ConfigureSystemd};
 use crate::engine::graph::ResolvedTaskGraph;
-use crate::engine::{Task, TaskId, TaskVisibility};
+use crate::engine::{RegisteredTask, TaskId, TaskVisibility};
 use crate::infra::logging::{ColorMode, StyleChoice, TextStyle, stdout_style_for};
 use crate::infra::platform::Platform;
 
@@ -168,7 +168,7 @@ fn command_tasks(
     store: &ConfigStore,
     overlay: Option<&std::path::Path>,
     command: TaskGraphCommand,
-) -> Vec<Box<dyn Task>> {
+) -> Vec<RegisteredTask> {
     match command {
         TaskGraphCommand::Update => {
             let mode = ApmPackageMode::UpdatePins;
@@ -206,16 +206,14 @@ fn command_tasks(
     reason = "resolved graph indices refer to the task slice used to construct the graph"
 )]
 fn collect_graph(
-    tasks: &[Box<dyn Task>],
+    tasks: &[RegisteredTask],
     only: &[String],
     skip: &[String],
     with_deps: bool,
 ) -> Result<Vec<GraphListing>> {
-    let task_refs = tasks.iter().map(Box::as_ref).collect::<Vec<_>>();
+    let task_refs = tasks.iter().collect::<Vec<_>>();
     let graph = ResolvedTaskGraph::resolve(&task_refs)?;
-    let selected = selected_task_ids(&task_refs, only, skip, with_deps)?;
-    let requested = resolve_filters(&task_refs, only, "--only")?;
-    let excluded = resolve_filters(&task_refs, skip, "--skip")?;
+    let selection = resolve_selection(&task_refs, only, skip, with_deps, Some(&graph))?;
     Ok(graph
         .execution_order()
         .map(|index| {
@@ -236,14 +234,19 @@ fn collect_graph(
                 internal: task.visibility() == TaskVisibility::Internal,
                 blocking,
                 after,
-                selection: selection_reason(task, &selected, &requested, &excluded),
+                selection: selection_reason(
+                    task,
+                    &selection.selected,
+                    &selection.requested,
+                    &selection.excluded,
+                ),
             }
         })
         .collect())
 }
 
 fn selection_reason(
-    task: &dyn Task,
+    task: &RegisteredTask,
     selected: &HashSet<TaskId>,
     requested: &HashSet<TaskId>,
     excluded: &HashSet<TaskId>,
@@ -403,7 +406,7 @@ fn collect_listings(
 
 fn add_tasks(
     listings: &mut BTreeMap<String, TaskListing>,
-    tasks: &[Box<dyn Task>],
+    tasks: &[RegisteredTask],
     command: TaskGraphCommand,
 ) -> Result<()> {
     for task in tasks {

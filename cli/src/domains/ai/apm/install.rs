@@ -84,9 +84,7 @@ impl InstallApmPackages {
 
 impl Task for InstallApmPackages {
     fn meta(&self) -> TaskMeta<'_> {
-        TaskMeta::new("APM packages")
-            .with_selector("apm")
-            .with_update_only(self.mode == ApmPackageMode::UpdatePins)
+        TaskMeta::new("APM packages").with_selector("apm")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {

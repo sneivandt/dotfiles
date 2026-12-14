@@ -184,7 +184,7 @@ fn build_active_symlink_explanation(
                 TextStyle::Cyan,
             ),
             RemoveOperation::Noop => ("leave target as it is".into(), TextStyle::Dim),
-            RemoveOperation::Skip { reason } => (format!("blocked ({reason})"), TextStyle::Yellow),
+            RemoveOperation::Fail { reason } => (format!("blocked ({reason})"), TextStyle::Yellow),
         },
         Err(error) => (format!("blocked ({error:#})"), TextStyle::Yellow),
     };
@@ -306,7 +306,7 @@ fn explain_system_file(
         let declaration = origin.join("conf").join(system_files::SYSTEM_FILES_TOML);
         let resource = SystemFileResource::new(entry.clone(), Arc::clone(executor));
         let (update, update_tone) =
-            format_system_file_update_action(resource.current_state(), entry.merge.as_str());
+            format_system_file_update_action(resource.inspect_state(), entry.merge.as_str());
         return Ok(RenderedExplanation {
             data: Explanation {
                 kind: "system-file",
@@ -455,7 +455,7 @@ fn format_update_action(
         Ok(state) => match ApplyOperation::from_state(&state, &ProcessOpts::strict("link")) {
             ApplyOperation::Apply { .. } => ("create managed link".into(), TextStyle::Cyan),
             ApplyOperation::Noop => ("already linked".into(), TextStyle::Green),
-            ApplyOperation::Skip { reason, .. } => {
+            ApplyOperation::Skip { reason } | ApplyOperation::Fail { reason } => {
                 (format!("blocked ({reason})"), TextStyle::Yellow)
             }
         },

@@ -34,7 +34,7 @@ mod stats;
 
 /// Generic resource contract shared by all concrete domain resources.
 pub(crate) mod resource;
-/// Generic task contract, metadata vocabulary, macros, and executor.
+/// Generic task contract, metadata vocabulary, registration, and executor.
 pub(crate) mod task;
 
 pub(crate) use crate::infra::cancellation::CancellationToken;
@@ -46,23 +46,25 @@ pub use mode::ProcessMode;
 pub use mode::ProcessOpts;
 pub(crate) use operation::{Operation, OperationState, process_operation};
 pub use orchestrate::process_resources;
-pub(crate) use orchestrate::{process_resources_remove, process_resources_with_cache};
+#[cfg(test)]
+pub(crate) use orchestrate::{process_planned_resources, process_resources_with_cache};
+pub(crate) use orchestrate::{
+    process_planned_resources_with_cache, process_resources_remove, run_batch_resource_task,
+    run_planned_resource_task, run_resource_task,
+};
 pub(crate) use requirement::{
     Requirement, RequirementStage, RequirementState, process_requirement,
 };
 pub use resource::{IntrinsicState, ResourceChange, ResourceState};
-pub(crate) use resource::{RemovableResource, Resource, ResourceResult, SkipKind};
+pub(crate) use resource::{
+    PlannedResource, PlannedState, RemovableResource, Resource, ResourceResult, apply_discovered,
+};
 pub use stats::{TaskResult, TaskStats};
 #[cfg(test)]
 pub(crate) use task::requires_elevation;
-pub(crate) use task::{
-    AssessmentInputs, TaskAssessment, TaskResultDisplay, TaskVisibility, TaskWithExtraDeps,
-};
-pub use task::{Task, TaskId, TaskMeta, execute};
-pub(crate) use task::{
-    TaskOutcome, concise_failure, config_task, run_batch_resource_task, run_resource_task,
-    task_deps, task_metadata,
-};
+pub(crate) use task::{AssessmentInputs, TaskAssessment, TaskResultDisplay, TaskVisibility};
+pub use task::{RegisteredTask, Task, TaskId, TaskMeta, execute};
+pub(crate) use task::{TaskOutcome, TaskSeed, concise_failure};
 
 #[cfg(test)]
 mod tests;

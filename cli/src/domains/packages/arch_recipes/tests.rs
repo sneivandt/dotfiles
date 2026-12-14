@@ -1,7 +1,6 @@
 use super::*;
 use std::sync::Arc;
 
-use crate::engine::scheduler::run_tasks;
 use crate::infra::exec::{ExecResult, MockExecutor};
 use crate::infra::github::tests::MockHttpClient;
 use crate::infra::platform::{Os, Platform};

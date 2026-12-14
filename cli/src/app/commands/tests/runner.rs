@@ -473,9 +473,10 @@ fn overlay_tasks_use_the_context_overlay_and_startup_script_snapshot() {
             ctx,
             log,
             store: ConfigStore::from_config(config),
+            elevation: ElevationPolicy::default(),
         };
         let tasks = runner.overlay_script_tasks();
-        let selectors: Vec<_> = tasks.iter().map(|task| task.selector()).collect();
+        let selectors: Vec<_> = tasks.iter().map(RegisteredTask::selector).collect();
         assert_eq!(
             selectors,
             if overlay.is_some() {
@@ -509,6 +510,7 @@ fn environment_root_is_canonicalized_and_must_exist() {
 fn relative_environment_root_creates_resolvable_home_symlinks() {
     use crate::domains::files::config::symlinks::Symlink;
     use crate::domains::files::symlinks::InstallSymlinks;
+    use crate::engine::Task as _;
     use crate::test_helpers::{assert_task_changed, make_linux_context};
 
     let fixture = tempfile::tempdir_in(".").unwrap();

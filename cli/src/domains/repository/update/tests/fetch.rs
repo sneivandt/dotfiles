@@ -46,7 +46,7 @@ fn failed_fetch_does_not_authorize_using_configuration_edited_while_offline() {
         .run(&ctx)
         .unwrap();
     assert!(
-        matches!(retry, TaskResult::Skipped { ref reason, .. } if reason.contains("local changes present"))
+        matches!(retry, TaskResult::Unmet { ref reason } if reason.contains("local changes present"))
     );
     assert_eq!(std::fs::read_to_string(config_file).unwrap(), "edited");
 }

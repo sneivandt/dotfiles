@@ -32,12 +32,12 @@ FOCUSED = {
             "src/infra/atomic_flag.rs",
             "src/infra/cancellation.rs",
         ),
-        r"^src/(engine/access\.rs|infra/(atomic_flag|cancellation)\.rs):[0-9]+:[0-9]+: replace (AccessRegistry::try_acquire -> Option<AccessGuard> with None|AtomicFlag::set with \(\)|AtomicFlag::get -> bool with false|CancellationToken::cancel with \(\)|CancellationToken::is_cancelled -> bool with false)$",
+        r"^src/(engine/access\.rs|infra/(atomic_flag|cancellation)\.rs):[0-9]+:[0-9]+: (delete ! in AccessScope::enter|replace AccessRegistry::try_acquire -> Option<AccessGuard> with None|replace AtomicFlag::set with \(\)|replace AtomicFlag::get -> bool with false|replace CancellationToken::cancel with \(\)|replace CancellationToken::is_cancelled -> bool with false)$",
         "engine::access::tests::",
     ),
     "context": (
         ("src/engine/context.rs",),
-        r"^src/engine/context\.rs:[0-9]+:[0-9]+: (delete ! in Context::scoped_access|replace Context::try_access -> Option<AccessGuard> with None|replace Context::cancellation_token -> CancellationToken with Default::default\(\))$",
+        r"^src/engine/context\.rs:[0-9]+:[0-9]+: (replace Context::try_access -> Option<AccessGuard> with None|replace Context::cancellation_token -> CancellationToken with Default::default\(\))$",
         "engine::context::tests::",
     ),
     "process": (
@@ -130,7 +130,6 @@ LINUX_EXCLUSIONS = (
         "--exclude-re",
         r"^src/engine/orchestrate\.rs:[0-9]+:[0-9]+: replace > with >= in process_items$",
     ),
-    ("--exclude-re", r"^src/engine/task/mod\.rs:.*\b(dependencies|ordering_dependencies)\b"),
     (
         "--exclude-re",
         r"^src/domains/system/config/registry\.rs:.*\buppercase_native_registry_name\b",
@@ -160,11 +159,11 @@ LINUX_EXCLUSIONS = (
     ("--exclude-re", r"^src/domains/system/resources/registry\.rs:.*\bnative::"),
     (
         "--exclude-re",
-        r"^src/domains/system/resources/system_file\.rs:.*\bcurrent_content_non_unix\b",
+        r"^src/domains/system/resources/system_file\.rs:.*\bobserve_target_non_unix\b",
     ),
     (
         "--exclude-re",
-        r"^src/domains/system/resources/systemd_unit/offline\.rs:[0-9]+:[0-9]+: replace match guard error\.kind\(\) == std::io::ErrorKind::NotFound with true in SystemdUnitResource::reconcile_user_links$",
+        r"^src/domains/system/resources/systemd_unit/offline\.rs:[0-9]+:[0-9]+: replace match guard error\.kind\(\) == std::io::ErrorKind::NotFound with true in SystemdUnitResource::reconcile_planned_user_links$",
     ),
     (
         "--exclude-re",
@@ -222,7 +221,7 @@ WINDOWS_FILES = (
     "src/infra/exec/process.rs",
     "src/domains/system/config/registry.rs",
 )
-WINDOWS_PATTERN = r"(decode_reg_string|discard_staged_file_windows|make_staged_tree_removable_windows|read_link_if_link_like_windows|native::raw_value_to_string|native::raw_value_type|current_content_non_unix|run_elevated_child|prepare_windows_elevation|rename_noreplace_windows|is_dir_like|uppercase_native_registry_name|take_stdout_windows|take_stderr_windows)"
+WINDOWS_PATTERN = r"(decode_reg_string|discard_staged_file_windows|make_staged_tree_removable_windows|read_link_if_link_like_windows|native::raw_value_to_string|native::raw_value_type|observe_target_non_unix|run_elevated_child|prepare_windows_elevation|rename_noreplace_windows|is_dir_like|uppercase_native_registry_name|take_stdout_windows|take_stderr_windows)"
 WINDOWS_PATTERN += "|^(?:" + "|".join(re.escape(path) for path in NATIVE_MODULES) + "):"
 
 

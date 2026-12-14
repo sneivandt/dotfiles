@@ -1,12 +1,9 @@
 //! Task registration: the complete set of update and remove tasks.
 //!
-//! The application layer is the only layer allowed to name tasks across
-//! domains, so all cross-domain wiring lives here: each domain task is
-//! constructed with a handle to its configuration slice (from the shared
-//! [`ConfigStore`]), and cross-domain ordering constraints are applied by
-//! wrapping tasks in [`TaskWithExtraDeps`].
+//! All static dependency edges — both intra-domain and cross-domain — are wired
+//! centrally here on [`RegisteredTask`] values, while each domain task is
+//! constructed with a handle to its configuration slice from [`ConfigStore`].
 
-use std::any::TypeId;
 use std::sync::Arc;
 
 use crate::app::config::store::ConfigStore;
@@ -31,17 +28,7 @@ use crate::domains::system::developer_mode::EnableDeveloperMode;
 use crate::domains::system::registry::ApplyRegistry;
 use crate::domains::system::system_files::ConfigureSystemFiles;
 use crate::domains::system::systemd_units::ConfigureSystemd;
-use crate::engine::{Task, TaskId, TaskWithExtraDeps};
-
-/// The `TaskId` of a static task type.
-const fn id<T: 'static>() -> TaskId {
-    TaskId::Type(TypeId::of::<T>())
-}
-
-/// Wrap a task, adding cross-domain ordering-only edges declared by the app.
-fn with_ordering_deps(inner: impl Task, extra: &[TaskId]) -> Box<dyn Task> {
-    TaskWithExtraDeps::boxed(Box::new(inner), &[], extra)
-}
+use crate::engine::{RegisteredTask, TaskId};
 
 /// Generate the zsh completion script for the CLI.
 ///
@@ -65,24 +52,23 @@ pub(crate) fn generate_powershell_completions() -> String {
 
 /// The complete set of tasks run by the remove command.
 #[must_use]
-pub fn all_remove_tasks(store: &ConfigStore, restore_missing: bool) -> Vec<Box<dyn Task>> {
+pub fn all_remove_tasks(store: &ConfigStore, restore_missing: bool) -> Vec<RegisteredTask> {
     vec![
-        Box::new(UninstallSymlinks::with_restore_missing(
+        RegisteredTask::new(UninstallSymlinks::with_restore_missing(
             store.symlinks.clone(),
             restore_missing,
         )),
-        Box::new(UninstallGitHooks::new()),
-        Box::new(UninstallLauncher),
+        RegisteredTask::new(UninstallGitHooks::new()),
+        RegisteredTask::new(UninstallLauncher),
     ]
 }
 
 /// The complete set of tasks run by the update command.
 ///
 /// Order within the list is arbitrary — the scheduler derives execution order
-/// from each task's [`Task::dependencies`] declaration merged with the
-/// app-level dependency edges applied here.
+/// from the blocking and ordering edges registered here.
 #[must_use]
-pub fn all_update_tasks(store: &ConfigStore) -> Vec<Box<dyn Task>> {
+pub fn all_update_tasks(store: &ConfigStore) -> Vec<RegisteredTask> {
     let repo_updated = RepositoryUpdateSignal::new();
     update_tasks_for_run(store, &repo_updated, ApmPackageMode::Install)
 }
@@ -92,7 +78,7 @@ pub(crate) fn update_tasks_for_run(
     store: &ConfigStore,
     repo_updated: &RepositoryUpdateSignal,
     apm_mode: ApmPackageMode,
-) -> Vec<Box<dyn Task>> {
+) -> Vec<RegisteredTask> {
     use crate::infra::provisioning::{FIRST_LOGIN_UNIT, FIRST_LOGIN_UNIT_PATH};
     let pacman_inventory = PacmanInventoryCache::new();
     let package_stability = Arc::new(
@@ -101,92 +87,88 @@ pub(crate) fn update_tasks_for_run(
             Some(pacman_inventory.clone()),
         ),
     );
-    let conditional_packages =
-        |inner: Box<dyn Task>, blocking: &[TaskId], ordering: &[TaskId]| -> Box<dyn Task> {
-            Box::new(
-                TaskWithExtraDeps::new(inner, blocking, ordering).with_conditional_ordering(
-                    &[id::<InstallPackages>(), id::<InstallAurPackages>()],
-                    Arc::clone(&package_stability),
-                ),
-            )
-        };
+    let package_waiver_ids = &[
+        TaskId::of::<InstallPackages>(),
+        TaskId::of::<InstallAurPackages>(),
+    ];
     let mut systemd_ordering = vec![
-        id::<InstallPackages>(),
-        id::<InstallAurPackages>(),
-        id::<InstallSymlinks>(),
+        TaskId::of::<InstallPackages>(),
+        TaskId::of::<InstallAurPackages>(),
+        TaskId::of::<InstallSymlinks>(),
     ];
     let enables_first_login =
         store.units.get().iter().any(|unit| {
             unit.enabled && unit.scope == UnitScope::User && unit.name == FIRST_LOGIN_UNIT
         });
     if enables_first_login {
-        systemd_ordering.push(id::<InstallLauncher>());
+        systemd_ordering.push(TaskId::of::<InstallLauncher>());
     }
-    let mut extension_ordering = vec![id::<InstallPackages>(), id::<InstallAurPackages>()];
+    let mut extension_ordering = vec![
+        TaskId::of::<InstallPackages>(),
+        TaskId::of::<InstallAurPackages>(),
+    ];
     let first_login_profile = (enables_first_login
         && store.symlinks.get().iter().any(|link| {
             use crate::domains::files::config::symlinks::{path_identity, target_identity};
             target_identity(link) == path_identity(std::path::Path::new(FIRST_LOGIN_UNIT_PATH))
         }))
     .then(|| {
-        extension_ordering.push(id::<ConfigureSystemd>());
+        extension_ordering.push(TaskId::of::<ConfigureSystemd>());
         store.aggregate.get().profile.name.clone()
     });
 
     vec![
-        Box::new(EnableDeveloperMode),
-        Box::new(UpdateRepository::new(repo_updated.clone())),
-        Box::new(ConfigureGit::new(store.git_settings.clone())),
-        Box::new(ConfigureAgentSettings::new(store.agent_settings.clone())),
-        with_ordering_deps(InstallGitHooks::new(), &[id::<UpdateRepository>()]),
-        with_ordering_deps(
-            GenerateCompletions::new(generate_zsh_completions, generate_powershell_completions),
-            &[id::<UpdateRepository>()],
-        ),
-        Box::new(
+        RegisteredTask::new(EnableDeveloperMode),
+        RegisteredTask::new(UpdateRepository::new(repo_updated.clone())),
+        RegisteredTask::new(ConfigureGit::new(store.git_settings.clone())),
+        RegisteredTask::new(ConfigureAgentSettings::new(store.agent_settings.clone())),
+        RegisteredTask::new(InstallGitHooks::new()).after::<UpdateRepository>(),
+        RegisteredTask::new(GenerateCompletions::new(
+            generate_zsh_completions,
+            generate_powershell_completions,
+        ))
+        .after::<UpdateRepository>(),
+        RegisteredTask::new(
             InstallPackages::new(store.packages.clone())
                 .with_inventory_cache(pacman_inventory.clone()),
         ),
-        Box::new(InstallParu::new().with_inventory_cache(pacman_inventory.clone())),
-        Box::new(
+        RegisteredTask::new(InstallParu::new().with_inventory_cache(pacman_inventory.clone()))
+            .after::<InstallPackages>(),
+        RegisteredTask::new(
             InstallAurPackages::new(store.packages.clone()).with_inventory_cache(pacman_inventory),
-        ),
-        Box::new(PreparePackageRecipes::new(store.paru_base.clone())),
-        Box::new(UpdateRecipeVersions),
-        with_ordering_deps(
-            InstallSymlinks::new(store.symlinks.clone()),
-            &[id::<EnableDeveloperMode>()],
-        ),
-        Box::new(ApplyFilePermissions::new(store.chmod.clone())),
-        with_ordering_deps(ConfigureShell, &[id::<InstallPackages>()]),
-        with_ordering_deps(
-            ConfigureSystemFiles::new(store.system_files.clone()),
-            &[id::<InstallPackages>()],
-        ),
-        conditional_packages(
-            Box::new(ConfigureSystemd::new(store.units.clone())),
-            &[],
-            &systemd_ordering,
-        ),
-        Box::new(ApplyRegistry::new(store.registry.clone())),
-        conditional_packages(
-            Box::new(
-                InstallVsCodeExtensions::new(store.vscode_extensions.clone())
-                    .with_first_login_profile(first_login_profile),
-            ),
-            &[],
-            &extension_ordering,
-        ),
-        conditional_packages(
-            Box::new(
-                InstallApmPackages::new(store.apm_fragments.clone(), apm_mode)
-                    .with_inactive_fragments(store.inactive_apm_fragments.clone()),
-            ),
-            &[id::<InstallSymlinks>()],
-            &[id::<InstallPackages>(), id::<InstallAurPackages>()],
-        ),
-        Box::new(InstallLauncher),
-        Box::new(ConfigurePath),
+        )
+        .requires::<InstallParu>()
+        .after::<PreparePackageRecipes>(),
+        RegisteredTask::new(PreparePackageRecipes::new(store.paru_base.clone()))
+            .after::<UpdateRecipeVersions>(),
+        RegisteredTask::new(UpdateRecipeVersions).after::<InstallPackages>(),
+        RegisteredTask::new(InstallSymlinks::new(store.symlinks.clone()))
+            .after::<EnableDeveloperMode>(),
+        RegisteredTask::new(ApplyFilePermissions::new(store.chmod.clone()))
+            .requires::<InstallSymlinks>(),
+        RegisteredTask::new(ConfigureShell).after::<InstallPackages>(),
+        RegisteredTask::new(ConfigureSystemFiles::new(store.system_files.clone()))
+            .after::<InstallPackages>(),
+        RegisteredTask::new(ConfigureSystemd::new(store.units.clone()))
+            .after_ids(systemd_ordering)
+            .waive_ordering_when(package_waiver_ids, Arc::clone(&package_stability)),
+        RegisteredTask::new(ApplyRegistry::new(store.registry.clone())),
+        RegisteredTask::new(
+            InstallVsCodeExtensions::new(store.vscode_extensions.clone())
+                .with_first_login_profile(first_login_profile),
+        )
+        .after_ids(extension_ordering)
+        .waive_ordering_when(package_waiver_ids, Arc::clone(&package_stability)),
+        RegisteredTask::new(
+            InstallApmPackages::new(store.apm_fragments.clone(), apm_mode)
+                .with_inactive_fragments(store.inactive_apm_fragments.clone()),
+        )
+        .requires::<InstallSymlinks>()
+        .after::<InstallPackages>()
+        .after::<InstallAurPackages>()
+        .waive_ordering_when(package_waiver_ids, Arc::clone(&package_stability)),
+        RegisteredTask::new(InstallLauncher),
+        RegisteredTask::new(ConfigurePath).requires::<InstallLauncher>(),
     ]
 }
 
@@ -201,85 +183,87 @@ mod tests {
         ConfigStore::from_config(empty_config(PathBuf::from("/tmp")))
     }
 
-    #[test]
-    fn cross_domain_dependencies_are_applied() {
-        let tasks = all_update_tasks(&test_params());
-        let find = |name: &str| {
-            tasks
+    fn assert_exact_edges(
+        tasks: &[RegisteredTask],
+        kind: &str,
+        expected: &[(&str, &[TaskId])],
+        extract: impl Fn(&RegisteredTask) -> Vec<TaskId>,
+    ) {
+        for &(selector, deps) in expected {
+            let task = tasks
                 .iter()
-                .find(|t| t.name() == name)
-                .expect("task present")
-        };
-        assert!(
-            !find("Systemd units")
-                .ordering_dependencies()
-                .contains(&id::<ApplyFilePermissions>())
-        );
-        for name in ["Systemd units", "System files", "Paru"] {
-            assert!(
-                !find(name).dependencies().contains(&id::<InstallPackages>()),
-                "{name} must not be blocked by unrelated package failures"
-            );
-            assert!(
-                find(name)
-                    .ordering_dependencies()
-                    .contains(&id::<InstallPackages>()),
-                "{name} must wait for package installation"
-            );
+                .find(|t| t.selector() == selector)
+                .unwrap_or_else(|| panic!("missing task '{selector}'"));
+            assert_eq!(extract(task), deps, "{kind} dependencies for {selector}");
         }
-        assert!(
-            find("Systemd units")
-                .ordering_dependencies()
-                .contains(&id::<InstallSymlinks>()),
-            "systemd must wait for symlinks (app-injected)"
+        for task in tasks {
+            if !expected
+                .iter()
+                .any(|(selector, _)| *selector == task.selector())
+            {
+                assert!(
+                    extract(task).is_empty(),
+                    "unexpected {kind} dependency on {}",
+                    task.selector()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn all_static_blocking_ordering_and_conditional_edges_are_registered() {
+        let tasks = all_update_tasks(&test_params());
+        let package_waivers = [
+            TaskId::of::<InstallPackages>(),
+            TaskId::of::<InstallAurPackages>(),
+        ];
+
+        assert_exact_edges(
+            &tasks,
+            "blocking",
+            &[
+                ("aur", &[TaskId::of::<InstallParu>()]),
+                ("permissions", &[TaskId::of::<InstallSymlinks>()]),
+                ("apm", &[TaskId::of::<InstallSymlinks>()]),
+                ("path", &[TaskId::of::<InstallLauncher>()]),
+            ],
+            |task| task.dependencies().to_vec(),
         );
-        assert!(
-            find("Symlinks")
-                .ordering_dependencies()
-                .contains(&id::<EnableDeveloperMode>()),
-            "symlinks must wait for Developer Mode while assessing their own privilege needs"
+        assert_exact_edges(
+            &tasks,
+            "ordering",
+            &[
+                ("git-hooks", &[TaskId::of::<UpdateRepository>()]),
+                ("completions", &[TaskId::of::<UpdateRepository>()]),
+                ("paru", &[TaskId::of::<InstallPackages>()]),
+                ("aur", &[TaskId::of::<PreparePackageRecipes>()]),
+                ("recipes", &[TaskId::of::<UpdateRecipeVersions>()]),
+                ("recipe-versions", &[TaskId::of::<InstallPackages>()]),
+                ("symlinks", &[TaskId::of::<EnableDeveloperMode>()]),
+                ("login-shell", &[TaskId::of::<InstallPackages>()]),
+                ("system-files", &[TaskId::of::<InstallPackages>()]),
+                (
+                    "systemd",
+                    &[
+                        TaskId::of::<InstallPackages>(),
+                        TaskId::of::<InstallAurPackages>(),
+                        TaskId::of::<InstallSymlinks>(),
+                    ],
+                ),
+                ("vscode", &package_waivers),
+                ("apm", &package_waivers),
+            ],
+            |task| task.ordering_dependencies().to_vec(),
         );
-        assert!(
-            !find("Symlinks")
-                .dependencies()
-                .contains(&id::<EnableDeveloperMode>()),
-            "unavailable Developer Mode must not block links that need no elevation"
-        );
-        assert!(
-            find("Completions")
-                .ordering_dependencies()
-                .contains(&id::<UpdateRepository>()),
-            "completions should wait for repository update without being blocked by it"
-        );
-        assert!(
-            find("Git hooks")
-                .ordering_dependencies()
-                .contains(&id::<UpdateRepository>()),
-            "git hooks should wait for repository update without being blocked by it"
-        );
-        assert!(
-            find("Login shell")
-                .ordering_dependencies()
-                .contains(&id::<InstallPackages>()),
-            "shell configuration should wait for packages without being blocked by package failures"
-        );
-        assert!(
-            find("VS Code extensions")
-                .ordering_dependencies()
-                .contains(&id::<InstallPackages>()),
-            "VS Code extension installation should recheck launchers after package installation"
-        );
-        assert!(
-            find("APM packages")
-                .dependencies()
-                .contains(&id::<InstallSymlinks>()),
-            "APM fragments must be linked before APM convergence"
-        );
-        assert!(
-            find("APM packages")
-                .ordering_dependencies()
-                .contains(&id::<InstallPackages>()),
-            "APM should recheck its CLI after package installation without being blocked by unrelated package failures"
+        assert_exact_edges(
+            &tasks,
+            "conditional ordering waiver",
+            &[
+                ("systemd", &package_waivers),
+                ("vscode", &package_waivers),
+                ("apm", &package_waivers),
+            ],
+            RegisteredTask::conditional_ordering_ids,
         );
     }
 
@@ -313,7 +297,7 @@ mod tests {
                 .iter()
                 .find(|task| task.selector() == "systemd")
                 .unwrap();
-            let launcher = id::<InstallLauncher>();
+            let launcher = TaskId::of::<InstallLauncher>();
             assert_eq!(
                 systemd.ordering_dependencies().contains(&launcher),
                 waits,
@@ -330,29 +314,28 @@ mod tests {
         assert!(
             find("aur")
                 .ordering_dependencies()
-                .contains(&id::<PreparePackageRecipes>())
+                .contains(&TaskId::of::<PreparePackageRecipes>())
         );
         assert!(
             find("recipes")
                 .ordering_dependencies()
-                .contains(&id::<UpdateRecipeVersions>())
+                .contains(&TaskId::of::<UpdateRecipeVersions>())
         );
-        assert!(find("recipe-versions").update_only());
         assert!(
             find("recipe-versions")
                 .ordering_dependencies()
-                .contains(&id::<InstallPackages>()),
+                .contains(&TaskId::of::<InstallPackages>()),
             "release discovery must wait for packages that supply curl"
         );
         assert!(
             !find("apm")
                 .dependencies()
-                .contains(&id::<UpdateRecipeVersions>())
+                .contains(&TaskId::of::<UpdateRecipeVersions>())
         );
         assert!(
             !find("apm")
                 .dependencies()
-                .contains(&id::<PreparePackageRecipes>())
+                .contains(&TaskId::of::<PreparePackageRecipes>())
         );
     }
 
@@ -385,7 +368,7 @@ mod tests {
             assert_eq!(
                 extensions
                     .ordering_dependencies()
-                    .contains(&id::<ConfigureSystemd>()),
+                    .contains(&TaskId::of::<ConfigureSystemd>()),
                 enabled && linked,
                 "enabled={enabled}, linked={linked}"
             );
@@ -402,13 +385,6 @@ mod tests {
             tasks.iter().filter(|task| task.selector() == "apm").count(),
             1,
             "update mode should select one mode-aware APM task"
-        );
-        assert!(
-            tasks
-                .iter()
-                .find(|task| task.selector() == "apm")
-                .is_some_and(|task| task.update_only()),
-            "the update-mode APM task should declare update-only membership"
         );
     }
 }

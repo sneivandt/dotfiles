@@ -10,8 +10,7 @@ use super::{
     ReleaseSource, check_publication, read_optional, recipes, report_failures, safe_component,
 };
 use crate::engine::{
-    Context, Operation, OperationState, Task, TaskResult, TaskStats, process_operation,
-    task_metadata,
+    Context, Operation, OperationState, Task, TaskMeta, TaskResult, TaskStats, process_operation,
 };
 use crate::infra::fs::write_atomic;
 use crate::infra::github::{CacheWrites, Releases, github_token};
@@ -22,18 +21,8 @@ use crate::infra::logging::OutputExt as _;
 pub(crate) struct UpdateRecipeVersions;
 
 impl Task for UpdateRecipeVersions {
-    task_metadata! {
-        name: "Recipe versions",
-        selector: "recipe-versions",
-        update_only: true,
-    }
-
-    fn ordering_dependencies(&self) -> &[crate::engine::TaskId] {
-        const DEPS: &[crate::engine::TaskId] =
-            &[crate::engine::TaskId::Type(std::any::TypeId::of::<
-                crate::domains::packages::install::InstallPackages,
-            >())];
-        DEPS
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Recipe versions").with_selector("recipe-versions")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {

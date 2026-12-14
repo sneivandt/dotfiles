@@ -3,7 +3,7 @@
 use anyhow::Result;
 
 use crate::domains::system::resources::developer_mode::DeveloperModeResource;
-use crate::engine::{Context, ProcessOpts, Task, TaskResult, run_resource_task, task_metadata};
+use crate::engine::{Context, ProcessOpts, Task, TaskMeta, TaskResult, run_resource_task};
 
 /// Enable Windows Developer Mode (allows symlink creation without admin).
 #[derive(Debug)]
@@ -12,9 +12,8 @@ pub(crate) struct EnableDeveloperMode;
 const NAME: &str = "Developer Mode";
 
 impl Task for EnableDeveloperMode {
-    task_metadata! {
-        name: NAME,
-        selector: "developer-mode",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new(NAME).with_selector("developer-mode")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {

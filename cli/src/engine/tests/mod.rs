@@ -5,6 +5,7 @@ mod failure_paths;
 mod graph_invariants;
 mod orchestrate;
 mod parallel;
+mod planned;
 mod resource_contracts;
 mod stats;
 

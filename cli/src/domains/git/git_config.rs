@@ -8,8 +8,8 @@ use crate::domains::git::resources::git_config::{
     GitConfigPlan, GitConfigResource, config_access_claim,
 };
 use crate::engine::{
-    AccessClaim, Context, Operation, OperationState, Resource, Task, TaskResult, TaskStats,
-    process_operation, task_metadata,
+    AccessClaim, Context, Operation, OperationState, Resource, Task, TaskMeta, TaskResult,
+    TaskStats, process_operation,
 };
 use crate::infra::ConfigHandle;
 
@@ -46,9 +46,8 @@ impl ConfigureGit {
 }
 
 impl Task for ConfigureGit {
-    task_metadata! {
-        name: NAME,
-        selector: "git",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new(NAME).with_selector("git")
     }
 
     fn access_claims(&self, _ctx: &Context) -> Vec<AccessClaim> {

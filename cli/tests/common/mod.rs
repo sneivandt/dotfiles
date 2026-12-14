@@ -18,7 +18,7 @@ use test_api::config::profiles;
 use test_api::exec::{CommandSpec, ExecError, ExecResult, Executor};
 use test_api::logging::{Log, Logger, isolated_logger};
 use test_api::platform::Platform;
-use test_api::tasks::{Context, ContextOpts, Task, TaskId};
+use test_api::tasks::{Context, ContextOpts, RegisteredTask, TaskId};
 
 fn log_arc(log: &Arc<Logger>) -> Arc<dyn Log> {
     Arc::<Logger>::clone(log)
@@ -118,7 +118,7 @@ fn initialize_git_repo(root: &Path) {
 }
 
 /// Assert the structural invariants shared by every static task catalog.
-pub(crate) fn assert_task_catalog_contract(catalog: &str, tasks: &[Box<dyn Task>]) {
+pub(crate) fn assert_task_catalog_contract(catalog: &str, tasks: &[RegisteredTask]) {
     assert!(
         !tasks.is_empty(),
         "{catalog} task catalog must not be empty"
@@ -137,15 +137,15 @@ pub(crate) fn assert_task_catalog_contract(catalog: &str, tasks: &[Box<dyn Task>
             "{catalog} task catalog contains duplicate display name '{}'",
             task.name()
         );
+        let selector = task.selector();
         assert!(
-            !task.selector().is_empty(),
+            !selector.is_empty(),
             "{catalog} task '{}' has an empty selector",
             task.name()
         );
         assert!(
-            selectors.insert(task.selector()),
-            "{catalog} task catalog contains duplicate selector '{}'",
-            task.selector()
+            selectors.insert(selector),
+            "{catalog} task catalog contains duplicate selector '{selector}'",
         );
         assert!(
             ids.insert(task.task_id()),
@@ -154,7 +154,7 @@ pub(crate) fn assert_task_catalog_contract(catalog: &str, tasks: &[Box<dyn Task>
         );
     }
 
-    let present: HashSet<TaskId> = tasks.iter().map(|task| task.task_id()).collect();
+    let present: HashSet<TaskId> = tasks.iter().map(RegisteredTask::task_id).collect();
     for task in tasks {
         for dependency in task
             .dependencies()
@@ -169,7 +169,7 @@ pub(crate) fn assert_task_catalog_contract(catalog: &str, tasks: &[Box<dyn Task>
         }
     }
 
-    let task_refs: Vec<&dyn Task> = tasks.iter().map(Box::as_ref).collect();
+    let task_refs: Vec<&RegisteredTask> = tasks.iter().collect();
     assert_eq!(
         test_api::engine::graph::validate(&task_refs),
         Ok(()),

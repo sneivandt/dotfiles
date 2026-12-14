@@ -13,14 +13,13 @@ use crate::domains::files::config::symlinks::Symlink;
 #[cfg(test)]
 use crate::domains::overlay::resolution as overlay_resolution;
 use crate::domains::repository::update::{
-    CheckoutSnapshot, UpdateRepository, ensure_recovery_clear,
+    CheckoutSnapshot, RepositoryUpdateSignal, ensure_recovery_clear,
 };
-use crate::engine::{Context, Task, TaskId};
+use crate::engine::{Context, RegisteredTask, TaskId};
 use crate::infra::ConfigHandle;
 use crate::infra::logging::{Log, Logger, OutputExt as _};
 use crate::infra::platform::Platform;
 
-use super::RuntimePolicy;
 use super::execution::{BoundaryAction, ExecutionPlan, RunCoordinator};
 pub(crate) use super::startup::resolve_root_path;
 pub(super) use super::startup::{CommandStartup, InterruptInstaller};
@@ -29,6 +28,7 @@ use super::startup::{acquire_run_lock, resolve_root_from_dir, root_from_executab
 #[cfg(test)]
 pub(super) use super::startup::{emit_config_summary, emit_startup_context, startup_context_line};
 use super::startup::{load_config, resolve_profile, save_explicit_overlay};
+use super::{ElevationPolicy, RuntimePolicy};
 
 /// Shared orchestration helper that combines setup and task execution.
 #[derive(Debug)]
@@ -37,6 +37,7 @@ pub(crate) struct CommandRunner {
     ctx: Context,
     log: Arc<Logger>,
     store: ConfigStore,
+    elevation: ElevationPolicy,
 }
 
 /// Mutable configuration state available at a reload boundary between phases.
@@ -67,13 +68,13 @@ impl ReloadTarget<'_> {
 
     pub(super) fn update_tasks_for_run(
         &self,
-        repository_update: &crate::domains::repository::update::RepositoryUpdateSignal,
+        repository_update: &RepositoryUpdateSignal,
         apm_mode: crate::domains::ai::apm::ApmPackageMode,
-    ) -> Vec<Box<dyn Task>> {
+    ) -> Vec<RegisteredTask> {
         crate::app::catalog::update_tasks_for_run(self.store, repository_update, apm_mode)
     }
 
-    pub(super) fn overlay_script_tasks(&self) -> Vec<Box<dyn Task>> {
+    pub(super) fn overlay_script_tasks(&self) -> Vec<RegisteredTask> {
         overlay_script_tasks(self.ctx, self.store)
     }
 }
@@ -152,13 +153,13 @@ impl CommandRunner {
         // UAC forwards the parent's resolved overlay as --overlay even when it
         // came from the environment. Only the original invocation may save it.
         let overlay = overlay.map(|selection| {
-            if runtime.execution.elevated_child {
+            if runtime.elevation.elevated_child {
                 selection.0
             } else {
                 save_explicit_overlay(&root, selection, log)
             }
         });
-        if !runtime.execution.elevated_child
+        if !runtime.elevation.elevated_child
             && source == profiles::ProfileSource::Prompt
             && let Err(e) = profiles::persist(&root, &profile.name)
         {
@@ -171,6 +172,7 @@ impl CommandRunner {
             ctx,
             log: Arc::clone(log),
             store,
+            elevation: runtime.elevation,
         })
     }
 
@@ -178,7 +180,8 @@ impl CommandRunner {
         runtime: &RuntimePolicy<'_>,
         log: &Arc<Logger>,
         token: &crate::engine::CancellationToken,
-        task: &UpdateRepository,
+        task: &RegisteredTask,
+        repo_updated: &RepositoryUpdateSignal,
         startup: CommandStartup,
     ) -> Result<()> {
         if token.is_cancelled() {
@@ -199,9 +202,10 @@ impl CommandRunner {
         } else {
             repository_symlinks(runtime, &ctx, log)
         };
-        let tasks: [&dyn Task; 1] = [task];
-        let result = RunCoordinator::new(&ctx, log).execute(ExecutionPlan::single(tasks));
-        if task.was_updated() {
+        let tasks: [&RegisteredTask; 1] = [task];
+        let result = RunCoordinator::new(&ctx, log, runtime.elevation)
+            .execute(&ExecutionPlan::single(tasks));
+        if repo_updated.was_updated() {
             warn_missing_managed_sources(&ctx, log, &symlinks);
         }
         result
@@ -218,7 +222,7 @@ impl CommandRunner {
         let executor: Arc<dyn crate::infra::exec::Executor> =
             Arc::new(crate::infra::exec::ProcessExecutor::managed(token.clone()));
         let log_output: Arc<dyn Log> = Arc::<Logger>::clone(log);
-        Ok(Context::new_with_policy(
+        Context::new_with_policy(
             root,
             overlay,
             platform,
@@ -226,23 +230,23 @@ impl CommandRunner {
             executor,
             Arc::clone(&runtime.env),
             runtime.execution,
-        )?
-        .with_cancellation(token.clone()))
+            token.clone(),
+        )
     }
 
     /// Build update tasks with repository reload state.
     #[must_use]
     pub(crate) fn update_tasks_for_run(
         &self,
-        repository_update: &crate::domains::repository::update::RepositoryUpdateSignal,
+        repository_update: &RepositoryUpdateSignal,
         apm_mode: crate::domains::ai::apm::ApmPackageMode,
-    ) -> Vec<Box<dyn Task>> {
+    ) -> Vec<RegisteredTask> {
         crate::app::catalog::update_tasks_for_run(&self.store, repository_update, apm_mode)
     }
 
     /// Build the full set of remove tasks, wired to the shared config store.
     #[must_use]
-    pub(crate) fn remove_tasks(&self, restore_missing: bool) -> Vec<Box<dyn Task>> {
+    pub(crate) fn remove_tasks(&self, restore_missing: bool) -> Vec<RegisteredTask> {
         crate::app::catalog::all_remove_tasks(&self.store, restore_missing)
     }
 
@@ -254,13 +258,13 @@ impl CommandRunner {
 
     /// Create dynamic overlay script tasks from the current configuration.
     #[must_use]
-    pub(crate) fn overlay_script_tasks(&self) -> Vec<Box<dyn Task>> {
+    pub(crate) fn overlay_script_tasks(&self) -> Vec<RegisteredTask> {
         overlay_script_tasks(&self.ctx, &self.store)
     }
 
     /// Create removal tasks for active overlay scripts.
     #[must_use]
-    pub(crate) fn overlay_script_removal_tasks(&self) -> Vec<Box<dyn Task>> {
+    pub(crate) fn overlay_script_removal_tasks(&self) -> Vec<RegisteredTask> {
         self.ctx.overlay().map_or_else(Vec::new, |root| {
             let scripts = self.store.scripts.get();
             crate::domains::overlay::scripts::overlay_script_removal_tasks(scripts, root)
@@ -272,7 +276,10 @@ impl CommandRunner {
     /// # Errors
     ///
     /// Returns an error if one or more tasks fail.
-    pub(crate) fn run<'a>(&self, tasks: impl IntoIterator<Item = &'a dyn Task>) -> Result<()> {
+    pub(crate) fn run<'a>(
+        &self,
+        tasks: impl IntoIterator<Item = &'a RegisteredTask>,
+    ) -> Result<()> {
         self.run_with_failure(tasks, None)
     }
 
@@ -280,16 +287,16 @@ impl CommandRunner {
     /// all tasks succeed (for example, pending merge recovery during `check`).
     pub(super) fn run_with_failure<'a>(
         &self,
-        tasks: impl IntoIterator<Item = &'a dyn Task>,
+        tasks: impl IntoIterator<Item = &'a RegisteredTask>,
         command_failure: Option<&str>,
     ) -> Result<()> {
         let config = self.store.aggregate.get();
-        let mut coordinator =
-            RunCoordinator::new(&self.ctx, &self.log).with_profile(config.profile.name.as_str());
+        let mut coordinator = RunCoordinator::new(&self.ctx, &self.log, self.elevation)
+            .with_profile(config.profile.name.as_str());
         if let Some(message) = command_failure {
             coordinator = coordinator.with_command_failure(message);
         }
-        coordinator.execute(ExecutionPlan::single(tasks))
+        coordinator.execute(&ExecutionPlan::single(tasks))
     }
 
     /// Execute owned tasks and reload configuration after a dependency boundary
@@ -300,11 +307,11 @@ impl CommandRunner {
     /// Returns an error if graph validation, reload, or task execution fails.
     pub(super) fn run_with_reload(
         &mut self,
-        tasks: Vec<Box<dyn Task>>,
+        tasks: Vec<RegisteredTask>,
         boundary: &TaskId,
         checkout: CheckoutSnapshot,
         decide: impl FnOnce() -> BoundaryAction,
-        reload: impl FnOnce(&mut ReloadTarget<'_>) -> Result<Vec<Box<dyn Task>>>,
+        reload: impl FnOnce(&mut ReloadTarget<'_>) -> Result<Vec<RegisteredTask>>,
     ) -> Result<()> {
         checkout.ensure_current()?;
         let decide = move || {
@@ -316,9 +323,14 @@ impl CommandRunner {
         };
         let profile_name = self.store.aggregate.get().profile.name.clone();
         let Self {
-            ctx, log, store, ..
+            ctx,
+            log,
+            store,
+            elevation,
+            ..
         } = self;
-        let coordinator = RunCoordinator::new(ctx, log).with_profile(profile_name.as_str());
+        let coordinator =
+            RunCoordinator::new(ctx, log, *elevation).with_profile(profile_name.as_str());
         coordinator.execute_with_reload(tasks, boundary, decide, || {
             let mut target = ReloadTarget { ctx, log, store };
             reload(&mut target)
@@ -375,7 +387,7 @@ fn warn_missing_managed_sources(ctx: &Context, log: &Logger, symlinks: &[Symlink
     }
 }
 
-fn overlay_script_tasks(ctx: &Context, store: &ConfigStore) -> Vec<Box<dyn Task>> {
+fn overlay_script_tasks(ctx: &Context, store: &ConfigStore) -> Vec<RegisteredTask> {
     ctx.overlay().map_or_else(Vec::new, |root| {
         let scripts = store.scripts.get();
         crate::domains::overlay::scripts::overlay_script_tasks(scripts, root)

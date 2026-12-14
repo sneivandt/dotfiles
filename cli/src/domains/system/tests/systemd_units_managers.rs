@@ -35,8 +35,7 @@ fn missing_systemctl_is_checked_at_run_time() {
         assert!(
             matches!(
                 task.run(&ctx.with_dry_run(dry_run)).unwrap(),
-                TaskResult::Skipped { reason, kind: SkipKind::UnmetWork }
-                    if reason == "systemctl unavailable"
+                TaskResult::Unmet { reason } if reason == "systemctl unavailable"
             ),
             "a required tool missing after prerequisites leaves work unmet"
         );

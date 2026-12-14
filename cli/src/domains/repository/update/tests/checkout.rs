@@ -139,7 +139,7 @@ fn run_classifies_repository_state_from_git_output() {
         let result = result.unwrap();
         if let Some(fragment) = expected_reason {
             assert!(
-                matches!(result, TaskResult::Skipped { ref reason, .. } if reason.contains(fragment)),
+                matches!(result, TaskResult::Unmet { ref reason } if reason.contains(fragment)),
                 "{case}: {result:?}"
             );
         } else if changed {
@@ -254,7 +254,7 @@ fn apply_requires_both_configured_upstream_values() {
             .git(root, MERGE_MAIN, reference);
         let (result, signal) = executor.run(root, None);
         assert!(
-            matches!(result.unwrap(), TaskResult::Skipped { reason, .. } if reason.contains("no upstream tracking branch"))
+            matches!(result.unwrap(), TaskResult::Unmet { reason } if reason.contains("no upstream tracking branch"))
         );
         assert!(!signal.was_updated());
     }
@@ -475,10 +475,7 @@ fn dry_run_only_treats_documented_probe_exits_as_absence() {
                 assert!(
                     matches!(
                         result,
-                        TaskResult::Skipped {
-                            kind: crate::engine::SkipKind::UnmetWork,
-                            ref reason,
-                        } if reason == expected_reason
+                        TaskResult::Unmet { ref reason } if reason == expected_reason
                     ),
                     "probe={probe}, expected {expected_reason:?}, got {result:?}"
                 );

@@ -170,7 +170,7 @@ fn run_restores_workflows_without_masking_native_failure_outcomes() {
         );
 
         if auth_failure {
-            assert!(task_skipped(&result.unwrap()).contains("GitHub authentication"));
+            assert!(task_unmet(&result.unwrap()).contains("GitHub authentication"));
         } else {
             assert!(format!("{:#}", result.unwrap_err()).contains(message));
         }
@@ -203,13 +203,7 @@ fn run_warns_when_python_missing_for_autopilot_fixup() {
             );
         } else {
             let result = install_task().run(&ctx).expect("run should not error");
-            assert!(matches!(
-                result,
-                crate::engine::TaskResult::Skipped {
-                    kind: crate::engine::SkipKind::UnmetWork,
-                    ..
-                }
-            ));
+            assert!(matches!(result, crate::engine::TaskResult::Unmet { .. }));
         }
     }
 }

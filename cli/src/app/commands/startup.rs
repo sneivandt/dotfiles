@@ -228,7 +228,7 @@ pub(super) fn acquire_run_lock(
     root: &Path,
     log: &Logger,
 ) -> Result<Option<crate::infra::run_lock::CommandLocks>> {
-    if runtime.execution.elevated_child {
+    if runtime.elevation.elevated_child {
         return Ok(None);
     }
 
@@ -346,7 +346,7 @@ pub(super) fn resolve_profile(
     // Run-log only: the startup header must be the first console line.
     log.run_event(LogEvent::Stage, "resolving profile");
     let (restart_profile, prompted_before_restart) =
-        if runtime.self_update_child && !runtime.execution.elevated_child {
+        if runtime.self_update_child && !runtime.elevation.elevated_child {
             (
                 runtime.env.var(super::reexec::SELF_UPDATE_PROFILE_VAR),
                 runtime

@@ -1,24 +1,23 @@
-//! Generic task contract, metadata types, task macros, and central executor.
+//! Generic task contract, metadata types, task registration, and central executor.
 //!
 //! Concrete task implementations live in the domain layer; this module only
 //! defines the reusable machinery they build on.
 
 mod execute;
-pub(crate) mod macros;
 mod types;
 
 pub(crate) use crate::infra::logging::{TaskResultDisplay, TaskVisibility};
 pub use execute::execute;
 pub(crate) use execute::{
-    TaskExecution, TaskOutcome, concise_failure, execute_assessed, task_entry,
-};
-pub(crate) use macros::{
-    config_task, run_batch_resource_task, run_resource_task, task_deps, task_metadata,
+    TaskExecution, TaskOutcome, TaskSeed, concise_failure, execute_assessed, execute_seeded,
+    task_entry,
 };
 pub(crate) use types::TaskAssessment;
 pub use types::{TaskId, TaskMeta};
 
-use std::any::TypeId;
+#[cfg(test)]
+use crate::engine::{run_batch_resource_task, run_resource_task};
+
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -27,7 +26,7 @@ use super::requirement::ordering_requirements_satisfied;
 use super::{AccessClaim, Context, Requirement, TaskResult};
 
 /// Inputs shared while assessing the tasks in a single execution phase.
-pub struct AssessmentInputs<'a> {
+pub(crate) struct AssessmentInputs<'a> {
     has_provider: &'a dyn Fn(&TaskId) -> bool,
     provider_stability: Vec<(Arc<Requirement<'static>>, bool)>,
 }
@@ -72,84 +71,32 @@ impl<'a> AssessmentInputs<'a> {
 ///
 /// The `'static` bound is required so that each task struct has a stable
 /// [`TaskId`] which the scheduler uses to match dependency declarations
-/// (see [`Task::task_id`] and [`Task::dependencies`]).
+/// registered on [`RegisteredTask`].
 pub trait Task: Send + Sync + 'static {
-    /// Static descriptive metadata: name, selector, visibility, and whether the
-    /// task belongs to `update` only.
-    ///
-    /// Use the `task_metadata!` macro to implement this — it turns a
-    /// declarative block into the single method body.
+    /// Static descriptive metadata: name, selector, visibility, and result
+    /// presentation policy.
     fn meta(&self) -> TaskMeta<'_>;
-
-    /// Human-readable task name.
-    ///
-    /// Derived from [`Task::meta`]; do not override it, or the name reported to
-    /// the user can disagree with the one a decorator forwards.
-    fn name(&self) -> &str {
-        self.meta().name
-    }
-
-    /// Stable selector used by `--only` and `--skip`.
-    ///
-    /// Derived from [`Task::meta`]; do not override it.
-    fn selector(&self) -> &str {
-        self.meta().selector()
-    }
-
-    /// Whether this task is shown in user-facing discovery and results.
-    ///
-    /// Derived from [`Task::meta`]; do not override it.
-    fn visibility(&self) -> TaskVisibility {
-        self.meta().visibility
-    }
-
-    /// How the completed task result is presented on the console.
-    ///
-    /// Derived from [`Task::meta`]; do not override it.
-    fn result_display(&self) -> TaskResultDisplay {
-        self.meta().result_display
-    }
-
-    /// Whether this task is included only by `update`.
-    ///
-    /// Derived from [`Task::meta`]; do not override it.
-    fn update_only(&self) -> bool {
-        self.meta().update_only
-    }
 
     /// The unique identifier of this task, used by the scheduler to build the
     /// dependency graph.
     ///
-    /// The default implementation returns `TaskId::Type(TypeId::of::<Self>())`
-    /// which is correct for all concrete singleton task structs. Dynamic tasks
+    /// The default implementation returns `TaskId::of::<Self>()`, which is
+    /// correct for all concrete singleton task structs. Dynamic tasks
     /// (multiple instances of the same struct in a single task list) must
     /// override this method and use [`TaskId::dynamic`] with a stable
     /// instance-specific key.
     fn task_id(&self) -> TaskId {
-        TaskId::Type(TypeId::of::<Self>())
+        TaskId::of::<Self>()
     }
 
-    /// Tasks that must complete before this task starts.
-    ///
-    /// Returns [`TaskId`]s of the concrete task structs this task depends on.
-    /// The scheduler uses this information to build a dependency graph and
-    /// execute independent tasks in parallel.  The default implementation
-    /// returns an empty slice (no dependencies).
-    ///
-    /// Use the `task_deps!` macro to implement this method — it eliminates
-    /// the manual `const DEPS` boilerplate and automatically wraps each type
-    /// in [`TaskId::Type`].
-    fn dependencies(&self) -> &[TaskId] {
-        &[]
-    }
-
-    /// Tasks that must finish before this task starts, but whose failure does
-    /// not make this task's own work invalid.
-    ///
-    /// Use [`dependencies`](Self::dependencies) for prerequisites whose
-    /// failure must block this task.
-    fn ordering_dependencies(&self) -> &[TaskId] {
-        &[]
+    /// Persistent identity across rebuilds. Display labels do not affect it.
+    /// Dynamic tasks retain their explicit instance key.
+    fn log_key(&self) -> String {
+        let kind = std::any::type_name::<Self>();
+        match self.task_id() {
+            TaskId::Type(_) => kind.into(),
+            TaskId::NamedDynamic { key, .. } => format!("{kind}#named:{key}"),
+        }
     }
 
     /// Shared state held exclusively while the body executes, after dependency
@@ -157,16 +104,6 @@ pub trait Task: Send + Sync + 'static {
     /// Nested resources must claim only keys declared here when this is nonempty.
     fn access_claims(&self, _ctx: &Context) -> Vec<AccessClaim> {
         vec![]
-    }
-
-    /// Persistent identity across rebuilds. Display labels do not affect it.
-    /// Dynamic tasks retain their explicit instance key; wrappers forward it.
-    fn log_key(&self) -> String {
-        let kind = std::any::type_name::<Self>();
-        match self.task_id() {
-            TaskId::Type(_) => kind.into(),
-            TaskId::NamedDynamic { key, .. } => format!("{kind}#named:{key}"),
-        }
     }
 
     /// Whether this task should run on the current platform/profile.
@@ -195,19 +132,6 @@ pub trait Task: Send + Sync + 'static {
         vec![]
     }
 
-    /// Assess this task once for the current execution phase.
-    ///
-    /// The default preserves the existing task hooks while ensuring their
-    /// filesystem and tool probes are evaluated only once before elevation
-    /// planning and scheduling. The inputs include tasks selected in this phase
-    /// and providers whose outcomes carry over from an earlier phase.
-    fn assess(&self, ctx: &Context, _inputs: &mut AssessmentInputs<'_>) -> TaskAssessment {
-        if !self.should_run(ctx) {
-            return TaskAssessment::not_applicable(None::<String>);
-        }
-        TaskAssessment::applicable().with_elevation(!ctx.dry_run() && self.needs_elevation(ctx))
-    }
-
     /// Execute the task after dependencies finish.
     ///
     /// Check prerequisite-produced state here and return
@@ -221,155 +145,256 @@ pub trait Task: Send + Sync + 'static {
     fn run(&self, ctx: &Context) -> Result<TaskResult>;
 }
 
+/// Assess a bare task's applicability and elevation without registration edges.
+pub(crate) fn assess_task(task: &dyn Task, ctx: &Context) -> TaskAssessment {
+    if !task.should_run(ctx) {
+        return TaskAssessment::not_applicable(None::<String>);
+    }
+    TaskAssessment::applicable().with_elevation(!ctx.dry_run() && task.needs_elevation(ctx))
+}
+
 /// Whether a task's single assessment requires elevation.
 #[must_use]
 #[cfg(test)]
 pub(crate) fn requires_elevation(task: &dyn Task, ctx: &Context) -> bool {
-    let assessment = task.assess(ctx, &mut AssessmentInputs::new(&|_| false));
+    let assessment = assess_task(task, ctx);
     assessment.is_applicable() && assessment.requires_elevation()
 }
 
-/// A [`Task`] decorator that appends application-owned dependency [`TaskId`]s
-/// to an inner task without changing any other behaviour.
-///
-/// The generic task machinery lets a task declare *same-layer* dependencies via
-/// [`Task::dependencies`].  Cross-layer wiring — where one domain's task must
-/// run after another domain's task — is deliberately kept out of the domains
-/// and applied by the application layer, which is the only layer allowed to name
-/// tasks across domains. This decorator carries both failure-blocking and
-/// ordering-only edges so a task needs at most one application wrapper.
-///
-/// Because [`task_id`](Task::task_id) is forwarded to the inner task, other
-/// tasks that depend on the wrapped task by type continue to resolve correctly.
-pub(crate) struct TaskWithExtraDeps {
-    inner: Box<dyn Task>,
-    deps: Vec<TaskId>,
-    ordering_deps: Vec<TaskId>,
-    conditional_ordering: Option<ConditionalOrdering>,
-}
-
+/// Conditional ordering waiver attached to a [`RegisteredTask`].
 struct ConditionalOrdering {
     ids: Vec<TaskId>,
     provider_stability: Arc<Requirement<'static>>,
 }
 
-impl TaskWithExtraDeps {
-    /// Wrap `inner`, merging application-owned dependency ids with its own.
+/// A registered task with application-owned dependency edges and cached identity.
+///
+/// The application layer constructs `RegisteredTask` values and wires both
+/// intra-domain and cross-domain edges centrally so domain tasks remain free of
+/// dependency plumbing.
+pub struct RegisteredTask {
+    task: Box<dyn Task>,
+    id: TaskId,
+    log_key: String,
+    dependencies: Vec<TaskId>,
+    ordering_dependencies: Vec<TaskId>,
+    conditional_ordering: Vec<ConditionalOrdering>,
+}
+
+impl RegisteredTask {
+    /// Wrap a concrete task with no dependency edges.
     #[must_use]
-    pub(crate) fn new(inner: Box<dyn Task>, extra: &[TaskId], extra_ordering: &[TaskId]) -> Self {
-        let merge = |existing: &[TaskId], additional: &[TaskId]| {
-            let mut merged = Vec::new();
-            for id in existing.iter().chain(additional) {
-                if !merged.contains(id) {
-                    merged.push(id.clone());
-                }
-            }
-            merged
-        };
+    pub fn new(task: impl Task + 'static) -> Self {
+        Self::from_boxed(Box::new(task))
+    }
+
+    /// Wrap a boxed trait-object task with no dependency edges.
+    #[must_use]
+    pub fn from_boxed(task: Box<dyn Task>) -> Self {
+        let id = task.task_id();
+        let log_key = task.log_key();
         Self {
-            deps: merge(inner.dependencies(), extra),
-            ordering_deps: merge(inner.ordering_dependencies(), extra_ordering),
-            inner,
-            conditional_ordering: None,
+            task,
+            id,
+            log_key,
+            dependencies: Vec::new(),
+            ordering_dependencies: Vec::new(),
+            conditional_ordering: Vec::new(),
         }
     }
 
-    /// Waive selected ordering edges only when consumer requirements hold and
-    /// the provider requirement proves their inputs will remain stable. Consumers
-    /// that share a requirement instance share its probe within each phase.
+    fn push_unique(list: &mut Vec<TaskId>, id: TaskId) {
+        if !list.contains(&id) {
+            list.push(id);
+        }
+    }
+
+    /// Declare a failure-blocking dependency on task type `T`.
     #[must_use]
-    pub(crate) fn with_conditional_ordering(
+    pub fn requires<T: ?Sized + 'static>(mut self) -> Self {
+        Self::push_unique(&mut self.dependencies, TaskId::of::<T>());
+        self
+    }
+
+    /// Declare failure-blocking dependencies by [`TaskId`].
+    #[must_use]
+    pub fn requires_ids(mut self, deps: impl IntoIterator<Item = TaskId>) -> Self {
+        for dep in deps {
+            Self::push_unique(&mut self.dependencies, dep);
+        }
+        self
+    }
+
+    /// Declare an ordering-only dependency on task type `T`.
+    #[must_use]
+    pub fn after<T: ?Sized + 'static>(mut self) -> Self {
+        Self::push_unique(&mut self.ordering_dependencies, TaskId::of::<T>());
+        self
+    }
+
+    /// Declare ordering-only dependencies by [`TaskId`].
+    #[must_use]
+    pub fn after_ids(mut self, deps: impl IntoIterator<Item = TaskId>) -> Self {
+        for dep in deps {
+            Self::push_unique(&mut self.ordering_dependencies, dep);
+        }
+        self
+    }
+
+    /// Waive selected ordering edges when the task's ordering requirements hold
+    /// and the provider stability requirement proves its inputs will stay stable.
+    /// Consumers that share an `Arc` instance share its probe within each phase.
+    #[must_use]
+    pub(crate) fn waive_ordering_when(
         mut self,
-        ids: &[TaskId],
-        provider_stability: impl Into<Arc<Requirement<'static>>>,
+        deps: &[TaskId],
+        requirement: impl Into<Arc<Requirement<'static>>>,
     ) -> Self {
-        self.conditional_ordering = Some(ConditionalOrdering {
-            ids: ids.to_vec(),
-            provider_stability: provider_stability.into(),
+        self.conditional_ordering.push(ConditionalOrdering {
+            ids: deps.to_vec(),
+            provider_stability: requirement.into(),
         });
         self
     }
 
-    /// Wrap `inner` and box the decorator as a `dyn Task`.
+    /// Static descriptive metadata for the underlying task.
     #[must_use]
-    pub(crate) fn boxed(
-        inner: Box<dyn Task>,
-        extra: &[TaskId],
-        extra_ordering: &[TaskId],
-    ) -> Box<dyn Task> {
-        Box::new(Self::new(inner, extra, extra_ordering))
-    }
-}
-
-impl std::fmt::Debug for TaskWithExtraDeps {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TaskWithExtraDeps")
-            .field("name", &self.inner.name())
-            .field("deps", &self.deps)
-            .field("ordering_deps", &self.ordering_deps)
-            .field(
-                "conditional_ordering",
-                &self
-                    .conditional_ordering
-                    .as_ref()
-                    .map(|condition| &condition.ids),
-            )
-            .finish()
-    }
-}
-
-impl Task for TaskWithExtraDeps {
-    fn log_key(&self) -> String {
-        self.inner.log_key()
+    pub fn meta(&self) -> TaskMeta<'_> {
+        self.task.meta()
     }
 
-    fn meta(&self) -> TaskMeta<'_> {
-        self.inner.meta()
+    /// Human-readable task name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        self.meta().name
     }
 
-    fn task_id(&self) -> TaskId {
-        self.inner.task_id()
+    /// Stable selector used by `--only` and `--skip`.
+    #[must_use]
+    pub fn selector(&self) -> &str {
+        self.meta().selector()
     }
 
-    fn dependencies(&self) -> &[TaskId] {
-        &self.deps
+    /// Whether this task is shown in user-facing discovery and results.
+    #[must_use]
+    pub fn visibility(&self) -> TaskVisibility {
+        self.meta().visibility
     }
 
-    fn ordering_dependencies(&self) -> &[TaskId] {
-        &self.ordering_deps
+    /// How the completed task result is presented on the console.
+    #[must_use]
+    pub fn result_display(&self) -> TaskResultDisplay {
+        self.meta().result_display
     }
 
-    fn access_claims(&self, ctx: &Context) -> Vec<AccessClaim> {
-        self.inner.access_claims(ctx)
+    /// The cached unique identifier of this task.
+    #[must_use]
+    pub fn task_id(&self) -> TaskId {
+        self.id.clone()
     }
 
-    fn should_run(&self, ctx: &Context) -> bool {
-        self.inner.should_run(ctx)
+    /// The cached persistent log key of this task.
+    #[must_use]
+    pub fn log_key(&self) -> &str {
+        &self.log_key
     }
 
-    fn needs_elevation(&self, ctx: &Context) -> bool {
-        self.inner.needs_elevation(ctx)
+    /// Failure-blocking dependency IDs.
+    #[must_use]
+    pub fn dependencies(&self) -> &[TaskId] {
+        &self.dependencies
     }
 
-    fn ordering_requirements(&self) -> Vec<Requirement<'_>> {
-        self.inner.ordering_requirements()
+    /// Ordering-only dependency IDs.
+    #[must_use]
+    pub fn ordering_dependencies(&self) -> &[TaskId] {
+        &self.ordering_dependencies
     }
 
-    fn assess(&self, ctx: &Context, inputs: &mut AssessmentInputs<'_>) -> TaskAssessment {
-        let assessment = self.inner.assess(ctx, inputs);
-        if assessment.is_applicable()
-            && let Some(conditional) = &self.conditional_ordering
-            && conditional.ids.iter().any(inputs.has_provider)
-            && ordering_requirements_satisfied(ctx, &self.inner.ordering_requirements())
-            && inputs.provider_is_stable(ctx, &conditional.provider_stability)
-        {
-            return assessment.with_satisfied_ordering(&conditional.ids);
+    /// Borrow the underlying task implementation.
+    #[must_use]
+    pub fn task(&self) -> &dyn Task {
+        self.task.as_ref()
+    }
+
+    /// Shared access claims declared by the underlying task.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn access_claims(&self, ctx: &Context) -> Vec<AccessClaim> {
+        self.task.access_claims(ctx)
+    }
+
+    /// Whether the underlying task should run on the current platform/profile.
+    #[must_use]
+    pub fn should_run(&self, ctx: &Context) -> bool {
+        self.task.should_run(ctx)
+    }
+
+    /// Whether the underlying task predicts an elevated mutation.
+    #[must_use]
+    pub fn needs_elevation(&self, ctx: &Context) -> bool {
+        self.task.needs_elevation(ctx)
+    }
+
+    /// Execute the underlying task.
+    ///
+    /// # Errors
+    ///
+    /// Propagates errors returned by [`Task::run`].
+    pub fn run(&self, ctx: &Context) -> Result<TaskResult> {
+        self.task.run(ctx)
+    }
+
+    /// Assess this task once for the current execution phase, including any
+    /// conditional ordering waivers registered on this entry.
+    pub(crate) fn assess(
+        &self,
+        ctx: &Context,
+        inputs: &mut AssessmentInputs<'_>,
+    ) -> TaskAssessment {
+        let mut assessment = assess_task(self.task.as_ref(), ctx);
+        if !assessment.is_applicable() || self.conditional_ordering.is_empty() {
+            return assessment;
+        }
+        let mut requirements_checked = None;
+        for conditional in &self.conditional_ordering {
+            if !conditional.ids.iter().any(inputs.has_provider) {
+                continue;
+            }
+            let consumer_ready = *requirements_checked.get_or_insert_with(|| {
+                ordering_requirements_satisfied(ctx, &self.task.ordering_requirements())
+            });
+            if consumer_ready && inputs.provider_is_stable(ctx, &conditional.provider_stability) {
+                assessment = assessment.with_satisfied_ordering(&conditional.ids);
+            }
         }
         assessment
     }
 
-    fn run(&self, ctx: &Context) -> Result<TaskResult> {
-        self.inner.run(ctx)
+    #[cfg(test)]
+    pub(crate) fn conditional_ordering_ids(&self) -> Vec<TaskId> {
+        self.conditional_ordering
+            .iter()
+            .flat_map(|conditional| conditional.ids.iter().cloned())
+            .collect()
+    }
+}
+
+impl std::fmt::Debug for RegisteredTask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let conditional_ids: Vec<&[TaskId]> = self
+            .conditional_ordering
+            .iter()
+            .map(|conditional| conditional.ids.as_slice())
+            .collect();
+        f.debug_struct("RegisteredTask")
+            .field("name", &self.name())
+            .field("id", &self.id)
+            .field("log_key", &self.log_key)
+            .field("dependencies", &self.dependencies)
+            .field("ordering_dependencies", &self.ordering_dependencies)
+            .field("conditional_ordering", &conditional_ids)
+            .finish_non_exhaustive()
     }
 }
 

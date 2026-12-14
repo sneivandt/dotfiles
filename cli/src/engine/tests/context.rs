@@ -52,14 +52,12 @@ fn debug_keeps_context_diagnostics_without_rendering_http_or_environment_content
 
 #[test]
 fn task_log_context_shares_paths_environment_and_cancellation() {
-    let ctx = make_linux_context(PathBuf::from("/dotfiles"), None).with_parallel(true);
+    let ctx = make_linux_context(PathBuf::from("/dotfiles"), Some(PathBuf::from("/overlay")))
+        .with_parallel(true);
     let new_log: Arc<dyn Log> = Arc::new(SilentLog);
     let ctx2 = ctx.with_log(Arc::clone(&new_log));
-    assert!(Arc::ptr_eq(&ctx.paths, &ctx2.paths));
-    assert!(Arc::ptr_eq(&ctx.home, &ctx2.home));
-    assert!(Arc::ptr_eq(&ctx.env, &ctx2.env));
-    assert!(Arc::ptr_eq(&ctx.executor, &ctx2.executor));
-    assert!(Arc::ptr_eq(&ctx.http, &ctx2.http));
+    assert!(Arc::ptr_eq(&ctx.shared, &ctx2.shared));
+    assert_eq!(ctx2.overlay(), Some(Path::new("/overlay")));
     assert!(Arc::ptr_eq(&ctx2.log, &new_log));
     assert!(!Arc::ptr_eq(&ctx.log, &new_log));
     assert_eq!(ctx2.dry_run(), ctx.dry_run());
@@ -69,20 +67,136 @@ fn task_log_context_shares_paths_environment_and_cancellation() {
 }
 
 #[test]
+fn shared_runtime_detaches_on_write_and_initializes_http_lazily_once() {
+    use crate::infra::env::MapEnv;
+
+    let ctx = make_linux_context(PathBuf::from("/dotfiles"), Some(PathBuf::from("/overlay")));
+    let cloned = ctx.with_dry_run(true);
+    assert!(Arc::ptr_eq(&ctx.shared, &cloned.shared));
+    assert!(
+        matches!(&ctx.shared.http, HttpSlot::Lazy(cell) if cell.get().is_none()),
+        "default context construction must not eagerly allocate an HTTP client"
+    );
+
+    let with_home = ctx.with_home(PathBuf::from("/other-home"));
+    assert!(!Arc::ptr_eq(&ctx.shared, &with_home.shared));
+    assert_eq!(with_home.home(), Path::new("/other-home"));
+    assert_ne!(ctx.home(), Path::new("/other-home"));
+
+    let with_env = ctx.with_env(
+        MapEnv::new()
+            .with("DOTFILES_FIXTURE_MARKER", "isolated")
+            .into_handle(),
+    );
+    assert!(!Arc::ptr_eq(&ctx.shared, &with_env.shared));
+    assert_eq!(
+        with_env.env().var("DOTFILES_FIXTURE_MARKER").as_deref(),
+        Some("isolated")
+    );
+    assert_ne!(
+        ctx.env().var("DOTFILES_FIXTURE_MARKER").as_deref(),
+        Some("isolated")
+    );
+
+    let injected_http = Arc::new(crate::infra::github::tests::MockHttpClient::new(Vec::new()));
+    let with_http = ctx.with_http(injected_http);
+    assert!(!Arc::ptr_eq(&ctx.shared, &with_http.shared));
+    assert!(
+        matches!(&ctx.shared.http, HttpSlot::Lazy(cell) if cell.get().is_none()),
+        "injecting HTTP into a clone must not poison the original lazy slot"
+    );
+
+    let _ = ctx.http();
+    assert!(
+        matches!(&ctx.shared.http, HttpSlot::Lazy(cell) if cell.get().is_some()),
+        "first http() access initializes the shared lazy slot"
+    );
+    assert!(
+        Arc::ptr_eq(ctx.shared.http.get(), cloned.shared.http.get()),
+        "clones sharing the lazy slot observe the exact same HTTP client instance"
+    );
+}
+
+#[test]
 fn scoped_resources_use_a_separate_lock_and_inherit_claims() {
     let ctx = make_linux_context(PathBuf::from("/dotfiles"), None);
     let claim = AccessClaim::exclusive("fixture", "claimed");
     let claims = std::slice::from_ref(&claim);
     let (scoped, _task_guard) = ctx.scoped_access(vec![claim.clone()]).unwrap();
-    let (nested, _empty_guard) = scoped.scoped_access(Vec::new()).unwrap();
+    let (nested, empty_guard) = scoped.scoped_access(Vec::new()).unwrap();
+    drop(empty_guard);
 
     let unclaimed = AccessClaim::exclusive("fixture", "unclaimed");
-    assert!(nested.validate_access(&[unclaimed]).is_err());
-    assert!(ctx.try_access(claims).is_none());
-    let resource_guard = nested.try_access(claims).unwrap();
-    assert!(scoped.try_access(claims).is_none());
+    assert!(
+        nested
+            .validate_access(std::slice::from_ref(&unclaimed))
+            .is_err()
+    );
+    assert!(nested.try_access(&[unclaimed]).is_err());
+    assert!(ctx.try_access(claims).unwrap().is_none());
+    let resource_guard = nested.try_access(claims).unwrap().unwrap();
+    assert!(scoped.try_access(claims).unwrap().is_none());
     drop(resource_guard);
-    assert!(scoped.try_access(claims).is_some());
+    assert!(scoped.try_access(claims).unwrap().is_some());
+}
+
+#[test]
+fn nested_non_empty_scoped_access_excludes_sibling_work_and_narrows_allowed_claims() {
+    let ctx = make_linux_context(PathBuf::from("/dotfiles"), None);
+    let claim_a = AccessClaim::exclusive("fixture", "a");
+    let claim_b = AccessClaim::exclusive("fixture", "b");
+    let claim_c = AccessClaim::exclusive("fixture", "c");
+
+    let (parent, _parent_guard) = ctx
+        .scoped_access(vec![claim_a.clone(), claim_b.clone()])
+        .unwrap();
+    assert!(parent.scoped_access(vec![claim_c]).is_err());
+
+    let (child, child_guard) = parent.scoped_access(vec![claim_a.clone()]).unwrap();
+    assert!(
+        parent
+            .try_access(std::slice::from_ref(&claim_a))
+            .unwrap()
+            .is_none(),
+        "sibling work in parent scope must be excluded while child holds claim 'a'"
+    );
+    assert!(
+        parent
+            .try_access(std::slice::from_ref(&claim_b))
+            .unwrap()
+            .is_some(),
+        "sibling work on independent claim 'b' remains unblocked"
+    );
+    assert!(
+        child.validate_access(&[claim_b]).is_err(),
+        "child scope narrows allowed claims to its own declaration"
+    );
+    assert!(
+        child
+            .try_access(std::slice::from_ref(&claim_a))
+            .unwrap()
+            .is_some(),
+        "child scope provides an inner registry for its own resources"
+    );
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let sibling_parent = &parent;
+        let sibling_claim = claim_a.clone();
+        scope.spawn(move || {
+            let (_sibling_ctx, _sibling_guard) =
+                sibling_parent.scoped_access(vec![sibling_claim]).unwrap();
+            tx.send(()).unwrap();
+        });
+        assert!(
+            rx.recv_timeout(Duration::from_millis(50)).is_err(),
+            "sibling scoped_access must block until the active nested guard drops"
+        );
+        drop(child_guard);
+        rx.recv_timeout(Duration::from_secs(5))
+            .expect("sibling scoped_access acquires once the nested guard drops");
+    });
+    assert!(parent.try_access(&[claim_a]).unwrap().is_some());
 }
 
 #[test]

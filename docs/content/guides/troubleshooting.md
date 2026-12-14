@@ -298,7 +298,7 @@ updated configuration and rebuilds the remaining task graph in the same run.
 | `elevation unavailable in a non-interactive session` | No interactive UAC prompt path is available |
 | `sudo credentials unavailable` | Linux `sudo` was missing, denied, or could not be primed |
 | `sudo credentials unavailable in a non-interactive session` | No usable cached or passwordless `sudo` authorization |
-| `requires <task>` | A blocking prerequisite did not complete |
+| `blocked by incomplete dependency: <task>` / `blocked by failed dependency: <task>` | A blocking prerequisite did not complete or failed |
 | `ran in elevated session` | Work ran in the elevated child; inspect the linked child log |
 
 Windows delegates only selected machine tasks, and Linux primes `sudo` for

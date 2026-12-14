@@ -16,7 +16,7 @@ use crate::infra::exec::{CommandSpec, ExecError, ExecResult, Executor, MockExecu
 use crate::infra::platform::Os;
 use crate::test_helpers::{
     CapturingOutput, ScriptedExecutor, assert_task_changed, assert_task_ok,
-    make_platform_context_with_which, task_batch, task_skipped,
+    make_platform_context_with_which, task_batch, task_unmet,
 };
 
 fn packages(entries: &[(&str, bool)]) -> ConfigHandle<Vec<Package>> {

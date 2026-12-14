@@ -32,9 +32,6 @@ fn only_installation_requires_the_source_directory() {
             let ctx = make_linux_context(dir.path().to_path_buf(), None);
             assert_eq!(InstallGitHooks.should_run(&ctx), hooks && git);
             assert_eq!(UninstallGitHooks.should_run(&ctx), git);
-            for task in tasks() {
-                assert!(task.dependencies().is_empty());
-            }
         }
     }
 }

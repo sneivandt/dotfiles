@@ -9,34 +9,39 @@ fn claims_do_not_propagate_failures_and_are_released_after_errors_and_panics() {
     for behavior in [Behavior::Error, Behavior::PanicStr] {
         conformance("exclusive access is not a dependency", |mode, ctx, log| {
             let claim = AccessClaim::exclusive("fixture", "document");
-            let mut failed = TestTask::new("failed").returning(behavior.clone());
-            failed.claims = vec![claim.clone()];
-            let mut independent = TestTask::new("independent");
-            independent.claims = vec![claim.clone()];
+            let failed = TestTask::builder("failed")
+                .returning(behavior.clone())
+                .claims(vec![claim.clone()])
+                .build();
+            let independent = TestTask::builder("independent")
+                .claims(vec![claim.clone()])
+                .build();
             let summary = mode.run(&[&failed, &independent], ctx, log, None);
             failed.assert_ran(true);
             independent.assert_ran(true);
             independent.assert_record(log, &summary, TaskStatus::Ok, TaskOutcome::Satisfied, None);
             assert_eq!(summary.failure_count(), 1);
-            assert!(ctx.try_access(&[claim]).is_some());
+            assert!(ctx.try_access(&[claim]).unwrap().is_some());
             summary
         });
     }
 }
 
 #[test]
-fn claims_are_acquired_after_dependency_waits_and_forwarded_by_decorators() {
+fn claims_are_acquired_after_dependency_waits_and_forwarded_by_registered_tasks() {
     conformance("shared claims across a real edge", |mode, ctx, log| {
         let claim = AccessClaim::exclusive("fixture", "document");
-        let mut provider = TestTask::new("provider");
-        provider.claims = vec![claim.clone()];
-        let mut consumer = TestTask::new("consumer").after(&[&provider]);
-        consumer.claims = vec![claim.clone()];
-        let consumer = TaskWithExtraDeps::new(Box::new(consumer), &[], &[]);
+        let provider = TestTask::builder("provider")
+            .claims(vec![claim.clone()])
+            .build();
+        let consumer = TestTask::builder("consumer")
+            .after(&[&provider])
+            .claims(vec![claim.clone()])
+            .build();
         assert_eq!(consumer.access_claims(ctx), vec![claim.clone()]);
         let summary = mode.run(&[&consumer, &provider], ctx, log, None);
         assert_eq!(summary.failure_count(), 0);
-        assert!(ctx.try_access(&[claim]).is_some());
+        assert!(ctx.try_access(&[claim]).unwrap().is_some());
         summary
     });
 }
@@ -52,9 +57,9 @@ fn independent_missing_and_empty_graphs() {
     for count in [1, 2] {
         conformance("independent and filtered dependencies", |mode, ctx, log| {
             let missing = TestTask::new("filtered-out");
-            let first = TestTask::new("first").after(&[&missing]);
+            let first = TestTask::builder("first").after(&[&missing]).build();
             let second = TestTask::new("second");
-            let tasks: &[&dyn Task] = &[&first, &second];
+            let tasks: &[&RegisteredTask] = &[&first, &second];
             let summary = mode.run(&tasks[..count], ctx, log, None);
             first.assert_ran(true);
             second.assert_ran(count == 2);
@@ -69,9 +74,9 @@ fn independent_missing_and_empty_graphs() {
 fn readiness_follows_edges_not_catalog_order() {
     conformance("diamond with reversed catalog", |mode, ctx, log| {
         let root = TestTask::new("root");
-        let left = TestTask::new("left").after(&[&root]);
-        let right = TestTask::new("right").after(&[&root]);
-        let leaf = TestTask::new("leaf").after(&[&left, &right]);
+        let left = TestTask::builder("left").after(&[&root]).build();
+        let right = TestTask::builder("right").after(&[&root]).build();
+        let leaf = TestTask::builder("leaf").after(&[&left, &right]).build();
         let summary = mode.run(&[&leaf, &right, &left, &root], ctx, log, None);
         for task in [&root, &left, &right, &leaf] {
             task.assert_ran(true);
@@ -105,9 +110,11 @@ fn failure_and_panic_block_transitively_without_stopping_independent_work() {
     ];
     for (name, behavior, message) in cases {
         conformance(name, |mode, ctx, log| {
-            let root = TestTask::new("root").returning(behavior.clone());
-            let child = TestTask::new("child").after(&[&root]);
-            let leaf = TestTask::new("leaf").after(&[&child]);
+            let root = TestTask::builder("root")
+                .returning(behavior.clone())
+                .build();
+            let child = TestTask::builder("child").after(&[&root]).build();
+            let leaf = TestTask::builder("leaf").after(&[&child]).build();
             let independent = TestTask::new("independent");
             let summary = mode.run(&[&leaf, &child, &root, &independent], ctx, log, None);
             root.assert_ran(true);
@@ -142,10 +149,12 @@ fn incomplete_dependencies_block_in_both_completion_policies() {
     for require_complete in [false, true] {
         conformance("incomplete dependency", |mode, ctx, log| {
             let ctx = ctx.with_require_complete(require_complete);
-            let root = TestTask::new("incomplete").returning(Behavior::Return(TaskResult::unmet(
-                "prerequisite unavailable",
-            )));
-            let child = TestTask::new("child").after(&[&root]);
+            let root = TestTask::builder("incomplete")
+                .returning(Behavior::Return(TaskResult::unmet(
+                    "prerequisite unavailable",
+                )))
+                .build();
+            let child = TestTask::builder("child").after(&[&root]).build();
             let summary = mode.run(&[&child, &root], &ctx, log, None);
             let status = if require_complete {
                 TaskStatus::Failed
@@ -194,11 +203,15 @@ fn harmless_results_and_inapplicability_satisfy_dependencies() {
     ];
     for (name, result, status, message) in cases {
         conformance(name, |mode, ctx, log| {
-            let root = TestTask::new("root").returning(Behavior::Return(result.clone()));
-            let child = TestTask::new("child").after(&[&root]);
-            let mut inapplicable = TestTask::new("inapplicable").returning(Behavior::PanicStr);
-            inapplicable.applicable = false;
-            let other = TestTask::new("other").after(&[&inapplicable]);
+            let root = TestTask::builder("root")
+                .returning(Behavior::Return(result.clone()))
+                .build();
+            let child = TestTask::builder("child").after(&[&root]).build();
+            let inapplicable = TestTask::builder("inapplicable")
+                .returning(Behavior::PanicStr)
+                .applicable(false)
+                .build();
+            let other = TestTask::builder("other").after(&[&inapplicable]).build();
             let summary = mode.run(&[&child, &other, &root, &inapplicable], ctx, log, None);
             root.assert_record(log, &summary, status, TaskOutcome::Satisfied, message);
             inapplicable.assert_ran(false);
@@ -222,14 +235,20 @@ fn harmless_results_and_inapplicability_satisfy_dependencies() {
 #[test]
 fn ordering_only_edges_wait_without_propagating_failure() {
     conformance("ordering-only chain and mixed edge", |mode, ctx, log| {
-        let failed = TestTask::new("failed").returning(Behavior::Error);
-        let blocked = TestTask::new("blocked").after(&[&failed]);
-        let incomplete =
-            TestTask::new("incomplete").returning(Behavior::Return(TaskResult::unmet("missing")));
-        let ordered = TestTask::new("ordered").ordered_after(&[&failed, &blocked, &incomplete]);
-        let mixed = TestTask::new("mixed")
+        let failed = TestTask::builder("failed")
+            .returning(Behavior::Error)
+            .build();
+        let blocked = TestTask::builder("blocked").after(&[&failed]).build();
+        let incomplete = TestTask::builder("incomplete")
+            .returning(Behavior::Return(TaskResult::unmet("missing")))
+            .build();
+        let ordered = TestTask::builder("ordered")
+            .ordered_after(&[&failed, &blocked, &incomplete])
+            .build();
+        let mixed = TestTask::builder("mixed")
             .after(&[&failed])
-            .ordered_after(&[&failed]);
+            .ordered_after(&[&failed])
+            .build();
         let summary = mode.run(
             &[&mixed, &ordered, &blocked, &failed, &incomplete],
             ctx,
@@ -254,12 +273,15 @@ fn ordering_only_edges_wait_without_propagating_failure() {
 #[test]
 fn dynamic_identity_disambiguates_same_label_records_and_edges() {
     conformance("same display name", |mode, ctx, log| {
-        let mut successful = TestTask::new("successful");
-        let mut failed = TestTask::new("failed").returning(Behavior::Error);
-        successful.name = "same-display-name";
-        failed.name = "same-display-name";
-        let allowed = TestTask::new("allowed").after(&[&successful]);
-        let blocked = TestTask::new("blocked").after(&[&failed]);
+        let successful = TestTask::builder("successful")
+            .name("same-display-name")
+            .build();
+        let failed = TestTask::builder("failed")
+            .name("same-display-name")
+            .returning(Behavior::Error)
+            .build();
+        let allowed = TestTask::builder("allowed").after(&[&successful]).build();
+        let blocked = TestTask::builder("blocked").after(&[&failed]).build();
         let summary = mode.run(&[&blocked, &allowed, &failed, &successful], ctx, log, None);
         successful.assert_record(log, &summary, TaskStatus::Ok, TaskOutcome::Satisfied, None);
         failed.assert_record(
@@ -287,9 +309,13 @@ fn dynamic_identity_disambiguates_same_label_records_and_edges() {
 fn cancellation_before_dispatch_and_after_start_records_every_task() {
     for pre_cancelled in [false, true] {
         conformance("cooperative cancellation", |mode, ctx, log| {
-            let root = TestTask::new("root").returning(Behavior::Cancel);
-            let child = TestTask::new("child").after(&[&root]);
-            let ordered = TestTask::new("ordered").ordered_after(&[&child]);
+            let root = TestTask::builder("root")
+                .returning(Behavior::Cancel)
+                .build();
+            let child = TestTask::builder("child").after(&[&root]).build();
+            let ordered = TestTask::builder("ordered")
+                .ordered_after(&[&child])
+                .build();
             if pre_cancelled {
                 ctx.cancellation_token().cancel();
             }
@@ -325,11 +351,15 @@ fn cancellation_before_dispatch_and_after_start_records_every_task() {
 #[test]
 fn interrupted_execution_cancels_transitive_dependents_but_not_independent_work() {
     conformance("typed cancellation", |mode, ctx, log| {
-        let root = TestTask::new("interrupted").returning(Behavior::Interrupted);
-        let child = TestTask::new("child").after(&[&root]);
-        let ordered = TestTask::new("ordered").ordered_after(&[&root]);
-        let leaf = TestTask::new("leaf").after(&[&ordered]);
-        let ordered_leaf = TestTask::new("ordered-leaf").ordered_after(&[&child]);
+        let root = TestTask::builder("interrupted")
+            .returning(Behavior::Interrupted)
+            .build();
+        let child = TestTask::builder("child").after(&[&root]).build();
+        let ordered = TestTask::builder("ordered").ordered_after(&[&root]).build();
+        let leaf = TestTask::builder("leaf").after(&[&ordered]).build();
+        let ordered_leaf = TestTask::builder("ordered-leaf")
+            .ordered_after(&[&child])
+            .build();
         let independent = TestTask::new("independent");
         let summary = mode.run(
             &[&leaf, &ordered_leaf, &child, &ordered, &root, &independent],
@@ -370,19 +400,23 @@ fn interrupted_execution_cancels_transitive_dependents_but_not_independent_work(
 fn dependency_failure_precedes_cancellation_and_incomplete_results() {
     for reversed in [false, true] {
         conformance("deterministic blocking reason", |mode, ctx, log| {
-            let failed = TestTask::new("failed").returning(Behavior::Error);
-            let incomplete = TestTask::new("incomplete")
-                .returning(Behavior::Return(TaskResult::unmet("missing")));
-            let cancel = TestTask::new("cancel")
+            let failed = TestTask::builder("failed")
+                .returning(Behavior::Error)
+                .build();
+            let incomplete = TestTask::builder("incomplete")
+                .returning(Behavior::Return(TaskResult::unmet("missing")))
+                .build();
+            let cancel = TestTask::builder("cancel")
                 .returning(Behavior::Cancel)
-                .ordered_after(&[&failed, &incomplete]);
-            let interrupted = TestTask::new("interrupted").after(&[&cancel]);
+                .ordered_after(&[&failed, &incomplete])
+                .build();
+            let interrupted = TestTask::builder("interrupted").after(&[&cancel]).build();
             let deps = if reversed {
                 [&interrupted, &incomplete, &failed]
             } else {
                 [&failed, &incomplete, &interrupted]
             };
-            let child = TestTask::new("child").after(&deps);
+            let child = TestTask::builder("child").after(&deps).build();
             let summary = mode.run(
                 &[&child, &interrupted, &cancel, &incomplete, &failed],
                 ctx,
@@ -424,11 +458,12 @@ fn previous_phase_outcomes_preserve_blocking_and_ordering_semantics() {
         conformance("previous-phase result", |mode, ctx, log| {
             let earlier = TestTask::new("earlier");
             let mut prior = ExecutionSummary::default();
-            prior.record(earlier.task_id(), earlier.name(), outcome);
+            prior.record_outcome(earlier.task_id(), earlier.name(), outcome, false);
             let failed_count = usize::from(outcome == TaskOutcome::Failed);
-            prior.add_failures(failed_count);
-            let child = TestTask::new("child").after(&[&earlier]);
-            let ordered = TestTask::new("ordered").ordered_after(&[&earlier]);
+            let child = TestTask::builder("child").after(&[&earlier]).build();
+            let ordered = TestTask::builder("ordered")
+                .ordered_after(&[&earlier])
+                .build();
             let mut summary = mode.run(&[&child, &ordered], ctx, log, Some(&prior));
             earlier.assert_ran(false);
             child.assert_ran(reason.is_none());
@@ -481,19 +516,29 @@ fn mixed_phase_dependencies_keep_the_original_failure_and_edge_policy() {
             let earlier = TestTask::new(prior_name);
             let cancelled = TestTask::new("earlier-cancelled");
             let mut prior = ExecutionSummary::default();
-            prior.record(earlier.task_id(), earlier.name(), TaskOutcome::Failed);
-            prior.record(
+            prior.record_outcome(
+                earlier.task_id(),
+                earlier.name(),
+                TaskOutcome::Failed,
+                false,
+            );
+            prior.record_outcome(
                 cancelled.task_id(),
                 cancelled.name(),
                 TaskOutcome::Cancelled,
+                false,
             );
-            prior.add_failures(1);
-            let current = TestTask::new(current_name).returning(Behavior::Error);
-            let middle = TestTask::new("middle").after(&[&current]);
-            let leaf = TestTask::new("leaf")
+            let current = TestTask::builder(current_name)
+                .returning(Behavior::Error)
+                .build();
+            let middle = TestTask::builder("middle").after(&[&current]).build();
+            let leaf = TestTask::builder("leaf")
                 .after(&[&middle, &earlier])
-                .ordered_after(&[&earlier, &cancelled]);
-            let ordered = TestTask::new("ordered").ordered_after(&[&middle, &earlier]);
+                .ordered_after(&[&earlier, &cancelled])
+                .build();
+            let ordered = TestTask::builder("ordered")
+                .ordered_after(&[&middle, &earlier])
+                .build();
 
             let mut summary = mode.run(
                 &[&leaf, &ordered, &middle, &current],
@@ -530,9 +575,9 @@ fn mixed_phase_dependencies_keep_the_original_failure_and_edge_policy() {
 #[test]
 fn completed_phase_results_are_used_by_later_dispatch() {
     conformance("two actual execution phases", |mode, ctx, log| {
-        let root = TestTask::new("root").returning(Behavior::Error);
-        let child = TestTask::new("child").after(&[&root]);
-        let ordered = TestTask::new("ordered").ordered_after(&[&root]);
+        let root = TestTask::builder("root").returning(Behavior::Error).build();
+        let child = TestTask::builder("child").after(&[&root]).build();
+        let ordered = TestTask::builder("ordered").ordered_after(&[&root]).build();
         let mut first = mode.run(&[&root], ctx, log, None);
         let second = mode.run(&[&child, &ordered], ctx, log, Some(&first));
         child.assert_ran(false);
@@ -547,7 +592,12 @@ fn completed_phase_results_are_used_by_later_dispatch() {
         first.merge(second);
         assert_eq!(first.failure_count(), 1);
         assert_eq!(first.outcome(&child.task_id()), Some(TaskOutcome::Blocked));
-        first.add_failures(1);
+        first.record_outcome(
+            TestTask::new("pre-dispatch").task_id(),
+            "pre-dispatch",
+            TaskOutcome::Failed,
+            false,
+        );
         assert_eq!(
             first.failure_count(),
             2,
@@ -562,11 +612,17 @@ fn satisfied_ordering_never_waives_blocking_dependencies() {
     conformance(
         "readiness does not waive failure blocking",
         |mode, ctx, log| {
-            let provider = TestTask::new("provider").returning(Behavior::Error);
-            let mut ordered = TestTask::new("ordered").ordered_after(&[&provider]);
-            ordered.satisfied_ordering = vec![provider.task_id()];
-            let mut blocking = TestTask::new("blocking").after(&[&provider]);
-            blocking.satisfied_ordering = vec![provider.task_id()];
+            let provider = TestTask::builder("provider")
+                .returning(Behavior::Error)
+                .build();
+            let ordered = TestTask::builder("ordered")
+                .ordered_after(&[&provider])
+                .satisfied_ordering(vec![provider.task_id()])
+                .build();
+            let blocking = TestTask::builder("blocking")
+                .after(&[&provider])
+                .satisfied_ordering(vec![provider.task_id()])
+                .build();
             let summary = mode.run(&[&ordered, &blocking, &provider], ctx, log, None);
             ordered.assert_ran(true);
             blocking.assert_ran(false);
@@ -580,11 +636,20 @@ fn satisfied_ordering_never_waives_blocking_dependencies() {
 fn conditional_ordering_applies_to_prior_phase_outcomes() {
     conformance("prior phase readiness", |mode, ctx, log| {
         let provider = TestTask::new("earlier-provider");
-        let mut ready = TestTask::new("ready").ordered_after(&[&provider]);
-        ready.satisfied_ordering = vec![provider.task_id()];
-        let waiting = TestTask::new("waiting").ordered_after(&[&provider]);
+        let ready = TestTask::builder("ready")
+            .ordered_after(&[&provider])
+            .satisfied_ordering(vec![provider.task_id()])
+            .build();
+        let waiting = TestTask::builder("waiting")
+            .ordered_after(&[&provider])
+            .build();
         let mut prior = ExecutionSummary::default();
-        prior.record(provider.task_id(), provider.name(), TaskOutcome::Cancelled);
+        prior.record_outcome(
+            provider.task_id(),
+            provider.name(),
+            TaskOutcome::Cancelled,
+            false,
+        );
         let summary = mode.run(&[&ready, &waiting], ctx, log, Some(&prior));
         ready.assert_ran(true);
         waiting.assert_ran(false);
@@ -616,24 +681,14 @@ impl Task for RequirementProvider {
 
 struct RequirementConsumer {
     available: Arc<AtomicBool>,
-    deps: Vec<TaskId>,
-    blocking: bool,
     unknown: bool,
-    probes: AtomicUsize,
-    mutations: AtomicUsize,
+    probes: Arc<AtomicUsize>,
+    mutations: Arc<AtomicUsize>,
 }
 
 impl Task for RequirementConsumer {
     fn meta(&self) -> TaskMeta<'_> {
         TaskMeta::new("input consumer")
-    }
-
-    fn dependencies(&self) -> &[TaskId] {
-        if self.blocking { &self.deps } else { &[] }
-    }
-
-    fn ordering_dependencies(&self) -> &[TaskId] {
-        if self.blocking { &[] } else { &self.deps }
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
@@ -713,20 +768,25 @@ fn requirements_check_actual_inputs_after_selected_providers_finish() {
         conformance(case, |mode, ctx, log| {
             let available = Arc::new(AtomicBool::new(initial));
             let (after, fails) = provider_result.unwrap_or((initial, false));
-            let provider = RequirementProvider {
+            let provider = RegisteredTask::new(RequirementProvider {
                 available: Arc::clone(&available),
                 after,
                 fails,
-            };
-            let consumer = RequirementConsumer {
+            });
+            let probes = Arc::new(AtomicUsize::new(0));
+            let mutations = Arc::new(AtomicUsize::new(0));
+            let consumer = RegisteredTask::new(RequirementConsumer {
                 available,
-                deps: vec![provider.task_id()],
-                blocking,
                 unknown,
-                probes: AtomicUsize::new(0),
-                mutations: AtomicUsize::new(0),
+                probes: Arc::clone(&probes),
+                mutations: Arc::clone(&mutations),
+            });
+            let consumer = if blocking {
+                consumer.requires_ids([provider.task_id()])
+            } else {
+                consumer.after_ids([provider.task_id()])
             };
-            let mut tasks: Vec<&dyn Task> = vec![&consumer];
+            let mut tasks: Vec<&RegisteredTask> = vec![&consumer];
             if provider_result.is_some() {
                 tasks.push(&provider);
             }
@@ -737,12 +797,12 @@ fn requirements_check_actual_inputs_after_selected_providers_finish() {
                 "{case}"
             );
             assert_eq!(
-                consumer.probes.load(Ordering::SeqCst),
+                probes.load(Ordering::SeqCst),
                 usize::from(expected != Blocked),
                 "{case}: inspect once, only after dependencies allow execution",
             );
             assert_eq!(
-                consumer.mutations.load(Ordering::SeqCst),
+                mutations.load(Ordering::SeqCst),
                 usize::from(expected == Satisfied),
                 "{case}: never mutate without proof",
             );
@@ -756,4 +816,215 @@ fn requirements_check_actual_inputs_after_selected_providers_finish() {
             summary
         });
     }
+}
+
+fn assert_seeded_propagation(
+    case: &str,
+    require_complete: bool,
+    seed: &TaskSeed,
+    expected_root: (TaskStatus, TaskOutcome, usize),
+    expected_child: (TaskStatus, TaskOutcome, Option<&str>),
+    ordered_runs: bool,
+) {
+    conformance(case, |mode, ctx, log| {
+        let ctx = ctx.with_require_complete(require_complete);
+        let root = TestTask::new("root");
+        let child = TestTask::builder("child").after(&[&root]).build();
+        let leaf = TestTask::builder("leaf").after(&[&child]).build();
+        let ordered = TestTask::builder("ordered").ordered_after(&[&root]).build();
+        let seeded = HashMap::from([(root.task_id(), seed.clone())]);
+
+        let summary = mode.run_seeded(&[&leaf, &ordered, &child, &root], seeded, &ctx, log, None);
+
+        root.assert_ran(false);
+        root.assert_record(
+            log,
+            &summary,
+            expected_root.0,
+            expected_root.1,
+            Some(seed.reason()),
+        );
+        for dependent in [&child, &leaf] {
+            dependent.assert_ran(expected_child.1 == TaskOutcome::Satisfied);
+            dependent.assert_record(
+                log,
+                &summary,
+                expected_child.0,
+                expected_child.1,
+                expected_child.2,
+            );
+        }
+        ordered.assert_ran(ordered_runs);
+        assert_eq!(summary.failure_count(), expected_root.2, "{case}");
+        summary
+    });
+}
+
+#[test]
+fn seeded_tasks_propagate_dependency_signals_identically_to_executed_tasks() {
+    assert_seeded_propagation(
+        "unmet local",
+        false,
+        &TaskSeed::Unmet {
+            reason: "sudo unavailable".into(),
+        },
+        (TaskStatus::Skipped, TaskOutcome::Unmet, 0),
+        (
+            TaskStatus::Blocked,
+            TaskOutcome::Blocked,
+            Some("blocked by incomplete dependency: root"),
+        ),
+        true,
+    );
+    assert_seeded_propagation(
+        "unmet require_complete",
+        true,
+        &TaskSeed::Unmet {
+            reason: "sudo unavailable".into(),
+        },
+        (TaskStatus::Failed, TaskOutcome::Unmet, 1),
+        (
+            TaskStatus::Blocked,
+            TaskOutcome::Blocked,
+            Some("blocked by incomplete dependency: root"),
+        ),
+        true,
+    );
+    assert_seeded_propagation(
+        "failed",
+        false,
+        &TaskSeed::Failed {
+            reason: "elevated step failed".into(),
+        },
+        (TaskStatus::Failed, TaskOutcome::Failed, 1),
+        (
+            TaskStatus::Blocked,
+            TaskOutcome::Blocked,
+            Some("blocked by failed dependency: root"),
+        ),
+        true,
+    );
+    assert_seeded_propagation(
+        "cancelled",
+        true,
+        &TaskSeed::Cancelled {
+            reason: "cancelled".into(),
+        },
+        (TaskStatus::Interrupted, TaskOutcome::Cancelled, 0),
+        (
+            TaskStatus::Interrupted,
+            TaskOutcome::Cancelled,
+            Some("cancelled"),
+        ),
+        false,
+    );
+    assert_seeded_propagation(
+        "delegated",
+        true,
+        &TaskSeed::Delegated {
+            reason: "ran in elevated session".into(),
+        },
+        (TaskStatus::Skipped, TaskOutcome::Satisfied, 0),
+        (TaskStatus::Ok, TaskOutcome::Satisfied, None),
+        true,
+    );
+}
+
+#[test]
+fn multi_phase_transitive_blocking_preserves_original_root_cause_and_severity() {
+    for (case, behavior, expected_reason, expected_failures) in [
+        (
+            "failed root",
+            Behavior::Error,
+            "blocked by failed dependency: root",
+            1,
+        ),
+        (
+            "unmet root",
+            Behavior::Return(TaskResult::unmet("missing prerequisite")),
+            "blocked by incomplete dependency: root",
+            0,
+        ),
+    ] {
+        conformance(case, |mode, ctx, log| {
+            let root = TestTask::builder("root")
+                .returning(behavior.clone())
+                .build();
+            let middle = TestTask::builder("middle").after(&[&root]).build();
+            let leaf = TestTask::builder("leaf").after(&[&middle]).build();
+
+            let mut phase_one = mode.run(&[&middle, &root], ctx, log, None);
+            middle.assert_ran(false);
+            middle.assert_record(
+                log,
+                &phase_one,
+                TaskStatus::Blocked,
+                TaskOutcome::Blocked,
+                Some(expected_reason),
+            );
+
+            let phase_two = mode.run(&[&leaf], ctx, log, Some(&phase_one));
+            leaf.assert_ran(false);
+            leaf.assert_record(
+                log,
+                &phase_two,
+                TaskStatus::Blocked,
+                TaskOutcome::Blocked,
+                Some(expected_reason),
+            );
+            phase_one.merge(phase_two);
+            assert_eq!(phase_one.failure_count(), expected_failures);
+            phase_one
+        });
+    }
+}
+
+#[test]
+fn scheduled_phase_rejects_mismatched_graph_and_unknown_seeds() {
+    let first = TestTask::new("first");
+    let second = TestTask::new("second");
+    let third = TestTask::new("third");
+    let graph_first = ResolvedTaskGraph::resolve(&[&first]).unwrap();
+    let graph_reordered = ResolvedTaskGraph::resolve(&[&second, &first]).unwrap();
+    let graph_both = ResolvedTaskGraph::resolve(&[&first, &second]).unwrap();
+
+    // Graph task count mismatch.
+    assert!(
+        ScheduledPhase::new(
+            &[&first, &second],
+            graph_first,
+            HashMap::new(),
+            HashMap::new(),
+            None,
+        )
+        .is_err()
+    );
+    // Graph task order mismatch.
+    assert!(
+        ScheduledPhase::new(
+            &[&first, &second],
+            graph_reordered,
+            HashMap::new(),
+            HashMap::new(),
+            None,
+        )
+        .is_err()
+    );
+    // Seed targeting a task absent from the phase.
+    let unknown_seed = HashMap::from([(
+        third.task_id(),
+        TaskSeed::Failed {
+            reason: "orphan seed".into(),
+        },
+    )]);
+    assert!(
+        ScheduledPhase::new(
+            &[&first, &second],
+            graph_both,
+            HashMap::new(),
+            unknown_seed,
+            None,
+        )
+        .is_err()
+    );
 }

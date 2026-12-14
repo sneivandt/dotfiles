@@ -122,7 +122,7 @@ fn conflicting_resources_hold_claims_across_discovery_and_mutation_in_all_pipeli
                 "{pipeline}, parallel={parallel}: {result:?}"
             );
             assert_eq!(active.load(Ordering::SeqCst), 0);
-            assert!(ctx.try_access(&[claim("document")]).is_some());
+            assert!(ctx.try_access(&[claim("document")]).unwrap().is_some());
         }
     }
 }
@@ -262,15 +262,15 @@ fn task_scope_preserves_inner_exclusion_and_rejects_undeclared_nested_claims() {
     )
     .unwrap_err();
     assert!(error.to_string().contains("subset"));
-    assert!(ctx.try_access(&[claim("document")]).is_none());
+    assert!(ctx.try_access(&[claim("document")]).unwrap().is_none());
     drop(guard);
-    assert!(ctx.try_access(&[claim("document")]).is_some());
+    assert!(ctx.try_access(&[claim("document")]).unwrap().is_some());
 }
 
 #[test]
 fn cancellation_stops_a_claim_wait_without_discovery_or_releasing_the_holder() {
     let ctx = context();
-    let holder = ctx.try_access(&[claim("document")]).unwrap();
+    let holder = ctx.try_access(&[claim("document")]).unwrap().unwrap();
     let (tx, rx) = mpsc::channel();
     let active = Arc::new(AtomicUsize::new(0));
     std::thread::scope(|scope| {
@@ -298,9 +298,9 @@ fn cancellation_stops_a_claim_wait_without_discovery_or_releasing_the_holder() {
         ctx.wait_for_access().is_err(),
         "context must propagate cancellation rather than busy-spin"
     );
-    assert!(ctx.try_access(&[claim("document")]).is_none());
+    assert!(ctx.try_access(&[claim("document")]).unwrap().is_none());
     drop(holder);
-    assert!(ctx.try_access(&[claim("document")]).is_some());
+    assert!(ctx.try_access(&[claim("document")]).unwrap().is_some());
 }
 
 #[test]

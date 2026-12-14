@@ -1,6 +1,6 @@
 use super::*;
 use crate::domains::overlay::config::scripts::ScriptEntry;
-use crate::engine::{Context, TaskMeta, TaskResult};
+use crate::engine::{Context, Task, TaskMeta, TaskResult};
 use crate::test_helpers::{empty_config, test_task};
 use std::path::PathBuf;
 
@@ -17,9 +17,17 @@ test_task! {
     DependentTask {
         name: "Dependent task",
         selector: "dependent",
-        deps: [VisibleTask],
-        ordering: [InternalTask],
     }
+}
+
+fn graph_fixture_tasks() -> Vec<RegisteredTask> {
+    vec![
+        RegisteredTask::new(DependentTask)
+            .requires::<VisibleTask>()
+            .after::<InternalTask>(),
+        RegisteredTask::new(InternalTask),
+        RegisteredTask::new(VisibleTask),
+    ]
 }
 
 #[test]
@@ -143,7 +151,7 @@ fn documented_selectors_match_catalog() {
 
 #[test]
 fn task_membership_merges_by_selector() {
-    let tasks: Vec<Box<dyn Task>> = vec![Box::new(VisibleTask)];
+    let tasks = vec![RegisteredTask::new(VisibleTask)];
     let mut listings = BTreeMap::new();
     add_tasks(&mut listings, &tasks, TaskGraphCommand::Remove).expect("uninstall membership");
     add_tasks(&mut listings, &tasks, TaskGraphCommand::Update).expect("install membership");
@@ -203,7 +211,7 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
         let expected = graph
             .iter()
             .filter(|task| task.visibility().is_visible())
-            .map(|task| task.selector())
+            .map(RegisteredTask::selector)
             .collect::<HashSet<_>>();
         let listed = listings
             .iter()
@@ -226,7 +234,7 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
 
 #[test]
 fn internal_tasks_are_hidden() {
-    let tasks: Vec<Box<dyn Task>> = vec![Box::new(InternalTask)];
+    let tasks = vec![RegisteredTask::new(InternalTask)];
     let mut listings = BTreeMap::new();
     add_tasks(&mut listings, &tasks, TaskGraphCommand::Update).expect("task discovery");
     assert!(listings.is_empty());
@@ -357,11 +365,7 @@ fn table_groups_shared_tasks_under_each_command_alphabetically() {
 
 #[test]
 fn graph_table_explains_edges_and_keeps_selection_and_internal_nodes_visible() {
-    let tasks: Vec<Box<dyn Task>> = vec![
-        Box::new(DependentTask),
-        Box::new(InternalTask),
-        Box::new(VisibleTask),
-    ];
+    let tasks = graph_fixture_tasks();
     let graph = collect_graph(&tasks, &["dependent".into()], &["visible".into()], false).unwrap();
     let mut output = Vec::new();
     write_graph(
@@ -426,13 +430,13 @@ fn reused_selector_with_a_different_label_is_rejected() {
     let mut listings = BTreeMap::new();
     add_tasks(
         &mut listings,
-        &[Box::new(VisibleTask)],
+        &[RegisteredTask::new(VisibleTask)],
         TaskGraphCommand::Update,
     )
     .unwrap();
     let error = add_tasks(
         &mut listings,
-        &[Box::new(ConflictingTask)],
+        &[RegisteredTask::new(ConflictingTask)],
         TaskGraphCommand::Check,
     )
     .unwrap_err();
@@ -446,11 +450,7 @@ fn reused_selector_with_a_different_label_is_rejected() {
 
 #[test]
 fn graph_selection_distinguishes_skips_from_filters_and_defaults() {
-    let tasks: Vec<Box<dyn Task>> = vec![
-        Box::new(DependentTask),
-        Box::new(InternalTask),
-        Box::new(VisibleTask),
-    ];
+    let tasks = graph_fixture_tasks();
     for (only, skip, expected) in [
         (
             vec![],
@@ -489,11 +489,7 @@ fn graph_selection_distinguishes_skips_from_filters_and_defaults() {
 
 #[test]
 fn graph_shows_blocking_and_ordering_edges_in_dependency_order() {
-    let tasks: Vec<Box<dyn Task>> = vec![
-        Box::new(DependentTask),
-        Box::new(InternalTask),
-        Box::new(VisibleTask),
-    ];
+    let tasks = graph_fixture_tasks();
     let graph = collect_graph(&tasks, &["dependent".into()], &[], true).expect("valid task graph");
     let dependent = graph.last().expect("dependent follows its predecessors");
     assert_eq!(dependent.selector, "dependent");

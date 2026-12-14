@@ -5,24 +5,32 @@ use std::collections::{HashMap, HashSet};
 use anyhow::{Result, bail};
 
 use crate::engine::graph::ResolvedTaskGraph;
-use crate::engine::{Task, TaskId};
+use crate::engine::{RegisteredTask, TaskId};
 use crate::infra::logging::OutputExt as _;
 use crate::infra::logging::{Logger, Output};
 
+/// Validated selector sets produced by resolving `--only` and `--skip` once.
+#[derive(Debug)]
+pub(crate) struct FilterSelection {
+    /// Tasks explicitly requested via `--only`.
+    pub(crate) requested: HashSet<TaskId>,
+    /// Tasks explicitly excluded via `--skip`.
+    pub(crate) excluded: HashSet<TaskId>,
+    /// Tasks surviving inclusion, optional dependency expansion, and exclusion.
+    pub(crate) selected: HashSet<TaskId>,
+}
+
 /// Validate task selectors, then return the tasks that survive them.
 pub(crate) fn apply_task_filters<'a>(
-    all_tasks: &'a [Box<dyn Task>],
-    additional_known_tasks: &'a [Box<dyn Task>],
+    all_tasks: &'a [RegisteredTask],
+    additional_known_tasks: &'a [RegisteredTask],
     only: &[String],
     skip: &[String],
     with_dependencies: bool,
     log: &Logger,
-) -> Result<Vec<&'a dyn Task>> {
-    let known_task_refs: Vec<&dyn Task> = all_tasks
-        .iter()
-        .chain(additional_known_tasks)
-        .map(Box::as_ref)
-        .collect();
+) -> Result<Vec<&'a RegisteredTask>> {
+    let known_task_refs: Vec<&RegisteredTask> =
+        all_tasks.iter().chain(additional_known_tasks).collect();
     let selected = select_filtered_ids(&known_task_refs, only, skip, with_dependencies, log)?;
     Ok(known_task_refs
         .into_iter()
@@ -32,19 +40,19 @@ pub(crate) fn apply_task_filters<'a>(
 
 /// Validate task selectors, then return the owned tasks that survive them.
 pub(crate) fn filter_owned_tasks(
-    all_tasks: Vec<Box<dyn Task>>,
-    additional_known_tasks: Vec<Box<dyn Task>>,
+    all_tasks: Vec<RegisteredTask>,
+    additional_known_tasks: Vec<RegisteredTask>,
     only: &[String],
     skip: &[String],
     with_dependencies: bool,
     log: &Logger,
-) -> Result<Vec<Box<dyn Task>>> {
-    let mut known: Vec<Box<dyn Task>> =
+) -> Result<Vec<RegisteredTask>> {
+    let mut known: Vec<RegisteredTask> =
         Vec::with_capacity(all_tasks.len() + additional_known_tasks.len());
     known.extend(all_tasks);
     known.extend(additional_known_tasks);
     let selected = {
-        let refs: Vec<&dyn Task> = known.iter().map(Box::as_ref).collect();
+        let refs: Vec<&RegisteredTask> = known.iter().collect();
         select_filtered_ids(&refs, only, skip, with_dependencies, log)?
     };
     known.retain(|task| selected.contains(&task.task_id()));
@@ -52,63 +60,101 @@ pub(crate) fn filter_owned_tasks(
 }
 
 fn select_filtered_ids(
-    known_task_refs: &[&dyn Task],
+    known_task_refs: &[&RegisteredTask],
     only: &[String],
     skip: &[String],
     with_dependencies: bool,
     log: &Logger,
 ) -> Result<HashSet<TaskId>> {
-    let selected = selected_task_ids(known_task_refs, only, skip, with_dependencies)?;
-    let filtered: Vec<&dyn Task> = known_task_refs
+    let selection = resolve_selection(known_task_refs, only, skip, with_dependencies, None)?;
+    log_selection(
+        known_task_refs,
+        &selection.selected,
+        !only.is_empty() || !skip.is_empty(),
+        log,
+    );
+    Ok(selection.selected)
+}
+
+/// Emit omitted-dependency warnings and debug selection diagnostics for a
+/// resolved [`FilterSelection`].
+pub(crate) fn log_selection(
+    known_task_refs: &[&RegisteredTask],
+    selected: &HashSet<TaskId>,
+    filtered: bool,
+    log: &Logger,
+) {
+    let active: Vec<&RegisteredTask> = known_task_refs
         .iter()
         .copied()
         .filter(|task| selected.contains(&task.task_id()))
         .collect();
-    let omitted_dependencies = omitted_blocking_dependencies(known_task_refs, &filtered);
+    let omitted_dependencies = omitted_blocking_dependencies(known_task_refs, &active);
 
     if !log.is_verbose() && !omitted_dependencies.is_empty() {
         log.separate_from_startup();
     }
     warn_omitted_dependencies(&omitted_dependencies, log);
 
-    if !only.is_empty() || !skip.is_empty() {
-        let names: Vec<&str> = filtered
+    if filtered {
+        let names: Vec<&str> = active
             .iter()
             .filter(|task| task.visibility().is_visible())
             .map(|task| task.name())
             .collect();
         log.debug(format!("selected tasks: {}", names.join(", ")));
     }
-
-    Ok(selected)
 }
 
-/// Resolve the same selector set used by executing commands, without logging.
-pub(crate) fn selected_task_ids(
-    tasks: &[&dyn Task],
+/// Resolve `--only`, `--skip`, and optional `--with-deps` closure in one pass,
+/// reusing `existing_graph` when the caller already validated the task graph.
+pub(crate) fn resolve_selection(
+    tasks: &[&RegisteredTask],
     only: &[String],
     skip: &[String],
     with_dependencies: bool,
-) -> Result<HashSet<TaskId>> {
+    existing_graph: Option<&ResolvedTaskGraph>,
+) -> Result<FilterSelection> {
     let requested = resolve_filters(tasks, only, "--only")?;
     let excluded = resolve_filters(tasks, skip, "--skip")?;
     let mut selected = if only.is_empty() {
         tasks.iter().map(|task| task.task_id()).collect()
     } else {
-        requested
+        requested.clone()
     };
     if with_dependencies {
-        ResolvedTaskGraph::resolve(tasks)?.extend_dependency_closure(&mut selected);
+        if let Some(graph) = existing_graph {
+            graph.extend_dependency_closure(&mut selected);
+        } else {
+            let graph = ResolvedTaskGraph::resolve(tasks)?;
+            graph.extend_dependency_closure(&mut selected);
+        }
     }
     selected.retain(|id| !excluded.contains(id));
     if selected.is_empty() && (!only.is_empty() || !skip.is_empty()) {
         bail!("task filters selected no tasks; adjust --only or --skip");
     }
-    Ok(selected)
+    Ok(FilterSelection {
+        requested,
+        excluded,
+        selected,
+    })
 }
 
-pub(crate) fn resolve_filters(
-    tasks: &[&dyn Task],
+/// Resolve the same selector set used by executing commands, without logging.
+#[cfg(test)]
+pub(crate) fn selected_task_ids(
+    tasks: &[&RegisteredTask],
+    only: &[String],
+    skip: &[String],
+    with_dependencies: bool,
+) -> Result<HashSet<TaskId>> {
+    resolve_selection(tasks, only, skip, with_dependencies, None)
+        .map(|selection| selection.selected)
+}
+
+fn resolve_filters(
+    tasks: &[&RegisteredTask],
     filters: &[String],
     flag: &str,
 ) -> Result<HashSet<TaskId>> {
@@ -128,7 +174,7 @@ pub(crate) fn resolve_filters(
             matches.extend(
                 tasks
                     .iter()
-                    .filter(|task| task_matches_filter(**task, filter)),
+                    .filter(|task| task_matches_filter(task, filter)),
             );
         }
         match matches.as_slice() {
@@ -152,15 +198,18 @@ pub(crate) fn resolve_filters(
 
 /// Return filters that do not match any known task.
 #[cfg(test)]
-pub(crate) fn unmatched_filters<'a>(tasks: &[&dyn Task], filters: &'a [String]) -> Vec<&'a str> {
+pub(crate) fn unmatched_filters<'a>(
+    tasks: &[&RegisteredTask],
+    filters: &'a [String],
+) -> Vec<&'a str> {
     filters
         .iter()
-        .filter(|filter| !tasks.iter().any(|task| task_matches_filter(*task, filter)))
+        .filter(|filter| !tasks.iter().any(|task| task_matches_filter(task, filter)))
         .map(String::as_str)
         .collect()
 }
 
-fn reject_unmatched_filters(tasks: &[&dyn Task], filters: &[&str], flag: &str) -> Result<()> {
+fn reject_unmatched_filters(tasks: &[&RegisteredTask], filters: &[&str], flag: &str) -> Result<()> {
     if filters.is_empty() {
         return Ok(());
     }
@@ -179,7 +228,7 @@ fn reject_unmatched_filters(tasks: &[&dyn Task], filters: &[&str], flag: &str) -
     )
 }
 
-fn closest_selector<'a>(tasks: &[&'a dyn Task], filter: &str) -> Option<&'a str> {
+fn closest_selector<'a>(tasks: &[&'a RegisteredTask], filter: &str) -> Option<&'a str> {
     let normalized = normalize_task_filter(filter);
     tasks
         .iter()
@@ -198,7 +247,7 @@ fn closest_selector<'a>(tasks: &[&'a dyn Task], filter: &str) -> Option<&'a str>
 /// Return whether a task passes both the inclusion and exclusion filters.
 #[must_use]
 #[cfg(test)]
-pub(crate) fn task_passes_filters(task: &dyn Task, only: &[String], skip: &[String]) -> bool {
+pub(crate) fn task_passes_filters(task: &RegisteredTask, only: &[String], skip: &[String]) -> bool {
     let included = only.is_empty() || only.iter().any(|filter| task_matches_filter(task, filter));
     let excluded = skip.iter().any(|filter| task_matches_filter(task, filter));
     included && !excluded
@@ -209,7 +258,7 @@ pub(crate) fn task_passes_filters(task: &dyn Task, only: &[String], skip: &[Stri
 /// Exact normalized display-name matching is retained for compatibility, but
 /// selector IDs are the authoritative interface.
 #[must_use]
-pub(crate) fn task_matches_filter(task: &dyn Task, filter: &str) -> bool {
+pub(crate) fn task_matches_filter(task: &RegisteredTask, filter: &str) -> bool {
     if !task.visibility().is_visible() {
         return false;
     }
@@ -267,8 +316,8 @@ fn legacy_task_filters(selector: &str) -> &'static [&'static str] {
 }
 
 fn omitted_blocking_dependencies<'a>(
-    all_tasks: &[&'a dyn Task],
-    filtered: &[&'a dyn Task],
+    all_tasks: &[&'a RegisteredTask],
+    filtered: &[&'a RegisteredTask],
 ) -> Vec<(&'a str, &'a str)> {
     let active = filtered
         .iter()
@@ -277,7 +326,7 @@ fn omitted_blocking_dependencies<'a>(
     let known = all_tasks
         .iter()
         .map(|task| (task.task_id(), *task))
-        .collect::<HashMap<TaskId, &dyn Task>>();
+        .collect::<HashMap<TaskId, &RegisteredTask>>();
     let mut omitted = Vec::new();
 
     for task in filtered {

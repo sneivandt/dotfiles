@@ -501,10 +501,10 @@ fn run_skips_when_vscode_cli_not_found() {
     assert!(
         matches!(
             result,
-            TaskResult::Skipped { ref reason, .. }
+            TaskResult::Unmet { ref reason }
                 if reason.contains("VS Code CLI not found")
         ),
-        "expected 'VS Code CLI not found' skip, got {result:?}"
+        "expected 'VS Code CLI not found' unmet result, got {result:?}"
     );
 }
 

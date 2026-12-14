@@ -143,7 +143,7 @@ fn run_engine(command: &cli::EngineCommand, parent_run_id: Option<&str>) -> Exit
     if let Err(error) = commands::validate_elevated_child_command(command, &runtime) {
         return standalone(Err(error), global.color);
     }
-    if runtime.execution.elevated_child {
+    if runtime.elevation.elevated_child {
         elevation::mark_elevated_child();
     }
     let mut raw_log = logging::init(

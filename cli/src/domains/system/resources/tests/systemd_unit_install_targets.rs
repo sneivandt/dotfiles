@@ -36,7 +36,7 @@ fn a_mask_with_install_dropins_preserves_links_until_unmasked() {
         }
 
         assert!(matches!(
-            resource.current_state(),
+            resource.discover(),
             Err(ResourceError::ConflictingState { .. })
         ));
         assert!(matches!(
@@ -58,7 +58,7 @@ fn a_mask_with_install_dropins_preserves_links_until_unmasked() {
         assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
         assert_eq!(std::fs::read_link(&desired).unwrap(), source);
         assert!(!old.is_symlink());
-        assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+        assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
     }
 }
 
@@ -97,7 +97,7 @@ fn offline_install_targets_join_continued_directives() {
 #[cfg(unix)]
 #[test]
 fn offline_enablement_converges_all_continued_install_targets() {
-    use crate::engine::{ProcessOpts, TaskResult, process_resources};
+    use crate::engine::{ProcessOpts, TaskResult, process_planned_resources};
     use crate::test_helpers::ContextBuilder;
 
     let fixture = tempfile::tempdir_in(".").unwrap();
@@ -114,11 +114,11 @@ fn offline_enablement_converges_all_continued_install_targets() {
     let ctx = ContextBuilder::new(home.clone()).overlay(None).build();
     let opts = ProcessOpts::strict("configure");
 
-    let preview = process_resources(&ctx.with_dry_run(true), [resource()], &opts).unwrap();
+    let preview = process_planned_resources(&ctx.with_dry_run(true), [resource()], &opts).unwrap();
     assert!(matches!(preview, TaskResult::Batch(stats) if stats.changed_count() == 1));
     assert_eq!(std::fs::read_dir(&unit_dir).unwrap().count(), 1);
 
-    let applied = process_resources(&ctx, [resource()], &opts).unwrap();
+    let applied = process_planned_resources(&ctx, [resource()], &opts).unwrap();
     assert!(matches!(applied, TaskResult::Batch(stats) if stats.changed_count() == 1));
     for target in [
         "default.target.wants",
@@ -131,7 +131,7 @@ fn offline_enablement_converges_all_continued_install_targets() {
             unit_dir.join("example.service"),
         );
     }
-    let repeated = process_resources(&ctx, [resource()], &opts).unwrap();
+    let repeated = process_planned_resources(&ctx, [resource()], &opts).unwrap();
     assert!(matches!(repeated, TaskResult::Batch(stats) if stats.already_ok_count() == 1));
 }
 
@@ -221,7 +221,7 @@ fn offline_install_targets_reset_each_relationship_list_independently() {
 #[cfg(unix)]
 #[test]
 fn offline_enablement_reconciles_reset_install_targets() {
-    use crate::engine::{ProcessOpts, TaskResult, process_resources};
+    use crate::engine::{ProcessOpts, TaskResult, process_planned_resources};
     use crate::test_helpers::ContextBuilder;
 
     let fixture = tempfile::tempdir_in(".").unwrap();
@@ -244,7 +244,7 @@ fn offline_enablement_reconciles_reset_install_targets() {
     )
     .unwrap();
     let ctx = ContextBuilder::new(home.clone()).overlay(None).build();
-    let preview = process_resources(
+    let preview = process_planned_resources(
         &ctx.with_dry_run(true),
         [resource()],
         &ProcessOpts::strict("configure"),
@@ -278,7 +278,7 @@ fn offline_enablement_reconciles_reset_install_targets() {
     // Stale links also count as drift when all desired links already exist.
     std::os::unix::fs::symlink("../example.service", &obsolete).unwrap();
     assert!(matches!(
-        resource().current_state().unwrap(),
+        discover_state(&resource()).unwrap(),
         ResourceState::Incorrect { .. }
     ));
     resource().apply().unwrap();
@@ -289,14 +289,14 @@ fn offline_enablement_reconciles_reset_install_targets() {
             .is_symlink()
     );
     let repeated =
-        process_resources(&ctx, [resource()], &ProcessOpts::strict("configure")).unwrap();
+        process_planned_resources(&ctx, [resource()], &ProcessOpts::strict("configure")).unwrap();
     assert!(matches!(repeated, TaskResult::Batch(stats) if stats.already_ok_count() == 1));
 }
 
 #[cfg(unix)]
 #[test]
 fn live_user_enablement_reconciles_changed_targets_and_preserves_foreign_links() {
-    use crate::engine::{ProcessOpts, process_resources};
+    use crate::engine::{ProcessOpts, process_planned_resources};
     use crate::test_helpers::{ContextBuilder, task_batch};
 
     let fixture = tempfile::tempdir_in(".").unwrap();
@@ -331,7 +331,7 @@ fn live_user_enablement_reconciles_changed_targets_and_preserves_foreign_links()
         resource
     };
     let ctx = ContextBuilder::new(home.clone()).overlay(None).build();
-    let preview = process_resources(
+    let preview = process_planned_resources(
         &ctx.with_dry_run(true),
         [resource()],
         &ProcessOpts::strict("configure"),
@@ -341,11 +341,10 @@ fn live_user_enablement_reconciles_changed_targets_and_preserves_foreign_links()
     assert!(old.join(name).is_symlink());
     assert!(!user_dir.join("new.target.wants").exists());
     let resource = resource();
-    assert!(matches!(
-        resource.current_state().unwrap(),
-        ResourceState::Incorrect { .. }
-    ));
-    assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
+    let PlannedState::Incorrect { plan, .. } = resource.discover().unwrap() else {
+        panic!("expected Incorrect plan when user enablement targets changed");
+    };
+    assert_eq!(resource.apply_plan(plan).unwrap(), ResourceChange::Applied);
     assert!(!old.join(name).is_symlink());
     assert_eq!(
         std::fs::read_link(user_dir.join("new.target.wants").join(name)).unwrap(),
@@ -355,7 +354,7 @@ fn live_user_enablement_reconciles_changed_targets_and_preserves_foreign_links()
         std::fs::read_link(foreign.join(name)).unwrap(),
         Path::new("../another.service")
     );
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
 }
 
 #[cfg(unix)]
@@ -415,9 +414,9 @@ fn offline_dropins_reset_relationships_follow_precedence_and_preserve_read_error
     std::fs::write(user.join("audit.service.d/README"), "ignored").unwrap();
     let mut resource = offline_unit(home.path(), "audit.service", true);
     resource.system_user_unit_dirs = vec![package.path().into()];
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Missing);
+    assert_eq!(discover_state(&resource).unwrap(), ResourceState::Missing);
     resource.apply().unwrap();
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
     assert!(user.join("other.target.wants/audit.service").is_symlink());
     assert!(
         user.join("another.target.requires/audit.service")
@@ -432,7 +431,7 @@ fn offline_dropins_reset_relationships_follow_precedence_and_preserve_read_error
         assert!(!user.join(name).exists(), "{name}");
     }
     std::fs::create_dir(user.join("audit.service.d/40-invalid.conf")).unwrap();
-    assert!(resource.current_state().is_err());
+    assert!(resource.discover().is_err());
     assert!(resource.apply().is_err());
 }
 
@@ -450,7 +449,7 @@ fn offline_dropin_directory_inspection_errors_block_discovery_and_apply() {
     let dropin = user.join("audit.service.d");
     std::fs::write(&dropin, "not a directory").unwrap();
     let resource = offline_unit(home.path(), "audit.service", true);
-    assert!(resource.current_state().is_err());
+    assert!(resource.discover().is_err());
     assert!(resource.apply().is_err());
     assert_eq!(std::fs::read_to_string(dropin).unwrap(), "not a directory");
     assert!(!user.join("default.target.wants").exists());
@@ -526,8 +525,8 @@ fn offline_dropin_enablement_matches_native_systemctl_in_a_disposable_root() {
             "{directory}"
         );
     }
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
     let disabled = offline_unit(&home, "audit.service", false);
     disabled.apply().unwrap();
-    assert_eq!(disabled.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(discover_state(&disabled).unwrap(), ResourceState::Correct);
 }

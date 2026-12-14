@@ -39,7 +39,7 @@ fn conflicting_task_bodies_never_overlap() {
         .into_iter()
         .map(|key| {
             let active = Arc::clone(&active);
-            ClaimedTask {
+            RegisteredTask::new(ClaimedTask {
                 key,
                 claims: vec![AccessClaim::exclusive("fixture", "shared")],
                 body: Box::new(move |_| {
@@ -48,10 +48,10 @@ fn conflicting_task_bodies_never_overlap() {
                     assert_eq!(active.fetch_sub(1, Ordering::SeqCst), 1);
                     Ok(TaskResult::Ok)
                 }),
-            }
+            })
         })
         .collect();
-    let refs: Vec<&dyn Task> = tasks.iter().map(|task| -> &dyn Task { task }).collect();
+    let refs: Vec<&RegisteredTask> = tasks.iter().collect();
     assert_eq!(
         Mode::Parallel.run(&refs, &ctx, &log, None).failure_count(),
         0
@@ -65,7 +65,7 @@ fn independent_task_claims_allow_bodies_to_overlap() {
     let (right_tx, right_rx) = mpsc::channel();
     let left_rx = Mutex::new(left_rx);
     let right_rx = Mutex::new(right_rx);
-    let left = ClaimedTask {
+    let left = RegisteredTask::new(ClaimedTask {
         key: "left",
         claims: vec![AccessClaim::exclusive("fixture", "left")],
         body: Box::new(move |_| {
@@ -76,8 +76,8 @@ fn independent_task_claims_allow_bodies_to_overlap() {
                 .recv_timeout(Duration::from_secs(5))?;
             Ok(TaskResult::Ok)
         }),
-    };
-    let right = ClaimedTask {
+    });
+    let right = RegisteredTask::new(ClaimedTask {
         key: "right",
         claims: vec![AccessClaim::exclusive("fixture", "right")],
         body: Box::new(move |_| {
@@ -88,7 +88,7 @@ fn independent_task_claims_allow_bodies_to_overlap() {
                 .recv_timeout(Duration::from_secs(5))?;
             Ok(TaskResult::Ok)
         }),
-    };
+    });
     assert_eq!(
         Mode::Parallel
             .run(&[&left, &right], &ctx, &log, None)
@@ -101,7 +101,10 @@ fn independent_task_claims_allow_bodies_to_overlap() {
 fn cancellation_interrupts_task_claim_acquisition_without_running_the_body() {
     let (ctx, log, _root, _guard) = fixture(Mode::Parallel, false);
     let claim = AccessClaim::exclusive("fixture", "document");
-    let holder = ctx.try_access(std::slice::from_ref(&claim)).unwrap();
+    let holder = ctx
+        .try_access(std::slice::from_ref(&claim))
+        .unwrap()
+        .unwrap();
     let runs = Arc::new(AtomicUsize::new(0));
     let body_runs = Arc::clone(&runs);
     let task = ClaimedTask {
@@ -129,9 +132,13 @@ fn cancellation_interrupts_task_claim_acquisition_without_running_the_body() {
     });
     assert_eq!(runs.load(Ordering::SeqCst), 0);
     assert_eq!(log.task_entries()[0].status, TaskStatus::Interrupted);
-    assert!(ctx.try_access(std::slice::from_ref(&claim)).is_none());
+    assert!(
+        ctx.try_access(std::slice::from_ref(&claim))
+            .unwrap()
+            .is_none()
+    );
     drop(holder);
-    assert!(ctx.try_access(&[claim]).is_some());
+    assert!(ctx.try_access(&[claim]).unwrap().is_some());
 }
 
 #[test]
@@ -146,7 +153,7 @@ fn task_claims_cover_requirement_probes_and_their_consumers() {
             key: "claimed-requirement",
             claims: vec![claim.clone()],
             body: Box::new(move |task_ctx| {
-                let requirement = engine::Requirement::new("document-input", |_, stage| {
+                let requirement = Requirement::new("document-input", |_, stage| {
                     assert_eq!(
                         stage,
                         if dry_run {
@@ -158,15 +165,17 @@ fn task_claims_cover_requirement_probes_and_their_consumers() {
                     assert!(
                         observer
                             .try_access(std::slice::from_ref(&body_claim))
+                            .unwrap()
                             .is_none()
                     );
-                    Ok(engine::RequirementState::Satisfied(17))
+                    Ok(RequirementState::Satisfied(17))
                 });
                 engine::process_requirement(task_ctx, &requirement, |evidence| {
                     assert_eq!(evidence, 17);
                     assert!(
                         observer
                             .try_access(std::slice::from_ref(&body_claim))
+                            .unwrap()
                             .is_none()
                     );
                     Ok(TaskResult::Ok)
@@ -174,7 +183,7 @@ fn task_claims_cover_requirement_probes_and_their_consumers() {
             }),
         };
         assert_eq!(engine::execute(&task, &ctx), TaskStatus::Ok);
-        assert!(ctx.try_access(&[claim]).is_some());
+        assert!(ctx.try_access(&[claim]).unwrap().is_some());
     }
 }
 
@@ -228,8 +237,6 @@ impl Task for ReleaseTask {
         TaskMeta::new("release")
     }
 
-    crate::engine::task_deps![FastTask];
-
     fn run(&self, _ctx: &Context) -> Result<TaskResult> {
         assert_eq!(
             self.fast_worker
@@ -249,20 +256,21 @@ fn ready_dependents_reuse_a_free_worker_without_waiting_for_the_phase() {
     let (ctx, log, _root, _guard) = fixture(Mode::Parallel, false);
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let slow = SlowTask {
+    let slow = RegisteredTask::new(SlowTask {
         started: started_tx,
         release: Mutex::new(release_rx),
-    };
+    });
     let (worker_tx, worker_rx) = mpsc::channel();
-    let fast = FastTask {
+    let fast = RegisteredTask::new(FastTask {
         slow_started: Mutex::new(started_rx),
         worker: worker_tx,
-    };
-    let release = ReleaseTask {
+    });
+    let release = RegisteredTask::new(ReleaseTask {
         release: release_tx,
         fast_worker: Mutex::new(worker_rx),
-    };
-    let tasks: [&dyn Task; 3] = [&release, &slow, &fast];
+    })
+    .requires::<FastTask>();
+    let tasks: [&RegisteredTask; 3] = [&release, &slow, &fast];
     let assessments = tasks
         .iter()
         .map(|task| {
@@ -273,8 +281,9 @@ fn ready_dependents_reuse_a_free_worker_without_waiting_for_the_phase() {
         })
         .collect();
     let graph = ResolvedTaskGraph::resolve_assessed(&tasks, &assessments).unwrap();
+    let phase = ScheduledPhase::new(&tasks, graph, assessments, HashMap::new(), None).unwrap();
 
-    let summary = run_tasks_with_limit(&tasks, &graph, &assessments, &ctx, &log, None, 2);
+    let summary = run_phase_with_limit(&phase, &ctx, &log, 2);
 
     assert_eq!(
         summary.failure_count(),
@@ -309,7 +318,7 @@ fn no_parallel_uses_one_worker_for_independent_tasks() {
         .into_iter()
         .map(|key| {
             let execution = Arc::clone(&execution);
-            ClaimedTask {
+            RegisteredTask::new(ClaimedTask {
                 key,
                 claims: Vec::new(),
                 body: Box::new(move |_| {
@@ -319,10 +328,10 @@ fn no_parallel_uses_one_worker_for_independent_tasks() {
                         .push((key, std::thread::current().id()));
                     Ok(TaskResult::Ok)
                 }),
-            }
+            })
         })
         .collect();
-    let refs: Vec<&dyn Task> = tasks.iter().map(|task| -> &dyn Task { task }).collect();
+    let refs: Vec<&RegisteredTask> = tasks.iter().collect();
     assert_eq!(
         Mode::Sequential
             .run(&refs, &ctx, &log, None)
@@ -340,15 +349,11 @@ fn no_parallel_uses_one_worker_for_independent_tasks() {
 #[test]
 #[should_panic(expected = "fixture dispatch panic")]
 fn a_dispatch_panic_reaches_the_scheduler_caller() {
-    struct PanickingLogKey;
+    struct PanickingMeta;
 
-    impl Task for PanickingLogKey {
-        fn meta(&self) -> TaskMeta<'_> {
-            TaskMeta::new("panicking-log-key")
-        }
-
+    impl Task for PanickingMeta {
         #[expect(clippy::panic, reason = "exercise the scheduler's worker unwind path")]
-        fn log_key(&self) -> String {
+        fn meta(&self) -> TaskMeta<'_> {
             panic!("fixture dispatch panic");
         }
 
@@ -358,5 +363,6 @@ fn a_dispatch_panic_reaches_the_scheduler_caller() {
     }
 
     let (ctx, log, _root, _guard) = fixture(Mode::Sequential, false);
-    Mode::Sequential.run(&[&PanickingLogKey], &ctx, &log, None);
+    let task = RegisteredTask::new(PanickingMeta);
+    Mode::Sequential.run(&[&task], &ctx, &log, None);
 }

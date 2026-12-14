@@ -1,12 +1,14 @@
-//! Elevation planning and task-graph pruning.
+//! Elevation planning and seed generation.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::engine::graph::ResolvedTaskGraph;
-use crate::engine::scheduler::ExecutionSummary;
-use crate::engine::{Context, Task, TaskAssessment, TaskId, TaskOutcome};
-use crate::infra::logging::{ActionCounts, Logger, OutputExt as _, TaskStatus};
+use crate::engine::scheduler::{self, ExecutionSummary};
+use crate::engine::{Context, RegisteredTask, TaskAssessment, TaskId, TaskSeed};
+use crate::infra::logging::{Logger, OutputExt as _};
+
+use super::super::ElevationPolicy;
 
 #[cfg(windows)]
 use self::prepare_windows_elevation as prepare_elevation;
@@ -22,7 +24,7 @@ pub(crate) fn validate_elevated_child_command(
     command: &crate::app::cli::EngineCommand,
     runtime: &super::super::RuntimePolicy<'_>,
 ) -> anyhow::Result<()> {
-    if !runtime.execution.elevated_child {
+    if !runtime.elevation.elevated_child {
         return Ok(());
     }
     let crate::app::cli::EngineCommand::Update { opts, global, .. } = command else {
@@ -53,9 +55,12 @@ pub(crate) fn validate_elevated_child_command(
     Ok(())
 }
 
-pub(super) fn validate_elevated_tasks(ctx: &Context, tasks: &[&dyn Task]) -> anyhow::Result<()> {
+pub(super) fn validate_elevated_tasks(
+    elevation: ElevationPolicy,
+    tasks: &[&RegisteredTask],
+) -> anyhow::Result<()> {
     anyhow::ensure!(
-        !ctx.execution_policy().elevated_child
+        !elevation.elevated_child
             || tasks
                 .iter()
                 .all(|task| machine_scoped_selector(task.selector())),
@@ -80,21 +85,28 @@ pub(super) enum ElevationPlan {
     /// Privilege could not be arranged; skip the tasks and continue.
     Unavailable { reason: &'static str },
     /// The elevated child ran but failed; fail its tasks and block dependents.
-    #[cfg(any(windows, test))]
+    #[cfg_attr(
+        not(any(windows, test)),
+        expect(
+            dead_code,
+            reason = "only the Windows broker reports elevated child failures"
+        )
+    )]
     Failed { reason: &'static str },
 }
 
 /// Application-level broker for platform-specific elevation.
 ///
 /// Low-level sudo and UAC mechanisms remain in [`crate::infra::elevation`].
-/// This broker owns task policy: identifying elevating tasks, delegating or
-/// priming credentials, recording skipped work, and removing dependents whose
-/// prerequisites cannot run.
+/// This broker owns task policy: identifying runnable elevating tasks,
+/// delegating or priming credentials, and returning pre-execution [`TaskSeed`]
+/// outcomes for the scheduler to record and propagate.
 #[derive(Debug)]
 pub(super) struct ElevationBroker<'a> {
     ctx: &'a Context,
     log: &'a Arc<Logger>,
     profile: Option<&'a str>,
+    elevation: ElevationPolicy,
 }
 
 impl<'a> ElevationBroker<'a> {
@@ -102,29 +114,45 @@ impl<'a> ElevationBroker<'a> {
         ctx: &'a Context,
         log: &'a Arc<Logger>,
         profile: Option<&'a str>,
+        elevation: ElevationPolicy,
     ) -> Self {
-        Self { ctx, log, profile }
+        Self {
+            ctx,
+            log,
+            profile,
+            elevation,
+        }
     }
 
-    /// Prepare elevation and remove tasks already delegated or unable to run.
+    /// Prepare elevation for runnable tasks in `tasks` and return any
+    /// pre-execution [`TaskSeed`] outcomes.
     pub(super) fn prepare(
         &self,
-        tasks: &mut Vec<&dyn Task>,
+        tasks: &[&RegisteredTask],
         assessments: &HashMap<TaskId, TaskAssessment>,
         graph: &ResolvedTaskGraph,
-    ) -> ExecutionSummary {
-        self.prepare_with(tasks, assessments, graph, prepare_elevation)
+        prior: Option<&ExecutionSummary>,
+    ) -> HashMap<TaskId, TaskSeed> {
+        self.prepare_with(tasks, assessments, graph, prior, prepare_elevation)
     }
 
     pub(super) fn prepare_with(
         &self,
-        tasks: &mut Vec<&dyn Task>,
+        tasks: &[&RegisteredTask],
         assessments: &HashMap<TaskId, TaskAssessment>,
         graph: &ResolvedTaskGraph,
-        arrange: impl FnOnce(&Context, &Arc<Logger>, &[&str], &[&str], Option<&str>) -> ElevationPlan,
-    ) -> ExecutionSummary {
-        let mut summary = ExecutionSummary::default();
-        let elevating: Vec<&dyn Task> = if self.ctx.execution_policy().elevated_child {
+        prior: Option<&ExecutionSummary>,
+        arrange: impl FnOnce(
+            &Context,
+            &Arc<Logger>,
+            &[&str],
+            &[&str],
+            Option<&str>,
+            ElevationPolicy,
+        ) -> ElevationPlan,
+    ) -> HashMap<TaskId, TaskSeed> {
+        let blocked_by_prior = scheduler::blocked_by_prior(tasks, graph, assessments, prior);
+        let elevating: Vec<&RegisteredTask> = if self.elevation.elevated_child {
             // The child was spawned precisely to run these tasks; it must not
             // recurse into another elevation request.
             Vec::new()
@@ -132,9 +160,12 @@ impl<'a> ElevationBroker<'a> {
             tasks
                 .iter()
                 .filter(|task| {
-                    (!self.ctx.platform().is_windows() || machine_scoped_selector(task.selector()))
+                    let id = task.task_id();
+                    !blocked_by_prior.contains(&id)
+                        && (!self.ctx.platform().is_windows()
+                            || machine_scoped_selector(task.selector()))
                         && assessments
-                            .get(&task.task_id())
+                            .get(&id)
                             .is_some_and(TaskAssessment::requires_elevation)
                 })
                 .copied()
@@ -142,13 +173,20 @@ impl<'a> ElevationBroker<'a> {
         };
 
         if elevating.is_empty() {
-            return summary;
+            return HashMap::new();
         }
 
         self.log.set_phase_status("Checking privileges");
         let names: Vec<&str> = elevating.iter().map(|task| task.name()).collect();
         let selectors: Vec<&str> = elevating.iter().map(|task| task.selector()).collect();
-        let plan = arrange(self.ctx, self.log, &names, &selectors, self.profile);
+        let plan = arrange(
+            self.ctx,
+            self.log,
+            &names,
+            &selectors,
+            self.profile,
+            self.elevation,
+        );
         self.log.clear_phase_status();
         let plan = if self.ctx.is_cancelled()
             && matches!(
@@ -164,93 +202,34 @@ impl<'a> ElevationBroker<'a> {
         }
 
         // Delegation is not degradation: the tasks really ran, just in the
-        // elevated child, so their dependents must still run here. Only an
-        // unavailable or interrupted plan leaves prerequisites unmet.
-        let Some((reason, root_outcome, root_status)) =
-            elevation_plan_disposition(plan, self.ctx.require_complete())
-        else {
-            return summary;
+        // elevated child, so their dependents must still run here. Unavailable,
+        // failed, and interrupted plans seed the elevating tasks and let the
+        // scheduler propagate dependency signals uniformly.
+        let Some(seed) = elevation_plan_seed(plan) else {
+            return HashMap::new();
         };
-        let roots: HashMap<TaskId, &str> = elevating
-            .iter()
-            .map(|task| (task.task_id(), task.name()))
-            .collect();
-        if root_status == TaskStatus::Failed {
-            summary.add_failures(roots.len());
-        }
-        let blocked = if matches!(root_outcome, TaskOutcome::Unmet | TaskOutcome::Cancelled) {
-            graph.blocked_dependents(&roots)
-        } else {
-            HashMap::new()
-        };
-
-        tasks.retain(|task| {
-            let id = task.task_id();
-            let (message, status, outcome) = if roots.contains_key(&id) {
-                (reason.to_string(), root_status, root_outcome)
-            } else if let Some(cause) = blocked.get(&id) {
-                if root_outcome == TaskOutcome::Cancelled {
-                    (
-                        "cancelled".to_string(),
-                        TaskStatus::Interrupted,
-                        TaskOutcome::Cancelled,
-                    )
-                } else {
-                    (
-                        format!("requires {cause}"),
-                        TaskStatus::Blocked,
-                        TaskOutcome::Blocked,
-                    )
-                }
-            } else {
-                return true;
-            };
-
-            let span = tracing::info_span!("task", name = task.name());
-            let _enter = span.enter();
-            self.log.debug(message.as_str());
-            let task_id = task.log_key();
-            self.log.record_task(crate::engine::task::task_entry(
-                *task,
-                &task_id,
-                status,
-                Some(message.as_str()),
-                ActionCounts::default(),
-            ));
-            self.log.mark_task_completed(&task_id);
-            self.log.emit_task_result_and_redraw(&task_id);
-            summary.record(id, task.name(), outcome);
-            false
-        });
-        summary
+        elevating
+            .into_iter()
+            .map(|task| (task.task_id(), seed.clone()))
+            .collect()
     }
 }
 
-const fn elevation_plan_disposition(
-    plan: ElevationPlan,
-    require_complete: bool,
-) -> Option<(&'static str, TaskOutcome, TaskStatus)> {
+fn elevation_plan_seed(plan: ElevationPlan) -> Option<TaskSeed> {
     match plan {
         ElevationPlan::Ready => None,
-        ElevationPlan::Delegated => Some((
-            "ran in elevated session",
-            TaskOutcome::Satisfied,
-            TaskStatus::Skipped,
-        )),
-        ElevationPlan::Interrupted => {
-            Some(("cancelled", TaskOutcome::Cancelled, TaskStatus::Interrupted))
-        }
-        ElevationPlan::Unavailable { reason } => Some((
-            reason,
-            TaskOutcome::Unmet,
-            if require_complete {
-                TaskStatus::Failed
-            } else {
-                TaskStatus::Skipped
-            },
-        )),
-        #[cfg(any(windows, test))]
-        ElevationPlan::Failed { reason } => Some((reason, TaskOutcome::Unmet, TaskStatus::Failed)),
+        ElevationPlan::Delegated => Some(TaskSeed::Delegated {
+            reason: "ran in elevated session".to_string(),
+        }),
+        ElevationPlan::Interrupted => Some(TaskSeed::Cancelled {
+            reason: "cancelled".to_string(),
+        }),
+        ElevationPlan::Unavailable { reason } => Some(TaskSeed::Unmet {
+            reason: reason.to_string(),
+        }),
+        ElevationPlan::Failed { reason } => Some(TaskSeed::Failed {
+            reason: reason.to_string(),
+        }),
     }
 }
 
@@ -265,6 +244,7 @@ fn prepare_elevation(
     names: &[&str],
     _selectors: &[&str],
     _profile: Option<&str>,
+    _elevation: ElevationPolicy,
 ) -> ElevationPlan {
     prepare_sudo_elevation(
         ctx,
@@ -353,6 +333,7 @@ fn prepare_windows_elevation(
     names: &[&str],
     selectors: &[&str],
     profile: Option<&str>,
+    elevation: ElevationPolicy,
 ) -> ElevationPlan {
     use crate::infra::elevation::run_elevated_child;
 
@@ -364,7 +345,7 @@ fn prepare_windows_elevation(
     // any other headless session there is nobody to answer it, so requesting it
     // would at best fail and at worst stall the run until the command timeout.
     // Degrade to the same outcome as a declined prompt instead.
-    if !ctx.execution_policy().can_prompt_for_elevation() {
+    if !elevation.can_prompt(*ctx.execution_policy()) {
         log.warn(format!(
             "administrator access is required for: {}",
             names.join(", ")
@@ -492,6 +473,7 @@ const fn prepare_elevation_fallback(
     _names: &[&str],
     _selectors: &[&str],
     _profile: Option<&str>,
+    _elevation: ElevationPolicy,
 ) -> ElevationPlan {
     ElevationPlan::Ready
 }

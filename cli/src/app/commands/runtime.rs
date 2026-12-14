@@ -11,12 +11,41 @@ use super::reexec::{
     REEXEC_GUARD_VAR, SELF_UPDATE_HEADER_EMITTED_VAR, SELF_UPDATE_REEXEC_GUARD_VAR,
 };
 
+/// Application-layer elevation and terminal prompting policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ElevationPolicy {
+    pub(crate) elevated_child: bool,
+    pub(crate) stdout_terminal: bool,
+}
+
+impl Default for ElevationPolicy {
+    fn default() -> Self {
+        Self {
+            elevated_child: false,
+            stdout_terminal: true,
+        }
+    }
+}
+
+impl ElevationPolicy {
+    /// Whether a consent dialog can be answered on the interactive desktop.
+    #[cfg_attr(
+        not(any(windows, test)),
+        expect(dead_code, reason = "Windows UAC prompting policy")
+    )]
+    #[must_use]
+    pub(crate) const fn can_prompt(self, execution: ExecutionPolicy) -> bool {
+        !execution.is_ci && !execution.non_interactive && self.stdout_terminal
+    }
+}
+
 /// Immutable startup decisions and the environment shared with task execution.
 #[derive(Debug)]
 pub(crate) struct RuntimePolicy<'a> {
     pub(crate) global: &'a GlobalOpts,
     pub(crate) env: Arc<dyn Env>,
     pub(crate) execution: ExecutionPolicy,
+    pub(crate) elevation: ElevationPolicy,
     pub(crate) verbose: bool,
     pub(crate) reexec_guarded: bool,
     pub(crate) self_update_child: bool,
@@ -64,8 +93,10 @@ impl<'a> RuntimePolicy<'a> {
                     || is_ci
                     || !stdin_terminal
                     || global.output_mode == crate::infra::logging::OutputMode::Jsonl,
-                stdout_terminal,
+            },
+            elevation: ElevationPolicy {
                 elevated_child,
+                stdout_terminal,
             },
             verbose,
             reexec_guarded,
@@ -82,7 +113,7 @@ impl<'a> RuntimePolicy<'a> {
 
     /// Reload configuration only for changed checkouts owned by the unelevated command.
     pub(super) const fn reload_after_repository_update(&self, updated: bool) -> bool {
-        updated && !self.execution.elevated_child
+        updated && !self.elevation.elevated_child
     }
 
     /// Restore presentation state only for a guarded replacement process.
@@ -93,7 +124,7 @@ impl<'a> RuntimePolicy<'a> {
         use super::reexec::{INVOCATION_START_VAR, STARTUP_TRANSITION_VAR};
         use anyhow::Context as _;
 
-        if !self.reexec_guarded || self.execution.elevated_child {
+        if !self.reexec_guarded || self.elevation.elevated_child {
             return Ok(());
         }
         if self.self_update_header_emitted {
@@ -238,7 +269,39 @@ mod tests {
         let global = super::super::tests::global(&["--format", "jsonl"]);
         let runtime = RuntimePolicy::new(&global, false, MapEnv::new().into_handle(), true, true);
         assert!(runtime.execution.non_interactive);
-        assert!(!runtime.execution.can_prompt_for_elevation());
+        assert!(!runtime.elevation.can_prompt(runtime.execution));
+    }
+
+    #[test]
+    fn elevation_policy_default_and_can_prompt_track_interactive_flags() {
+        let default = ElevationPolicy::default();
+        assert!(!default.elevated_child);
+        assert!(default.stdout_terminal);
+
+        for (is_ci, non_interactive, stdout_terminal) in [
+            (false, false, true),
+            (false, false, false),
+            (false, true, true),
+            (true, false, true),
+            (true, true, false),
+        ] {
+            let execution = ExecutionPolicy {
+                dry_run: false,
+                parallel: true,
+                is_ci,
+                require_complete: is_ci,
+                non_interactive,
+            };
+            let elevation = ElevationPolicy {
+                elevated_child: false,
+                stdout_terminal,
+            };
+            assert_eq!(
+                elevation.can_prompt(execution),
+                !is_ci && !non_interactive && stdout_terminal,
+                "is_ci={is_ci}, non_interactive={non_interactive}, stdout_terminal={stdout_terminal}"
+            );
+        }
     }
 
     #[test]
@@ -272,6 +335,7 @@ mod tests {
                         Arc::new(crate::infra::exec::ProcessExecutor::system()),
                         Arc::clone(&runtime.env),
                         runtime.execution,
+                        crate::engine::CancellationToken::new(),
                     )
                     .unwrap();
                     assert!(ctx.parallel(), "parallel execution remains the default");
@@ -288,7 +352,7 @@ mod tests {
                         "{ci_value:?} {flags:?}"
                     );
                     assert_eq!(
-                        ctx.execution_policy().can_prompt_for_elevation(),
+                        runtime.elevation.can_prompt(*ctx.execution_policy()),
                         !non_interactive && !is_ci && stdin && stdout,
                         "{ci_value:?} {flags:?} {stdin}/{stdout}",
                     );
@@ -307,7 +371,7 @@ mod tests {
                     MapEnv::new().with(crate::infra::elevation::ELEVATED_CHILD_VAR, value)
                 });
                 let runtime = RuntimePolicy::new(&global, false, env.into_handle(), true, true);
-                assert_eq!(runtime.execution.elevated_child, flag || marked);
+                assert_eq!(runtime.elevation.elevated_child, flag || marked);
                 for updated in [false, true] {
                     assert_eq!(
                         runtime.reload_after_repository_update(updated),

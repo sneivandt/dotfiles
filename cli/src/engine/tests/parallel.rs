@@ -41,6 +41,7 @@ fn stats(result: &TaskResult) -> (u32, u32, u32) {
         | TaskResult::CheckPassed
         | TaskResult::NotApplicable(_)
         | TaskResult::Skipped { .. }
+        | TaskResult::Unmet { .. }
         | TaskResult::Failed(_) => None,
     }
     .expect("resource processing should produce a batch result")

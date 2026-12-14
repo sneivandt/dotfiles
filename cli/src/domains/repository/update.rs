@@ -96,13 +96,14 @@ impl UpdateRepository {
         }
     }
 
-    pub(crate) fn standalone() -> Self {
+    pub(crate) const fn standalone(repo_updated: RepositoryUpdateSignal) -> Self {
         Self {
-            repo_updated: RepositoryUpdateSignal::new(),
+            repo_updated,
             result_display: TaskResultDisplay::Standard,
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn was_updated(&self) -> bool {
         self.repo_updated.was_updated()
     }

@@ -11,7 +11,8 @@ use anyhow::Result;
 use crate::domains::overlay::config::scripts::{ScriptEntry, overlay_script_selector};
 use crate::domains::overlay::resources::script::ScriptResource;
 use crate::engine::{
-    Context, Operation, OperationState, Task, TaskMeta, TaskResult, TaskStats, process_operation,
+    Context, Operation, OperationState, RegisteredTask, Task, TaskMeta, TaskResult, TaskStats,
+    process_operation,
 };
 use crate::engine::{IntrinsicState, ResourceChange, ResourceState};
 use crate::infra::logging::OutputExt as _;
@@ -83,13 +84,13 @@ impl Operation for OverlayScriptTask {
         };
         emit_script_lines(ctx, &output, false);
         match change {
-            ResourceChange::Skipped { reason, kind } => {
+            ResourceChange::Skipped { reason } => {
                 ctx.log().warn(format!("skipping: {reason}"));
-                Ok(if kind.is_failure() {
-                    TaskResult::unmet(reason)
-                } else {
-                    TaskResult::skipped(reason)
-                })
+                Ok(TaskResult::skipped(reason))
+            }
+            ResourceChange::Unmet { reason } => {
+                ctx.log().warn(format!("skipping: {reason}"));
+                Ok(TaskResult::unmet(reason))
             }
             ResourceChange::Applied => Ok(TaskStats::changed().finish()),
             ResourceChange::AlreadyCorrect => Ok(TaskResult::Ok),
@@ -176,7 +177,7 @@ fn emit_script_lines(ctx: &Context, output: &str, dry_run: bool) {
 pub(crate) fn overlay_script_tasks(
     scripts: &[ScriptEntry],
     overlay_root: &std::path::Path,
-) -> Vec<Box<dyn Task>> {
+) -> Vec<RegisteredTask> {
     script_tasks(scripts, overlay_root, ScriptTaskMode::Apply)
 }
 
@@ -185,7 +186,7 @@ pub(crate) fn overlay_script_tasks(
 pub(crate) fn overlay_script_removal_tasks(
     scripts: &[ScriptEntry],
     overlay_root: &std::path::Path,
-) -> Vec<Box<dyn Task>> {
+) -> Vec<RegisteredTask> {
     script_tasks(scripts, overlay_root, ScriptTaskMode::Remove)
 }
 
@@ -193,16 +194,15 @@ fn script_tasks(
     scripts: &[ScriptEntry],
     overlay_root: &std::path::Path,
     mode: ScriptTaskMode,
-) -> Vec<Box<dyn Task>> {
+) -> Vec<RegisteredTask> {
     scripts
         .iter()
         .map(|entry| {
-            let task: Box<dyn Task> = Box::new(OverlayScriptTask::with_mode(
+            RegisteredTask::new(OverlayScriptTask::with_mode(
                 entry.clone(),
                 overlay_root.to_path_buf(),
                 mode,
-            ));
-            task
+            ))
         })
         .collect()
 }

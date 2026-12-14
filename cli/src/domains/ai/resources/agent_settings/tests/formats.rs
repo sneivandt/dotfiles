@@ -61,8 +61,8 @@ fn json_apply_preserves_unmanaged_numeric_tokens() {
     .pop()
     .unwrap();
     assert!(matches!(
-        document.current_state().unwrap(),
-        ResourceState::Incorrect { .. }
+        document.discover().unwrap(),
+        PlannedState::Incorrect { .. }
     ));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
     assert_eq!(document.apply().unwrap(), ResourceChange::Applied);
@@ -89,7 +89,7 @@ fn json_apply_preserves_unmanaged_numeric_tokens() {
         .set_modified(std::time::UNIX_EPOCH)
         .unwrap();
     let modified = path.metadata().unwrap().modified().unwrap();
-    assert_eq!(document.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(document.discover().unwrap(), PlannedState::Correct);
     assert_eq!(document.apply().unwrap(), ResourceChange::AlreadyCorrect);
     assert_eq!(path.metadata().unwrap().modified().unwrap(), modified);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), after);
@@ -182,7 +182,7 @@ variables = {}
     .unwrap();
     let document = &documents[0];
     assert_eq!(document.apply().unwrap(), ResourceChange::Applied);
-    assert_eq!(document.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(document.discover().unwrap(), PlannedState::Correct);
 
     let contents = std::fs::read_to_string(&path).unwrap();
     let updated: toml::Table = toml::from_str(&contents).unwrap();
@@ -267,7 +267,7 @@ fn duplicate_json_keys_along_managed_path_fail_without_overwriting() {
             .pop()
             .unwrap();
         for error in [
-            document.current_state().unwrap_err(),
+            document.discover().unwrap_err(),
             document.apply().unwrap_err(),
         ] {
             assert!(
@@ -329,7 +329,7 @@ updated = 2026-04-01T12:00:00Z
             "}\n"
         )
     );
-    assert_eq!(document.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(document.discover().unwrap(), PlannedState::Correct);
     assert_eq!(document.apply().unwrap(), ResourceChange::AlreadyCorrect);
 }
 
@@ -447,9 +447,12 @@ fn literal_dots_in_segments_converge_without_splitting_in_json_and_toml() {
         .unwrap()
         .pop()
         .unwrap();
-    assert_eq!(json_doc.current_state().unwrap(), ResourceState::Missing);
+    assert!(matches!(
+        json_doc.discover().unwrap(),
+        PlannedState::Missing(_)
+    ));
     assert_eq!(json_doc.apply().unwrap(), ResourceChange::Applied);
-    assert_eq!(json_doc.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(json_doc.discover().unwrap(), PlannedState::Correct);
     assert_eq!(json_doc.apply().unwrap(), ResourceChange::AlreadyCorrect);
     let json_value: Value =
         serde_json::from_str(&std::fs::read_to_string(&json_path).unwrap()).unwrap();

@@ -16,6 +16,7 @@ mod startup;
 
 pub(crate) use execution::validate_elevated_child_command;
 pub(crate) use runner::CommandRunner;
+pub(super) use runtime::ElevationPolicy;
 pub(crate) use runtime::RuntimePolicy;
 pub(crate) use startup::InterruptInstaller;
 

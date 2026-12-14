@@ -151,7 +151,7 @@ fn first_login_marker_policy_only_applies_to_enabled_user_units() {
     );
     system.home = Some(home.path().to_path_buf());
     assert!(matches!(
-        system.current_state().unwrap(),
+        discover_state(&system).unwrap(),
         ResourceState::Incorrect { .. }
     ));
 
@@ -166,7 +166,7 @@ fn first_login_marker_policy_only_applies_to_enabled_user_units() {
         Some(runtime),
     );
     disabled.home = Some(home.path().to_path_buf());
-    assert_eq!(disabled.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(discover_state(&disabled).unwrap(), ResourceState::Correct);
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn live_aliases_report_the_canonical_name_without_probing_runtime() {
             );
         let resource = SystemdUnitResource::new(name, UnitScope::User, Arc::new(executor));
         assert_eq!(
-            resource.current_state().unwrap(),
+            discover_state(&resource).unwrap(),
             ResourceState::Invalid {
                 reason: reason.into()
             }
@@ -210,7 +210,7 @@ fn live_aliases_report_the_canonical_name_without_probing_runtime() {
         None,
     );
     assert!(matches!(
-        failed.current_state().unwrap(),
+        discover_state(&failed).unwrap(),
         ResourceState::Unknown { .. }
     ));
 }
@@ -253,7 +253,7 @@ fn disabled_or_system_scope_thunar_units_use_the_regular_systemd_lifecycle() {
             true,
             true,
         );
-        assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+        assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
     }
 }
 
@@ -271,7 +271,7 @@ fn runtime_probe_failure_is_not_converged() {
         );
     let resource = SystemdUnitResource::new(name, UnitScope::System, Arc::new(script));
     assert!(
-        matches!(resource.current_state().unwrap(), ResourceState::Unknown { reason } if reason.contains("Failed to connect to bus"))
+        matches!(discover_state(&resource).unwrap(), ResourceState::Unknown { reason } if reason.contains("Failed to connect to bus"))
     );
 }
 
@@ -325,7 +325,7 @@ fn current_state_combines_enablement_and_requested_runtime() {
         ),
     ] {
         let resource = queried_unit("dhcpcd.service", scope, enabled, output, runtime);
-        assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+        assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
     }
 }
 
@@ -340,7 +340,7 @@ fn current_state_missing_for_disabled_or_linked_units_requested_enabled() {
             None,
         );
         assert_eq!(
-            resource.current_state().unwrap(),
+            discover_state(&resource).unwrap(),
             ResourceState::Missing,
             "{state}"
         );
@@ -357,7 +357,7 @@ fn current_state_incorrect_when_disabled_unit_is_enabled() {
         None,
     );
     assert_eq!(
-        resource.current_state().unwrap(),
+        discover_state(&resource).unwrap(),
         ResourceState::Incorrect {
             current: "enabled".into()
         }
@@ -374,7 +374,7 @@ fn static_units_cannot_satisfy_persistent_enablement() {
         None,
     );
     assert!(matches!(
-        resource.current_state().unwrap(),
+        discover_state(&resource).unwrap(),
         ResourceState::Invalid { reason } if reason.contains("persistent enablement")
     ));
 }
@@ -395,10 +395,76 @@ fn disabled_static_units_still_check_runtime_state() {
             Some(&format!("ActiveState={active}\n")),
         );
         assert_eq!(
-            resource.current_state().unwrap() == ResourceState::Correct,
+            discover_state(&resource).unwrap() == ResourceState::Correct,
             correct
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn disabled_static_active_user_unit_rejects_global_enablement_in_discover_and_apply_plan() {
+    let fixture = tempfile::tempdir().unwrap();
+    let home = fixture.path().join("home");
+    let admin = fixture.path().join("etc/systemd/user");
+    let wants = admin.join("default.target.wants");
+    std::fs::create_dir_all(&wants).unwrap();
+    let name = "vendor-static.service";
+    let unit_file = admin.join(name);
+    let global_link = wants.join(name);
+    std::fs::write(&unit_file, "[Service]\nExecStart=/usr/bin/true\n").unwrap();
+
+    // Case 1: global enablement symlink already present during discover() -> Invalid.
+    std::os::unix::fs::symlink("../vendor-static.service", &global_link).unwrap();
+    let mut resource = queried_unit(
+        name,
+        UnitScope::User,
+        false,
+        ExecResult::success("static\n"),
+        Some("ActiveState=active\n"),
+    );
+    resource.home = Some(home.clone());
+    resource.system_user_unit_dirs = vec![admin.clone()];
+    assert!(
+        matches!(
+            resource.discover().unwrap(),
+            PlannedState::Invalid { ref reason }
+                if reason.contains("enabled for all users")
+                    && reason.contains(&global_link.display().to_string())
+        ),
+        "discover() must return Invalid for a disabled static active user unit with a global link"
+    );
+
+    // Case 2 (TOCTOU): discover() returns LiveDisable before the global link exists,
+    // then the global symlink appears before apply_plan(plan) -> ConflictingState
+    // without invoking `systemctl disable`.
+    std::fs::remove_file(&global_link).unwrap();
+    let mut toctou = queried_unit(
+        name,
+        UnitScope::User,
+        false,
+        ExecResult::success("static\n"),
+        Some("ActiveState=active\n"),
+    );
+    toctou.home = Some(home);
+    toctou.system_user_unit_dirs = vec![admin];
+    let PlannedState::Incorrect { plan, .. } = toctou.discover().unwrap() else {
+        panic!("expected Incorrect LiveDisable plan when no global link exists");
+    };
+    assert_eq!(plan, SystemdUnitPlan::LiveDisable);
+
+    std::os::unix::fs::symlink("../vendor-static.service", &global_link).unwrap();
+    let err = toctou
+        .apply_plan(plan)
+        .expect_err("apply_plan(LiveDisable) must reject global enablement created after discover");
+    assert!(
+        matches!(err, ResourceError::ConflictingState { .. }),
+        "expected ConflictingState, got {err:?}"
+    );
+    assert!(
+        err.to_string().contains("enabled for all users"),
+        "unexpected error message: {err}"
+    );
 }
 
 #[test]
@@ -427,13 +493,12 @@ fn disabling_a_static_unit_converges_after_stopping_it() {
     let mut resource = SystemdUnitResource::new(name, UnitScope::System, Arc::new(script));
     resource.enabled = false;
 
-    assert!(matches!(
-        resource.current_state().unwrap(),
-        ResourceState::Incorrect { .. }
-    ));
-    assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    let PlannedState::Incorrect { plan, .. } = resource.discover().unwrap() else {
+        panic!("expected Incorrect plan for active disabled static unit");
+    };
+    assert_eq!(resource.apply_plan(plan).unwrap(), ResourceChange::Applied);
+    assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
+    assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
 }
 
 #[test]
@@ -478,7 +543,7 @@ fn current_state_unknown_for_ambiguous_or_failed_static_probes() {
         );
         assert!(
             matches!(
-                resource.current_state().unwrap(),
+                discover_state(&resource).unwrap(),
                 ResourceState::Unknown { .. }
             ),
             "expected Unknown for enabled={enabled} code={code:?} stdout={stdout:?} stderr={stderr:?}"
@@ -496,7 +561,7 @@ fn current_state_invalid_for_unknown_scope() {
         executor,
     );
     assert!(matches!(
-        resource.current_state().unwrap(),
+        discover_state(&resource).unwrap(),
         ResourceState::Invalid { .. }
     ));
     assert!(
@@ -549,7 +614,12 @@ fn configured_scope_and_enablement_drive_exact_apply_commands() {
         };
         let home = Path::new("unused-home");
         let resource = SystemdUnitResource::from_entry(&entry, Arc::new(script), home, true, true);
-        assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
+        let plan = if enabled {
+            SystemdUnitPlan::LiveEnable(LiveEnableAction::EnableNow)
+        } else {
+            SystemdUnitPlan::LiveDisable
+        };
+        assert_eq!(resource.apply_plan(plan).unwrap(), ResourceChange::Applied);
     }
 }
 
@@ -566,10 +636,11 @@ fn runtime_disable_failure_is_reported_before_persistent_disable() {
         .returning(|_| Ok(ExecResult::failure("", "permission denied", Some(1))));
     let mut resource = SystemdUnitResource::new("fixture.service", UnitScope::User, Arc::new(mock));
     resource.enabled = false;
-    assert!(matches!(
-        resource.apply().unwrap(),
-        ResourceChange::Skipped { reason, .. } if reason.contains("permission denied")
-    ));
+    let error = resource
+        .apply_plan(SystemdUnitPlan::LiveDisable)
+        .unwrap_err();
+    assert_eq!(error.category(), "command_failed");
+    assert!(error.to_string().contains("permission denied"), "{error}");
 }
 
 #[test]
@@ -591,7 +662,7 @@ fn system_automount_and_swap_units_use_the_existing_runtime_contract() {
             };
             let resource = queried_unit(name, UnitScope::System, enabled, state, Some(runtime));
 
-            assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+            assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
             assert_eq!(
                 resource.change_invocation(&[action, "--now"]).unwrap(),
                 ("sudo", vec!["systemctl", action, "--now", name])
@@ -622,14 +693,14 @@ fn apply_reports_unmet_work_with_exit_diagnostics() {
             Ok(ExecResult::failure(output, error, code))
         });
         let resource = SystemdUnitResource::new("dunst.service", UnitScope::User, Arc::new(mock));
-        let change = resource.apply().unwrap();
-        let ResourceChange::Skipped { reason, .. } = &change else {
-            panic!("failed systemctl must not report a change");
-        };
+        let apply_error = resource
+            .apply_plan(SystemdUnitPlan::LiveEnable(LiveEnableAction::EnableNow))
+            .unwrap_err();
+        assert_eq!(apply_error.category(), "command_failed");
+        let reason = apply_error.to_string();
         for detail in expected {
             assert!(reason.contains(detail), "missing {detail:?}: {reason}");
         }
-        assert_eq!(change, ResourceChange::unusable(reason.clone()));
     }
 }
 
@@ -645,7 +716,7 @@ fn offline_packaged_unit_enablement_uses_user_directory() {
     std::fs::write(&source, "[Install]\nWantedBy=sockets.target\n").unwrap();
     let mut resource = offline_unit(&home, unit, true);
     resource.system_user_unit_dirs = vec![system_dir.clone()];
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Missing);
+    assert_eq!(discover_state(&resource).unwrap(), ResourceState::Missing);
     assert!(!home.exists(), "discovery must not create user directories");
     assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
     let link = home
@@ -653,15 +724,15 @@ fn offline_packaged_unit_enablement_uses_user_directory() {
         .join(unit);
     assert_eq!(std::fs::read_link(&link).unwrap(), source);
     assert!(!system_dir.join("sockets.target.wants").exists());
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
     resource.enabled = false;
     assert!(matches!(
-        resource.current_state().unwrap(),
+        discover_state(&resource).unwrap(),
         ResourceState::Incorrect { .. }
     ));
     assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
     assert!(!link.is_symlink());
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(discover_state(&resource).unwrap(), ResourceState::Correct);
 }
 
 #[test]
@@ -674,7 +745,7 @@ fn runtime_enablement_does_not_satisfy_persistent_enablement() {
             ExecResult::success("enabled-runtime\n"),
             None,
         );
-        assert_eq!(resource.current_state().unwrap(), ResourceState::Missing);
+        assert_eq!(discover_state(&resource).unwrap(), ResourceState::Missing);
         let disabled_resource = queried_unit(
             "fixture.service",
             scope,
@@ -683,7 +754,7 @@ fn runtime_enablement_does_not_satisfy_persistent_enablement() {
             None,
         );
         assert!(matches!(
-            disabled_resource.current_state().unwrap(),
+            discover_state(&disabled_resource).unwrap(),
             ResourceState::Incorrect { .. }
         ));
     }
@@ -700,7 +771,7 @@ fn indirect_units_are_rejected_for_both_desired_states() {
             None,
         );
         assert!(matches!(
-            resource.current_state().unwrap(),
+            discover_state(&resource).unwrap(),
             ResourceState::Invalid { reason } if reason.contains("declare the unit with direct install links")
         ));
     }

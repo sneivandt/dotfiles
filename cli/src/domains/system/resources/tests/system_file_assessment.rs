@@ -16,11 +16,21 @@ fn assessment_defers_only_permission_failures_without_reading_unresolved_targets
     ] {
         let failure = anyhow!(std::io::Error::new(kind, "fixture resolution failed"))
             .context("resolve target parent");
-        let result = resource.assessment_with_target("managed = true\n", Err(failure));
+        let result = resource.assess_with_target("managed = true\n", Err(failure));
         if kind == ErrorKind::PermissionDenied {
-            let (state, pending_target) = result.unwrap();
+            let assessment = result.unwrap();
+            assert!(
+                matches!(
+                    &assessment,
+                    TargetAssessment::PrivilegedOnly {
+                        target: pending_target,
+                        target_resolved: false,
+                    } if pending_target == &target
+                ),
+                "{assessment:?}"
+            );
+            let state = assessment.into_resource_state();
             assert!(matches!(state, ResourceState::Unknown { .. }), "{state:?}");
-            assert_eq!(pending_target, target);
         } else {
             let error = result.unwrap_err();
             assert!(
@@ -52,7 +62,7 @@ fn unsafe_configured_targets_cannot_be_assessed_or_delegated_after_permission_fa
         let denied = anyhow!(std::io::Error::from(ErrorKind::PermissionDenied));
         assert!(
             resource
-                .assessment_with_target("managed = true\n", Err(denied))
+                .assess_with_target("managed = true\n", Err(denied))
                 .is_err(),
             "{target:?}"
         );
@@ -65,7 +75,7 @@ fn unsafe_configured_targets_cannot_be_assessed_or_delegated_after_permission_fa
 #[cfg(unix)]
 #[test]
 fn protected_targets_and_parents_remain_unknown_without_executor_calls_or_preview_writes() {
-    use crate::engine::{ProcessOpts, process_resources_with_cache};
+    use crate::engine::{ProcessOpts, process_planned_resources};
     use crate::test_helpers::{ContextBuilder, task_batch};
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -91,7 +101,7 @@ fn protected_targets_and_parents_remain_unknown_without_executor_calls_or_previe
             entry(&root, &target, "fragment", MergeStrategy::Toml),
             Arc::new(MockExecutor::new()),
         );
-        let observed = resource.current_state().unwrap();
+        let observed = resource.inspect_state().unwrap();
         assert!(
             matches!(observed, ResourceState::Unknown { .. }),
             "{observed:?}"
@@ -100,14 +110,8 @@ fn protected_targets_and_parents_remain_unknown_without_executor_calls_or_previe
             .overlay(None)
             .build()
             .with_dry_run(true);
-        let result = process_resources_with_cache(
-            &ctx,
-            [resource],
-            &(),
-            |resource, ()| resource.installation_state(),
-            &ProcessOpts::strict("configure"),
-        )
-        .unwrap();
+        let result =
+            process_planned_resources(&ctx, [resource], &ProcessOpts::strict("configure")).unwrap();
         assert_eq!(task_batch(&result).changed_count(), 1);
         let mut executor = MockExecutor::new();
         executor.expect_execute().once().returning(|spec| {
@@ -152,7 +156,13 @@ fn dry_run_preview_emits_unified_diff_for_readable_targets_and_skips_unreadable(
         entry(&root, &target, "example.toml", MergeStrategy::Toml),
         Arc::new(MockExecutor::new()),
     );
-    let preview = resource.dry_run_preview().unwrap();
+    let preview_from_plan = || match resource.discover().unwrap() {
+        PlannedState::Missing(plan) | PlannedState::Incorrect { plan, .. } => {
+            resource.dry_run_preview_plan(&plan)
+        }
+        PlannedState::Correct | PlannedState::Invalid { .. } | PlannedState::Unknown { .. } => None,
+    };
+    let preview = preview_from_plan().unwrap();
     assert!(
         preview.iter().any(|line| line.starts_with("@@ ")),
         "{preview:?}"
@@ -166,21 +176,27 @@ fn dry_run_preview_emits_unified_diff_for_readable_targets_and_skips_unreadable(
         "{preview:?}"
     );
 
-    // Already-converged target returns None.
+    // Already-converged target discovers as Correct with no preview.
     fs::write(&target, "[section]\nkeep = true\nmanaged = 2\n").unwrap();
-    assert_eq!(resource.dry_run_preview(), None);
+    assert!(matches!(
+        resource.discover().unwrap(),
+        PlannedState::Correct
+    ));
 
     // Missing target emits an additive unified diff.
     fs::remove_file(&target).unwrap();
-    let missing_preview = resource.dry_run_preview().unwrap();
+    let missing_preview = preview_from_plan().unwrap();
     assert!(
         missing_preview.iter().any(|line| line == "+managed = 2"),
         "{missing_preview:?}"
     );
 
-    // Non-regular targets (directories or symlinks) skip diff preview.
+    // Non-regular targets (directories or symlinks) discover as Invalid with no preview.
     fs::create_dir(&target).unwrap();
-    assert_eq!(resource.dry_run_preview(), None);
+    assert!(matches!(
+        resource.discover().unwrap(),
+        PlannedState::Invalid { .. }
+    ));
     fs::remove_dir(&target).unwrap();
 
     #[cfg(unix)]
@@ -190,7 +206,7 @@ fn dry_run_preview_emits_unified_diff_for_readable_targets_and_skips_unreadable(
         fs::write(&target, "[section]\nmanaged = 1\n").unwrap();
         let original_mode = fs::metadata(&target).unwrap().permissions();
         fs::set_permissions(&target, fs::Permissions::from_mode(0o000)).unwrap();
-        assert_eq!(resource.dry_run_preview(), None);
+        assert_eq!(preview_from_plan(), None);
         fs::set_permissions(&target, original_mode).unwrap();
     }
 }
@@ -243,7 +259,7 @@ fn typo_in_fragment_control_cannot_replace_a_working_login_rule() {
         fs::write(&fragment, rule).unwrap();
         assert!(validate_fragment(MergeStrategy::Pam, rule).is_err());
         assert!(matches!(
-            resource.current_state().unwrap(),
+            resource.inspect_state().unwrap(),
             ResourceState::Invalid { .. }
         ));
         assert!(resource.apply().is_err());
@@ -299,7 +315,7 @@ fn malformed_fragments_are_invalid_for_missing_and_existing_targets() {
 
             assert!(
                 matches!(
-                    resource.current_state().unwrap(),
+                    resource.inspect_state().unwrap(),
                     ResourceState::Invalid { reason: detail } if detail.contains(reason)
                 ),
                 "{merge:?}, existing={existing}"
@@ -318,7 +334,7 @@ fn malformed_fragments_are_invalid_for_missing_and_existing_targets() {
 
 #[test]
 fn system_file_dry_runs_preserve_missing_and_existing_targets() {
-    use crate::engine::{ProcessOpts, process_resources};
+    use crate::engine::{ProcessOpts, process_planned_resources};
     use crate::test_helpers::{ContextBuilder, task_batch};
 
     for (merge, fragment, current) in [
@@ -360,7 +376,7 @@ fn system_file_dry_runs_preserve_missing_and_existing_targets() {
             entry(root.path(), &target, "fragment", merge),
             Arc::new(MockExecutor::new()),
         );
-        let initial_state = resource.current_state().unwrap();
+        let initial_state = resource.inspect_state().unwrap();
         if current.is_some() {
             assert!(
                 matches!(
@@ -379,7 +395,7 @@ fn system_file_dry_runs_preserve_missing_and_existing_targets() {
             .with_dry_run(true);
 
         let result =
-            process_resources(&ctx, [resource], &ProcessOpts::strict("configure")).unwrap();
+            process_planned_resources(&ctx, [resource], &ProcessOpts::strict("configure")).unwrap();
 
         let stats = task_batch(&result);
         assert_eq!(stats.changed_count(), 1, "{merge:?}, current={current:?}");
@@ -442,7 +458,7 @@ fn nonregular_system_file_targets_are_never_followed_or_replaced() {
 
         assert!(
             matches!(
-                resource.current_state().unwrap(),
+                resource.inspect_state().unwrap(),
                 ResourceState::Invalid { reason } if reason.contains("not a regular file")
             ),
             "{kind}"
@@ -510,7 +526,7 @@ fn system_file_discovery_errors_never_become_missing_or_mutate_files() {
         );
 
         for error in [
-            resource.current_state().unwrap_err(),
+            resource.inspect_state().unwrap_err(),
             resource.apply().unwrap_err(),
         ] {
             let message = format!("{error:#}");
@@ -550,7 +566,7 @@ fn malformed_target_is_invalid_without_being_replaced() {
     );
 
     assert!(matches!(
-        resource.current_state().unwrap(),
+        resource.inspect_state().unwrap(),
         ResourceState::Invalid { .. }
     ));
     assert!(
@@ -558,4 +574,224 @@ fn malformed_target_is_invalid_without_being_replaced() {
         "malformed content must not be installed"
     );
     assert_eq!(fs::read_to_string(target).unwrap(), "not = [valid\n");
+}
+
+#[test]
+fn planned_preview_reuses_discovered_plan_without_rereading_or_remerging() {
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    fs::create_dir(root.join("system")).unwrap();
+    let source = root.join("system/example.toml");
+    fs::write(&source, "[section]\nmanaged = 2\n").unwrap();
+    let target = root.join("example.toml");
+    fs::write(&target, "[section]\nkeep = true\nmanaged = 1\n").unwrap();
+
+    let resource = fixture_resource(
+        entry(&root, &target, "example.toml", MergeStrategy::Toml),
+        Arc::new(MockExecutor::new()),
+    );
+    let PlannedState::Incorrect { plan, .. } = resource.discover().unwrap() else {
+        panic!("expected Incorrect planned state");
+    };
+
+    // Remove both source and target on disk; previewing from the discovered plan
+    // must succeed without touching the filesystem or re-merging.
+    fs::remove_file(&source).unwrap();
+    fs::remove_file(&target).unwrap();
+    let preview = resource.dry_run_preview_plan(&plan).unwrap();
+    assert!(
+        preview.iter().any(|line| line == "-managed = 1"),
+        "{preview:?}"
+    );
+    assert!(
+        preview.iter().any(|line| line == "+managed = 2"),
+        "{preview:?}"
+    );
+
+    // Repeat for a Missing plan: removing the source after discovery still renders the diff.
+    fs::write(&source, "[section]\nmanaged = 2\n").unwrap();
+    let PlannedState::Missing(missing_plan) = resource.discover().unwrap() else {
+        panic!("expected Missing planned state");
+    };
+    fs::remove_file(&source).unwrap();
+    let missing_preview = resource.dry_run_preview_plan(&missing_plan).unwrap();
+    assert!(
+        missing_preview.iter().any(|line| line == "+managed = 2"),
+        "{missing_preview:?}"
+    );
+}
+
+#[test]
+fn apply_plan_executes_single_discovered_plan_and_forwards_verified_arguments() {
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    fs::create_dir(root.join("system")).unwrap();
+    let source = root.join("system/example.toml");
+    let fragment = "[section]\nmanaged = 2\n";
+    fs::write(&source, fragment).unwrap();
+    let target = root.join("example.toml");
+    fs::write(&target, "[section]\nkeep = true\nmanaged = 1\n").unwrap();
+
+    let expected_target = target.clone();
+    let expected_source = source;
+    let expected_hash = crate::infra::fs::content_hash(fragment);
+    let mut executor = MockExecutor::new();
+    executor.expect_execute().once().returning(move |spec| {
+        assert_eq!(spec.program(), "sudo");
+        assert_eq!(spec.arguments().len(), 12);
+        assert_eq!(spec.arguments()[7], expected_target.as_os_str());
+        assert_eq!(spec.arguments()[8], expected_source.as_os_str());
+        assert_eq!(spec.arguments()[10], "toml");
+        assert_eq!(spec.arguments()[11], expected_hash.as_str());
+        Ok(ExecResult::success("applied\n"))
+    });
+    let resource = fixture_resource(
+        entry(&root, &target, "example.toml", MergeStrategy::Toml),
+        Arc::new(executor),
+    );
+    let PlannedState::Incorrect { plan, .. } = resource.discover().unwrap() else {
+        panic!("expected Incorrect planned state");
+    };
+    assert_eq!(resource.apply_plan(plan).unwrap(), ResourceChange::Applied);
+}
+
+#[test]
+fn apply_plan_rejects_stale_plans_on_target_or_source_mutation_without_invoking_sudo() {
+    for case in [
+        "target-edited",
+        "target-deleted",
+        "missing-target-created",
+        "target-swapped-to-symlink",
+        "source-edited",
+        #[cfg(unix)]
+        "target-chmod",
+        #[cfg(unix)]
+        "parent-redirected-inside",
+        #[cfg(unix)]
+        "parent-redirected-outside",
+    ] {
+        let fixture = tempfile::tempdir_in(".").unwrap();
+        let root = fixture.path().canonicalize().unwrap();
+        fs::create_dir(root.join("system")).unwrap();
+        let source = root.join("system/example.toml");
+        fs::write(&source, "[section]\nmanaged = 2\n").unwrap();
+
+        let alias = root.join("alias");
+        let actual = root.join("actual");
+        let other = root.join("other");
+        #[cfg(unix)]
+        let outside = tempfile::tempdir_in(".").unwrap();
+        #[cfg(unix)]
+        let outside_path = outside.path().canonicalize().unwrap();
+
+        let target = if case.starts_with("parent-redirected") {
+            fs::create_dir(&actual).unwrap();
+            fs::create_dir(&other).unwrap();
+            crate::infra::fs::create_native_symlink(&actual, &alias, true).unwrap();
+            let path = alias.join("example.toml");
+            fs::write(actual.join("example.toml"), "[section]\nmanaged = 1\n").unwrap();
+            path
+        } else {
+            let path = root.join("example.toml");
+            if case != "missing-target-created" {
+                fs::write(&path, "[section]\nmanaged = 1\n").unwrap();
+            }
+            path
+        };
+
+        let mut executor = MockExecutor::new();
+        executor.expect_execute().never();
+        let resource = fixture_resource(
+            entry(&root, &target, "example.toml", MergeStrategy::Toml),
+            Arc::new(executor),
+        );
+
+        let plan = match resource.discover().unwrap() {
+            PlannedState::Missing(plan) | PlannedState::Incorrect { plan, .. } => plan,
+            other_state @ (PlannedState::Correct
+            | PlannedState::Invalid { .. }
+            | PlannedState::Unknown { .. }) => {
+                panic!("{case}: unexpected state {other_state:?}");
+            }
+        };
+
+        match case {
+            "target-edited" => {
+                fs::write(&target, "[section]\nmanaged = 99\n").unwrap();
+            }
+            "target-deleted" => {
+                fs::remove_file(&target).unwrap();
+            }
+            "missing-target-created" => {
+                fs::write(&target, "[section]\nmanaged = 1\n").unwrap();
+            }
+            "target-swapped-to-symlink" => {
+                let decoy = root.join("decoy.toml");
+                fs::write(&decoy, "[section]\nmanaged = 1\n").unwrap();
+                fs::remove_file(&target).unwrap();
+                crate::infra::fs::create_native_symlink(&decoy, &target, false).unwrap();
+            }
+            "source-edited" => {
+                fs::write(&source, "[section]\nmanaged = 3\n").unwrap();
+            }
+            #[cfg(unix)]
+            "target-chmod" => {
+                use std::os::unix::fs::PermissionsExt as _;
+                fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).unwrap();
+            }
+            #[cfg(unix)]
+            "parent-redirected-inside" => {
+                fs::remove_file(&alias).unwrap();
+                crate::infra::fs::create_native_symlink(&other, &alias, true).unwrap();
+            }
+            #[cfg(unix)]
+            "parent-redirected-outside" => {
+                fs::remove_file(&alias).unwrap();
+                crate::infra::fs::create_native_symlink(&outside_path, &alias, true).unwrap();
+            }
+            _ => panic!("unhandled case: {case}"),
+        }
+
+        let err = resource.apply_plan(plan).unwrap_err();
+        let message = format!("{err:#}");
+        assert!(
+            message.contains("changed after discovery") || message.contains("resolves outside"),
+            "{case}: unexpected error {message}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn apply_plan_rejects_observed_target_that_becomes_unreadable_after_discovery() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    if rustix::process::geteuid().is_root() {
+        return; // Root is not constrained by Unix file permission bits.
+    }
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    fs::create_dir(root.join("system")).unwrap();
+    fs::write(root.join("system/example.toml"), "[section]\nmanaged = 2\n").unwrap();
+    let target = root.join("example.toml");
+    fs::write(&target, "[section]\nmanaged = 1\n").unwrap();
+
+    let mut executor = MockExecutor::new();
+    executor.expect_execute().never();
+    let resource = fixture_resource(
+        entry(&root, &target, "example.toml", MergeStrategy::Toml),
+        Arc::new(executor),
+    );
+    let PlannedState::Incorrect { plan, .. } = resource.discover().unwrap() else {
+        panic!("expected Incorrect planned state");
+    };
+
+    let original_perms = fs::metadata(&target).unwrap().permissions();
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o000)).unwrap();
+    let err = resource.apply_plan(plan).unwrap_err();
+    fs::set_permissions(&target, original_perms).unwrap();
+    assert!(
+        format!("{err:#}").contains("permissions changed after discovery"),
+        "{err:#}"
+    );
 }

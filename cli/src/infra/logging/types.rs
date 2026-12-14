@@ -3,6 +3,14 @@ use std::borrow::Cow;
 
 use super::runlog::RunLog;
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes fields by reference"
+)]
+const fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
 /// Structured action totals contributed by a task.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ActionCounts {
@@ -12,6 +20,9 @@ pub struct ActionCounts {
     pub planned: u32,
     /// Actions deliberately skipped.
     pub skipped: u32,
+    /// Applicable actions that could not converge.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unmet: u32,
     /// Actions that failed.
     pub failed: u32,
     /// Actions interrupted after dispatch.
@@ -28,6 +39,7 @@ impl ActionCounts {
         self.applied = self.applied.saturating_add(other.applied);
         self.planned = self.planned.saturating_add(other.planned);
         self.skipped = self.skipped.saturating_add(other.skipped);
+        self.unmet = self.unmet.saturating_add(other.unmet);
         self.failed = self.failed.saturating_add(other.failed);
         self.interrupted = self.interrupted.saturating_add(other.interrupted);
         self.not_attempted = self.not_attempted.saturating_add(other.not_attempted);
@@ -570,6 +582,7 @@ mod tests {
             applied: u32::MAX,
             planned: 1,
             skipped: 2,
+            unmet: u32::MAX,
             failed: 3,
             interrupted: u32::MAX,
             not_attempted: 7,
@@ -578,6 +591,7 @@ mod tests {
             applied: 1,
             planned: 4,
             skipped: 5,
+            unmet: 2,
             failed: 6,
             interrupted: 1,
             not_attempted: 8,
@@ -589,6 +603,7 @@ mod tests {
                 applied: u32::MAX,
                 planned: 5,
                 skipped: 7,
+                unmet: u32::MAX,
                 failed: 9,
                 interrupted: u32::MAX,
                 not_attempted: 15,
@@ -617,5 +632,19 @@ mod tests {
                 ..ActionCounts::default()
             }
         );
+        let json = serde_json::to_string(&counts).unwrap();
+        assert!(
+            !json.contains("\"unmet\""),
+            "zero unmet should be omitted for schema compatibility: {json}"
+        );
+
+        let with_unmet = ActionCounts {
+            applied: 1,
+            unmet: 2,
+            ..ActionCounts::default()
+        };
+        let round_trip: ActionCounts =
+            serde_json::from_str(&serde_json::to_string(&with_unmet).unwrap()).unwrap();
+        assert_eq!(round_trip, with_unmet);
     }
 }

@@ -11,7 +11,7 @@ fn run_skips_when_overlay_has_local_changes() {
     let (result, repo_updated) = exec.run(&main_root, Some(&overlay));
     assert!(matches!(
         result.unwrap(),
-        TaskResult::Skipped { ref reason, .. }
+        TaskResult::Unmet { ref reason }
             if reason.contains("local changes") && reason.contains("overlay")
     ));
     assert!(!repo_updated.was_updated());
@@ -315,9 +315,7 @@ fn unsafe_overlay_plan_prevents_merging_an_otherwise_ready_main_repository() {
         let result = result.unwrap();
 
         assert!(
-            matches!(&result, TaskResult::Skipped { reason: detail, kind }
-                if kind.is_failure()
-                    && detail == reason),
+            matches!(&result, TaskResult::Unmet { reason: detail } if detail == reason),
             "{ahead}: unsafe overlay must block the entire update: {result:?}"
         );
         assert!(!signal.was_updated(), "{ahead}: no merge may have occurred");

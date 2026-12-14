@@ -5,8 +5,8 @@ use super::*;
 #[test]
 fn run_executes_tasks_in_dependency_order() {
     let fixture = ExecutionFixture::with_parallel(false);
-    let second = fixture.task("second", 2).depends_on(&[1]);
-    let first = fixture.task("first", 1);
+    let second = fixture.task("second", 2).depends_on(&[1]).build();
+    let first = fixture.task("first", 1).build();
 
     fixture.run(&[&second, &first]).expect("run should succeed");
 
@@ -42,8 +42,6 @@ fn static_dependencies_complete_before_dependents_and_reload() {
             TaskMeta::new("dependent")
         }
 
-        crate::engine::task_deps![Prerequisite];
-
         fn run(&self, _ctx: &Context) -> Result<TaskResult> {
             if !self.prerequisite_completed.load(Ordering::SeqCst) {
                 return Ok(TaskResult::Failed(
@@ -59,26 +57,28 @@ fn static_dependencies_complete_before_dependents_and_reload() {
         for reload in [false, true] {
             let prerequisite_completed = Arc::new(AtomicBool::new(false));
             let dependent_completed = Arc::new(AtomicBool::new(false));
-            let prerequisite = Prerequisite(Arc::clone(&prerequisite_completed));
-            let dependent = Dependent {
+            let prerequisite =
+                RegisteredTask::new(Prerequisite(Arc::clone(&prerequisite_completed)));
+            let dependent = RegisteredTask::new(Dependent {
                 prerequisite_completed: Arc::clone(&prerequisite_completed),
                 completed: Arc::clone(&dependent_completed),
-            };
+            })
+            .requires::<Prerequisite>();
             let dependent_id = dependent.task_id();
             let fixture = ExecutionFixture::with_parallel(parallel);
-            let mut remaining = fixture.task("remaining", 3);
-            remaining.dependencies = vec![dependent_id.clone()];
+            let remaining = fixture
+                .task("remaining", 3)
+                .depends_on_ids(vec![dependent_id.clone()])
+                .build();
             let reloaded = std::cell::Cell::new(false);
 
             if reload {
-                let mut reloaded_task = fixture.task("reloaded", 4);
-                reloaded_task.dependencies = vec![dependent_id.clone()];
+                let reloaded_task = fixture
+                    .task("reloaded", 4)
+                    .depends_on_ids(vec![dependent_id.clone()])
+                    .build();
                 fixture.run_with_reload(
-                    vec![
-                        Box::new(remaining),
-                        Box::new(dependent),
-                        Box::new(prerequisite),
-                    ],
+                    vec![remaining.into_registered(), dependent, prerequisite],
                     &dependent_id,
                     || true,
                     || {
@@ -86,11 +86,11 @@ fn static_dependencies_complete_before_dependents_and_reload() {
                         assert!(dependent_completed.load(Ordering::SeqCst));
                         assert!(fixture.entries().is_empty());
                         reloaded.set(true);
-                        Ok(vec![Box::new(reloaded_task)])
+                        Ok(vec![reloaded_task.into_registered()])
                     },
                 )
             } else {
-                let tasks: [&dyn Task; 3] = [&remaining, &dependent, &prerequisite];
+                let tasks: [&RegisteredTask; 3] = [&remaining, &dependent, &prerequisite];
                 fixture.run(&tasks)
             }
             .unwrap_or_else(|error| panic!("parallel={parallel}, reload={reload}: {error:#}"));
@@ -113,8 +113,8 @@ fn static_dependencies_complete_before_dependents_and_reload() {
 #[test]
 fn run_reports_failure_count_when_a_task_fails() {
     let fixture = ExecutionFixture::with_parallel(false);
-    let ok = fixture.task("ok", 1);
-    let bad = fixture.task("bad", 2).failing();
+    let ok = fixture.task("ok", 1).build();
+    let bad = fixture.task("bad", 2).failing().build();
 
     let error = fixture
         .run(&[&ok, &bad])
@@ -129,8 +129,8 @@ fn run_reports_failure_count_when_a_task_fails() {
 #[test]
 fn run_blocks_dependents_of_a_failed_task() {
     let fixture = ExecutionFixture::with_parallel(false);
-    let bad = fixture.task("bad", 1).failing();
-    let dependent = fixture.task("dependent", 2).depends_on(&[1]);
+    let bad = fixture.task("bad", 1).failing().build();
+    let dependent = fixture.task("dependent", 2).depends_on(&[1]).build();
 
     let _error = fixture.run(&[&bad, &dependent]).unwrap_err();
 
@@ -145,8 +145,8 @@ fn run_blocks_dependents_of_a_failed_task() {
 fn run_rejects_a_cyclic_graph_before_executing_anything() {
     for parallel in [false, true] {
         let fixture = ExecutionFixture::with_parallel(parallel);
-        let a = fixture.task("a", 1).depends_on(&[2]);
-        let b = fixture.task("b", 2).depends_on(&[1]);
+        let a = fixture.task("a", 1).depends_on(&[2]).build();
+        let b = fixture.task("b", 2).depends_on(&[1]).build();
 
         let error = fixture
             .run(&[&a, &b])
@@ -168,7 +168,7 @@ fn run_rejects_a_cyclic_graph_before_executing_anything() {
 fn run_reports_interruption_without_dispatch_when_already_cancelled() {
     for parallel in [false, true] {
         let fixture = ExecutionFixture::with_parallel(parallel);
-        let a = fixture.task("a", 1);
+        let a = fixture.task("a", 1).build();
         fixture.ctx.cancellation_token().cancel();
 
         let error = fixture
@@ -187,8 +187,8 @@ fn run_reports_interruption_without_dispatch_when_already_cancelled() {
 fn typed_task_cancellation_interrupts_the_command_without_a_global_signal() {
     for parallel in [false, true] {
         let fixture = ExecutionFixture::with_parallel(parallel);
-        let interrupted = fixture.task("interrupted", 1).interrupted();
-        let dependent = fixture.task("dependent", 2).depends_on(&[1]);
+        let interrupted = fixture.task("interrupted", 1).interrupted().build();
+        let dependent = fixture.task("dependent", 2).depends_on(&[1]).build();
 
         let error = fixture
             .run(&[&interrupted, &dependent])
@@ -250,7 +250,7 @@ fn partial_batch_cancellation_reaches_command_completion_with_its_counts() {
 
     for parallel in [false, true] {
         let fixture = ExecutionFixture::with_parallel(parallel);
-        let task = BatchTask(Arc::clone(&fixture.trace));
+        let task = RegisteredTask::new(BatchTask(Arc::clone(&fixture.trace)));
 
         let error = fixture.run(&[&task]).unwrap_err();
 
@@ -279,8 +279,8 @@ fn partial_batch_cancellation_reaches_command_completion_with_its_counts() {
 fn real_failures_win_over_cancellation_without_counting_it_as_failure() {
     for parallel in [false, true] {
         let fixture = ExecutionFixture::with_parallel(parallel);
-        let failed = fixture.task("failed", 1).failing();
-        let interrupted = fixture.task("interrupted", 2).interrupted();
+        let failed = fixture.task("failed", 1).failing().build();
+        let interrupted = fixture.task("interrupted", 2).interrupted().build();
 
         let error = fixture
             .run(&[&failed, &interrupted])
@@ -295,7 +295,7 @@ fn real_failures_win_over_cancellation_without_counting_it_as_failure() {
 #[test]
 fn cancellation_does_not_hide_an_unrelated_failure_from_the_same_task() {
     let fixture = ExecutionFixture::with_parallel(false);
-    let failed = fixture.task("failed", 1).cancelling().failing();
+    let failed = fixture.task("failed", 1).cancelling().failing().build();
 
     let error = fixture
         .run(&[&failed])
@@ -308,9 +308,18 @@ fn cancellation_does_not_hide_an_unrelated_failure_from_the_same_task() {
 #[test]
 fn completed_task_stays_satisfied_but_cancelled_command_does_not_succeed() {
     let fixture = ExecutionFixture::with_parallel(false);
-    let task = fixture.task("completed", 1).cancelling();
+    let task = fixture.task("completed", 1).cancelling().build();
 
-    let summary = run_task_graph(vec![&task], &fixture.ctx, &fixture.log, None, None).unwrap();
+    let summary = run_task_graph(
+        &[&*task],
+        None,
+        &fixture.ctx,
+        &fixture.log,
+        None,
+        None,
+        ElevationPolicy::default(),
+    )
+    .unwrap();
 
     assert_eq!(
         summary.outcome(&task.task_id()),
@@ -334,7 +343,12 @@ fn completed_task_stays_satisfied_but_cancelled_command_does_not_succeed() {
 fn completion_uses_scheduler_outcomes_even_without_presentation_records() {
     let (ctx, log) = execution_context(false);
     let mut summary = crate::engine::scheduler::ExecutionSummary::default();
-    summary.record(numeric_task_id(1), "internal task", TaskOutcome::Cancelled);
+    summary.record_outcome(
+        numeric_task_id(1),
+        "internal task",
+        TaskOutcome::Cancelled,
+        false,
+    );
 
     assert!(
         !log.has_interrupted_tasks(),
@@ -354,8 +368,12 @@ fn hidden_failure_precedes_cancellation_in_both_result_and_totals() {
     let (ctx, log) = execution_context(false);
     ctx.cancellation_token().cancel();
     let mut summary = crate::engine::scheduler::ExecutionSummary::default();
-    summary.record(numeric_task_id(1), "internal failure", TaskOutcome::Failed);
-    summary.add_failures(1);
+    summary.record_outcome(
+        numeric_task_id(1),
+        "internal failure",
+        TaskOutcome::Failed,
+        false,
+    );
     let error = finish_run(&ctx, &log, &summary, None).unwrap_err();
     assert!(error.is::<TaskFailures>());
     assert!(

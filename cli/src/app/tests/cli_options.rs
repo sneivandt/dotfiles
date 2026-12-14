@@ -200,7 +200,7 @@ fn engine_option_conversion_preserves_command_and_output_flags() {
         assert!(runtime.execution.non_interactive);
         assert_eq!(runtime.execution.dry_run, mutating);
         assert_eq!(global.skip_attestation, mutating);
-        assert_eq!(runtime.execution.elevated_child, mutating);
+        assert_eq!(runtime.elevation.elevated_child, mutating);
     }
 }
 

@@ -1,16 +1,18 @@
 //! Live `systemctl` probing, batched property parsing, and state interpretation.
 
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Mutex;
 
 use crate::domains::system::config::systemd_units::{UnitScope, safe_unit_name};
-use crate::engine::{ResourceResult, ResourceState};
+use crate::engine::{PlannedState, ResourceResult, ResourceState};
 use crate::infra::exec::{CommandSpec, Executor};
 use crate::infra::provisioning::{
     DEFERRED_EXTENSIONS_MARKER, DeferredExtensionsState, FIRST_LOGIN_UNIT,
     deferred_extensions_state,
 };
 
-use super::SystemdUnitResource;
+use super::{SystemdUnitPlan, SystemdUnitResource};
 
 /// Properties requested together during batched live unit discovery.
 pub(crate) const BATCH_SHOW_PROPERTIES: &str = "Id,LoadState,ActiveState,Type,Result,ExecMainStartTimestampMonotonic,ConditionResult,NeedDaemonReload";
@@ -22,6 +24,117 @@ pub(crate) struct BatchUnitProbe {
     pub(crate) is_enabled: String,
     /// Unit properties stanza from `systemctl show`.
     pub(crate) properties: String,
+}
+
+#[derive(Debug, Default)]
+struct ScopeProbes {
+    system_units_current: bool,
+    system: HashMap<String, BatchUnitProbe>,
+    user: HashMap<String, BatchUnitProbe>,
+}
+
+/// Cached batched `systemctl` probes per scope for one convergence pass.
+#[derive(Debug)]
+pub(crate) struct ScopeBatchCache {
+    scopes: Mutex<ScopeProbes>,
+}
+
+impl ScopeBatchCache {
+    /// Probe live batchable units in each scope and build a cache for discovery.
+    ///
+    /// Propagates typed cancellation; falls back to empty maps on other batch
+    /// errors so one scope's failure does not abort unrelated units.
+    pub(crate) fn prepare(
+        executor: &dyn Executor,
+        resources: &[SystemdUnitResource],
+        system_units_current: bool,
+    ) -> ResourceResult<Self> {
+        let system = if system_units_current {
+            HashMap::new()
+        } else {
+            batch_probe_scope_resources(executor, &UnitScope::System, resources)?
+        };
+        let user = batch_probe_scope_resources(executor, &UnitScope::User, resources)?;
+        Ok(Self::from_probes(system_units_current, system, user))
+    }
+
+    /// Construct a cache directly from pre-fetched probe maps.
+    #[must_use]
+    pub(crate) const fn from_probes(
+        system_units_current: bool,
+        system: HashMap<String, BatchUnitProbe>,
+        user: HashMap<String, BatchUnitProbe>,
+    ) -> Self {
+        Self {
+            scopes: Mutex::new(ScopeProbes {
+                system_units_current,
+                system,
+                user,
+            }),
+        }
+    }
+
+    /// Whether every system-scope unit was already confirmed current before
+    /// processing began (so no system daemon reload occurred).
+    #[must_use]
+    pub(crate) fn system_units_current(&self) -> bool {
+        self.scopes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .system_units_current
+    }
+
+    /// Look up a cached batch probe for `scope` and unit `name`.
+    #[must_use]
+    pub(crate) fn get(&self, scope: &UnitScope, name: &str) -> Option<BatchUnitProbe> {
+        let guard = self
+            .scopes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match scope {
+            UnitScope::System => guard.system.get(name).cloned(),
+            UnitScope::User => guard.user.get(name).cloned(),
+            UnitScope::Invalid(_) => None,
+        }
+    }
+
+    /// Drop remaining cached probes for `scope` after a unit in that scope is
+    /// about to mutate, so later units re-probe live.
+    pub(crate) fn invalidate_scope(&self, scope: &UnitScope) {
+        let mut guard = self
+            .scopes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match scope {
+            UnitScope::System => {
+                guard.system.clear();
+                guard.system_units_current = false;
+            }
+            UnitScope::User => guard.user.clear(),
+            UnitScope::Invalid(_) => {}
+        }
+    }
+}
+
+/// Probe all batchable resources in `scope`, propagating cancellation and
+/// falling back to an empty map on other batch errors.
+pub(crate) fn batch_probe_scope_resources(
+    executor: &dyn Executor,
+    scope: &UnitScope,
+    resources: &[SystemdUnitResource],
+) -> ResourceResult<HashMap<String, BatchUnitProbe>> {
+    let names: Vec<&str> = resources
+        .iter()
+        .filter(|resource| resource.scope == *scope && resource.is_batch_probeable())
+        .map(|resource| resource.name.as_str())
+        .collect();
+    // Propagate typed cancellation; fall back to per-unit discovery on other
+    // batch errors so one scope's failure does not abort unrelated units.
+    match SystemdUnitResource::batch_probe_scope(executor, scope, &names) {
+        Ok(batch) => Ok(batch),
+        Err(error) if error.is_cancelled() => Err(error),
+        Err(_) => Ok(HashMap::new()),
+    }
 }
 
 impl SystemdUnitResource {
@@ -46,9 +159,9 @@ impl SystemdUnitResource {
         executor: &dyn Executor,
         scope: &UnitScope,
         names: &[&str],
-    ) -> ResourceResult<std::collections::HashMap<String, BatchUnitProbe>> {
+    ) -> ResourceResult<HashMap<String, BatchUnitProbe>> {
         if names.len() < 2 || matches!(scope, UnitScope::Invalid(_)) {
-            return Ok(std::collections::HashMap::new());
+            return Ok(HashMap::new());
         }
 
         let mut enabled_args = Vec::with_capacity(names.len().saturating_add(2));
@@ -66,16 +179,16 @@ impl SystemdUnitResource {
                 .unchecked(),
         )?;
         if enabled_result.code.is_none() || !enabled_result.stderr.trim().is_empty() {
-            return Ok(std::collections::HashMap::new());
+            return Ok(HashMap::new());
         }
         let enabled_normalized = enabled_result.stdout.replace("\r\n", "\n");
         let enabled_trimmed = enabled_normalized.trim_end_matches('\n');
         if enabled_trimmed.is_empty() {
-            return Ok(std::collections::HashMap::new());
+            return Ok(HashMap::new());
         }
         let enabled_states: Vec<&str> = enabled_trimmed.split('\n').map(str::trim).collect();
         if enabled_states.len() != names.len() {
-            return Ok(std::collections::HashMap::new());
+            return Ok(HashMap::new());
         }
 
         let property_arg = format!("--property={BATCH_SHOW_PROPERTIES}");
@@ -90,16 +203,16 @@ impl SystemdUnitResource {
         let show_result =
             executor.execute(CommandSpec::new("systemctl").args(&show_args).unchecked())?;
         if !show_result.success {
-            return Ok(std::collections::HashMap::new());
+            return Ok(HashMap::new());
         }
         let show_normalized = show_result.stdout.replace("\r\n", "\n");
         let show_trimmed = show_normalized.trim_matches('\n');
         if show_trimmed.is_empty() {
-            return Ok(std::collections::HashMap::new());
+            return Ok(HashMap::new());
         }
         let stanzas: Vec<&str> = show_trimmed.split("\n\n").collect();
         if stanzas.len() != names.len() {
-            return Ok(std::collections::HashMap::new());
+            return Ok(HashMap::new());
         }
         Ok(names
             .iter()
@@ -117,14 +230,15 @@ impl SystemdUnitResource {
             .collect())
     }
 
-    /// Derive this resource's state from a batched `is-enabled` + `show` probe.
+    /// Derive this resource's planned state from a batched `is-enabled` + `show`
+    /// probe.
     ///
     /// Returns `Ok(None)` for alias, runtime-only, indirect, or ambiguous states
     /// so callers fall back to individual unit discovery.
-    pub(crate) fn state_from_batch_probe(
+    pub(crate) fn discover_from_batch_probe(
         &self,
         probe: &BatchUnitProbe,
-    ) -> ResourceResult<Option<ResourceState>> {
+    ) -> ResourceResult<Option<PlannedState<SystemdUnitPlan>>> {
         if !self.is_batch_probeable() {
             return Ok(None);
         }
@@ -162,43 +276,12 @@ impl SystemdUnitResource {
             "not-found" if !self.enabled => ResourceState::Correct,
             _ => return Ok(None),
         };
-
-        if self.scope == UnitScope::User
-            && self.home.is_some()
-            && matches!(enablement, ResourceState::Incorrect { .. })
-            && let Some(conflict) = self.global_enablement_conflict()?
-        {
-            return Ok(Some(conflict));
-        }
-        if matches!(enablement, ResourceState::Correct)
-            && let Some(state) = self.live_user_link_state()?
-            && !matches!(state, ResourceState::Correct)
-        {
-            return Ok(Some(state));
-        }
-        if !matches!(enablement, ResourceState::Correct)
-            || (self.enabled && !self.start)
-            || (!self.enabled && probe.is_enabled == "not-found")
-        {
-            return Ok(Some(enablement));
-        }
-        if self.scope == UnitScope::System
-            && systemd_property(&probe.properties, "NeedDaemonReload") == Some("yes")
-        {
-            return Ok(Some(ResourceState::Incorrect {
-                current: "systemd has a stale unit definition".into(),
-            }));
-        }
-        if let Some(state) = self.marker_state_if_idle(&probe.properties)? {
-            return Ok(Some(state));
-        }
-        let state = runtime_state(self.enabled, &probe.properties);
-        if matches!(state, ResourceState::Correct)
-            && let Some(script) = &self.thunar_settings_script
-        {
-            return self.thunar_settings_state(script).map(Some);
-        }
-        Ok(Some(state))
+        self.finish_live_or_offline_system_discover(
+            enablement,
+            probe.is_enabled == "not-found",
+            Some(&probe.properties),
+        )
+        .map(Some)
     }
 
     pub(super) fn state_from_is_enabled(
@@ -304,9 +387,9 @@ impl SystemdUnitResource {
         }
     }
 
-    pub(super) fn alias_state(&self) -> ResourceResult<ResourceState> {
+    pub(super) fn alias_state(&self) -> ResourceResult<PlannedState<SystemdUnitPlan>> {
         if !self.manager_available {
-            return Ok(ResourceState::Invalid {
+            return Ok(PlannedState::Invalid {
                 reason: format!("{} is an alias. Declare the canonical unit name", self.name),
             });
         }
@@ -320,7 +403,7 @@ impl SystemdUnitResource {
         } else {
             format!("{} is an alias. Declare the canonical unit name", self.name)
         };
-        Ok(ResourceState::Invalid { reason })
+        Ok(PlannedState::Invalid { reason })
     }
 
     pub(super) fn thunar_settings_state(&self, script: &Path) -> ResourceResult<ResourceState> {

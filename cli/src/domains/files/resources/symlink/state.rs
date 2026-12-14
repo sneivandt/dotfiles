@@ -1,40 +1,49 @@
 use anyhow::Context as _;
 use std::path::{Path, PathBuf};
 
-use super::SymlinkResource;
+use super::{SymlinkAction, SymlinkPlan, SymlinkResource};
 use crate::domains::files::config::symlinks::InspectedSource;
-use crate::engine::{ResourceResult, ResourceState};
+use crate::engine::{PlannedState, ResourceResult};
 use crate::infra::fs::{link_points_to_source, paths_equal, same_entry};
 
-pub(super) fn current_state(
+pub(super) fn discover_state(
     resource: &SymlinkResource,
     target: &Path,
-) -> ResourceResult<ResourceState> {
-    current_state_with(resource, target, |path| std::fs::read_link(path))
+) -> ResourceResult<PlannedState<SymlinkPlan>> {
+    discover_state_with(resource, target, |path| std::fs::read_link(path))
 }
 
-fn current_state_with(
+fn discover_state_with(
     resource: &SymlinkResource,
     target: &Path,
     read_link: impl FnOnce(&Path) -> std::io::Result<PathBuf>,
-) -> ResourceResult<ResourceState> {
+) -> ResourceResult<PlannedState<SymlinkPlan>> {
     if let Some(reason) = invalid_source_reason(resource, target)? {
-        return Ok(ResourceState::Invalid { reason });
+        return Ok(PlannedState::Invalid { reason });
     }
 
     let Some(meta) = crate::infra::fs::symlink_metadata_optional(target, "stat target")? else {
-        return Ok(ResourceState::Missing);
+        return Ok(PlannedState::Missing(SymlinkPlan {
+            target: target.to_path_buf(),
+            action: SymlinkAction::Create,
+        }));
     };
 
     if let Some(existing) = read_link_if_link_like(target, &meta, read_link)? {
         if link_points_to_source(target, &existing, &resource.source)? {
-            Ok(ResourceState::Correct)
-        } else if resource.legacy_link(target, &existing)?.is_some() {
-            Ok(ResourceState::Incorrect {
+            Ok(PlannedState::Correct)
+        } else if let Some(legacy) = resource.legacy_link(target, &existing)? {
+            Ok(PlannedState::Incorrect {
                 current: format!("historical managed link to {}", existing.display()),
+                plan: SymlinkPlan {
+                    target: target.to_path_buf(),
+                    action: SymlinkAction::MigrateLegacy {
+                        legacy_source: legacy.to_path_buf(),
+                    },
+                },
             })
         } else {
-            Ok(ResourceState::Invalid {
+            Ok(PlannedState::Invalid {
                 reason: format!(
                     "target already points to {}; move it aside before installing the link",
                     existing.display()
@@ -42,11 +51,11 @@ fn current_state_with(
             })
         }
     } else if paths_equal(target, &resource.source)? {
-        Ok(ResourceState::Invalid {
+        Ok(PlannedState::Invalid {
             reason: "target resolves to the source instead of a separate managed link".to_string(),
         })
     } else {
-        Ok(ResourceState::Invalid {
+        Ok(PlannedState::Invalid {
             reason: "target already exists; move it aside before installing the link".to_string(),
         })
     }
@@ -104,6 +113,13 @@ fn read_link_if_link_like_windows(
         meta.file_attributes(),
         read_link,
     )
+}
+
+pub(super) fn read_link_target(
+    target: &Path,
+    meta: &std::fs::Metadata,
+) -> ResourceResult<Option<PathBuf>> {
+    read_link_if_link_like(target, meta, |path| std::fs::read_link(path))
 }
 
 #[cfg(not(windows))]
@@ -230,7 +246,7 @@ mod tests {
         std::os::unix::fs::symlink(&source, &target).unwrap();
 
         let resource = SymlinkResource::new(source, target.clone(), Arc::new(MockExecutor::new()));
-        let error = current_state_with(&resource, &target, |_| {
+        let error = discover_state_with(&resource, &target, |_| {
             Err(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 "simulated read_link denial",

@@ -192,10 +192,7 @@ fn blocked_operation_skips_without_preview_or_apply() {
 
     assert!(matches!(
         result,
-        TaskResult::Skipped {
-            reason,
-            kind: crate::engine::SkipKind::UnmetWork,
-        } if reason == "local changes present"
+        TaskResult::Unmet { reason } if reason == "local changes present"
     ));
     assert!(
         log.messages_of(MsgKind::Info).is_empty(),

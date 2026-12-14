@@ -4,9 +4,7 @@ use anyhow::Result;
 
 use crate::domains::packages::config::packages::Package;
 use crate::domains::packages::resources::package::PackageManager;
-use crate::engine::{
-    Context, Task, TaskResult, process_operation, process_requirement, task_metadata,
-};
+use crate::engine::{Context, Task, TaskMeta, TaskResult, process_operation, process_requirement};
 use crate::infra::ConfigHandle;
 
 mod cache;
@@ -54,9 +52,8 @@ impl InstallPackages {
 }
 
 impl Task for InstallPackages {
-    task_metadata! {
-        name: "Packages",
-        selector: "packages",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Packages").with_selector("packages")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {
@@ -207,20 +204,8 @@ impl PackageTaskKind {
 }
 
 impl Task for InstallAurPackages {
-    task_metadata! {
-        name: "AUR packages",
-        selector: "aur",
-        deps: [
-            InstallParu,
-        ],
-    }
-
-    fn ordering_dependencies(&self) -> &[crate::engine::TaskId] {
-        const DEPS: &[crate::engine::TaskId] =
-            &[crate::engine::TaskId::Type(std::any::TypeId::of::<
-                super::arch_recipes::PreparePackageRecipes,
-            >())];
-        DEPS
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("AUR packages").with_selector("aur")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {
@@ -260,17 +245,8 @@ impl InstallParu {
 }
 
 impl Task for InstallParu {
-    task_metadata! {
-        name: "Paru",
-        selector: "paru",
-    }
-
-    fn ordering_dependencies(&self) -> &[crate::engine::TaskId] {
-        const DEPS: &[crate::engine::TaskId] =
-            &[crate::engine::TaskId::Type(std::any::TypeId::of::<
-                InstallPackages,
-            >())];
-        DEPS
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new("Paru").with_selector("paru")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {

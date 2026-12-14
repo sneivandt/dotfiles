@@ -36,5 +36,7 @@ for providers.
   prove no package install or Paru rebuild is needed. Failed inventory is
   unknown readiness (retaining its cause), never proof of no work.
 - Winget uses exact IDs, tries user scope first, and retries unscoped only when
-  no user-scope installer exists. Privilege and policy refusals return
-  `ResourceChange::unusable` (counted as failed items, not benign skips).
+  no user-scope installer exists. Privilege, cancellation, and policy refusals
+  return item errors (`Err(...)`, counted as failed package items rather than
+  skips, failing regardless of `require_complete`) with specific diagnostics,
+  while other packages in the batch still install.

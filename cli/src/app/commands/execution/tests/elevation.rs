@@ -263,7 +263,6 @@ fn unavailable_developer_mode_does_not_block_unprivileged_symlink_work() {
             let selected = tasks
                 .iter()
                 .filter(|task| matches!(task.selector(), "developer-mode" | "symlinks"))
-                .map(Box::as_ref)
                 .collect::<Vec<_>>();
             let symlinks = selected
                 .iter()
@@ -303,86 +302,201 @@ fn unavailable_developer_mode_does_not_block_unprivileged_symlink_work() {
 }
 
 #[test]
-fn blocked_dependents_cascades_to_transitive_dependents() {
-    // Mirrors the real Windows shape: symlinks cannot run unelevated, and
-    // APM declares a dependency on it in the catalog.
+fn elevating_task_blocked_by_prior_phase_does_not_prompt_for_elevation() {
     let trace = trace();
-    let root = ProbeTask::new("Home symlinks", 1, &trace);
-    let direct = ProbeTask::new("Agent packages", 2, &trace).depends_on(&[1]);
-    let indirect = ProbeTask::new("APM updates", 3, &trace).depends_on(&[2]);
-    let unrelated = ProbeTask::new("Registry settings", 4, &trace);
-    let tasks: Vec<&dyn Task> = vec![&root, &direct, &indirect, &unrelated];
-    let roots = HashMap::from([(numeric_task_id(1), "Home symlinks")]);
-
-    let blocked = blocked_dependents(&tasks, &roots);
-
-    // The reason names the root so the message stays actionable, rather
-    // than pointing at the intermediate hop.
-    assert_eq!(blocked.get(&numeric_task_id(2)), Some(&"Home symlinks"));
-    assert_eq!(blocked.get(&numeric_task_id(3)), Some(&"Home symlinks"));
-    assert!(!blocked.contains_key(&numeric_task_id(4)));
-    assert!(!blocked.contains_key(&numeric_task_id(1)));
-}
-
-#[test]
-fn blocked_dependents_is_independent_of_slice_order() {
-    // The task slice is not topologically sorted, so a dependent can be
-    // visited before the dependency that blocks it.
-    let trace = trace();
-    let root = ProbeTask::new("Home symlinks", 1, &trace);
-    let direct = ProbeTask::new("Agent packages", 2, &trace).depends_on(&[1]);
-    let indirect = ProbeTask::new("APM updates", 3, &trace).depends_on(&[2]);
-    let tasks: Vec<&dyn Task> = vec![&indirect, &direct, &root];
-    let roots = HashMap::from([(numeric_task_id(1), "Home symlinks")]);
-
-    let blocked = blocked_dependents(&tasks, &roots);
-
-    assert_eq!(blocked.get(&numeric_task_id(3)), Some(&"Home symlinks"));
-    assert_eq!(blocked.len(), 2);
-}
-
-#[test]
-fn blocked_dependents_ignores_dependencies_absent_from_the_slice() {
-    let trace = trace();
-    let orphan = ProbeTask::new("Registry settings", 2, &trace).depends_on(&[99]);
-    let tasks: Vec<&dyn Task> = vec![&orphan];
-    let roots = HashMap::from([(numeric_task_id(1), "Home symlinks")]);
-
-    assert!(blocked_dependents(&tasks, &roots).is_empty());
-}
-
-#[test]
-fn unavailable_elevation_prunes_roots_and_transitive_dependents() {
-    let trace = trace();
-    let root = ProbeTask::new("Home symlinks", 1, &trace);
-    let dependent = ProbeTask::new("Agent packages", 2, &trace).depends_on(&[1]);
-    let transitive = ProbeTask::new("APM updates", 3, &trace).depends_on(&[2]);
-    let unrelated = ProbeTask::new("Registry settings", 4, &trace);
-    let mut tasks: Vec<&dyn Task> = vec![&root, &dependent, &transitive, &unrelated];
-    let assessments = HashMap::from([(
-        root.task_id(),
-        TaskAssessment::applicable().with_elevation(true),
-    )]);
+    let prior_root = ProbeTask::new("Prior root", 1, &trace).build();
+    let direct_elevating = ProbeTask::new("Direct elevating", 2, &trace)
+        .depends_on(&[1])
+        .build();
+    let middle = ProbeTask::new("Middle", 3, &trace).depends_on(&[1]).build();
+    let transitive_elevating = ProbeTask::new("Transitive elevating", 4, &trace)
+        .depends_on(&[3])
+        .build();
+    let tasks: Vec<&RegisteredTask> = vec![&direct_elevating, &middle, &transitive_elevating];
+    let assessments = HashMap::from([
+        (
+            direct_elevating.task_id(),
+            TaskAssessment::applicable().with_elevation(true),
+        ),
+        (middle.task_id(), TaskAssessment::applicable()),
+        (
+            transitive_elevating.task_id(),
+            TaskAssessment::applicable().with_elevation(true),
+        ),
+    ]);
+    let graph = ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
+    let mut prior = crate::engine::scheduler::ExecutionSummary::default();
+    prior.record_outcome(
+        prior_root.task_id(),
+        prior_root.name(),
+        TaskOutcome::Failed,
+        false,
+    );
     let (ctx, log) = execution_context(false);
-    let ctx = ctx.with_non_interactive(true);
 
-    let graph = crate::engine::graph::ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
-    let summary = ElevationBroker::new(&ctx, &log, None).prepare(&mut tasks, &assessments, &graph);
+    let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default()).prepare_with(
+        &tasks,
+        &assessments,
+        &graph,
+        Some(&prior),
+        |_, _, _, _, _, _| panic!("tasks blocked by prior phase must not trigger elevation"),
+    );
 
-    assert_eq!(
-        tasks.iter().map(|task| task.name()).collect::<Vec<_>>(),
-        vec!["Registry settings"]
-    );
-    assert_eq!(summary.outcome(&root.task_id()), Some(TaskOutcome::Unmet));
-    assert_eq!(
-        summary.outcome(&dependent.task_id()),
-        Some(TaskOutcome::Blocked)
-    );
-    assert_eq!(
-        summary.outcome(&transitive.task_id()),
-        Some(TaskOutcome::Blocked)
-    );
-    assert_eq!(summary.failure_count(), 0);
+    assert!(seeded.is_empty());
+    let phase = crate::engine::scheduler::ScheduledPhase::new(
+        &tasks,
+        graph,
+        assessments,
+        seeded,
+        Some(&prior),
+    )
+    .expect("valid phase");
+    let summary = crate::engine::scheduler::run_phase(&phase, &ctx, &log);
+    assert!(trace.lock().unwrap().is_empty());
+    for task in [&direct_elevating, &middle, &transitive_elevating] {
+        assert_eq!(summary.outcome(&task.task_id()), Some(TaskOutcome::Blocked));
+    }
+}
+
+#[test]
+fn unavailable_elevation_propagates_through_scheduler_like_unmet_task() {
+    use crate::infra::logging::{ActionCounts, TaskStatus};
+
+    for (parallel, require_complete) in [(false, false), (false, true), (true, false), (true, true)]
+    {
+        let trace = trace();
+        let root = ProbeTask::new("Home symlinks", 1, &trace).build();
+        let dependent = ProbeTask::new("Agent packages", 2, &trace)
+            .depends_on(&[1])
+            .build();
+        let transitive = ProbeTask::new("APM updates", 3, &trace)
+            .depends_on(&[2])
+            .build();
+        let unrelated = ProbeTask::new("Registry settings", 4, &trace).build();
+        let tasks: Vec<&RegisteredTask> = vec![&transitive, &dependent, &root, &unrelated];
+        let assessments = HashMap::from([(
+            root.task_id(),
+            TaskAssessment::applicable().with_elevation(true),
+        )]);
+        let (ctx, log) = execution_context(parallel);
+        let ctx = ctx
+            .with_non_interactive(true)
+            .with_require_complete(require_complete);
+
+        let graph = ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
+        let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default()).prepare(
+            &tasks,
+            &assessments,
+            &graph,
+            None,
+        );
+        assert_eq!(seeded.len(), 1);
+        assert!(seeded.contains_key(&root.task_id()));
+
+        let phase =
+            crate::engine::scheduler::ScheduledPhase::new(&tasks, graph, assessments, seeded, None)
+                .expect("valid phase");
+        let summary = crate::engine::scheduler::run_phase(&phase, &ctx, &log);
+
+        assert_eq!(*trace.lock().unwrap(), vec!["Registry settings"]);
+        assert_eq!(summary.outcome(&root.task_id()), Some(TaskOutcome::Unmet));
+        assert_eq!(
+            summary.outcome(&dependent.task_id()),
+            Some(TaskOutcome::Blocked)
+        );
+        assert_eq!(
+            summary.outcome(&transitive.task_id()),
+            Some(TaskOutcome::Blocked)
+        );
+        assert_eq!(
+            summary.outcome(&unrelated.task_id()),
+            Some(TaskOutcome::Satisfied)
+        );
+        assert_eq!(summary.failure_count(), usize::from(require_complete));
+
+        let entries = log.task_entries();
+        let root_entry = entries
+            .iter()
+            .find(|entry| entry.name == "Home symlinks")
+            .unwrap();
+        assert_eq!(
+            root_entry.status,
+            if require_complete {
+                TaskStatus::Failed
+            } else {
+                TaskStatus::Skipped
+            }
+        );
+        assert_eq!(
+            root_entry.actions,
+            ActionCounts {
+                unmet: 1,
+                ..ActionCounts::default()
+            }
+        );
+        for name in ["Agent packages", "APM updates"] {
+            let entry = entries.iter().find(|entry| entry.name == name).unwrap();
+            assert_eq!(entry.status, TaskStatus::Blocked);
+            assert_eq!(
+                entry.message.as_deref(),
+                Some("blocked by incomplete dependency: Home symlinks")
+            );
+        }
+    }
+}
+
+#[test]
+fn multiple_simultaneous_executed_and_seeded_failures_select_deterministic_blocking_cause() {
+    use super::super::elevation::ElevationPlan;
+    use crate::infra::logging::TaskStatus;
+
+    for (parallel, reversed) in [(false, false), (false, true), (true, false), (true, true)] {
+        let trace = trace();
+        let executed_fail = ProbeTask::new("Executed failure", 1, &trace)
+            .failing()
+            .build();
+        let seeded_unmet = ProbeTask::new("Seeded unmet", 2, &trace).build();
+        let dependent = ProbeTask::new("Combined dependent", 3, &trace)
+            .depends_on(&[2, 1])
+            .build();
+        let mut tasks: Vec<&RegisteredTask> = vec![&executed_fail, &seeded_unmet, &dependent];
+        if reversed {
+            tasks.reverse();
+        }
+        let assessments = HashMap::from([(
+            seeded_unmet.task_id(),
+            TaskAssessment::applicable().with_elevation(true),
+        )]);
+        let graph = ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
+        let (ctx, log) = execution_context(parallel);
+        let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default())
+            .prepare_with(&tasks, &assessments, &graph, None, |_, _, _, _, _, _| {
+                ElevationPlan::Unavailable {
+                    reason: "elevation unavailable",
+                }
+            });
+        let phase =
+            crate::engine::scheduler::ScheduledPhase::new(&tasks, graph, assessments, seeded, None)
+                .expect("valid phase");
+        let summary = crate::engine::scheduler::run_phase(&phase, &ctx, &log);
+
+        assert_eq!(
+            summary.outcome(&dependent.task_id()),
+            Some(TaskOutcome::Blocked)
+        );
+        let entry = log
+            .task_entries()
+            .into_iter()
+            .find(|entry| entry.name == "Combined dependent")
+            .unwrap();
+        assert_eq!(entry.status, TaskStatus::Blocked);
+        // Failed outranks Incomplete regardless of slice order or concurrency mode.
+        assert_eq!(
+            entry.message.as_deref(),
+            Some("blocked by failed dependency: Executed failure"),
+            "parallel={parallel}, reversed={reversed}"
+        );
+    }
 }
 
 #[test]
@@ -404,19 +518,26 @@ fn unavailable_elevation_preserves_task_presentation_metadata() {
     }
 
     for strict in [false, true] {
-        let task = PresentedTask;
-        let mut tasks: Vec<&dyn Task> = vec![&task];
+        let task = RegisteredTask::new(PresentedTask);
+        let tasks: Vec<&RegisteredTask> = vec![&task];
         let assessments = HashMap::from([(
             task.task_id(),
             TaskAssessment::applicable().with_elevation(true),
         )]);
-        let graph = crate::engine::graph::ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
+        let graph = ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
         let (ctx, log) = execution_context(false);
         let ctx = ctx.with_non_interactive(true).with_require_complete(strict);
-        let summary =
-            ElevationBroker::new(&ctx, &log, None).prepare(&mut tasks, &assessments, &graph);
+        let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default()).prepare(
+            &tasks,
+            &assessments,
+            &graph,
+            None,
+        );
+        let phase =
+            crate::engine::scheduler::ScheduledPhase::new(&tasks, graph, assessments, seeded, None)
+                .expect("valid phase");
+        let summary = crate::engine::scheduler::run_phase(&phase, &ctx, &log);
 
-        assert!(tasks.is_empty());
         assert_eq!(summary.outcome(&task.task_id()), Some(TaskOutcome::Unmet));
         let recorded = log.task_entries();
         let entry = recorded.first().expect("elevation result must be recorded");
@@ -439,7 +560,7 @@ fn unavailable_elevation_preserves_task_presentation_metadata() {
     }
 }
 
-fn elevated_child_context() -> (Context, Arc<Logger>) {
+fn elevated_child_context() -> (Context, Arc<Logger>, ElevationPolicy) {
     let global = super::super::super::tests::global(&["--elevated-child", "--non-interactive"]);
     let runtime = crate::app::commands::RuntimePolicy::new(
         &global,
@@ -459,33 +580,32 @@ fn elevated_child_context() -> (Context, Arc<Logger>) {
         base.executor_arc(),
         Arc::clone(&runtime.env),
         runtime.execution,
+        crate::engine::CancellationToken::new(),
     )
     .unwrap();
-    (ctx, log)
+    (ctx, log, runtime.elevation)
 }
 
 #[test]
 fn elevated_child_does_not_request_elevation_again() {
     let trace = trace();
-    let task = ProbeTask::new("Home symlinks", 1, &trace);
-    let mut tasks: Vec<&dyn Task> = vec![&task];
+    let task = ProbeTask::new("Home symlinks", 1, &trace).build();
+    let tasks: Vec<&RegisteredTask> = vec![&task];
     let assessments = HashMap::from([(
         task.task_id(),
         TaskAssessment::applicable().with_elevation(true),
     )]);
-    let (ctx, log) = elevated_child_context();
-    let graph = crate::engine::graph::ResolvedTaskGraph::resolve(&tasks).unwrap();
-    let summary = ElevationBroker::new(&ctx, &log, None).prepare(&mut tasks, &assessments, &graph);
-    assert_eq!(
-        tasks.len(),
-        1,
-        "the child must execute its own elevating task"
-    );
-    assert_eq!(summary.failure_count(), 0);
-    assert_eq!(
-        summary.outcome(&task.task_id()),
+    let (ctx, log, elevation) = elevated_child_context();
+    let graph = ResolvedTaskGraph::resolve(&tasks).unwrap();
+    let seeded = ElevationBroker::new(&ctx, &log, None, elevation).prepare(
+        &tasks,
+        &assessments,
+        &graph,
         None,
-        "no delegation or unmet result"
+    );
+    assert!(
+        seeded.is_empty(),
+        "the child must execute its own elevating task without seeding"
     );
 }
 
@@ -511,22 +631,23 @@ fn elevated_child_rejects_user_scoped_graphs_before_any_task_runs() {
     for parallel in [false, true] {
         for selector in ["developer-mode", "symlinks", "registry"] {
             let ran = Arc::new(AtomicUsize::new(0));
-            let machine = ScopedTask {
+            let machine = RegisteredTask::new(ScopedTask {
                 selector: "developer-mode",
                 ran: Arc::clone(&ran),
-            };
-            let selected = ScopedTask {
+            });
+            let selected = RegisteredTask::new(ScopedTask {
                 selector,
                 ran: Arc::clone(&ran),
-            };
-            let (ctx, log) = elevated_child_context();
+            });
+            let (ctx, log, elevation) = elevated_child_context();
             let ctx = ctx.with_parallel(parallel);
-            let tasks: Vec<&dyn Task> = if selector == "developer-mode" {
+            let tasks: Vec<&RegisteredTask> = if selector == "developer-mode" {
                 vec![&machine]
             } else {
                 vec![&machine, &selected]
             };
-            let result = run_tasks_to_completion(tasks, &ctx, &log);
+            let result =
+                RunCoordinator::new(&ctx, &log, elevation).execute(&ExecutionPlan::single(tasks));
             assert_eq!(result.is_ok(), selector == "developer-mode", "{selector}");
             assert_eq!(
                 ran.load(Ordering::SeqCst),
@@ -545,30 +666,33 @@ fn elevated_child_rejects_user_scoped_graphs_before_any_task_runs() {
 #[test]
 fn windows_broker_does_not_delegate_user_scoped_assessments() {
     let trace = trace();
-    let task = ProbeTask::new("Home symlinks", 1, &trace);
-    let mut tasks: Vec<&dyn Task> = vec![&task];
+    let task = ProbeTask::new("Home symlinks", 1, &trace).build();
+    let tasks: Vec<&RegisteredTask> = vec![&task];
     let assessments = HashMap::from([(
         task.task_id(),
         TaskAssessment::applicable().with_elevation(true),
     )]);
-    let graph = crate::engine::graph::ResolvedTaskGraph::resolve(&tasks).unwrap();
+    let graph = ResolvedTaskGraph::resolve(&tasks).unwrap();
     let (base, log) = execution_context(false);
     let ctx = crate::test_helpers::make_windows_context(base.root().to_path_buf(), None)
         .with_non_interactive(true);
-    let summary = ElevationBroker::new(&ctx, &log, None).prepare(&mut tasks, &assessments, &graph);
-    assert_eq!(
-        tasks.len(),
-        1,
-        "user-scoped tasks must remain in the parent"
+    let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default()).prepare(
+        &tasks,
+        &assessments,
+        &graph,
+        None,
     );
-    assert_eq!(summary.outcome(&task.task_id()), None);
+    assert!(
+        seeded.is_empty(),
+        "user-scoped tasks must remain unseeded in the parent"
+    );
 }
 
 #[test]
 fn strict_completion_counts_unavailable_elevation_as_failure() {
     let trace = trace();
-    let root = ProbeTask::new("Home symlinks", 1, &trace);
-    let mut tasks: Vec<&dyn Task> = vec![&root];
+    let root = ProbeTask::new("Home symlinks", 1, &trace).build();
+    let tasks: Vec<&RegisteredTask> = vec![&root];
     let assessments = HashMap::from([(
         root.task_id(),
         TaskAssessment::applicable().with_elevation(true),
@@ -576,10 +700,18 @@ fn strict_completion_counts_unavailable_elevation_as_failure() {
     let (ctx, log) = execution_context(false);
     let ctx = ctx.with_non_interactive(true).with_require_complete(true);
 
-    let graph = crate::engine::graph::ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
-    let summary = ElevationBroker::new(&ctx, &log, None).prepare(&mut tasks, &assessments, &graph);
+    let graph = ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
+    let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default()).prepare(
+        &tasks,
+        &assessments,
+        &graph,
+        None,
+    );
+    let phase =
+        crate::engine::scheduler::ScheduledPhase::new(&tasks, graph, assessments, seeded, None)
+            .expect("valid phase");
+    let summary = crate::engine::scheduler::run_phase(&phase, &ctx, &log);
 
-    assert!(tasks.is_empty());
     assert_eq!(summary.failure_count(), 1);
     assert_eq!(summary.outcome(&root.task_id()), Some(TaskOutcome::Unmet));
 }
@@ -622,16 +754,16 @@ fn cancellation_during_assessment_stops_remaining_task_assessments() {
 
     let token = crate::engine::CancellationToken::new();
     let assessed = Arc::new(AtomicUsize::new(0));
-    let first = CancellingAssessTask {
+    let first = RegisteredTask::new(CancellingAssessTask {
         token: token.clone(),
-    };
-    let second = MustNotAssessTask {
+    });
+    let second = RegisteredTask::new(MustNotAssessTask {
         assessed: Arc::clone(&assessed),
-    };
+    });
     let (ctx, log) = execution_context(false);
     let ctx = ctx.with_cancellation(token);
 
-    let tasks: Vec<&dyn Task> = vec![&first, &second];
+    let tasks: Vec<&RegisteredTask> = vec![&first, &second];
     let err = run_tasks_to_completion(tasks, &ctx, &log).unwrap_err();
     assert!(
         err.downcast_ref::<CommandInterrupted>().is_some(),
@@ -650,33 +782,39 @@ fn failed_elevated_child_is_preserved_even_when_parent_is_cancelled() {
     use crate::infra::logging::TaskStatus;
 
     let trace = trace();
-    let root = ProbeTask::new("Developer Mode", 1, &trace);
-    let dependent = ProbeTask::new("Home symlinks", 2, &trace).depends_on(&[1]);
-    let mut tasks: Vec<&dyn Task> = vec![&root, &dependent];
+    let root = ProbeTask::new("Developer Mode", 1, &trace).build();
+    let dependent = ProbeTask::new("Home symlinks", 2, &trace)
+        .depends_on(&[1])
+        .build();
+    let tasks: Vec<&RegisteredTask> = vec![&root, &dependent];
     let assessments = HashMap::from([(
         root.task_id(),
         TaskAssessment::applicable().with_elevation(true),
     )]);
-    let graph = crate::engine::graph::ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
+    let graph = ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
     let token = crate::engine::CancellationToken::new();
     let (ctx, log) = execution_context(false);
     let ctx = ctx.with_cancellation(token.clone());
 
-    let summary = ElevationBroker::new(&ctx, &log, None).prepare_with(
-        &mut tasks,
+    let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default()).prepare_with(
+        &tasks,
         &assessments,
         &graph,
-        |_, _, _, _, _| {
+        None,
+        |_, _, _, _, _, _| {
             token.cancel();
             ElevationPlan::Failed {
                 reason: "elevated step failed",
             }
         },
     );
+    let phase =
+        crate::engine::scheduler::ScheduledPhase::new(&tasks, graph, assessments, seeded, None)
+            .expect("valid phase");
+    let summary = crate::engine::scheduler::run_phase(&phase, &ctx, &log);
 
-    assert!(tasks.is_empty());
     assert_eq!(summary.failure_count(), 1);
-    assert_eq!(summary.outcome(&root.task_id()), Some(TaskOutcome::Unmet));
+    assert_eq!(summary.outcome(&root.task_id()), Some(TaskOutcome::Failed));
     assert_eq!(
         summary.outcome(&dependent.task_id()),
         Some(TaskOutcome::Blocked)
@@ -746,38 +884,45 @@ fn windows_elevation_broker_distinguishes_parent_cancel_from_failure() {
 
     for cancelled_err in [true, false] {
         let trace = trace();
-        let root = ProbeTask::new("Developer Mode", 1, &trace);
-        let dependent = ProbeTask::new("Home symlinks", 2, &trace).depends_on(&[1]);
-        let mut tasks: Vec<&dyn Task> = vec![&root, &dependent];
+        let root = ProbeTask::new("Developer Mode", 1, &trace).build();
+        let dependent = ProbeTask::new("Home symlinks", 2, &trace)
+            .depends_on(&[1])
+            .build();
+        let tasks: Vec<&RegisteredTask> = vec![&root, &dependent];
         let assessments = HashMap::from([(
             root.task_id(),
             TaskAssessment::applicable().with_elevation(true),
         )]);
-        let graph = crate::engine::graph::ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
+        let graph = ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
         let token = crate::engine::CancellationToken::new();
         let (ctx, broker_log) = execution_context(false);
         let ctx = ctx.with_cancellation(token.clone());
 
-        let summary = ElevationBroker::new(&ctx, &broker_log, None).prepare_with(
-            &mut tasks,
-            &assessments,
-            &graph,
-            |_, target_log, _, _, _| {
-                token.cancel();
-                let result = if cancelled_err {
-                    Err(anyhow::Error::new(ExecError::Cancelled {
-                        command: "pwsh".into(),
-                        result: ExecResult::failure("", "", None),
-                    })
-                    .context("failed to start elevated process"))
-                } else {
-                    Err(anyhow::anyhow!("fixture: helper failed to start"))
-                };
-                windows_elevation_result(target_log, result)
-            },
-        );
+        let seeded = ElevationBroker::new(&ctx, &broker_log, None, ElevationPolicy::default())
+            .prepare_with(
+                &tasks,
+                &assessments,
+                &graph,
+                None,
+                |_, target_log, _, _, _, _| {
+                    token.cancel();
+                    let result = if cancelled_err {
+                        Err(anyhow::Error::new(ExecError::Cancelled {
+                            command: "pwsh".into(),
+                            result: ExecResult::failure("", "", None),
+                        })
+                        .context("failed to start elevated process"))
+                    } else {
+                        Err(anyhow::anyhow!("fixture: helper failed to start"))
+                    };
+                    windows_elevation_result(target_log, result)
+                },
+            );
+        let phase =
+            crate::engine::scheduler::ScheduledPhase::new(&tasks, graph, assessments, seeded, None)
+                .expect("valid phase");
+        let summary = crate::engine::scheduler::run_phase(&phase, &ctx, &broker_log);
 
-        assert!(tasks.is_empty());
         let root_entry = broker_log
             .task_entries()
             .into_iter()
@@ -797,7 +942,7 @@ fn windows_elevation_broker_distinguishes_parent_cancel_from_failure() {
             assert_eq!(root_entry.status, TaskStatus::Interrupted);
         } else {
             assert_eq!(summary.failure_count(), 1);
-            assert_eq!(summary.outcome(&root.task_id()), Some(TaskOutcome::Unmet));
+            assert_eq!(summary.outcome(&root.task_id()), Some(TaskOutcome::Failed));
             assert_eq!(
                 summary.outcome(&dependent.task_id()),
                 Some(TaskOutcome::Blocked)

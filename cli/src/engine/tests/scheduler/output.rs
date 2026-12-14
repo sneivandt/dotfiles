@@ -3,14 +3,14 @@
 use super::*;
 use crate::infra::logging::{MsgKind, TaskResultDisplay, TaskVisibility};
 
-fn with_recording_metadata(mut task: TestTask) -> TestTask {
-    task.metadata = Some(
+fn with_recording_metadata(task: TestTaskBuilder) -> TestTask {
+    task.metadata(
         TaskMeta::new("custom display name")
             .with_selector("custom-selector")
             .with_visibility(TaskVisibility::Internal)
             .with_result_display(TaskResultDisplay::TransitionNotice),
-    );
-    task
+    )
+    .build()
 }
 
 fn assert_recording_metadata(entry: &TaskEntry, task: &TestTask) {
@@ -40,7 +40,7 @@ fn normal_recording_preserves_metadata_and_summary_classification() {
     ] {
         conformance(case, |mode, ctx, log| {
             let task = with_recording_metadata(
-                TestTask::new(case).returning(Behavior::Return(stats.clone().finish())),
+                TestTask::builder(case).returning(Behavior::Return(stats.clone().finish())),
             );
             let summary = mode.run(&[&task], ctx, log, None);
             task.assert_ran(true);
@@ -77,8 +77,8 @@ fn normal_recording_preserves_metadata_and_summary_classification() {
 fn scheduler_skips_preserve_metadata_without_execution_accounting() {
     for cancelled in [false, true] {
         conformance("metadata on scheduler skip", |mode, ctx, log| {
-            let root = TestTask::new("root").returning(Behavior::Error);
-            let task = with_recording_metadata(TestTask::new("skipped").after(&[&root]));
+            let root = TestTask::builder("root").returning(Behavior::Error).build();
+            let task = with_recording_metadata(TestTask::builder("skipped").after(&[&root]));
             if cancelled {
                 ctx.cancellation_token().cancel();
             }
@@ -118,7 +118,8 @@ fn scheduler_skips_preserve_metadata_without_execution_accounting() {
 #[test]
 fn panic_recording_preserves_metadata_without_batch_accounting() {
     conformance("metadata on panic", |mode, ctx, log| {
-        let task = with_recording_metadata(TestTask::new("panic").returning(Behavior::PanicStr));
+        let task =
+            with_recording_metadata(TestTask::builder("panic").returning(Behavior::PanicStr));
         let summary = mode.run(&[&task], ctx, log, None);
         task.assert_ran(true);
         let entries = log.task_entries();
@@ -152,7 +153,7 @@ impl Task for DetailTask {
     }
 }
 
-fn task_start_positions(contents: &str, task: &dyn Task) -> Vec<usize> {
+fn task_start_positions(contents: &str, task: &RegisteredTask) -> Vec<usize> {
     let task_id = task.log_key();
     contents
         .lines()
@@ -167,7 +168,7 @@ fn task_start_positions(contents: &str, task: &dyn Task) -> Vec<usize> {
         .collect()
 }
 
-fn assert_task_starts_before(contents: &str, task: &dyn Task, event: &str) {
+fn assert_task_starts_before(contents: &str, task: &RegisteredTask, event: &str) {
     let positions = task_start_positions(contents, task);
     let [position] = positions.as_slice() else {
         panic!("expected one start for {}: {contents}", task.name());
@@ -196,20 +197,23 @@ fn starts_precede_stats_and_results_and_durations_are_recorded_once() {
                 let stats: Vec<_> = cases
                     .iter()
                     .map(|&(name, count)| {
-                        TestTask::new(name).returning(Behavior::Return(
-                            TaskStats::from_counts(0, count, 0, 0).finish(),
-                        ))
+                        TestTask::builder(name)
+                            .returning(Behavior::Return(
+                                TaskStats::from_counts(0, count, 0, 0).finish(),
+                            ))
+                            .build()
                     })
                     .collect();
-                let mut inapplicable = TestTask::new("no-stage");
-                inapplicable.applicable = false;
-                let mut tasks: Vec<&dyn Task> =
-                    stats.iter().map(|task| -> &dyn Task { task }).collect();
-                let empty = TestTask::new("empty-config").returning(Behavior::Return(
-                    TaskResult::NotApplicable("nothing configured".into()),
-                ));
+                let inapplicable = TestTask::builder("no-stage").applicable(false).build();
+                let detail = RegisteredTask::new(DetailTask);
+                let mut tasks: Vec<&RegisteredTask> = stats.iter().map(|task| &**task).collect();
+                let empty = TestTask::builder("empty-config")
+                    .returning(Behavior::Return(TaskResult::NotApplicable(
+                        "nothing configured".into(),
+                    )))
+                    .build();
                 tasks.push(&empty);
-                tasks.push(&DetailTask);
+                tasks.push(&detail);
                 tasks.push(&inapplicable);
                 let summary = mode.run(&tasks, ctx, log, None);
                 log.print_summary(logging::CompletionDisposition::Succeeded);
@@ -249,7 +253,7 @@ fn starts_precede_stats_and_results_and_durations_are_recorded_once() {
                             .iter()
                             .filter(|stored| matches!(&stored.record,
                         logging::records::Record::TaskResult { task_id, .. }
-                        if task_id == &task.log_key()))
+                        if task_id == task.log_key()))
                             .count(),
                         1
                     );
@@ -314,7 +318,7 @@ fn full_error_chain_remains_in_diagnostics_after_outcome_deduplication() {
         }
     }
     conformance("retained error chain", |mode, ctx, log| {
-        let task = FailureTask;
+        let task = RegisteredTask::new(FailureTask);
         let summary = mode.run(&[&task], ctx, log, None);
         let content = std::fs::read_to_string(log.log_path().unwrap()).unwrap();
         assert!(!content.contains("[task_fail]"));
@@ -349,7 +353,7 @@ fn full_error_chain_remains_in_diagnostics_after_outcome_deduplication() {
 fn dependency_wait_diagnostics_describe_the_resolved_graph() {
     conformance("dependency wait diagnostics", |mode, ctx, log| {
         let root = TestTask::new("root");
-        let dependent = TestTask::new("dependent").after(&[&root]);
+        let dependent = TestTask::builder("dependent").after(&[&root]).build();
         let summary = mode.run(&[&dependent, &root], ctx, log, None);
         let contents = std::fs::read_to_string(log.log_path().expect("run log")).unwrap();
         let waits: Vec<_> = contents

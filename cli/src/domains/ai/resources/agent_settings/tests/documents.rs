@@ -42,6 +42,150 @@ fn stale_document_baselines_and_newly_appeared_files_are_not_overwritten() {
 }
 
 #[test]
+fn stale_plan_fails_closed_when_document_changes_between_discover_and_apply_plan() {
+    for (format, initial, external) in [
+        (
+            SettingsFormat::Json,
+            "{\"managed\":false,\"unmanaged\":1}\n",
+            "{\"managed\":false,\"unmanaged\":2}\n",
+        ),
+        (
+            SettingsFormat::Toml,
+            "managed = false\nunmanaged = 1\n",
+            "managed = false\nunmanaged = 2\n",
+        ),
+    ] {
+        // 1. Existing file modified externally after discover().
+        {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("settings");
+            std::fs::write(&path, initial).unwrap();
+            let doc = AgentSettingsDocument::group(vec![AgentSettingResource::new(
+                "fixture".into(),
+                segments("managed"),
+                true.into(),
+                format,
+                path.clone(),
+            )])
+            .unwrap()
+            .pop()
+            .unwrap();
+            let PlannedState::Incorrect { plan, .. } = doc.discover().unwrap() else {
+                panic!("expected Incorrect planned state");
+            };
+            std::fs::write(&path, external).unwrap();
+            let error = doc.apply_plan(plan).unwrap_err();
+            assert!(
+                error.to_string().contains("changed during update"),
+                "{error:#}"
+            );
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
+
+        // 2. Existing file deleted externally after discover().
+        {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("settings");
+            std::fs::write(&path, initial).unwrap();
+            let doc = AgentSettingsDocument::group(vec![AgentSettingResource::new(
+                "fixture".into(),
+                segments("managed"),
+                true.into(),
+                format,
+                path.clone(),
+            )])
+            .unwrap()
+            .pop()
+            .unwrap();
+            let PlannedState::Incorrect { plan, .. } = doc.discover().unwrap() else {
+                panic!("expected Incorrect planned state");
+            };
+            std::fs::remove_file(&path).unwrap();
+            let error = doc.apply_plan(plan).unwrap_err();
+            assert!(
+                error.to_string().contains("changed during update"),
+                "{error:#}"
+            );
+            assert!(!path.exists());
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        }
+
+        // 3. Missing file created externally after discover().
+        {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("settings");
+            let doc = AgentSettingsDocument::group(vec![AgentSettingResource::new(
+                "fixture".into(),
+                segments("managed"),
+                true.into(),
+                format,
+                path.clone(),
+            )])
+            .unwrap()
+            .pop()
+            .unwrap();
+            let PlannedState::Missing(plan) = doc.discover().unwrap() else {
+                panic!("expected Missing planned state");
+            };
+            std::fs::write(&path, external).unwrap();
+            let error = doc.apply_plan(plan).unwrap_err();
+            assert!(
+                error.to_string().contains("changed during update"),
+                "{error:#}"
+            );
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
+    }
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn stale_plan_rejects_retargeted_symlink_between_discover_and_apply_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("settings.json");
+    let other = dir.path().join("other.json");
+    let alias = dir.path().join("alias.json");
+    std::fs::write(&target, "{}").unwrap();
+    std::fs::write(&other, "{}").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&target, &alias).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(&target, &alias).unwrap();
+
+    let doc = AgentSettingsDocument::group(vec![AgentSettingResource::new(
+        "copilot".into(),
+        segments("managed"),
+        true.into(),
+        SettingsFormat::Json,
+        alias.clone(),
+    )])
+    .unwrap()
+    .pop()
+    .unwrap();
+    let PlannedState::Incorrect { plan, .. } = doc.discover().unwrap() else {
+        panic!("expected Incorrect planned state");
+    };
+
+    std::fs::remove_file(&alias).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&other, &alias).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(&other, &alias).unwrap();
+
+    let error = doc.apply_plan(plan).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("destination changed during update"),
+        "{error:#}"
+    );
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "{}");
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), "{}");
+}
+
+#[test]
 fn compatible_whole_parent_replaces_scalar_even_when_child_is_declared_first() {
     for (format, before) in [
         (SettingsFormat::Json, r#"{"parent":false}"#),
@@ -67,10 +211,13 @@ fn compatible_whole_parent_replaces_scalar_even_when_child_is_declared_first() {
         .unwrap()
         .pop()
         .unwrap();
-        assert_ne!(document.current_state().unwrap(), ResourceState::Correct);
+        assert!(matches!(
+            document.discover().unwrap(),
+            PlannedState::Incorrect { .. }
+        ));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
         assert_eq!(document.apply().unwrap(), ResourceChange::Applied);
-        assert_eq!(document.current_state().unwrap(), ResourceState::Correct);
+        assert_eq!(document.discover().unwrap(), PlannedState::Correct);
     }
 }
 

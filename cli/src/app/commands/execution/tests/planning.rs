@@ -1,13 +1,13 @@
 use super::*;
 
-fn as_dyn(tasks: &[ProbeTask]) -> Vec<&dyn Task> {
-    tasks.iter().map(|task| -> &dyn Task { task }).collect()
+fn as_refs(tasks: &[ProbeTask]) -> Vec<&RegisteredTask> {
+    tasks.iter().map(|task| &**task).collect()
 }
 
 #[test]
 fn conditional_readiness_checks_consumers_and_shares_selected_provider_probe_per_phase() {
     use crate::engine::scheduler::ExecutionSummary;
-    use crate::engine::{Requirement, RequirementState, TaskWithExtraDeps};
+    use crate::engine::{Requirement, RequirementState};
 
     struct Consumer {
         id: u64,
@@ -37,7 +37,7 @@ fn conditional_readiness_checks_consumers_and_shares_selected_provider_probe_per
 
     for (selected, ran_earlier) in [(false, false), (true, false), (false, true)] {
         let fixture = ExecutionFixture::with_parallel(false);
-        let provider = fixture.task("provider", 1);
+        let provider = fixture.task("provider", 1).build();
         let providers = [numeric_task_id(99), provider.task_id()];
         let probes = Arc::new(AtomicUsize::new(0));
         let provider_probes = Arc::new(AtomicUsize::new(0));
@@ -51,25 +51,32 @@ fn conditional_readiness_checks_consumers_and_shares_selected_provider_probe_per
                 id,
                 probes: Arc::clone(&probes),
             };
-            TaskWithExtraDeps::new(Box::new(task), &[], &providers)
-                .with_conditional_ordering(&providers, Arc::clone(&stability))
+            RegisteredTask::new(task)
+                .after_ids(providers.clone())
+                .waive_ordering_when(&providers, Arc::clone(&stability))
         });
-        let mut tasks: Vec<&dyn Task> =
-            consumers.iter().map(|task| -> &dyn Task { task }).collect();
+        let mut tasks: Vec<&RegisteredTask> = consumers.iter().collect();
         if selected {
             tasks.push(&provider);
         }
         let mut prior = ExecutionSummary::default();
         if ran_earlier {
-            prior.record(provider.task_id(), provider.name(), TaskOutcome::Cancelled);
+            prior.record_outcome(
+                provider.task_id(),
+                provider.name(),
+                TaskOutcome::Cancelled,
+                false,
+            );
         }
         for phase_count in 1..=2 {
             let summary = run_task_graph(
-                tasks.clone(),
+                &tasks,
+                None,
                 &fixture.ctx,
                 &fixture.log,
                 Some(&prior),
                 None,
+                ElevationPolicy::default(),
             )
             .unwrap();
             let expected = usize::from(selected || ran_earlier) * phase_count;
@@ -90,15 +97,24 @@ fn prepared_phase_rebuilds_after_elevation_without_reassessing() {
     for parallel in [false, true] {
         let fixture = ExecutionFixture::with_parallel(parallel);
         let ctx = fixture.ctx.with_non_interactive(true);
-        let mut elevated = fixture.task("elevated", 1);
-        elevated.requires_elevation = true;
+        let elevated = fixture.task("elevated", 1).elevating().build();
         let tasks = [
             elevated,
-            fixture.task("dependent", 4).depends_on(&[3]),
-            fixture.task("independent", 3),
-            fixture.task("blocked", 2).depends_on(&[1]),
+            fixture.task("dependent", 4).depends_on(&[3]).build(),
+            fixture.task("independent", 3).build(),
+            fixture.task("blocked", 2).depends_on(&[1]).build(),
         ];
-        let summary = run_task_graph(as_dyn(&tasks), &ctx, &fixture.log, None, None).unwrap();
+        let task_refs = as_refs(&tasks);
+        let summary = run_task_graph(
+            &task_refs,
+            None,
+            &ctx,
+            &fixture.log,
+            None,
+            None,
+            ElevationPolicy::default(),
+        )
+        .unwrap();
 
         assert_eq!(fixture.entries(), ["independent", "dependent"]);
         for (task, expected) in tasks.iter().zip([
@@ -118,9 +134,9 @@ fn prepared_phase_rebuilds_after_elevation_without_reassessing() {
 #[test]
 fn closure_is_empty_when_boundary_is_not_present() {
     let trace = trace();
-    let tasks = vec![ProbeTask::new("a", 1, &trace)];
+    let tasks = vec![ProbeTask::new("a", 1, &trace).build()];
     assert!(
-        dependency_closure(&as_dyn(&tasks), numeric_task_id(99))
+        dependency_closure(&as_refs(&tasks), &numeric_task_id(99))
             .expect("valid graph")
             .is_empty(),
         "a filtered-out boundary must produce an empty closure so the \
@@ -132,13 +148,15 @@ fn closure_is_empty_when_boundary_is_not_present() {
 fn closure_contains_boundary_and_transitive_dependencies() {
     let trace = trace();
     let tasks = vec![
-        ProbeTask::new("root", 1, &trace),
-        ProbeTask::new("middle", 2, &trace).depends_on(&[1]),
-        ProbeTask::new("boundary", 3, &trace).depends_on(&[2]),
-        ProbeTask::new("after", 4, &trace).depends_on(&[3]),
+        ProbeTask::new("root", 1, &trace).build(),
+        ProbeTask::new("middle", 2, &trace).depends_on(&[1]).build(),
+        ProbeTask::new("boundary", 3, &trace)
+            .depends_on(&[2])
+            .build(),
+        ProbeTask::new("after", 4, &trace).depends_on(&[3]).build(),
     ];
 
-    let closure = dependency_closure(&as_dyn(&tasks), numeric_task_id(3)).expect("valid graph");
+    let closure = dependency_closure(&as_refs(&tasks), &numeric_task_id(3)).expect("valid graph");
 
     assert_eq!(
         closure.len(),
@@ -162,9 +180,13 @@ fn closure_ignores_dependencies_absent_from_the_task_list() {
     let trace = trace();
     // Depending on a filtered-out task is normal: `--only` can remove a
     // dependency while keeping its dependent.
-    let tasks = vec![ProbeTask::new("boundary", 3, &trace).depends_on(&[42])];
+    let tasks = vec![
+        ProbeTask::new("boundary", 3, &trace)
+            .depends_on(&[42])
+            .build(),
+    ];
 
-    let closure = dependency_closure(&as_dyn(&tasks), numeric_task_id(3)).expect("valid graph");
+    let closure = dependency_closure(&as_refs(&tasks), &numeric_task_id(3)).expect("valid graph");
 
     assert_eq!(
         closure,
@@ -176,9 +198,13 @@ fn closure_ignores_dependencies_absent_from_the_task_list() {
 #[test]
 fn closure_rejects_self_referential_dependencies() {
     let trace = trace();
-    let tasks = vec![ProbeTask::new("boundary", 1, &trace).depends_on(&[1])];
+    let tasks = vec![
+        ProbeTask::new("boundary", 1, &trace)
+            .depends_on(&[1])
+            .build(),
+    ];
 
-    assert!(dependency_closure(&as_dyn(&tasks), numeric_task_id(1)).is_err());
+    assert!(dependency_closure(&as_refs(&tasks), &numeric_task_id(1)).is_err());
 }
 
 #[test]
@@ -204,11 +230,18 @@ fn check_graph(size: usize, has_edge: impl Fn(usize, usize) -> bool) {
                 .filter(|&column| has_edge(row, column))
                 .map(|column| u64::try_from(column).expect("small graph index") + 1)
                 .collect::<Vec<_>>();
-            ProbeTask::new(&format!("task-{id}"), id, &trace).depends_on(&dependencies)
+            ProbeTask::new(&format!("task-{id}"), id, &trace)
+                .depends_on(&dependencies)
+                .build()
         })
         .collect::<Vec<_>>();
-    let task_refs = as_dyn(&tasks);
-    let graph = || tasks.iter().map(Task::dependencies).collect::<Vec<_>>();
+    let task_refs = as_refs(&tasks);
+    let graph = || {
+        tasks
+            .iter()
+            .map(|task| task.dependencies())
+            .collect::<Vec<_>>()
+    };
 
     let mut expected_dependencies = vec![false; size];
     expected_dependencies[size - 1] = true;
@@ -230,7 +263,7 @@ fn check_graph(size: usize, has_edge: impl Fn(usize, usize) -> bool) {
         }
     }
     let boundary = numeric_task_id(size);
-    let closure = dependency_closure(&task_refs, boundary).expect("valid generated graph");
+    let closure = dependency_closure(&task_refs, &boundary).expect("valid generated graph");
     for (index, expected) in expected_dependencies.iter().copied().enumerate() {
         let id = numeric_task_id(index + 1);
         assert_eq!(
@@ -259,12 +292,21 @@ fn check_graph(size: usize, has_edge: impl Fn(usize, usize) -> bool) {
             break;
         }
     }
-    let roots = HashMap::from([(numeric_task_id(1), "task-1")]);
-    let blocked = blocked_dependents(&task_refs, &roots);
+    let mut prior = crate::engine::scheduler::ExecutionSummary::default();
+    prior.record_outcome(numeric_task_id(1), "task-1", TaskOutcome::Failed, false);
+    let remaining_refs = &task_refs[1..];
+    let remaining_graph =
+        ResolvedTaskGraph::resolve(remaining_refs).expect("valid remaining graph");
+    let blocked = crate::engine::scheduler::blocked_by_prior(
+        remaining_refs,
+        &remaining_graph,
+        &HashMap::new(),
+        Some(&prior),
+    );
     for (index, expected) in expected_blocked.iter().copied().enumerate().skip(1) {
         let id = numeric_task_id(index + 1);
         assert_eq!(
-            blocked.contains_key(&id),
+            blocked.contains(&id),
             expected,
             "blocked {index} in {:?}",
             graph()
@@ -279,7 +321,6 @@ struct StatusProbeTask {
     log: Arc<Logger>,
     observed: Arc<Mutex<Vec<Option<String>>>>,
     cancel_on_assess: bool,
-    deps: Vec<TaskId>,
 }
 
 impl StatusProbeTask {
@@ -296,7 +337,6 @@ impl StatusProbeTask {
             log: Arc::clone(log),
             observed: Arc::clone(observed),
             cancel_on_assess: false,
-            deps: Vec::new(),
         }
     }
 }
@@ -308,14 +348,7 @@ impl Task for StatusProbeTask {
     fn task_id(&self) -> TaskId {
         numeric_task_id(self.id)
     }
-    fn dependencies(&self) -> &[TaskId] {
-        &self.deps
-    }
-    fn assess(
-        &self,
-        ctx: &Context,
-        _inputs: &mut crate::engine::AssessmentInputs<'_>,
-    ) -> TaskAssessment {
+    fn should_run(&self, ctx: &Context) -> bool {
         self.observed
             .lock()
             .unwrap()
@@ -323,7 +356,7 @@ impl Task for StatusProbeTask {
         if self.cancel_on_assess {
             ctx.cancellation_token().cancel();
         }
-        TaskAssessment::applicable()
+        true
     }
     fn run(&self, _ctx: &Context) -> Result<TaskResult> {
         Ok(TaskResult::Ok)
@@ -334,15 +367,19 @@ impl Task for StatusProbeTask {
 fn prepared_phase_reports_visible_task_checks_and_clears_on_exit_conditions() {
     let fixture = ExecutionFixture::with_parallel(true);
     let observed = Arc::new(Mutex::new(Vec::new()));
-    let visible = StatusProbeTask::new(1, "Packages", &fixture.log, &observed);
-    let mut internal = StatusProbeTask::new(2, "Internal step", &fixture.log, &observed);
-    internal.visibility = crate::engine::TaskVisibility::Internal;
+    let visible = RegisteredTask::new(StatusProbeTask::new(1, "Packages", &fixture.log, &observed));
+    let mut internal_inner = StatusProbeTask::new(2, "Internal step", &fixture.log, &observed);
+    internal_inner.visibility = crate::engine::TaskVisibility::Internal;
+    let internal = RegisteredTask::new(internal_inner);
+    let (ctx, log) = (&fixture.ctx, &fixture.log);
     PreparedPhase::prepare(
-        vec![&visible, &internal],
-        &fixture.ctx,
-        &fixture.log,
+        &[&visible, &internal],
+        None,
+        ctx,
+        log,
         None,
         None,
+        ElevationPolicy::default(),
     )
     .unwrap();
     assert_eq!(
@@ -354,32 +391,49 @@ fn prepared_phase_reports_visible_task_checks_and_clears_on_exit_conditions() {
         "internal tasks must not overwrite the visible preparation label"
     );
     assert_eq!(
-        fixture.log.phase_status_labels().0.as_deref(),
+        log.phase_status_labels().0.as_deref(),
         Some("Checking Packages")
     );
 
-    PreparedPhase::prepare(Vec::new(), &fixture.ctx, &fixture.log, None, None).unwrap();
-    assert_eq!(fixture.log.phase_status_labels().0, None);
+    PreparedPhase::prepare(&[], None, ctx, log, None, None, ElevationPolicy::default()).unwrap();
+    assert_eq!(log.phase_status_labels().0, None);
 
     let seq = ExecutionFixture::with_parallel(false);
-    let seq_task = StatusProbeTask::new(1, "Symlinks", &seq.log, &Arc::new(Mutex::new(Vec::new())));
-    PreparedPhase::prepare(vec![&seq_task], &seq.ctx, &seq.log, None, None).unwrap();
+    let seq_task = RegisteredTask::new(StatusProbeTask::new(
+        1,
+        "Symlinks",
+        &seq.log,
+        &Arc::new(Mutex::new(Vec::new())),
+    ));
+    PreparedPhase::prepare(
+        &[&seq_task],
+        None,
+        &seq.ctx,
+        &seq.log,
+        None,
+        None,
+        ElevationPolicy::default(),
+    )
+    .unwrap();
     assert_eq!(seq.log.phase_status_labels().0, None);
 
     let cancelled = ExecutionFixture::with_parallel(true);
-    let mut cancel_task = StatusProbeTask::new(
+    let mut cancel_inner = StatusProbeTask::new(
         1,
         "Packages",
         &cancelled.log,
         &Arc::new(Mutex::new(Vec::new())),
     );
-    cancel_task.cancel_on_assess = true;
+    cancel_inner.cancel_on_assess = true;
+    let cancel_task = RegisteredTask::new(cancel_inner);
     PreparedPhase::prepare(
-        vec![&cancel_task],
+        &[&cancel_task],
+        None,
         &cancelled.ctx,
         &cancelled.log,
         None,
         None,
+        ElevationPolicy::default(),
     )
     .unwrap();
     assert_eq!(cancelled.log.phase_status_labels().0, None);
@@ -387,13 +441,21 @@ fn prepared_phase_reports_visible_task_checks_and_clears_on_exit_conditions() {
     let cyclic = ExecutionFixture::with_parallel(true);
     cyclic.log.set_phase_status("Preparing tasks");
     let sink = Arc::new(Mutex::new(Vec::new()));
-    let mut task_a = StatusProbeTask::new(1, "Task A", &cyclic.log, &sink);
-    task_a.deps = vec![numeric_task_id(2)];
-    let mut task_b = StatusProbeTask::new(2, "Task B", &cyclic.log, &sink);
-    task_b.deps = vec![numeric_task_id(1)];
+    let task_a = RegisteredTask::new(StatusProbeTask::new(1, "Task A", &cyclic.log, &sink))
+        .requires_ids([numeric_task_id(2)]);
+    let task_b = RegisteredTask::new(StatusProbeTask::new(2, "Task B", &cyclic.log, &sink))
+        .requires_ids([numeric_task_id(1)]);
     assert!(
-        PreparedPhase::prepare(vec![&task_a, &task_b], &cyclic.ctx, &cyclic.log, None, None)
-            .is_err()
+        PreparedPhase::prepare(
+            &[&task_a, &task_b],
+            None,
+            &cyclic.ctx,
+            &cyclic.log,
+            None,
+            None,
+            ElevationPolicy::default(),
+        )
+        .is_err()
     );
     assert_eq!(cyclic.log.phase_status_labels().0, None);
 }

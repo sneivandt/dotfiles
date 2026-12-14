@@ -15,7 +15,7 @@ fn install_packages_run_reports_the_missing_native_manager() {
             false,
         );
         let result = InstallPackages::new(packages).run(&ctx).unwrap();
-        let reason = task_skipped(&result);
+        let reason = task_unmet(&result);
         assert_eq!(reason, format!("{manager} not found"), "{os:?}");
     }
 }
@@ -31,7 +31,7 @@ fn pacman_on_path_does_not_authorize_an_upgrade_on_non_arch_linux() {
         MockExecutor::new(),
     );
     assert_eq!(
-        task_skipped(&task.run(&ctx).unwrap()),
+        task_unmet(&task.run(&ctx).unwrap()),
         "native package installation requires Arch Linux or Windows"
     );
 }
@@ -428,11 +428,11 @@ fn failed_post_install_inventory_does_not_guess_item_outcomes() {
             }
             Ok(ExecResult::success(""))
         });
-        let task = InstallAurPackages::new(packages(&[
+        let task = crate::engine::RegisteredTask::new(InstallAurPackages::new(packages(&[
             ("existing", true),
             ("first", true),
             ("second", true),
-        ]));
+        ])));
         let ctx = make_package_context(root.path().into(), None, Os::Linux, true, mock)
             .with_log(Arc::<CapturingOutput>::clone(&log));
         let assessment = TaskAssessment::applicable();
@@ -540,4 +540,107 @@ fn install_packages_propagates_batch_cancellation() {
         err.downcast_ref::<ExecError>()
             .is_some_and(ExecError::is_cancelled)
     );
+}
+
+#[test]
+fn winget_install_packages_fails_on_installer_refusals_and_hard_failures() {
+    use crate::engine::{TaskAssessment, TaskOutcome, task::execute_assessed};
+    use crate::infra::logging::{MsgKind, TaskStatus};
+
+    // -1_978_334_964 == 0x8A15010C (INSTALL_CANCELLED_BY_USER -> InstallVerdict::Refused).
+    const INSTALL_CANCELLED_BY_USER: i32 = -1_978_334_964;
+    // -1_978_335_207 == 0x8A150019 (COMMAND_REQUIRES_ADMIN -> InstallVerdict::Refused).
+    const COMMAND_REQUIRES_ADMIN: i32 = -1_978_335_207;
+    // -1_978_334_961 == 0x8A15010F (INSTALL_BLOCKED_BY_POLICY -> InstallVerdict::Refused).
+    const INSTALL_BLOCKED_BY_POLICY: i32 = -1_978_334_961;
+
+    for (verdict_case, second_exit, expected_diagnostic) in [
+        (
+            "cancelled by user",
+            INSTALL_CANCELLED_BY_USER,
+            "installer elevation was declined",
+        ),
+        (
+            "requires admin",
+            COMMAND_REQUIRES_ADMIN,
+            "requires administrator",
+        ),
+        (
+            "blocked by policy",
+            INSTALL_BLOCKED_BY_POLICY,
+            "blocked by system policy",
+        ),
+        ("hard failure", 73, "exit 73"),
+    ] {
+        for require_complete in [false, true] {
+            let root = tempfile::tempdir_in(".").unwrap();
+            let log = Arc::new(CapturingOutput::default());
+            let mut mock = MockExecutor::new();
+            mock.expect_which().returning(|program| program == "winget");
+            mock.expect_execute().returning(move |spec| {
+                assert_eq!(spec.program(), "winget");
+                if spec.arguments().first().and_then(|arg| arg.to_str()) == Some("export") {
+                    let path = spec
+                        .arguments()
+                        .get(2)
+                        .expect("winget export must specify an output path");
+                    std::fs::write(path, r#"{"Sources":[{"Packages":[]}]}"#).unwrap();
+                    return Ok(ExecResult::success(""));
+                }
+                if spec.arguments().iter().any(|arg| arg == "Alpha.Tool") {
+                    Ok(ExecResult::success(""))
+                } else {
+                    Ok(ExecResult::failure(
+                        "",
+                        "installer error",
+                        Some(second_exit),
+                    ))
+                }
+            });
+
+            let task = crate::engine::RegisteredTask::new(InstallPackages::new(packages(&[
+                ("Alpha.Tool", false),
+                ("Beta.Tool", false),
+            ])));
+            let ctx = make_package_context(root.path().into(), None, Os::Windows, false, mock)
+                .with_log(Arc::<CapturingOutput>::clone(&log))
+                .with_require_complete(require_complete);
+            let execution = execute_assessed(&task, &TaskAssessment::applicable(), &ctx);
+
+            assert_eq!(
+                execution.outcome,
+                TaskOutcome::Failed,
+                "{verdict_case}, require_complete={require_complete}"
+            );
+            let records = log.records();
+            let [record] = records.as_slice() else {
+                panic!("expected one task record, got {records:?}");
+            };
+            assert_eq!(
+                record.status,
+                TaskStatus::Failed,
+                "{verdict_case}, require_complete={require_complete}"
+            );
+            assert_eq!(
+                record.actions.applied, 1,
+                "{verdict_case}, require_complete={require_complete}: applied count must be preserved"
+            );
+            assert_eq!(
+                record.actions.unmet, 0,
+                "{verdict_case}, require_complete={require_complete}"
+            );
+            assert_eq!(
+                record.actions.failed, 1,
+                "{verdict_case}, require_complete={require_complete}"
+            );
+            let warnings = log.messages_of(MsgKind::Warn);
+            assert!(
+                warnings.iter().any(|w| {
+                    w.contains("failed to install Beta.Tool with winget")
+                        && w.contains(expected_diagnostic)
+                }),
+                "{verdict_case}: {warnings:?}"
+            );
+        }
+    }
 }

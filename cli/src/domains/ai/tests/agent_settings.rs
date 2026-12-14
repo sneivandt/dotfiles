@@ -186,6 +186,65 @@ fn dry_run_leaves_missing_and_existing_agent_documents_untouched() {
 }
 
 #[test]
+fn dry_run_verbose_emits_planned_diff_preview_without_writing() {
+    let home = tempfile::tempdir_in(".").unwrap();
+    let json_path = home.path().join(".copilot/settings.json");
+    let toml_path = home.path().join(".codex/config.toml");
+    let json_before = "{\n  \"model\": \"old\",\n  \"unmanaged\": true\n}\n";
+    let toml_before = "model = \"old\"\nunmanaged = true\n";
+    for (path, content) in [(&json_path, json_before), (&toml_path, toml_before)] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+
+    let output = std::sync::Arc::new(crate::test_helpers::CapturingOutput::default());
+    let ctx = make_linux_context(home.path().to_path_buf(), None)
+        .with_home(home.path().to_path_buf())
+        .with_dry_run(true)
+        .with_log(std::sync::Arc::<crate::test_helpers::CapturingOutput>::clone(&output));
+    let settings = [AgentHarness::Copilot, AgentHarness::Codex]
+        .into_iter()
+        .map(|target| AgentSetting {
+            target,
+            segments: vec!["model".to_string()],
+            value: toml::Value::String("new".to_string()),
+        })
+        .collect();
+    let result = ConfigureAgentSettings::new(ConfigHandle::new(settings))
+        .run(&ctx)
+        .unwrap();
+    assert_eq!(task_batch(&result).changed_count(), 2);
+
+    let debug_lines = output.messages_of(crate::infra::logging::MsgKind::Debug);
+    assert!(
+        debug_lines
+            .iter()
+            .any(|line| line.contains("-  \"model\": \"old\"")),
+        "{debug_lines:?}"
+    );
+    assert!(
+        debug_lines
+            .iter()
+            .any(|line| line.contains("+  \"model\": \"new\"")),
+        "{debug_lines:?}"
+    );
+    assert!(
+        debug_lines
+            .iter()
+            .any(|line| line.contains("-model = \"old\"")),
+        "{debug_lines:?}"
+    );
+    assert!(
+        debug_lines
+            .iter()
+            .any(|line| line.contains("+model = \"new\"")),
+        "{debug_lines:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&json_path).unwrap(), json_before);
+    assert_eq!(std::fs::read_to_string(&toml_path).unwrap(), toml_before);
+}
+
+#[test]
 fn conflicting_settings_fail_before_changing_any_document() {
     for target in [AgentHarness::Copilot, AgentHarness::Codex] {
         for dry_run in [false, true] {

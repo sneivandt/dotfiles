@@ -4,8 +4,8 @@ use anyhow::Result;
 
 use crate::domains::shell::resources::shell::{DefaultShellResource, FALLBACK_ZSH, SYSTEM_ZSH};
 use crate::engine::{
-    Context, ProcessOpts, Requirement, RequirementState, Task, TaskResult, process_requirement,
-    run_resource_task, task_metadata,
+    Context, ProcessOpts, Requirement, RequirementState, Task, TaskMeta, TaskResult,
+    process_requirement, run_resource_task,
 };
 
 /// Configure the default shell to zsh.
@@ -25,9 +25,8 @@ impl ConfigureShell {
 }
 
 impl Task for ConfigureShell {
-    task_metadata! {
-        name: NAME,
-        selector: "login-shell",
+    fn meta(&self) -> TaskMeta<'_> {
+        TaskMeta::new(NAME).with_selector("login-shell")
     }
 
     fn should_run(&self, ctx: &Context) -> bool {
@@ -87,7 +86,7 @@ mod tests {
         assert!(ConfigureShell.should_run(&ctx));
         assert!(matches!(
             ConfigureShell.run(&ctx).unwrap(),
-            TaskResult::Skipped { reason, .. } if reason == "system zsh not found at /usr/bin/zsh or /bin/zsh"
+            TaskResult::Unmet { reason } if reason == "system zsh not found at /usr/bin/zsh or /bin/zsh"
         ));
     }
 
@@ -186,11 +185,11 @@ mod tests {
         )
         .with_env(MapEnv::new().with("USER", "test-user").into_handle());
 
-        let assessment =
-            ConfigureShell.assess(&ctx, &mut crate::engine::AssessmentInputs::new(&|_| false));
+        let task = crate::engine::RegisteredTask::new(ConfigureShell);
+        let assessment = task.assess(&ctx, &mut crate::engine::AssessmentInputs::new(&|_| false));
         assert!(assessment.is_applicable());
         ready.store(true, Ordering::SeqCst);
-        let result = crate::engine::task::execute_assessed(&ConfigureShell, &assessment, &ctx);
+        let result = crate::engine::task::execute_assessed(&task, &assessment, &ctx);
         assert_eq!(result.status, crate::infra::logging::TaskStatus::Ok);
     }
 

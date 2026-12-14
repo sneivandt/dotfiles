@@ -52,8 +52,10 @@ and system files.
 | Application configuration | The application's directory under [symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/) |
 | Packages, links, settings, or services | The matching file under [conf/](https://github.com/sneivandt/dotfiles/tree/main/conf/); see [Configuration](../guides/configuration-basics.md) |
 | Administrator-owned file content | [system/](https://github.com/sneivandt/dotfiles/tree/main/system/) and [conf/system-files.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/system-files.toml) |
-| CLI options or command selection | [app/cli.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/cli.rs) and [app/commands/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/app/commands/) |
-| Task membership or cross-domain dependencies | [app/catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs) |
+| Command parsing and options | [app/cli.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/cli.rs) and [app/cli_opts.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/cli_opts.rs) |
+| Command behavior | [app/commands/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/app/commands/) |
+| Static update and remove tasks and dependencies | [app/catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs) |
+| Validation tasks | [app/commands/check.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/check.rs) |
 | How one kind of state is applied | Its module under [domains/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/domains/) |
 | Process, filesystem, or output mechanics | [infra/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/infra/) |
 | Custom Arch package recipes | [packages/](https://github.com/sneivandt/dotfiles/tree/main/packages/) and [Custom package recipes](custom-package-recipes.md) |

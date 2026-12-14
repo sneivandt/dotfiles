@@ -5,14 +5,12 @@ description: Customize Git, shell prompts and completion, Vim, Neovim, and VS Co
 
 # Application settings
 
-Shells, Git, Vim, Neovim, tmux, Alacritty, and VS Code are configured as plain
-tracked files under
-[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/). You can
-browse or borrow any file directly from the repository; on a managed machine,
-each file is live-linked into your home directory so editing the tracked source
-exposes changes immediately (though an application may still need to reload or
-restart), without running `dotfiles update` again. To install the applications
-themselves, see [Package management](package-management.md).
+Browse or borrow the files under
+[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/).
+On a managed machine, edit the tracked source of an existing link and reload
+the application. You don't need another `dotfiles update` unless you change
+which files are linked. To install the applications themselves, see
+[Package management](package-management.md).
 
 ## Find a common change
 
@@ -131,7 +129,7 @@ settings.
 | Bash and Zsh completion | [config/bash/completion.bash](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/bash/completion.bash), [config/zsh/completion.zsh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/completion.zsh) |
 | Zsh command helpers | [config/zsh/functions/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/zsh/functions/) |
 
-### Environment and paging
+### Prompts and tmux
 
 Login shells load the shared environment setup, and interactive shells load the
 shared aliases. Keep cross-shell behavior in `config/shell/` and shell-specific
@@ -148,6 +146,8 @@ In tmux, `prefix + f` opens a
 fuzzy session/window switcher popup when `fzf` is installed (falling back to
 `choose-tree`), the session badge highlights while prefix is armed, and zoomed
 windows display `[Z]`.
+
+### Environment and paging
 
 To preserve any login setup you had before installing dotfiles, the managed
 `~/.bash_profile` sources `~/.bash_login` first (falling back to `~/.profile`
@@ -231,7 +231,7 @@ directory (`base` omits them):
 
 - Linux: `.config/Code/User/` and `.config/Code - Insiders/User/`
 - Windows: `AppData/Roaming/Code/User/` and `AppData/Roaming/Code - Insiders/User/`
-- Remote servers: `.vscode-server/data/Machine/settings.json` and
+- Linux remote servers: `.vscode-server/data/Machine/settings.json` and
   `.vscode-server-insiders/data/Machine/settings.json`
 
 Remote server paths receive `settings.json` only. Run dotfiles inside each host
@@ -311,28 +311,41 @@ be removed once no Neovim process is using that data path.
 
 </details>
 
-Run `:TSInstallConfigured` to install missing Tree-sitter parsers, wait for the
-background install to finish, and reopen the file. Files whose parser is not
-installed yet (or cannot start) fall back silently to Neovim's built-in syntax
-and indentation. Regular startup does not download parsers, though `:TSUpdate`
-refreshes installed parsers during plugin updates.
+| Neovim command | What it does |
+|---|---|
+| `:Lazy` | Inspect plugin status and errors |
+| `:Lazy update` | Update plugin revisions |
+| `:Lazy sync` | Install missing plugins, update, and prune unused plugins |
+| `:TSInstallConfigured` | Install missing Tree-sitter parsers |
+| `:TSUpdate` | Refresh installed parsers |
 
-Use `:Lazy` to inspect plugin status and errors, `:Lazy update` to bump
-revisions, and `:Lazy sync` to install missing plugins and prune unused ones.
-Review `git diff` afterward since updates can modify `lazy-lock.json`. Keep
-plugin-only configuration on the Neovim path so plain Vim continues to start
-cleanly on its own. Neovim 0.11+ configures built-in completion
-(`menuone,noselect,fuzzy`) and registers native LSP configurations
-(`rust-analyzer` with Clippy, `gopls`, `lua-language-server`, `ruff`,
-`basedpyright`, `qmlls`, `bash-language-server`, `taplo`,
-`vscode-json-language-server`, `yaml-language-server`, and
-`typescript-language-server`) for whichever language servers are already on
-`PATH`. On attach, it binds `gd` (go to definition), `,lf` (format), `,d`
-(diagnostic float), and `,q` (buffer diagnostic list) alongside Neovim's
-built-in `gr*` mappings, enables native LSP completion (`Ctrl-Space` and
-auto-trigger) when supported, and binds `,lh` to toggle inlay hints when the
-server supports them. Neovim 0.12+ adds proximity ranking plus `,u` for the
-built-in undo tree.
+Wait for parser installation to finish, then reopen the file. Regular
+startup doesn't download parsers. If a parser is missing or fails to start,
+Neovim falls back to built-in syntax and indentation. Review `git diff`
+after plugin updates because they can change `lazy-lock.json`.
+
+### Language servers and completion
+
+Neovim 0.11+ enables language servers only when their executables are on
+`PATH`. Check [lsp.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lsp.lua)
+for the exact commands, file types, and project markers. For example, Python
+uses `ruff` and `basedpyright-langserver`, while Rust uses `rust-analyzer`
+with Clippy. Installing a Tree-sitter parser doesn't install a language server.
+
+Once a server attaches, use these shortcuts alongside Neovim's `gr*` mappings:
+
+| Key | Action |
+|---|---|
+| `gd` | Go to definition |
+| `,lf` | Format the buffer |
+| `,d` / `,q` | Show diagnostics in a popup / list for the buffer |
+| Ctrl + Space | Request completion (also triggered automatically when supported) |
+| `,lh` | Toggle inlay hints when supported |
+
+Completion uses `menuone,noselect,fuzzy`. Neovim 0.12+ adds proximity
+ranking and `,u` for the built-in undo tree.
+
+### Troubleshoot or update a plugin
 
 When a plugin errors out, check `:messages`, `:Lazy`, the failing Git command,
 and the plugin's locked revision rather than wiping the entire plugin tree. If

@@ -37,8 +37,8 @@ the parent checkout):
 cargo run --locked --profile ci -- list --root .. --profile base --graph update --only symlinks --with-deps
 ```
 
-Graph output shows selected tasks and declared edges without probing runtime
-prerequisites, touching files, or saving profile choices. Include the relevant
+`list` reads configuration to show selected tasks and declared dependencies.
+It doesn't probe runtime prerequisites or save your choices. Include the relevant
 profile and overlay when reproducing locally, while keeping private overlay
 data out of shared bug reports.
 
@@ -49,7 +49,7 @@ downstream consumer only hides an unmet upstream prerequisite.
 
 | What failed? | Start with |
 |---|---|
-| Argument parsing or a missing option | [app/cli.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/cli.rs) and CLI parser tests |
+| Argument parsing or a missing option | [app/cli.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/cli.rs), [app/cli_opts.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/cli_opts.rs), and CLI parser tests |
 | Decoding, categories, or conflicting declarations | [app/config/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/app/config/) and the domain's decoder |
 | A missing or unexpectedly selected task | The command's task list, [app/catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs), and command tests |
 | A task waiting or running too early | Its dependency edges, runtime requirements, and engine scheduler tests |
@@ -65,17 +65,17 @@ exit-code conventions belong in that tool's domain resource.
 
 ## Read an existing run without repeating it
 
-Inspect the failed run using its printed log command rather than re-running
-`update`:
+Use the log command printed by the failed run rather than repeating `update`.
+If you lost the ID, find it with `dotfiles log --list`. Substitute it for
+`<run-id>` below:
 
-```sh
-dotfiles log --list
-dotfiles log --task symlinks --verbose
+```text
+dotfiles log --id <run-id>
+dotfiles log --id <run-id> --task symlinks --verbose
 ```
 
-The second command inspects the latest run; pass `--id <run-id>` from
-`dotfiles log --list` if another run has happened since, and follow any linked
-child logs from CLI self-update restarts or Windows elevation. See
+Follow any linked child logs from CLI self-update or Windows elevation
+before filtering by task. Replace `symlinks` with the failing selector. See
 [Logs](../guides/commands-and-usage.md#logs) for log layout and retention.
 
 Distinguish genuine failures from skipped, blocked, and inapplicable tasks, and
@@ -116,8 +116,13 @@ RUST_BACKTRACE=1 cargo test --locked --profile ci --test integration update_comm
 In PowerShell:
 
 ```powershell
-$env:RUST_BACKTRACE = '1'
-cargo test --locked --profile ci --test integration update_command
+$previous = $env:RUST_BACKTRACE
+try {
+    $env:RUST_BACKTRACE = '1'
+    cargo test --locked --profile ci --test integration update_command
+} finally {
+    $env:RUST_BACKTRACE = $previous
+}
 ```
 
 Backtraces supplement panics rather than replacing clear error context on

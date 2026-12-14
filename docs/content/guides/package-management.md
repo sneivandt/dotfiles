@@ -5,14 +5,18 @@ description: Declare, preview, install, upgrade, and remove packages with pacman
 
 # Package management
 
-Software in this setup is declared per platform in `conf/packages.toml`:
-official Arch packages install through `pacman`, AUR and custom binary-release
-recipes install through Paru, and Windows applications install through WinGet.
-Dotfiles ensures declared packages are present when missing, while keeping
-routine **upgrades** manual via [Paru on Arch Linux](#arch-linux) or
-[WinGet on Windows](#windows) and **uninstalls** explicit via
-[removing the declaration and uninstalling the package](#remove-a-package).
-None of these steps configures the application or updates the dotfiles CLI.
+Dotfiles installs missing packages. Use your package manager for routine
+upgrades and [uninstalls](#remove-a-package). On Arch, installing even one
+missing official package can also upgrade the system.
+
+| Software | Installer | Task |
+|---|---|---|
+| [Official Arch packages](#arch-linux) | pacman | `packages` |
+| [Arch User Repository (AUR)](../reference/aur-packages.md) and [custom recipes](#custom-arch-packages) | Paru | `aur` |
+| [Windows applications](#windows) | WinGet | `packages` |
+
+Application preferences and [CLI self-update](../reference/cli-reference.md#cli-self-update)
+are separate from package installation.
 
 ## Choose packages
 
@@ -51,10 +55,11 @@ install those prerequisites directly with your distribution's package manager.
 
 ## Install and upgrade
 
-For an initial setup or after adding new prerequisites, preview a full update:
+For a first installation, use [Getting started](getting-started.md). If
+you've added prerequisites, preview a full update from the reviewed checkout:
 
 ```sh
-dotfiles update --dry-run
+dotfiles update --no-repo-update --dry-run
 ```
 
 Review the active profile, package names, and planned actions before removing
@@ -70,10 +75,17 @@ dotfiles update --only packages --dry-run
 ```
 
 `--only packages` covers **all active native packages**, not one ID. For AUR
-and custom packages, select `aur` instead. A scoped run assumes its
-prerequisites are ready. Before adding `--with-deps` to an AUR run, [inspect
-the dependency graph](commands-and-usage.md#select-tasks): it can bring in
-Paru bootstrap and custom recipe preparation.
+and custom packages, `--only aur` assumes Paru and any local recipes are
+ready. To include their preparation, inspect the graph first:
+
+```sh
+dotfiles list --graph update --only aur --with-deps
+dotfiles update --only aur --with-deps --dry-run
+```
+
+This selection also includes native package installation, Paru setup,
+release checks, and recipe preparation. Review both warnings below before
+applying it.
 
 ### Arch Linux
 

@@ -74,7 +74,7 @@ links start them when the graphical session begins. Inside an active graphical s
 normal runtime convergence applies. A failed session-state query stops the task rather
 than guessing whether it is safe to start units.
 
-With a live manager:
+### With a live manager
 
 - `enabled = true` requires persistent enablement and, when the graphical policy allows,
   a running unit. Runtime-only enablement is not enough, and static units without
@@ -100,7 +100,7 @@ User unit files typically arrive via home symlinks, while packages provide other
 System-scope changes can require `sudo`. Inside WSL, systemd must already be running
 or degraded; editing `wsl.conf` does not start it in the current session.
 
-Two managed user services carry extra runtime checks:
+### First-login and Thunar services
 
 - **First-login service (`dotfiles-first-login.service`):** Once the deferred VS Code
   extensions marker is gone, an enabled unit can stay idle. When the marker exists (as
@@ -115,13 +115,7 @@ Two managed user services carry extra runtime checks:
   managed preferences and reruns the service if any value differs. Both the check and
   the service run the installed helper, including any overlay replacement.
 
-Enabled units can perform consequential actions such as scheduled cleanup, so inspect
-their commands and drop-ins before enabling an unfamiliar unit. On filesystems that
-update directory access times, the daily `~/tmp` scan can prevent empty directories
-from reaching the eight-day cleanup threshold, though scanning directory entries does
-not refresh access times on regular files inside them. To stop managing a service and
-also stop it running, apply an explicit `enabled = false` declaration first; removing
-the entry alone does not disable it.
+### Without a live user manager
 
 Without a live user manager, dotfiles prepares per-user enablement links for the next
 login instead of starting services. If manager access is denied or its state cannot be
@@ -143,8 +137,9 @@ offline unit lookup should start with the [offline enablement implementation](ht
 and changes to `[Install]` parsing live in the [target parser](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/system/resources/systemd_unit/install_targets.rs)
 and its [regression tests](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/system/resources/tests/systemd_unit_install_targets.rs).
 
-To inspect both enablement and running state without changing anything (substituting
-an actual user unit on your machine for `backup.timer`):
+### Check enablement and running state
+
+Replace `backup.timer` with a user unit on your machine:
 
 ```sh
 systemctl --user is-enabled backup.timer
@@ -157,6 +152,12 @@ than treating every non-zero exit as a broken install, and check service logs wh
 unit fails to start instead of just re-enabling it.
 
 ## Preview and apply
+
+Inspect commands and drop-ins before enabling a unit. For example, the daily
+`~/tmp` cleanup scans directory entries. On filesystems that update directory
+access times, the scan itself can prevent empty directories from reaching the
+eight-day cleanup threshold. It doesn't refresh access times on regular files
+inside them.
 
 Preview the desired enablement and running state for your selected units:
 

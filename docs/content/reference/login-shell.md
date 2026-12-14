@@ -22,26 +22,20 @@ plugins, and startup files are managed separately through
 
 ## What it does
 
-On Linux outside CI, sets the account login shell to zsh. The shell choice is built
-into the task rather than configured in TOML. It waits for system packages and reports
-a missing zsh executable as unmet work.
+The task reads the account database with `getent passwd`, not `$SHELL`.
+It accepts `/usr/bin/zsh` or `/bin/zsh` if the path is executable and
+listed in `/etc/shells`. The choice of zsh is fixed, not a TOML setting.
 
-State is read from the account database rather than `$SHELL`. Apply runs `usermod`
-directly as root, `sudo -n usermod` when passwordless sudo is available, or `chsh`
-during an interactive run. Non-interactive runs report unmet work if authentication
-would require a prompt. The sudo check tests the exact `usermod` command, so a narrow
-passwordless rule does not need to allow unrelated commands. If the account already
-names zsh but the executable is missing or not listed in `/etc/shells`, the task still
-repairs it (both `/usr/bin/zsh` and `/bin/zsh` are accepted). Your currently running
-terminal shell is left alone.
+If neither executable exists, the task reports unmet work. If zsh is
+installed but neither path is registered, the task fails. It doesn't
+install zsh or edit `/etc/shells`. When you select [Packages](packages.md)
+too, the shell task waits for it before checking.
 
-The target shell is fixed to zsh with no TOML setting; make sure zsh is
-installed through [Packages](packages.md) before running this
-task. Verify the result in a new login session rather than checking `$SHELL` in
-the current terminal. The
-[chsh manual](https://man.archlinux.org/man/chsh.1.en) documents the underlying
-account change and its permission rules; dotfiles may use `usermod` instead as
-noted above.
+To change the account, dotfiles uses `usermod` as root. As a normal user,
+it checks whether `sudo -n` permits the exact `usermod` command. If that
+requires authentication, interactive runs fall back to
+[chsh](https://man.archlinux.org/man/chsh.1.en) and non-interactive
+runs report unmet work.
 
 ## Preview and apply
 
@@ -51,9 +45,9 @@ Preview whether the account needs switching to zsh:
 dotfiles update --only login-shell --dry-run
 ```
 
-Resolve any missing zsh executable or account-query error before applying (apply
-may require account-management permissions or authentication). Confirm the new
-shell in a fresh login session.
+Resolve any missing executable, registration, or account-query error before
+[applying](task-reference.md#preview-and-apply). Confirm the new shell in
+a fresh login session. The current terminal won't switch shells.
 
 ## Removal
 

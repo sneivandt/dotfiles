@@ -22,9 +22,9 @@ rather than proving a package came from the public AUR.
 
 ## What it does
 
-Installs missing `aur = true` entries through Paru once `paru` succeeds,
-waiting for `recipes` without letting one broken custom
-recipe block unrelated AUR packages.
+Installs missing `aur = true` entries through Paru. When selected together,
+`paru` must succeed first. The task also waits for `recipes` if selected,
+but a broken custom recipe doesn't block unrelated AUR packages.
 
 `--dry-run` queries pacman's installed database without requiring Paru to be
 installed yet (query errors still fail the preview). Applying this task builds

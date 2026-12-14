@@ -41,10 +41,10 @@ run from the original configuration **only if** the branches, commits, and track
 files in all selected checkouts still match their pre-fetch state. Otherwise
 the update stops so you can inspect the change before retrying.
 
-Dry-run may query remote refs with `git ls-remote`, leaving the local repository
-untouched. If the upstream commit is not present locally, dry-run reports that it cannot
-verify a fast-forward. When broken configuration prevents a full update from starting,
-run `dotfiles update --only repo` to refresh the checkout first.
+Dry-run may query remote refs with `git ls-remote` but doesn't fetch or merge.
+If the upstream commit is not present locally, preview cannot verify a
+fast-forward. Normal [preview side effects](../guides/commands-and-usage.md#dry-run-scope)
+still apply, including saving an explicit `--overlay`.
 
 For `update`, `--no-repo-update` skips this task even during dependency expansion. It does
 **not** disable binary self-update or all network access.
@@ -82,6 +82,20 @@ Review the affected branches and any fast-forward limitation. If the task report
 use the Git commands above to reconcile local changes or upstream history first. Only
 [apply the reviewed update](task-reference.md#preview-and-apply) once you are ready for
 changes to live linked configuration as well as tracked files.
+
+### Sync with broken configuration
+
+`update --only repo` with no other selectors or skips doesn't require a
+profile or a successful TOML load. Use the preview above when a trusted
+upstream already has a fix. After applying, run `dotfiles check` to validate
+the new checkout before a broader update.
+
+During apply, dotfiles tries to read the old link declarations so it can
+warn if a home link still points to a source removed by the sync. It doesn't
+repair the link. If you see that warning, inspect the link and recover any
+needed content from the pre-update revision before changing the destination.
+If the old declarations couldn't be read, absence of a warning isn't proof
+that every link still works.
 
 ### Recover from an interrupted merge
 

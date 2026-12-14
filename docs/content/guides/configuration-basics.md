@@ -5,14 +5,15 @@ description: Find configuration files and understand categories, paths, loading,
 
 # Configuration basics
 
-This setup splits **what gets managed** from **what applications read**: TOML
-declarations under `conf/` select packages, links, settings, and services,
-while the application files themselves live as plain tracked files under
-[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/). For
-example, `conf/symlinks.toml` tells dotfiles where to place your Git config,
-while the Git defaults themselves live in `symlinks/config/git/config`. Once
-linked, Git sees edits to that tracked source immediately without another
-update.
+To change **what dotfiles manages**, edit a declaration in
+[conf/](https://github.com/sneivandt/dotfiles/tree/main/conf/) and preview
+the corresponding task. To change **what an application reads through an
+existing link**, edit the source in
+[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/).
+
+For example, `conf/symlinks.toml` selects the Git config and determines its
+destination. The Git defaults live in `symlinks/config/git/config`. Once
+linked, Git reads changes to that file without another update.
 
 ```mermaid
 flowchart TB
@@ -66,7 +67,10 @@ dotfiles update --only symlinks --dry-run
 ```
 
 Look under Symlinks for the destination you intended, including the
-[leading dot](#path-conventions). Back up and move aside any conflicting file
+[leading dot](#path-conventions). If the preview doesn't mention it, inspect
+the home path with `dotfiles explain .config/git/config` (substitute your
+destination). It may already be linked or belong to another profile.
+Back up and move aside any conflicting file
 you want to replace, then preview again. Resolve failed checks and understand
 any skips before applying. Other changes have their own [task selectors](../reference/task-reference.md).
 
@@ -141,8 +145,8 @@ before selecting tasks, so `--only` cannot skip past syntax errors or
 declaration conflicts elsewhere in `conf/`.
 
 The one recovery exception is `dotfiles update --only repo` (with no
-other selectors or skips), which can sync the checkout without loading TOML
-configuration first. Use it to pull down an upstream fix for broken
+other selectors or skips), which can sync the checkout without a profile or
+a successful configuration load. Use it to pull down an upstream fix for broken
 configuration while still preserving Git's readiness and safety checks (see
 [Repository](../reference/repository.md#what-it-does)).
 
@@ -169,9 +173,6 @@ real declarations and tracked files across category combinations. See
 [Choosing coverage](../development/testing.md#choosing-coverage) for what to
 run after editing configuration or schemas.
 
-## Application preferences
-
-The files above control what dotfiles installs and links; they do not define
-each application's own settings syntax. Next, read
+Next, read
 [Profiles and categories](profiles-and-categories.md) to see how profiles and
 platform tags select matching sections across machines.

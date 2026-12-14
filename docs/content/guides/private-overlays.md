@@ -5,12 +5,14 @@ description: Keep private or machine-specific configuration outside the public r
 
 # Private overlays
 
-This repository stays public by keeping personal Git identities, work tools,
-and machine-specific overrides in a separate *overlay* directory or private
-repository. Dotfiles reads both trees together: the overlay can add entries or
-replace matching declarations without modifying the public checkout, making it
-easy to adapt this setup to your own machine. Replacements apply per
-declaration rather than patching application files line by line.
+An *overlay* is a separate directory or private repository that adds to the
+public configuration. You can override one Git setting, link a different
+file, or add work tools without editing the main checkout.
+
+Use a [Git setting](#create-an-overlay) to manage one key in `~/.gitconfig`.
+To replace the entire linked `~/.config/git/config`, follow
+[Replace an application file](#replace-an-application-file). Neither approach
+stores secrets securely.
 
 ## Create an overlay
 
@@ -64,7 +66,16 @@ replaces the main one whole rather than merging the two files. On Windows,
 create the same folder structure and copy the file using PowerShell or File
 Explorer.
 
-With a saved profile and installed launcher, preview from the main checkout:
+With a saved profile and installed launcher, inspect the source from the main
+checkout before changing your saved overlay:
+
+```sh
+dotfiles explain .config/git/config --overlay ../dotfiles-private
+```
+
+`Source` should name the private copy. `Update` can still say `blocked`
+because **replacing a declaration does not replace an installed link**.
+When you're ready to save this overlay, preview all active links:
 
 ```sh
 dotfiles update --overlay ../dotfiles-private --only symlinks --dry-run
@@ -76,7 +87,8 @@ the overlay path in the header and review every planned link. If
 it still points to the main checkout, expect a conflict, since dotfiles never
 silently retargets an existing link.
 
-Inspect the existing destination before touching it:
+If the destination is vacant, skip to the clean preview and apply.
+Otherwise inspect the existing destination before touching it:
 
 ```sh
 readlink "$HOME/.config/git/config"
@@ -194,10 +206,11 @@ than TOML overlay precedence.
 
 ### Conflicting desired state
 
-Within either repository, active declarations cannot assign conflicting values
-to the same target (identical duplicates are allowed). Conflicts stop loading
-before any task runs, even with `--only` or `--dry-run`, and an overlay cannot
-mask an invalid base configuration:
+Duplicate rules depend on the resource. [Symlinks](../reference/symlinks.md#configuration)
+and [system files](../reference/system-files.md#configuration) reject duplicate
+active destinations within one repository, even for identical entries.
+The following settings allow repeated declarations only if they agree.
+An overlay cannot hide a conflict within the main checkout:
 
 - **Git settings (`git.conflicting-values`):** matching normalized keys must
   have identical literal values.
@@ -242,6 +255,13 @@ git config --local --unset dotfiles.overlay
 
 Unset `DOTFILES_OVERLAY` as well if it is set, since the environment variable
 overrides the saved Git value.
+
+For the Git example, run `dotfiles explain .config/git/config` without
+`--overlay` to verify the main source is selected again. Detaching links
+leaves copies that block new links, including any shared links you detached.
+Preserve your edits, move aside only the copies you intend to replace, and
+[preview the links](../reference/symlinks.md#preview-and-apply) again.
+Check the Git identity before using it for commits.
 
 If the wrong overlay is still selected, see
 [Overlay is ignored](troubleshooting.md#overlay-is-ignored). Next, explore

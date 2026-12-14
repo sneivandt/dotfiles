@@ -5,10 +5,11 @@ description: Understand change-aware CI, required checks, platform coverage, doc
 
 # CI and releases
 
-When CI passes on a push to `main`, documentation publishing and CLI binary
-releases are decided independently. GitHub Pages deploys only if that run built
-the site and its commit is still the tip of `main`, so a docs-only push updates
-the website without cutting a new binary release.
+After a push to `main` passes CI, two workflows independently decide what to
+publish. Pages deploys the tested site if CI built it and the commit is still
+current. The release workflow checks for binary or publishing changes since
+the last release. A docs-only push can therefore finish a previously missed
+release without the documentation itself triggering a new version.
 
 For local validation commands, see [Testing](testing.md). When modifying
 automation, treat the workflow files and

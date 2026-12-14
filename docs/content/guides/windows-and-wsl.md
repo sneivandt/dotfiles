@@ -5,12 +5,12 @@ description: Prepare Windows, handle elevation and symlink requirements, and man
 
 # Windows and WSL
 
-On Windows, this setup installs declared WinGet packages, enables Developer
-Mode so your normal account can create file symlinks, applies current-user
-(`HKCU`) registry preferences, and links a shared PowerShell profile, Windows
-Terminal settings, and `.wslconfig`. Inside Windows Subsystem for Linux (WSL),
-each Linux distribution manages its own shell, editor, and `/etc/wsl.conf`
-configuration separately (see [WSL](#wsl)).
+The Windows checkout manages WinGet packages, Developer Mode, current-user
+registry settings (`HKCU`), the PowerShell profile, and `.wslconfig`.
+The `desktop` profile also links Windows Terminal settings.
+
+Each [Windows Subsystem for Linux (WSL)](#wsl) distribution needs its own
+Linux checkout for shell, editor, and `/etc/wsl.conf` settings.
 
 When applying on Windows, run setup from **unelevated PowerShell in your normal
 Windows account** so home links and current-user registry settings target the
@@ -64,7 +64,9 @@ symlinks without Administrator privileges. Dotfiles can turn it on for you via
 a short-lived elevated task. Directory links can fall back to junctions when
 Developer Mode is off, and already-correct links need no elevation at all.
 
-Include the Developer Mode task when previewing link setup:
+Include the Developer Mode task when previewing link setup. If you didn't
+save a profile during bootstrap, add `--profile base` or `--profile desktop`
+to both commands. `list` won't prompt for one.
 
 ```powershell
 .\dotfiles.ps1 list --graph update --only symlinks --with-deps
@@ -233,21 +235,31 @@ may write back through the symlink, so check `git diff` afterward.
 
 ## WSL
 
-- **Networking and VM hygiene for all WSL 2 distributions:** In the Windows
-  checkout, use PowerShell to
-  [preview the symlinks task](#developer-mode-and-symlinks). It links
-  [.wslconfig](https://github.com/sneivandt/dotfiles/blob/main/symlinks/wslconfig)
-  into your Windows home to select NAT networking, gradual automatic memory
-  reclamation, and sparse VHDs. It doesn't merge an existing file. Preserve any
-  settings you need before moving it aside.
-- **Startup and PATH for one distribution:** In that distribution's checkout,
-  preview with `./dotfiles.sh update --only system-files --dry-run`. Review
-  **all** selected system files before applying without `--dry-run`, not just
-  the WSL entry. The task may prompt for
-  `sudo` to merge the [wsl.conf fragment](https://github.com/sneivandt/dotfiles/blob/main/system/wsl.conf)
-  into `/etc/wsl.conf`. It preserves unrelated INI keys, enables systemd, and
-  disables automatic Windows PATH imports. Call Windows executables by full
-  path or add only the directories you want.
+### Windows host: networking and memory
+
+In the Windows checkout, use PowerShell to
+[preview the symlinks task](#developer-mode-and-symlinks).
+It links [.wslconfig](https://github.com/sneivandt/dotfiles/blob/main/symlinks/wslconfig)
+into your Windows home for **all WSL 2 distributions**. It selects NAT
+networking, gradual memory reclamation, and sparse VHDs. It doesn't merge an
+existing file. Preserve any settings you need before moving it aside.
+
+### Linux distribution: systemd and PATH
+
+From the checkout inside the distribution you want to change:
+
+```sh
+./dotfiles.sh update --only system-files --dry-run
+```
+
+Review **all** selected system files before applying without `--dry-run`.
+The task may prompt for `sudo` to merge the
+[wsl.conf fragment](https://github.com/sneivandt/dotfiles/blob/main/system/wsl.conf)
+into `/etc/wsl.conf`. It preserves unrelated INI keys, enables systemd, and
+disables automatic Windows PATH imports. Call Windows executables by full
+path or add only the directories you want.
+
+### Restart and verify WSL
 
 **Save work in every running distribution before restarting WSL.** From Windows
 PowerShell, shut down all WSL distributions so `/etc/wsl.conf` and `.wslconfig`

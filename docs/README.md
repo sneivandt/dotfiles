@@ -9,9 +9,7 @@ selection lives in [Testing](content/development/testing.md); site-only checks a
 
 ## Preview locally
 
-Use the Node version in
-[.node-version](.node-version).
-Use native tools for the checkout's operating system: Windows Node/npm for a
+Use the [pinned Node version](.node-version) and native tools: Windows Node/npm for a
 Windows checkout, Linux tools for a Linux checkout. Do not share `node_modules`
 between them or run routine Windows site checks through WSL's `/mnt/c` mount.
 Restore the locked dependencies with native `npm ci` after switching platforms.
@@ -40,25 +38,24 @@ npm run build
 npm run preview
 ```
 
-The production preview also uses `http://localhost:3000/`. Run one manual
-preview at a time; browser tests use port 8000 separately.
+Both manual previews use `http://localhost:3000/`. Run one at a time.
+Browser tests use port 8000 separately.
 
 The commands also work from PowerShell. Neither preview publishes the site or
 applies machine configuration. For affected rendered behavior, inspect desktop
 and narrow-screen navigation, search, theme choices, diagrams, and source links.
 
-For a production preview restricted to this machine, build as above, then
-serve only the built directory from the repository root:
+**For a local-only preview, use Python instead of `npm run preview`.**
+The pinned VitePress preview server doesn't restrict listening to loopback
+even with `--host`. Build as above, then serve only the public output from
+the repository root:
 
 ```powershell
 python -m http.server 3000 --bind localhost --directory docs/dist
 ```
 
 Open `http://localhost:3000/` and stop the server with Ctrl+C when finished.
-Use `python3` where required. The pinned VitePress preview server does not
-honor `--host` as a binding restriction; its printed localhost URL does not
-mean it listens only on loopback. The Python command explicitly binds loopback
-and serves the public build, not the checkout or a development server.
+Use `python3` where required.
 
 ## Checks
 
@@ -232,33 +229,16 @@ the repository link checker.
 
 ## Navigation and appearance
 
-The header switches between three documentation sections. Each section has its
-own sidebar and previous/next sequence:
+Edit the sidebars in [.vitepress/config.mts](.vitepress/config.mts). Each
+section has its own previous/next sequence:
 
-- Guides: Introduction, Customization, Platforms, and Safety and
-  troubleshooting. Introduction covers setup, everyday commands, profiles, and
-  configuration basics; Customization covers packages, application settings,
-  agent configuration, and private overlays; Platforms covers
-  environment-specific setup for Arch Linux and Windows/WSL; Safety and
-  troubleshooting covers trust boundaries and recovery. Getting started leads
-  directly to Commands and usage, then Profiles and categories and
-  Configuration basics.
-- Reference: direct CLI reference and Task reference overview links,
-  followed by the Update tasks and Validation tasks groups. The overview
-  explains task selection, scheduling, and removal scope; the individual pages
-  cover each domain's behavior and declarations. Each task group is ordered by
-  page title; the overview also offers a question-based lookup table.
-- Development: Overview covers contributor workflow, design decisions, and
-  architecture; Implementation covers adding a task, custom package recipes,
-  and writing documentation; Testing and debugging covers running checks,
-  writing tests, debugging, and mutation testing; Verification and releases
-  covers pre-push verification and CI and releases.
+- **Guides** walks readers from first setup to everyday use, customization,
+  platform-specific steps, and recovery.
+- **Reference** keeps CLI reference and Task reference visible above six
+  collapsible task groups. Group related tasks by domain and put prerequisites
+  before the tasks that use them, not in alphabetical order.
+- **Development** covers design, implementation, testing, and delivery.
 
-Guide and Development groups start expanded with native collapse controls.
-Reference has two collapsible groups, Update tasks and Validation tasks, rather
-than a separate group for every domain. Their headings only toggle the task
-links. The standalone Task reference overview stays visible above them when
-either group is collapsed.
 Keep existing task URLs flat: the grouping is navigation, not a second set of routes.
 Page boundaries follow reader tasks rather than length.
 The active header link follows the page, including direct links from another
@@ -303,9 +283,10 @@ setting.
 Safety callouts use `::: warning Title` blocks. Mermaid is loaded locally on
 pages containing diagrams and rerenders when the theme changes, including
 during client-side navigation. Give diagrams an `accTitle` and `accDescr`,
-use short labels, and retain readable text with contained horizontal scrolling.
-Reference tables use VitePress's native horizontal scrolling on narrow screens.
-Do not shrink tables or diagram text to force them to fit.
+use short labels, and keep rendered text at least 14 CSS pixels tall.
+Check both themes at 375px wide. Let table cells wrap, shorten labels, or
+split wide tables rather than shrinking the text or relying on horizontal
+scrolling.
 
 ## Configure publishing
 
@@ -375,7 +356,7 @@ After pushing, follow CI and **Publish documentation** for the exact commit.
 | The site shows old content | The deployed commit and successful Pages deployment, not only a local build |
 | The custom domain fails | Pages domain settings, DNS, and HTTPS; CNAME alone is insufficient |
 | The landing page is not indexable | The deployed page's robots metadata and response headers, then its canonical URL and sitemap entry |
-| Links or callouts changed incorrectly | Content-loader/Markdown configuration and the built output after a forced content sync |
+| Links or callouts render incorrectly | Compare the Markdown source and renderer settings in `.vitepress/config.mts` with `dist/` after `npm run build` |
 
 Allowing crawlers in `robots.txt` does not override a `noindex` directive.
 Correct the deployed metadata before requesting another crawl. Verify the

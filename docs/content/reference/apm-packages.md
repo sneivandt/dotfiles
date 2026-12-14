@@ -15,17 +15,18 @@ settings, see [Agent settings](agent-settings.md).)
 |---|---|
 | Selector | `apm` |
 | Commands | `update` |
-| Availability | Active APM fragments |
+| Availability | Selected fragments or additional home fragments |
 | [Requires success](task-reference.md#scheduling-model) | [Symlinks](symlinks.md) |
 | [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md), [AUR packages](aur-packages.md), conditional on readiness |
 | Implementation | [ai/apm/install.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/ai/apm/install.rs) |
 
 ## What it does
 
-Merges active main and overlay APM fragments, updates dependencies within their
-declared version bounds, and deploys agent content for the current user. It
-requires `symlinks` to succeed and waits for package/AUR tasks unless a
-readiness probe confirms `apm` is already available.
+Merges selected fragments with additional files in `~/.apm/config/`, updates
+dependencies within their declared version bounds, and deploys agent content
+for the current user. When selected together, `symlinks` must succeed first.
+Finding `apm` on `PATH` alone isn't enough to skip the
+[package waits](task-reference.md#scheduling-model).
 
 See [Agent configuration](../guides/agent-configuration.md) for targets,
 authentication, cleanup, and
@@ -188,7 +189,9 @@ in your target harnesses.
 
 ## Removal
 
-`dotfiles remove` does not touch APM deployments, and removing the last config
-fragment can stop APM's own stale-file cleanup from running. Follow
+`dotfiles remove` doesn't uninstall APM deployments. Removing symlinks can
+leave ordinary YAML copies in `~/.apm/config/` that still contribute to the
+next deployment. Removing the last fragment, on the other hand, can prevent
+APM's stale-file cleanup from running. Follow
 [Removing packages and targets](../guides/agent-configuration.md#removing-packages-and-targets)
 while your deployment config is still in place.

@@ -5,11 +5,10 @@ description: Understand the Rust CLI's layers, task scheduling, resources, opera
 
 # Architecture
 
-Dotfiles compares your machine's current state against your declarations and
-applies only the changes needed to converge them. A dependency graph controls
-execution order, while each resource or operation defines how to inspect and
-update its slice of state. Running the same command again leaves already-correct
-state untouched.
+The Rust CLI turns declarations into tasks. A dependency graph determines
+which tasks can run together. Each resource inspects the machine and plans
+changes only where needed. A repeated update can still find new work, for
+example when a repository sync brings in different declarations.
 
 This guide explains where code belongs and why the engine enforces its
 boundaries. For the project's guiding trade-offs and non-goals, see
@@ -125,10 +124,15 @@ while `check` uses its own
 The [execution coordinator](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/execution.rs)
 manages elevation, reload phases, progress output, and final exit status.
 
-Read-only `list` and `explain` commands inspect configuration without running
-tasks, writing logs, taking locks, or saving selections. `list` avoids probing
-runtime requirements (its graph output reflects selection rather than predicted
-machine changes), while `explain` inspects only the requested target path.
+### Read-only commands
+
+`list` and `explain` read configuration without running tasks, writing run
+logs, taking run locks, or saving selections.
+
+| Command | What it inspects |
+|---|---|
+| `list` | Task metadata, platform, and configuration. The graph shows selection, not whether runtime prerequisites are ready. |
+| `explain` | The requested destination and its declaration. For home paths it also checks active symlink targets for collisions. |
 
 ## Configuration flow
 
@@ -143,7 +147,9 @@ mask an invalid base file. Symlinks additionally expand globs and check for
 merged target collisions; some domains also retain unfiltered views for source
 validation.
 
-Loading errors abort before tasks are built. Semantic diagnostics come from
+Loading errors abort normal startup before tasks are built.
+[Repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
+can still sync a checkout that fails to load. Semantic diagnostics come from
 `Config::validate`: normal startup prints them as warnings, whereas
 `diagnostics` fails if any remain. Keep those two stages distinct and
 never silently substitute defaults for invalid input.
@@ -406,7 +412,7 @@ masks an earlier genuine failure.
 ## Operations
 
 An [Operation](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/operation.rs)
-models a single idempotent workflow such as repository synchronization or an
+models a single workflow such as repository synchronization or an
 overlay script. `current_state()` reports complete, not applicable, blocked, or
 needs-run along with an immutable plan.
 
@@ -443,6 +449,8 @@ calls unless a nonzero exit code carries explicit domain meaning that you
 handle directly. Preserve typed spawn, I/O, nonzero-exit, capture-limit,
 timeout, and cancellation errors across helper and task boundaries.
 
+### Subprocess limits and file writes
+
 Subprocess output capture is bounded: each stream keeps up to an 8 MiB prefix
 plus a truncation marker while continuing to drain so child pipes never
 deadlock. Exceeding the limit fails even unchecked commands so truncated output
@@ -453,6 +461,8 @@ descendant processes.
 Atomic file writes stage content with owner-only Unix permissions. Replacing a
 regular file preserves its mode, while new files and symlink replacements stay
 owner-only unless the caller applies a different mode explicitly.
+
+### Exit status and run logs
 
 The scheduler's `ExecutionSummary` (**not** logger counters) determines command
 success. Genuine failures exit `1` and take precedence over interruption;
@@ -468,10 +478,10 @@ or elevated children write separate run IDs linked back to their parent. Keep
 the log reader backward-compatible with legacy text logs; see
 [Logs](../reference/cli-reference.md#logs) for viewing and retention details.
 
-Argument redaction and output capture are opt-in and independent:
-`CommandSpec::redact_arguments()` hides command arguments, while by default
-failed streams and successful stderr are kept and successful stdout logs only
-its byte count. `OutputLog::Omit` suppresses streams from both logs and checked
+Argument redaction and output retention are independent.
+`CommandSpec::redact_arguments()` hides command arguments. By default, logs
+keep both streams on failure. On success, they keep stderr but record only
+the byte count for stdout. `OutputLog::Omit` suppresses streams from both logs and checked
 errors. Neither scrubs values logged separately by callers; see
 [Secrets](../guides/security-and-trust.md#secrets).
 

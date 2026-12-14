@@ -86,15 +86,20 @@ RegisteredTask::new(ApplyFilePermissions::new(store.chmod.clone()))
 ```
 
 ```rust
+resources.sort_by_key(|(order, _)| *order);
 run_resource_task(
     ctx,
-    resources,
+    resources
+        .into_iter()
+        .map(|(_, resource)| resource)
+        .collect(),
     &ProcessOpts::fix_existing("configure").sequential(),
 )
 ```
 
-The dependency ensures symlinks succeed first, and `fix_existing` repairs
-existing files while leaving missing ones unmet rather than creating them.
+When both tasks are selected, `symlinks` must succeed first. The adapter
+sorts paths by depth so it can restore parent access before inspecting
+descendants. `fix_existing` repairs existing files and skips missing ones.
 Preserve the source-root and descendant-exclusion logic if you adapt this
 pattern, since it protects linked checkout files and overlapping rules.
 
@@ -105,9 +110,9 @@ cargo run --locked --profile ci -- list --root .. --profile desktop --graph upda
 ```
 
 You'll see `permissions` along with `symlinks` and any transitive
-predecessors. Remember that `list --graph` only inspects metadata and doesn't
-probe runtime chmod support or files on disk; verify native permission behavior
-with an isolated Unix test fixture.
+predecessors. `list --graph` reads configuration but doesn't check the
+current modes of those files. Verify permission changes with an isolated
+Unix test fixture.
 
 ## Add configuration only where needed
 

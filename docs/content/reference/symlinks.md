@@ -39,11 +39,10 @@ placeholders checked out as plain files.
 
 ## Configuration
 
-Edit
-[conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml).
-Each declaration pairs a source file with a home destination. For example, both profiles
-select this entry from
-[conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml):
+Each declaration in
+[conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml)
+pairs a source file or directory with a home destination. Both profiles
+select this Git configuration:
 
 ```toml title="conf/symlinks.toml"
 [base]
@@ -67,6 +66,8 @@ same directory. Linux's
 [symbolic link reference](https://man.archlinux.org/man/symlink.7.en) covers
 link resolution, and [Windows and WSL](../guides/windows-and-wsl.md#developer-mode-and-symlinks)
 explains Windows symlinks, junctions, and checkout requirements.
+
+### Source and target paths
 
 A plain string names a source and derives a dot-prefixed home target:
 
@@ -95,6 +96,8 @@ Managed `.config` destinations are fixed under home and are not relocated by
 or leave it unset; any other value fails link installation and `dotfiles check` with an
 unsupported-layout diagnostic. Removal still operates on the declared home-relative
 destinations so an incompatible environment does not block recovery.
+
+### Conflicts and redirected destinations
 
 Two active entries in one repository cannot claim the same target or overlapping
 parent/child targets. An overlay can override an exact main target, though it cannot

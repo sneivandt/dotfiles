@@ -18,34 +18,40 @@ output.
 
 ## Find the symptom
 
-| Symptom | Start here | First evidence |
-|---|---|---|
-| No CLI starts or a download is rejected | [Wrapper download fails](#wrapper-download-fails) | Terminal error and selected binary publisher |
-| Wrong profile or private configuration | [No profile selected](#no-profile-selected) or [Overlay is ignored](#overlay-is-ignored) | Flags, environment, and repository-local selection |
-| Existing content blocks a link | [Symlinks preview](../reference/symlinks.md#preview-and-apply) or [Windows symlink fails](#windows-symlink-fails) | Destination type, current link target, and proposed source |
-| A task is absent, skipped, or blocked | [Task is missing or skipped](#task-is-missing-or-skipped) | Failed run ID, reason, and selected graph |
-| Applications do not install | [Packages do not install](#packages-do-not-install) | Package task's diagnostics, exact ID, and provider |
-| Some changes applied before failure | [Recover from a partial update](#recover-from-a-partial-update) | Original run and linked child logs |
-| A service or WSL setting appears unchanged | [Service changes](#service-changes-are-not-visible) or [WSL settings](#wsl-settings-are-unchanged) | Unit scope/state or the environment where the CLI ran |
+| Symptom | Check first |
+|---|---|
+| [Download rejected](#wrapper-download-fails) | Terminal error and release publisher |
+| [Wrong profile](#no-profile-selected) or [missing overlay](#overlay-is-ignored) | Flags, environment, then local Git settings |
+| [Link conflict](../reference/symlinks.md#preview-and-apply) or [Windows link failure](#windows-symlink-fails) | Existing destination and proposed source |
+| [Missing, skipped, or blocked task](#task-is-missing-or-skipped) | Reason in the log and selected graph |
+| [Repository locked](#repository-is-locked) | Lock path and owner process |
+| [Repository sync failed](#repository-update-fails) | Branch, upstream, and recovery marker |
+| [Package missing](#packages-do-not-install) | Exact package ID and provider diagnostics |
+| [Partial update](#recover-from-a-partial-update) | Original run ID and linked child logs |
+| [Service inactive](#service-changes-are-not-visible) | User or system scope, enablement, and runtime state |
+| [WSL settings unchanged](#wsl-settings-are-unchanged) | Windows host or Linux distribution |
+| [Settings remain after removal](#removal-leaves-settings-behind) | What the task owns and what it leaves behind |
 
 ## Read the failed run
 
-Read the pinned run without a task filter first. Check its profile, overlay,
-and task selection. For a `BLOCKED` row, find the prerequisite named in the
-reason; its diagnostics tell you what to fix. If the run restarted or delegated
-elevation, follow the linked child log before narrowing by task.
+If you didn't save the run ID, find it with `dotfiles log --list`. Replace
+`<run-id>` below with that ID. Read the whole run first:
 
-If you didn't save the run ID, look it up with `--list`. Replace `<run-id>`
-and `symlinks` with the ID and failing selector:
+```text
+dotfiles log --id <run-id>
+```
 
-```bash
-dotfiles log --list
+Check the profile, overlay, and task selection. For a `BLOCKED` row, start
+with the prerequisite named in the reason. If the CLI restarted or delegated
+elevation, follow the child log ID. Once you know which task failed, narrow
+the output, for example:
+
+```text
 dotfiles log --id <run-id> --task symlinks --verbose
 ```
 
-Without `--id`, the log command reads the newest run, not necessarily the
-failed one. A configuration error can have a run ID even if no task started;
-in that case leave off `--task`.
+Without `--id`, you get the newest run, which may be a later preview. Leave
+off `--task` if configuration failed before any task started.
 
 See the [Logs reference](../reference/cli-reference.md#logs) for raw/verbose
 modes, missing output, and interrupted runs. If logging itself failed, check
@@ -59,9 +65,13 @@ If the failure was an interrupted Git merge, follow
 [Recover from an interrupted merge](../reference/repository.md#recover-from-an-interrupted-merge)
 first; narrowing task filters will not bypass its recovery marker.
 
-As an example, if `systemd` failed because a user unit file was missing,
-restore the tracked source and check its symlink entry, then inspect and
-preview a retry with prerequisites on an already-configured machine:
+If `systemd` reported a missing user unit, check the `symlinks` and package
+results in the same run. `systemd` waits for those tasks but can still run
+after they fail. Restore a missing tracked source or resolve a link conflict
+before retrying. Keep the original profile and overlay.
+
+On an already-configured machine, inspect the expanded selection, then
+preview it without syncing the checkout:
 
 ```sh
 dotfiles list --graph update --only systemd --with-deps --skip repo
@@ -69,9 +79,8 @@ dotfiles update --no-repo-update --only systemd --with-deps --dry-run
 ```
 
 Because `--with-deps` can pull in package installation or other setup tasks,
-review the entire preview before dropping `--dry-run`. Omit `--with-deps` when
-prerequisites are already satisfied, and keep the same profile and overlay as
-the failed run.
+review the entire preview before dropping `--dry-run`. Omit `--with-deps`
+from both commands when prerequisites are already satisfied.
 
 After applying, repeat the focused preview: expect no further planned work
 for the repaired task and no unresolved skips, blocks, or failures. A clean
@@ -376,11 +385,14 @@ merge, preview, and integration checks.
 
 ### Analyzers are skipped
 
-Look at the missing tool or module named in the check output and follow
+`dotfiles check` runs [four validation tasks](../reference/task-reference.md#validation-tasks),
+not the repository's script linters. If `apm-plugins` skips, check that `apm`
+is on `PATH`. Use `--fail-on-skip` to require that check to run.
+
+For a missing linter or module in `tests/check.py`, see
 [Analyzer prerequisites](../development/testing.md#analyzer-prerequisites).
-Open a new shell if `PATH` changed and rerun. Under `--fail-on-skip` or in CI,
-skipped analyzers fail the run; excluding a check with `--skip` doesn't count
-as passing it.
+That runner uses `--strict`, not `--fail-on-skip`. Open a new shell if
+`PATH` changed and rerun the affected stage.
 
 ## Platform settings
 
@@ -482,8 +494,12 @@ autologin supplies no password for PAM to unlock the keyring.
 
 ### WSL settings are unchanged
 
-Make sure you ran the Linux CLI **inside the WSL distribution** and applied
-`system-files` without `--dry-run` so `/etc/wsl.conf` was actually updated.
+Check which file controls the setting:
+
+- **Networking or memory across WSL 2 distributions:** inspect `.wslconfig`
+  in your Windows home. The Windows `symlinks` task links this file.
+- **Systemd or Windows PATH imports:** inspect `/etc/wsl.conf` inside the
+  affected distribution. Its Linux `system-files` task merges this file.
 
 Save work across every running distribution, then restart WSL from Windows:
 

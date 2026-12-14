@@ -21,7 +21,8 @@ it does not manage file ownership or Windows access-control lists.
 
 ## What it does
 
-Applies Unix modes to existing configured home targets once the symlink task succeeds.
+Applies Unix modes to existing home paths. If you also select `symlinks`,
+that task must succeed first.
 Directory entries recurse, granting traversal bits wherever the mode grants read access,
 while clearing execute bits on ordinary files unless a separate entry configures them.
 Missing files are never created, and changes applied through symlinks can affect files

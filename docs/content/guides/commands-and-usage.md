@@ -5,30 +5,28 @@ description: Preview changes with dry-run, apply configuration, select tasks, ex
 
 # Commands and usage
 
-`dotfiles` is the Rust CLI that reconciles this repository's declarative
-configuration in `conf/`, previews planned changes, validates tracked files,
-explains managed home links, and records run logs. Once a machine is set up, it
-is the day-to-day entrypoint; before installing the launcher, follow
-[Getting started](getting-started.md) or invoke the checkout's `./dotfiles.sh`
-on Linux or `.\dotfiles.ps1` on Windows directly.
+**Running `dotfiles` with no subcommand applies an update.** To see what
+would change first, run `dotfiles update --dry-run`. Before the launcher is
+installed, use `./dotfiles.sh` on Linux or `.\dotfiles.ps1` on Windows from
+the checkout. For a first installation, follow [Getting started](getting-started.md).
 
 ## Everyday commands
 
 | Goal | What to run |
 |---|---|
-| See the available tasks | `dotfiles list` |
-| Preview an update without applying changes | `dotfiles update --dry-run` |
-| Sync the repository and apply updates | `dotfiles update` |
-| Validate configuration and repository files | `dotfiles check` |
-| Inspect a managed home path or `/etc` system file | `dotfiles explain <path>` |
-| Read the latest run log | `dotfiles log` |
-| Preview removal | `dotfiles remove --dry-run` |
+| [Find task names](#discover-tasks) | `dotfiles list` |
+| [Preview an update](#dry-run-scope) | `dotfiles update --dry-run` |
+| [Preview just the home links](#select-tasks) | `dotfiles update --only symlinks --dry-run` |
+| [Sync and apply](#update) | `dotfiles update` |
+| [Validate declarations and sources](#check-configuration) | `dotfiles check` |
+| [Inspect one home link or system file](#inspect-a-managed-path) | `dotfiles explain <path>` |
+| [Read the latest run](#logs) | `dotfiles log` |
+| [Preview removal](#remove-integrations) | `dotfiles remove --dry-run` |
 
-**Running `dotfiles` with no subcommand applies an update.** For a routine
-update, start with `dotfiles update --dry-run`. Check the profile and overlay
-in the header, then review the planned actions before running `dotfiles update`.
-Neither profile is home-only: on Arch, installing a missing system package can
-also upgrade already-installed packages.
+Check the profile and overlay in the preview header. A normal update can
+fetch newer configuration than you previewed. To stay on the checkout you
+reviewed, add `--no-repo-update` to **both** preview and apply. On Arch,
+installing a missing package can also upgrade the system.
 
 If no profile is selected, an interactive `update`, `remove`, or `check` can
 prompt for one. For `list`, `explain`, or an [unattended run](#unattended-runs),
@@ -50,9 +48,9 @@ applies only to that run.
 | Inspection | Reads host state and invokes external inspection tools outside a sandbox |
 | Overlay scripts | Update runs `--check` and, if needed, `--dryrun`. Removal runs `--check` or `--check-remove`, not `--remove`. Review scripts before either preview: they can ignore those flags. |
 
-If you want to inspect available tasks without probing the machine, run `list`
-using an existing binary. `dotfiles list` skips task probes, overlay scripts,
-the run lock, run logs, and saving profile or overlay selections.
+For a read-only look at task selection, run `list` using an existing binary.
+It loads configuration but skips task probes, overlay scripts, run locks,
+logging, and saving selections.
 
 ## Discover tasks
 
@@ -101,9 +99,8 @@ applications happen at different stages:
 
 A preview cannot inspect commits it hasn't fetched. When a sync advances the
 checkout, linked settings can change immediately and the CLI reloads the new
-configuration before later tasks run. To use the checkout you reviewed, pass
-`--no-repo-update` to **both** preview and apply. Apply still inspects current
-state; it doesn't replay the preview. If sync fails, inspect the
+configuration before later tasks run. Apply always inspects current state;
+it doesn't replay the preview. If sync fails, inspect the
 [repository task](../reference/repository.md) before retrying.
 
 Package installation ensures declared packages are present, not that every
@@ -169,10 +166,10 @@ In scripts or CI, specify the profile explicitly, disable interactive prompts,
 and fail on skipped work if a complete run is required:
 
 ```bash
-dotfiles update --profile base --non-interactive --fail-on-skip
+dotfiles update --profile base --non-interactive --fail-on-skip --dry-run
 ```
 
-This command **applies** configuration; add `--dry-run` to preview instead.
+Remove `--dry-run` only when you intend to apply the full `base` configuration.
 Redirected stdin and JSON Lines output also disable prompts automatically, and
 any `CI` environment variable (even `CI=false`) disables prompts while enabling
 `--fail-on-skip`. Tasks that do not apply to the current platform or
@@ -231,8 +228,10 @@ retrying. Earlier changes stay in place.
 
 ## Check configuration
 
-`dotfiles check` validates declarations, tracked sources, and available local
-APM packages. It does not apply configuration or take `--dry-run`. Like
+`dotfiles check` validates declarations, source paths, and local APM plugins
+in the checkout and active overlay. It doesn't check whether the declared
+packages, links, or services are installed. For that, preview the relevant
+update task. `check` doesn't accept `--dry-run`. Like
 an update, it takes run locks, writes a log, and can save a prompted profile
 choice or explicit `--overlay`.
 
@@ -257,12 +256,12 @@ run, or browse recent history directly:
 ```sh
 dotfiles log                          # newest run
 dotfiles log --list                   # history and stable run IDs
-dotfiles log --id <run-id> --task symlinks --verbose
 ```
 
-Substitute the run ID and task selector (such as `symlinks`) from your run. If
-the CLI restarted or delegated elevation, follow the linked child log ID shown
-in the output. Always review logs for private paths, settings, or tool output
+Read the whole run with `dotfiles log --id <run-id>`, replacing `<run-id>`
+with the ID from the list. If the CLI restarted or delegated elevation,
+follow the child log ID shown in the output. Add `--task symlinks --verbose`
+to narrow the log to one task. Review logs for private paths, settings, or tool output
 before sharing them. See the [log reference](../reference/cli-reference.md#logs)
 for filters, raw JSONL records, retention rules, and storage paths.
 

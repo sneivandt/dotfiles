@@ -5,12 +5,10 @@ description: Separate Copilot and Codex preferences, reusable skills and plugins
 
 # Agent configuration
 
-This setup separates GitHub Copilot and OpenAI Codex configuration into three
-independent layers: harness preferences declared in `conf/agent-settings.toml`,
-reusable cross-project skills and plugins deployed through Microsoft APM, and
-repository-local instructions kept inside each checkout. Setting a model does
-not require redeploying skills, and guidance for one project does not touch
-your home directory.
+To change how GitHub Copilot or OpenAI Codex behaves, first decide where
+the change belongs. A model preference applies to a tool on this machine,
+a shared skill can follow you across projects, and instructions for one
+repository stay in that checkout.
 
 ## Choose what to change
 
@@ -191,23 +189,27 @@ destinations.
 
 ## Validate, preview, and apply
 
-On a machine with dotfiles, a selected profile, and APM on PATH:
+With a profile selected and `apm` on `PATH`, check the local sources first:
 
 ```sh
-dotfiles check --only diagnostics,symlink-sources,apm-plugins
-dotfiles update --only apm --dry-run
+dotfiles check --only diagnostics,symlink-sources,apm-plugins --fail-on-skip
 ```
 
-The checks verify source and link configuration and run
-`apm pack --dry-run --verbose` in local plugin directories. If APM is missing,
-the APM check is skipped. Private plugins need validation in their own
-source context too.
+The [APM plugins check](../reference/apm-plugins.md) packs local plugins
+from **both the main checkout and the active overlay** in dry-run mode.
+`--fail-on-skip` prevents a missing APM executable from looking like a pass.
+This checks package structure, not which plugins the manifest will deploy.
 
-A scoped agent run does not install prerequisites. If you added plugin links,
-apply the symlink task first; for a first setup, use the normal
-[update walkthrough](getting-started.md). A normal update coordinates agent
-deployment with symlink and package installation. APM can come from any
-installation method as long as `apm` is on PATH.
+If you added a local plugin, [preview and apply its link](../reference/symlinks.md#preview-and-apply)
+before deploying. Review all selected links, not just the plugin. A normal
+[first setup](getting-started.md) coordinates these tasks, but `--only apm`
+doesn't install packages or create missing links.
+
+Now preview the deployment:
+
+```sh
+dotfiles update --only apm --dry-run
+```
 
 ### What a preview can show
 
@@ -247,11 +249,14 @@ is separate from deploying content.
 
 ## Configuration fragments
 
-The symlink configuration selects source fragments that appear under
-`~/.apm/config/` (`.yml` or `.yaml`). A filename such as `arch.yml` does not
-select a platform: its symlink category does. Dotfiles reads selected source
-fragments directly, so previews use your edits even before a fragment link is
-applied.
+The symlink configuration selects `.yml` and `.yaml` fragments for
+`~/.apm/config/`. A filename such as `arch.yml` doesn't select a platform:
+its symlink category does. Dotfiles reads selected sources directly, even
+before you install their links.
+
+Check the home directory too. Other YAML files there can add dependencies
+and targets, including ordinary copies left by `dotfiles remove`. To take
+a backup out of the merge, keep it **outside** `~/.apm/config/`.
 
 Fragments merge in filename order rather than giving private overlays special
 priority: `private.yml` sorts after `base.yml`, while `90-private.yml` sorts

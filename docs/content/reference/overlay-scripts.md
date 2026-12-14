@@ -72,6 +72,14 @@ stops removal. The probe must never modify state.
 
 ## Preview and remove
 
+::: warning Review the script before either preview
+Both commands execute script code. An update preview runs `--check` and
+can also run `--dryrun`. A removal preview runs `--check` or `--check-remove`.
+The CLI can't enforce read-only behavior or roll back a partial change.
+Test each mode in an [isolated fixture](../development/writing-tests.md#confine-every-writable-path)
+before enabling the script on a real machine.
+:::
+
 With an [active overlay](../guides/private-overlays.md#select-and-preview), target the
 selector produced by the declaration above:
 
@@ -80,21 +88,9 @@ dotfiles update --only script-configure-private-workstation --dry-run
 dotfiles remove --only script-configure-private-workstation --dry-run
 ```
 
-Both commands run the script's check mode, and an update preview can also run
-`--dryrun` (a removal preview does not). Review the script before running either
-command, since its safety and completeness depend entirely on its own code.
-
-Check that the reported work matches the script's intended scope, and fix protocol
-issues in an isolated fixture before retrying on a real machine. Only [apply the
-reviewed change](task-reference.md#preview-and-apply) once every mode is implemented,
-and inspect the resulting state afterward rather than treating exit code 0 as proof.
-
-The Rust CLI cannot force a script's check to be read-only or roll back a partially
-applied script. Test every mode in an isolated fixture before enabling it on a real
-machine; a regular preview invokes the script directly and is not a sandbox.
-[Private overlays](../guides/private-overlays.md) covers the selection and trust
-boundary, and [Writing tests](../development/writing-tests.md#confine-every-writable-path)
-describes the isolation expected for repository tests.
+Check that the reported work matches the intended scope. After you
+[apply the reviewed change](task-reference.md#preview-and-apply), inspect
+the resulting state rather than treating exit code 0 as proof.
 
 Keep the original overlay, script, and profile available until removal finishes, and
 keep private values out of script output since it can appear in the console and run log.

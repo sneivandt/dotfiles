@@ -5,10 +5,10 @@ description: Find a task by selector, then review its behavior, configuration, p
 
 # Task reference
 
-Each task manages one kind of change. Use the lookup below if you know what
-you want to change, or go to the [catalog](#catalog-overview) for an exact
-selector. A selector names a whole task: `--only symlinks` selects all home
-links in your active configuration, not an individual file.
+Use the lookup below to find a task by goal, or look up a selector for
+[update](#catalog-overview), [remove](#remove-tasks), or [check](#validation-tasks).
+`--only symlinks` selects **all** active home links. To inspect just one,
+use [dotfiles explain](cli-reference.md#explain).
 
 ## Find the right task
 
@@ -35,11 +35,11 @@ These are the built-in `update` selectors.
 | Selector | Task and availability |
 |---|---|
 | `agent-settings` | [Agent settings](agent-settings.md): configured harness settings |
-| `apm` | [APM packages](apm-packages.md): active APM fragments |
+| `apm` | [APM packages](apm-packages.md): selected or unmanaged home fragments |
 | `aur` | [AUR packages](aur-packages.md): Arch/AUR support and AUR entries |
 | `completions` | [Completions](completions.md): supported shell registration |
 | `developer-mode` | [Developer Mode](developer-mode.md): Windows |
-| `git` | [Git config](git-config.md): local config file and configured values |
+| `git` | [Git config](git-config.md): global settings and `~/.gitconfig` creation |
 | `git-hooks` | [Git hooks](git-hooks.md): Git checkout with hook sources |
 | `launcher` | [Launcher](launcher.md): Linux or Windows |
 | `login-shell` | [Login shell](login-shell.md): Linux, outside CI |
@@ -86,7 +86,7 @@ place.
 
 | Selector | What it checks |
 |---|---|
-| `apm-plugins` | [APM plugins](apm-plugins.md): local plugins via `apm pack --dry-run --verbose` |
+| `apm-plugins` | [APM plugins](apm-plugins.md): local packages in the checkout and active overlay |
 | `config-files` | [Config files](config-files.md): required main TOML files (warns if `hooks/` is absent) |
 | `diagnostics` | [Config diagnostics](config-diagnostics.md): aggregated diagnostics (warning-severity findings also fail) |
 | `symlink-sources` | [Symlink sources](symlink-sources.md): symlink/glob and chmod sources, including inactive categories |
@@ -100,10 +100,10 @@ package or private overlay script. See
 
 ## Read a task page
 
-The summary at the top of each task page gives its selector, commands, and
-availability. **Requires success** and **Runs after** describe relationships
-between tasks, not tools you need to install. The [scheduling model](#scheduling-model)
-explains what happens if a preceding task fails.
+The summary table lists the selector, commands, and availability. **Requires
+success** and **Runs after** describe other tasks, not tools you need to
+install. They apply only when both tasks are selected. For example, `--only
+aur` assumes Paru is ready; it doesn't run `paru`.
 
 ## Preview and apply
 
@@ -118,10 +118,8 @@ Rerun without `--dry-run` to apply. The task inspects current state again.
 
 ## Scheduling model
 
-Tasks run as soon as their dependencies clear, not in catalog order. Each
-update task's summary table lists **Requires success** and **Runs after**
-dependencies (which describe task ordering, not required tools or privileges;
-`remove` uses its own independent graph):
+Each command has its own graph. Tasks run as soon as their dependencies
+clear, not in catalog order.
 
 | Dependency | Meaning when both tasks are selected |
 |---|---|
@@ -143,11 +141,17 @@ dotfiles list --graph remove
 dotfiles list --graph check
 ```
 
-These relationships only govern tasks you select together. On `update`, add
-`--with-deps` to include predecessors too. Inspect the expanded selection with
-`list --graph update` and the same flags first: it may include package installs
-or repository sync. `remove` and `check` don't accept `--with-deps`. See
-[Task discovery output](cli-reference.md#task-discovery-output) for the notation.
+Add `--with-deps` to `update --only` to include predecessors. Inspect the
+[expanded graph](cli-reference.md#dependency-graphs) first: it may include
+package installs or repository sync. `remove` and `check` don't accept
+`--with-deps`.
+
+Independent tasks run in parallel by default and print as they finish.
+`--no-parallel` runs them sequentially. Neither mode rolls back completed
+work on failure. See [Architecture](../development/architecture.md#requirements)
+for the runtime checks that can shorten a wait.
+
+### Selector aliases
 
 Listings and completions display canonical selectors, while `--only` and
 `--skip` still accept legacy aliases (such as `repository` for `repo`,
@@ -157,9 +161,3 @@ Listings and completions display canonical selectors, while `--only` and
 and `paru-config` for `recipes`, `shell` for `login-shell`,
 `config-diagnostics` and `config-warnings` for `diagnostics`, and historical
 full console labels).
-
-Independent ready tasks run in parallel by default (logging rows as they
-finish; pass `--no-parallel` for sequential runs). Tasks can finish unchanged,
-not applicable, or unmet rather than changed, and a failure never rolls back
-completed work. See [Architecture](../development/architecture.md#requirements)
-for how readiness probes and conditional scheduling work under the hood.

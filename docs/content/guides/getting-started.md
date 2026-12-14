@@ -5,38 +5,31 @@ description: Install dotfiles on Arch Linux, Windows, or Windows Subsystem for L
 
 # Getting started
 
-This repository is a personal setup, not a general-purpose dotfiles manager. If
-you are just exploring, you can browse or borrow individual configs directly
-from [symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/) and
-[conf/](https://github.com/sneivandt/dotfiles/tree/main/conf/) without
-installing anything.
+To try this setup, clone the repository, review the defaults, and run a
+preview. **Stop after step 3** if you only want to see what would change.
+The wrapper downloads and verifies the CLI, so you don't need Rust.
 
-If you want to try the setup on your own Linux or Windows machine, make a
-permanent copy of this repository (a *checkout*), review the defaults it would
-apply, and preview the changes before deciding whether to run it. The checkout
-holds your configuration; its wrapper downloads the verified CLI, so you don't
-need Rust.
-
-Arch Linux and Windows can install packages as part of setup. On other Linux
-distributions, install the applications you want with your distribution's
-package manager. For WSL, follow the Linux steps inside the distribution and
-the Windows steps separately on the host.
-
-The steps below use the project's published CLI for Linux x86-64/AArch64 or
-Windows x86-64. If you maintain a fork or want to build the CLI yourself,
-see [Using a fork](#using-a-fork) before the first preview. Already installed?
-Go to [Commands and usage](commands-and-usage.md).
+Just looking for a config? Browse [application settings](application-settings.md)
+or the [Arch desktop](arch-desktop.md) without installing anything.
+Already installed? Go to [Commands and usage](commands-and-usage.md).
 
 ## Set up your machine
 
 ### 1. Clone into a permanent directory
 
-You need Git and a POSIX shell on Linux, or Git and PowerShell on Windows.
-For a released CLI, install GitHub CLI (`gh`) before the first download so the
-wrapper can verify where the binary was built. On Linux, download bootstrap
-also needs `curl` or `wget`, `sha256sum`, and `flock`. See
-[download verification](security-and-trust.md#build-provenance-verification)
-or the [Windows requirements](windows-and-wsl.md#requirements) for details.
+Install Git and GitHub CLI (`gh`) first. The wrapper uses `gh` to
+[verify the release](security-and-trust.md#build-provenance-verification)
+before dotfiles can install any packages.
+
+| Published CLI | Also needed |
+|---|---|
+| Linux x86-64 or AArch64 | A POSIX shell, `curl` or `wget`, `sha256sum`, and `flock` |
+| Windows x86-64 | [PowerShell](windows-and-wsl.md#requirements) |
+
+On Arch Linux and Windows, dotfiles can install applications for you. On
+other Linux distributions, use your own package manager. For [WSL](windows-and-wsl.md#wsl),
+follow the Linux steps inside each distribution and the Windows steps on the
+host, with separate checkouts.
 
 Clone the repository (or your fork) into a directory you intend to keep:
 
@@ -46,6 +39,8 @@ cd dotfiles
 ```
 
 Keep this directory: installed links and the launcher point back into it.
+If you cloned a fork or prefer a source build, choose [how to get the CLI](#using-a-fork)
+before the first preview.
 If its location must change later, use
 [Move a checkout](commands-and-usage.md#move-a-checkout).
 
@@ -71,7 +66,12 @@ Before applying for the first time, review these defaults carefully:
 
 - **Git identity:** check the configured name, email, and
   [HTTPS-to-SSH push rewriting](application-settings.md#git).
-  Pushing over SSH requires your own SSH authentication.
+  Also review the [Git templates](application-settings.md#git-templates):
+  new repositories can inherit hooks that delete merged local branches.
+- **Arch packages:** installing one missing package can trigger a full
+  system upgrade. [Recipe preparation](../reference/package-recipes.md)
+  runs PKGBUILD code and replaces your Paru configuration. Back up any
+  existing `paru.conf` before applying, even on `base`.
 - **Automatic cleanup:** both Linux profiles enable daily
   [~/tmp cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-home-tmp.service)
   for files, links, and empty directories whose contents, metadata, and access
@@ -116,11 +116,11 @@ On Windows, run PowerShell as your normal user rather than as Administrator:
 ```
 
 Check the header for the profile, platform, and overlay. The output groups
-related work into *tasks*. Here's a Windows preview with `--no-symbols`, a
-missing Git link, and no VS Code CLI (excerpt from an isolated test):
+related work into *tasks*. For example, a Windows `desktop` preview with
+`--no-symbols`, a missing Git link, and no VS Code CLI might include:
 
 ```text
-Update · dry run · base profile · Windows
+Update · dry run · desktop profile · Windows
 
 SKIPPED VS Code extensions · VS Code CLI not found
 
@@ -144,8 +144,11 @@ the planned destination and source before applying.
 
 ### 4. Apply what you reviewed
 
-These commands **modify your machine**. Keep any task filters you used in the
-preview. The CLI inspects the machine again; it doesn't replay a cached plan.
+These commands **modify your machine**. Repeat your preview command without
+`--dry-run`. Keep any filters and an explicit `--profile` if you used one:
+unlike a prompted choice, that flag isn't saved. The CLI inspects the machine
+again; it doesn't replay a cached plan.
+
 Don't count on `dotfiles remove` to undo an update: it can detach managed
 links, for example, but it won't uninstall packages or restore old settings.
 
@@ -155,19 +158,23 @@ On Linux:
 ./dotfiles.sh update --no-repo-update
 ```
 
-On Windows:
+On Windows, review [which task needs elevation](windows-and-wsl.md#elevation)
+before approving a prompt:
 
 ```powershell
 .\dotfiles.ps1 update --no-repo-update
 ```
 
-On Windows, read the [Windows and WSL guide](windows-and-wsl.md) before
-approving any elevation prompts. Check the final summary: even with exit code
-0, a skipped task may mean part of your setup was not applied.
+Check the final summary: even with exit code 0, a skipped task may mean part
+of your setup was not applied.
 
 ### 5. Verify the installation
 
-Open a new shell so the updated PATH and launcher take effect. On Linux:
+Open a new shell so the updated PATH and launcher take effect. If you used
+`--profile` instead of answering the prompt, pass it to `list` too or
+[save a default](profiles-and-categories.md#resolution-priority).
+
+On Linux:
 
 ```sh
 command -v dotfiles

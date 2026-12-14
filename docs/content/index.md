@@ -25,21 +25,19 @@ hero:
 
 ## About this project
 
-Hi, I'm Stuart Neivandt. I've kept my dotfiles here since 2014. Over the years
-they grew into a Rust CLI that keeps my shell, editor, and package setup in
-sync across Arch Linux and Windows, and sets up the Hyprland desktop on my
-workstation. It's also where I experiment with coding agents, sometimes
-building more than I strictly need.
+Hi, I'm Stuart Neivandt. I've kept my dotfiles here since 2014. I use a
+Rust CLI to set up my terminal and editors on Arch Linux and Windows, and
+Hyprland on my Arch workstation. This is also where I experiment with coding
+agents, sometimes building more than I strictly need.
 
-This is a personal setup, not a general-purpose dotfiles manager. I build it
-around the tools, packages, and defaults I actually use instead of trying to
-support every platform or workflow. Profiles separate shared terminal basics
-from my workstation desktop, and a private overlay holds work and
-machine-specific settings outside this repository.
+Most of the settings are plain files. The CLI links them into my home
+directory, so changing a file in this checkout changes what the application
+reads. Profiles let me choose between terminal basics and the full desktop.
+I keep work and machine-specific settings in a separate private overlay.
 
-Feel free to borrow ideas from the configs below. If you want to try it on your
-own machine, review the defaults, back up existing files, and preview what
-would change before applying anything.
+You can borrow a config from the guides below without installing anything.
+If you want to try the whole setup, start with a preview and back up your
+files first. The defaults are mine, right down to the Git identity.
 
 </section>
 
@@ -58,6 +56,6 @@ would change before applying anything.
 - [Agent configuration](guides/agent-configuration.md)
   Copilot and Codex preferences, reusable skills, and APM plugin bundles.
 - [Task reference](reference/task-reference.md)
-  Every update and validation task, its selector, dependencies, and config file.
+  What each task changes, how to select it, and what removal leaves behind.
 
 </section>

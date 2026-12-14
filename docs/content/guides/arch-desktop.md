@@ -53,10 +53,7 @@ than adding another autostart command.
 [binds.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/conf/binds.lua)
 for the complete mapping.
 
-ChatGPT uses native Wayland through `~/.config/chatgpt-flags.conf`. The packaged
-launcher reads this file whether you open ChatGPT from the app menu, with
-Super+C, or by running `chatgpt`. The setting takes effect after the previous
-app process has fully exited.
+### Applications and windows
 
 | Shortcut | Action |
 |---|---|
@@ -68,18 +65,30 @@ app process has fully exited.
 | Super + Q | Close the focused window |
 | Super + J / K | Focus the next / previous window in the layout |
 | Super + Shift + J / K | Swap the window with the next / previous layout position |
+| Super + H / L | Narrow / widen the focused window |
 | Super + T | Toggle floating mode |
 | Super + F | Toggle fullscreen without triggering in-app fullscreen |
+| Super + Shift + F | Toggle in-app fullscreen without expanding the window |
 | Super + 1–9 | Change workspace |
 | Super + Shift + 1–9 | Move the window to a workspace without following it |
+| Super + Tab / Shift + Super + Tab | Cycle through occupied workspaces forward / backward |
 | Super + End | Lock the session |
+
+ChatGPT uses native Wayland through `~/.config/chatgpt-flags.conf`. The packaged
+launcher reads this file whether you open ChatGPT from the app menu, with
+Super + C, or by running `chatgpt`. Fully quit the app before testing changes.
+
+### Screenshots
+
+| Shortcut | Capture |
+|---|---|
 | Super + Shift + S | Select an area for a screenshot |
 | Print | Capture the focused monitor |
 | Super + Print | Capture the entire desktop |
 
 Press Escape to cancel an area selection. If `slurp` is missing or the focused
 monitor cannot be identified, the corresponding shortcut saves and copies
-nothing. Use Super + Print when you want all monitors in one image.
+nothing.
 
 Each capture saves a PNG in `~/screenshots` and copies it to the clipboard.
 The file stays there even if copying fails. Move captures
@@ -87,6 +96,8 @@ you want to keep out of that directory: the daily
 [cleanup timer](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-screenshots.service)
 deletes files and symlinks after 31 full days since their last modification
 (`find -mtime +30`), along with old empty directories.
+
+### File manager and default apps
 
 Thunar is the default file manager, styled with the shared Tokyo Night GTK
 colors. At login, the session configures Thunar for Compact View, hidden files
@@ -204,8 +215,12 @@ Hyprlock uses a solid Tokyo Night background with animations disabled in
 Edit the tracked files under
 [symlinks/config/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/)
 rather than installed copies. The link exposes new contents immediately, but
-when they take effect [depends on the component](#reloading-changes). To vary settings across machines, use a
-[private overlay](private-overlays.md) to replace the linked file whole.
+when they take effect [depends on the component](#reloading-changes).
+
+For machine-specific changes, [override the linked target](private-overlays.md#replace-an-application-file).
+Check [conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml)
+first: `config/hypr/conf` and `config/quickshell` are directory links.
+Replace the whole directory in an overlay, not a single file beneath it.
 
 | Change | Start here |
 |---|---|

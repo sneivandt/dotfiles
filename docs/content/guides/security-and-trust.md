@@ -155,8 +155,6 @@ Releases use scoped permissions, checksums, and build attestations that must be
 verifiable before publication completes. Even so, these controls don't defend
 against every compromised maintainer, dependency, or workflow.
 
-## Repository security practices
-
 The repository keeps workflow permissions minimal, pins external GitHub Actions
 to full commit SHAs, and tests error reporting, idempotency, and previews using
 synthetic secrets and isolated fixtures rather than private overlay excerpts.

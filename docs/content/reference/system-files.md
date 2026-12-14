@@ -64,6 +64,8 @@ resolve within `/etc`, with parent directories owned by root and writable only b
 Duplicate active destinations in one repository are rejected, and an active destination
 cannot be a parent directory of another active destination even across repositories.
 
+### Choose a merge strategy
+
 | Strategy | What the fragment manages |
 |---|---|
 | `toml` | Keys, recursively merging tables |
@@ -83,6 +85,8 @@ non-empty, section headers need matching non-nested brackets, and bare flags suc
 `Color` are valid inside a section. If an installed INI file has a malformed section
 header, repair that line before retrying because dotfiles cannot tell which section
 owns the lines after it.
+
+### Arch package cache retention
 
 The Arch `paccache` timer uses a dedicated `create-only` drop-in and environment file.
 Because systemd accumulates `EnvironmentFile=` directives, treating them as plain INI
@@ -104,7 +108,9 @@ managed `retention.conf` included an empty `EnvironmentFile=` reset: back up tha
 outside the active `.conf` directory before replacing it with the tracked
 `retention.conf`, and move any local overrides you still need into a separate drop-in.
 Retry the task, then
-[reload the service manager and preview the retention policy](../guides/package-management.md).
+[reload the service manager and preview the retention policy](../guides/package-management.md#arch-mirrors-and-package-cache).
+
+### PAM login and session rules
 
 PAM merges require an existing service file containing a stack of the same type as each
 fragment rule. Unrecognized facilities or control names in fragments are rejected, and

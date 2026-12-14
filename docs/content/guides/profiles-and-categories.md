@@ -23,6 +23,18 @@ dotfiles list --profile base
 dotfiles list --profile desktop
 ```
 
+The lists show **tasks, not their contents**. For example, both profiles
+list `symlinks` on Arch, but only `desktop` links the Hyprland configuration.
+To compare one path without applying changes, run:
+
+```sh
+dotfiles explain .config/hypr/hyprland.lua --profile base
+dotfiles explain .config/hypr/hyprland.lua --profile desktop
+```
+
+On Arch with the tracked defaults, the first reports an inactive declaration.
+The second shows the source, destination, and proposed action.
+
 ::: warning Profiles are roles, not safety levels
 `base` does not mean unprivileged or home-directory-only. Platform tasks can
 still install packages, change your login shell, or merge system files under
@@ -125,8 +137,9 @@ specific worktree needs a different profile for one run.
 
 ### When there is no prompt
 
-`list`, `explain`, and unattended commands require a profile from a flag,
-environment variable, or saved setting, whereas help, version, and log commands
+`list`, `explain`, and unattended setup commands need a profile from a flag,
+environment variable, or saved setting. Help, version, logs, and
+[repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
 need none. See [Unattended runs](commands-and-usage.md#unattended-runs) for
 automation flags, or
 [No profile selected](troubleshooting.md#no-profile-selected) if you run into a
@@ -171,12 +184,14 @@ before changing the saved profile:
    Leave desktop-only copies you still want in place. On Arch Linux, move
    `~/.config/shell/profile-arch-desktop.sh` aside if you no longer want tty1
    to start Hyprland automatically.
-4. Remove unwanted package declarations and uninstall those packages directly
-   with your native package manager after reviewing their dependencies. Handle
-   registry keys, system files, and other persistent settings manually.
-5. Save the new default in your checkout with
+4. Save the new default in your checkout with
    `git config --local dotfiles.profile base`, make sure `DOTFILES_PROFILE` is
-   not overriding it, and preview `dotfiles update --profile base --dry-run`.
+   not overriding it, and preview `dotfiles update --dry-run`. Confirm
+   `base` in the header without forcing it with a flag.
+5. Leave desktop-only package entries in place for other machines. Uninstall
+   unwanted packages with your package manager after checking that `base`
+   doesn't also select or need them. Handle registry keys, system files, and
+   other persistent settings manually.
 
 ### Extend the built-in model
 

@@ -70,19 +70,21 @@ belong in disposable homes, runners, or VMs.
 
 ### Targeted Rust tests
 
-Run Cargo from `cli/` with the
-[pinned toolchain](contributing.md#selecting-the-pinned-toolchain), combining
-related integration targets into one command:
+Use the [pinned toolchain](contributing.md#selecting-the-pinned-toolchain).
+For example, to run every configuration drift test and just the `check`
+command's integration tests, start at the repository root:
 
 ```sh
 cd cli
-cargo test --locked --profile ci --test config_drift --test integration check_command
+cargo test --locked --profile ci --test config_drift
+cargo test --locked --profile ci --test integration check_command::
 ```
 
-To narrow down one failure, list the target's tests before picking a filter:
+Cargo applies a name filter to **every** selected test binary. Combining
+the commands above would silently filter out the configuration drift tests.
+To narrow down one failure, list the target's tests from `cli/`:
 
 ```sh
-cd cli
 cargo test --locked --profile ci --test integration update_command -- --list
 cargo test --locked --profile ci --test integration update_command::
 ```

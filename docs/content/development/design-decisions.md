@@ -173,8 +173,9 @@ boundary that prevents applying stale configuration.
 
 **Decision:** `packages` and `aur` converge package presence, not latest
 versions. On Arch Linux, `pacman -Syu --needed --noconfirm` runs only when at
-least one declared package is missing (avoiding partial upgrades), and nothing
-runs when all declared packages are installed. On Windows, WinGet installs with
+least one declared native package is missing (avoiding partial upgrades).
+Otherwise the task checks inventory without installing or upgrading anything.
+On Windows, WinGet installs with
 `--exact --no-upgrade` and never runs `winget upgrade --all`. Routine system
 upgrades stay manual (`paru -Syu` on Arch after `dotfiles update` refreshes
 custom recipe pins, or `winget upgrade` on Windows), and broken or unavailable
@@ -260,7 +261,7 @@ rollback. See
 [Error handling and observability](architecture.md#error-handling-and-observability).
 
 **Why:** An unrelated failure in one domain (for example, one unavailable
-package) should not stop independent tasks such as `systemd`, `shell`, or
+package) should not stop tasks such as `systemd`, `login-shell`, or
 `system-files` from inspecting their actual prerequisites and converging what
 they can. External package managers, services, and system-file merges cannot be
 rolled back reliably anyway, and idempotent reruns recover cleanly once the
@@ -285,11 +286,11 @@ runs on active sections, with inactive Windows registry declarations retained
 for `check` diagnostics on non-Windows hosts). Existing files follow three
 explicit ownership tiers:
 
-- **Whole-file targets** (`symlinks` and `create-only` system files): existing
-  unmanaged files, directories, and unrelated links are reported as conflicts
-  rather than overwritten or merged.
+- **Whole-file targets:** `symlinks` reports existing files, directories, and
+  unrelated links as conflicts. `create-only` system files accept identical
+  content but never overwrite different content.
 - **Key- and rule-level targets** (`system-files` using `toml`, `json`, `ini`,
-  or `pam`, `agent-settings`, `git-config`, and `registry`): declared keys or
+  or `pam`, `agent-settings`, `git`, and `registry`): declared keys or
   rules merge into existing files while preserving unrelated settings, failing
   closed on malformed files, duplicate JSON keys, or unsafe paths.
 - **Generated tool outputs** (`~/.apm/apm.yml`, `paru.conf` when custom Arch

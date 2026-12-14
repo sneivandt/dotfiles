@@ -22,6 +22,7 @@ logLevel = "default"
 commandHistoryMaxSize = 200
 editorMode = "normal"
 defaultMode = "interactive"
+includeCoAuthoredBy = false
 
 # Appearance
 theme = "default"

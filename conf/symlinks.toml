@@ -16,6 +16,7 @@ symlinks = [
   "config/git/delta",
   "config/git/ignore",
   "config/git/templates",
+  "copilot/copilot-instructions.md",
   "ssh/config",
 ]
 

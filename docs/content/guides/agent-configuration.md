@@ -107,6 +107,15 @@ Review the changed documents, then remove `--dry-run` to apply. See
 [Agent settings](../reference/agent-settings.md) for the schema, conflict and
 malformed-file safeguards, and overlay override rules.
 
+The base profile sets `includeCoAuthoredBy` to `false` in Copilot CLI and
+links `~/.copilot/copilot-instructions.md` for hosted sessions that may still
+add attribution. Run `dotfiles update --only agent-settings,symlinks` to apply
+both. If you already have a personal instructions file, the
+[symlinks task](../reference/symlinks.md) fails without replacing it. Compare
+it with the [tracked instruction](https://github.com/sneivandt/dotfiles/blob/main/symlinks/copilot/copilot-instructions.md),
+back it up, and move it aside before installing the link. Keep private guidance
+out of the linked file: edits go directly into the public checkout.
+
 ## Add a skill or package
 
 First choose the audience: repository-only guidance belongs in `.agents/skills/`,

@@ -624,7 +624,7 @@ fn planned_preview_reuses_discovered_plan_without_rereading_or_remerging() {
 #[test]
 fn apply_plan_executes_single_discovered_plan_and_forwards_verified_arguments() {
     let fixture = tempfile::tempdir_in(".").unwrap();
-    let root = fixture.path().canonicalize().unwrap();
+    let root = crate::infra::fs::canonicalize(fixture.path()).unwrap();
     fs::create_dir(root.join("system")).unwrap();
     let source = root.join("system/example.toml");
     let fragment = "[section]\nmanaged = 2\n";

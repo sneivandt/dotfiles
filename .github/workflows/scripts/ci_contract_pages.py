@@ -2,24 +2,7 @@
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-import sys
-
-
-def _load_workflow_yaml():
-    if "workflow_yaml" in sys.modules:
-        return sys.modules["workflow_yaml"]
-    path = Path(__file__).resolve().with_name("workflow_yaml.py")
-    spec = importlib.util.spec_from_file_location("workflow_yaml", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load workflow_yaml from {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_YAML = _load_workflow_yaml()
+import workflow_yaml as _YAML
 
 
 def check_pages(workflow: str, ci_workflow: str) -> None:

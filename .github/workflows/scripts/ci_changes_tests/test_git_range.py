@@ -414,6 +414,15 @@ class GitRangeTests(unittest.TestCase):
                     self.assertIn("x86_64-pc-windows-gnu", result.stdout)
             target.write_text(original, encoding="utf-8")
 
+    def test_missing_committed_helper_cannot_fall_back_to_local_import(self):
+        helper = self.repo / SCRIPTS_PREFIX / "release_inputs.py"
+        helper.unlink()
+        head = self.commit()
+        shutil.copyfile(SCRIPTS / helper.name, helper)
+        with self.assertRaisesRegex(ModuleNotFoundError, "release_inputs"):
+            PRE_PUSH["committed_policy"](self.repo, head)
+        self.assertIn("classify", PRE_PUSH["committed_policy"](self.repo, self.base))
+
     def test_doc_links_preserve_paths_and_validate_angle_destinations(self):
         helper = runpy.run_path(str(SCRIPTS / "check-doc-links.py"))
         target = "docs/target with spaces.md"

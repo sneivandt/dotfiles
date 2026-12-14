@@ -283,40 +283,58 @@ class GitTemplatesTests(unittest.TestCase):
 
 
 class CleanupTests(unittest.TestCase):
+    def run_cleanup(self, home, name):
+        unit = ROOT / f"symlinks/config/systemd/user/clean-{name}.service"
+        for line in unit.read_text().splitlines():
+            if line.startswith("ExecStart="):
+                subprocess.run(
+                    shlex.split(line.removeprefix("ExecStart=").replace("%h", str(home))),
+                    check=True,
+                )
+
+    def test_screenshots_only_expire_old_top_level_capture_files(self):
+        with tempfile.TemporaryDirectory(prefix="dotfiles-screenshots-") as tmp:
+            home = Path(tmp)
+            target = home / "screenshots"
+            (target / "keep").mkdir(parents=True)
+            (target / "empty").mkdir()
+            expired = target / "20250101-010203-12345.png"
+            expired.touch()
+            (target / "keep" / expired.name).touch()
+            (target / "20250101-010203-1.png").symlink_to(home / "outside")
+            for name in ("renamed.png", "20250101-010203-x.png", "20250101-010203-2.jpg"):
+                (target / name).touch()
+            old = time.time() - 32 * 86400
+            for path in target.rglob("*"):
+                os.utime(path, (old, old), follow_symlinks=False)
+            recent = target / "20250101-010203-3.png"
+            recent.touch()
+            before = set(target.rglob("*"))
+            self.run_cleanup(home, "screenshots")
+            self.assertEqual(set(target.rglob("*")), before - {expired})
+
     def test_retention_for_files_links_and_directories(self):
-        for name, directory, days in [("home-tmp", "tmp", 7), ("screenshots", "screenshots", 30)]:
-            with (
-                self.subTest(service=name),
-                tempfile.TemporaryDirectory(prefix="dotfiles-cleanup-") as tmp,
-            ):
-                home = Path(tmp)
-                target = home / directory
-                target.mkdir()
-                oldtime = time.time() - (days + 2) * 86400
-                for age in ["old", "new"]:
-                    (target / f"{age}-file").write_text("fixture")
-                    (target / f"{age}-directory").mkdir()
-                    (target / f"{age}-link").symlink_to(home / "outside")
-                    if age == "old":
-                        for path in target.iterdir():
-                            if path.name.startswith("old-"):
-                                os.utime(path, (oldtime, oldtime), follow_symlinks=False)
-                outside = home / "outside"
-                outside.mkdir()
-                (outside / "keep").write_text("outside the cleanup root")
-                unit = ROOT / f"symlinks/config/systemd/user/clean-{name}.service"
-                for line in unit.read_text().splitlines():
-                    if line.startswith("ExecStart="):
-                        subprocess.run(
-                            shlex.split(line.removeprefix("ExecStart=").replace("%h", str(home))),
-                            check=True,
-                        )
-                self.assertTrue(target.is_dir())
-                self.assertTrue((outside / "keep").is_file())
-                for kind in ["file", "directory", "link"]:
-                    # An old archive timestamp is not an old extraction.
-                    self.assertEqual(os.path.lexists(target / f"old-{kind}"), name == "home-tmp")
-                    self.assertTrue(os.path.lexists(target / f"new-{kind}"))
+        with tempfile.TemporaryDirectory(prefix="dotfiles-cleanup-") as tmp:
+            home = Path(tmp)
+            target = home / "tmp"
+            target.mkdir()
+            oldtime = time.time() - 9 * 86400
+            for age in ["old", "new"]:
+                (target / f"{age}-file").write_text("fixture")
+                (target / f"{age}-directory").mkdir()
+                (target / f"{age}-link").symlink_to(home / "outside")
+            for path in target.glob("old-*"):
+                os.utime(path, (oldtime, oldtime), follow_symlinks=False)
+            outside = home / "outside"
+            outside.mkdir()
+            (outside / "keep").write_text("outside the cleanup root")
+            self.run_cleanup(home, "home-tmp")
+            self.assertTrue(target.is_dir())
+            self.assertTrue((outside / "keep").is_file())
+            for kind in ["file", "directory", "link"]:
+                # An old archive timestamp is not an old extraction.
+                self.assertTrue(os.path.lexists(target / f"old-{kind}"))
+                self.assertTrue(os.path.lexists(target / f"new-{kind}"))
 
 
 def main(argv: list[str] | None = None) -> int:

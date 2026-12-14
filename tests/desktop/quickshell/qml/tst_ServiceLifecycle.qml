@@ -519,6 +519,26 @@ Item {
             compare(market.error, "Still unavailable");
         }
 
+        function test_market_watchlist_warning_survives_success_and_clears_on_recovery() {
+            const market = make(marketComponent);
+            const query = process(market, "marketQueryProcess");
+            const quote = { symbol: "TEST", updated: Date.now() / 1000 };
+            const warning = "Using the default watchlist.";
+            const payload = { quotes: [quote], updated: quote.updated, configWarning: warning };
+            market.refresh();
+            query.finish(0, JSON.stringify(payload), "Config details");
+            compare(market.error, warning);
+            compare(market.quotes[0].symbol, "TEST");
+            market.refresh();
+            payload.failed = ["TEST"];
+            query.finish(0, JSON.stringify(payload), "");
+            verify(market.error.includes(warning));
+            verify(market.error.includes("cached prices"));
+            market.refresh();
+            query.finish(0, JSON.stringify({ quotes: [quote], updated: quote.updated }), "");
+            compare(market.error, "");
+        }
+
         function test_market_partial_refresh_names_recent_cached_quotes_until_recovery() {
             const market = make(marketComponent);
             const query = process(market, "marketQueryProcess");

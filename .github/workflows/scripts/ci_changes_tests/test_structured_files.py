@@ -3,27 +3,18 @@
 from __future__ import annotations
 
 import contextlib
-import importlib.util
 import io
 from pathlib import Path
 import tempfile
 import unittest
 
+from ci_metadata import load_sibling
+import workflow_yaml as WORKFLOW_YAML
+
 from ci_changes_tests.helpers import SCRIPTS
 
-
-def _load_module(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-VALIDATOR = _load_module("check_structured_files", SCRIPTS / "check-structured-files.py")
-WORKFLOW_YAML = _load_module("workflow_yaml", SCRIPTS / "workflow_yaml.py")
-RUNNER = _load_module("tests_runner", SCRIPTS.parents[2] / "tests" / "runner.py")
+VALIDATOR = load_sibling("check-structured-files")
+RUNNER = load_sibling("runner", SCRIPTS.parents[2] / "tests")
 
 
 class StructuredFileValidationTests(unittest.TestCase):

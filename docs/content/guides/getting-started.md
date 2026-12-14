@@ -77,7 +77,7 @@ Before applying for the first time, review these defaults carefully:
   for files, links, and empty directories whose contents, metadata, and access
   times are all at least 8 days old. Arch desktops also enable
   [~/screenshots cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-screenshots.service)
-  for files, links, and empty directories last modified at least 31 days ago.
+  for top-level `YYYYMMDD-HHMMSS-PID.png` files last modified at least 31 days ago.
 - **System settings:** either profile can change privileged configuration. Inspect
   [system files](../reference/system-files.md#configuration),
   [services](../reference/systemd-units.md#configuration), and Windows

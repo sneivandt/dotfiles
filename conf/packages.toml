@@ -33,6 +33,7 @@ packages = [
   "sudo",
   "tmux",
   "tree-sitter-cli",
+  "unzip",
   "vim",
   "wget",
   "zip",

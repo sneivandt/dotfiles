@@ -91,11 +91,12 @@ monitor cannot be identified, the corresponding shortcut saves and copies
 nothing.
 
 Each capture saves a PNG in `~/screenshots` and copies it to the clipboard.
-The file stays there even if copying fails. Move captures
-you want to keep out of that directory: the daily
+The file stays there even if copying fails. The daily
 [cleanup timer](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-screenshots.service)
-deletes files and symlinks after 31 full days since their last modification
-(`find -mtime +30`), along with old empty directories.
+deletes only regular files directly in `~/screenshots` whose names match
+`YYYYMMDD-HHMMSS-PID.png` and whose last modification was at least 31 full
+days ago. To keep a capture, rename it outside that pattern or move it into
+a subdirectory. The timer leaves symlinks and directories alone.
 
 ### File manager and default apps
 
@@ -190,6 +191,8 @@ stale label after 15 minutes. Defaults live in
 override the tracked list locally in `~/.config/quickshell-stocks.json` (or the
 file named by `DOTFILES_STOCKS_CONFIG`) using a JSON array (or `{"quotes": [...]}`)
 of objects with `query` and optional `symbol`, `name`, and `prefix` fields.
+If the file is unreadable or invalid, the menu warns that it is using the
+default watchlist. Fix the file and refresh to switch back.
 The menu uses `name` when the provider omits the instrument name. Changes to
 the fallback name or price prefix take effect on the next refresh, even
 when prices come from the cache. The prefix only changes the label.

@@ -2,7 +2,6 @@
 """Validate documentation natively, optionally from a committed-only snapshot."""
 
 import argparse
-import importlib.util
 import os
 from pathlib import Path
 import shlex
@@ -11,20 +10,11 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github/workflows/scripts"))
+import check_docs as _CHECK_DOCS
+import ci_metadata as _CI_METADATA
 
-def _load_ci_module(name, filename):
-    module_path = Path(__file__).resolve().parents[1] / ".github/workflows/scripts" / filename
-    spec = importlib.util.spec_from_file_location(name, module_path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"Unable to load CI helper: {module_path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_CI_METADATA = _load_ci_module("ci_metadata", "ci_metadata.py")
-_CI_CLASSIFIER = _load_ci_module("classify_ci_changes", "classify-ci-changes.py")
-_CHECK_DOCS = _load_ci_module("check_docs", "check_docs.py")
+_CI_CLASSIFIER = _CI_METADATA.load_sibling("classify-ci-changes")
 
 
 def npm_command():

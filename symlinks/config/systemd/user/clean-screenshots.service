@@ -1,5 +1,5 @@
 [Unit]
-Description=Clean %h/screenshots
+Description=Remove old captures from %h/screenshots
 
 ConditionFileIsExecutable=/usr/bin/find
 ConditionPathIsDirectory=%h/screenshots
@@ -24,5 +24,5 @@ LockPersonality=true
 MemoryDenyWriteExecute=true
 CapabilityBoundingSet=
 SystemCallArchitectures=native
-ExecStart=/usr/bin/find %h/screenshots -xdev -mindepth 1 '(' -type f -o -type l ')' -mtime +30 -delete
-ExecStart=/usr/bin/find %h/screenshots -xdev -mindepth 1 -depth -type d -mtime +30 -empty -delete
+# Match only the YYYYMMDD-HHMMSS-PID.png names written by screenshot.sh.
+ExecStart=/usr/bin/find %h/screenshots -xdev -maxdepth 1 -regextype posix-extended -type f -regex '.*/[0-9]{8}-[0-9]{6}-[0-9]+[.]png' -mtime +30 -delete

@@ -3,28 +3,14 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-import importlib.util
 import json
 import os
 from pathlib import Path
-import sys
 
+import ci_metadata as _META
+import release_inputs as _RELEASE
 
-def _load_sibling(name: str):
-    if name in sys.modules:
-        return sys.modules[name]
-    path = Path(__file__).resolve().with_name(f"{name}.py")
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load sibling module {name} from {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_RELEASE = _load_sibling("release_inputs")
 changed_paths = _RELEASE.changed_paths
-_META = _load_sibling("ci_metadata")
 SCRIPTS = _META.SCRIPTS
 LINUX = _META.LINUX
 WINDOWS = _META.WINDOWS

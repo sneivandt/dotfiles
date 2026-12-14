@@ -192,6 +192,7 @@ filesystem path parameters back to native shell file completion.
 
 The Zsh [extract helper](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/functions/extract)
 accepts one archive and selects its extraction tool by filename extension.
+Both Arch profiles include `unzip` for ZIP extraction.
 Archive containers such as `.tar.gz`, `.zip`, and `.rpm` extract into the
 current directory and keep the archive. Standalone `.gz`, `.bz2`, `.xz`,
 `.Z`, and `.zst` files decompress beside the input and remove it on success.

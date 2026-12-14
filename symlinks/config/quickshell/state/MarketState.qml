@@ -62,20 +62,19 @@ Scope {
                 console.warn(root.error);
                 return;
             }
-            if (payload.quotes.length === 0) {
-                root.quotes = [];
-                root.missingSymbols = Array.isArray(payload.missing) ? payload.missing : [];
-                root.updated = payload.updated;
-                root.error = refreshError || "No quotes available. The market service may be offline.";
-                return;
-            }
             root.quotes = payload.quotes;
             root.missingSymbols = Array.isArray(payload.missing) ? payload.missing : [];
             root.updated = payload.updated;
             const failed = Array.isArray(payload.failed) ? payload.failed : [];
-            const cachedWarning = failed.length > 0 ? "Refresh failed for " + failed.join(", ") + ". Showing cached prices." : "";
-            root.error = cachedWarning || refreshError || (payload.quotes.some(quote => !Number.isFinite(quote.updated) || Date.now() / 1000 - quote.updated >= root.staleAfterSeconds)
-                ? "Some market quotes are stale. Showing the last available prices." : "");
+            let warning = refreshError;
+            if (payload.quotes.length === 0)
+                warning = refreshError || "No quotes available. The market service may be offline.";
+            else if (failed.length > 0)
+                warning = "Refresh failed for " + failed.join(", ") + ". Showing cached prices.";
+            else if (!warning && payload.quotes.some(quote => !Number.isFinite(quote.updated) || Date.now() / 1000 - quote.updated >= root.staleAfterSeconds))
+                warning = "Some market quotes are stale. Showing the last available prices.";
+            const configWarning = typeof payload.configWarning === "string" ? payload.configWarning : "";
+            root.error = [configWarning, warning].filter(Boolean).join("\n");
         }
     }
     Timer {

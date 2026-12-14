@@ -4,29 +4,18 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 
+import ci_metadata as meta
+
 SCRIPTS_DIR = Path(__file__).resolve().parent
 DEFAULT_ROOT = SCRIPTS_DIR.parents[2]
 DIM = "\033[2m"
 NC = "\033[0m"
-
-
-def _load_ci_metadata():
-    if "ci_metadata" in sys.modules:
-        return sys.modules["ci_metadata"]
-    path = SCRIPTS_DIR / "ci_metadata.py"
-    spec = importlib.util.spec_from_file_location("ci_metadata", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load ci_metadata from {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _run(argv: list[str], *, cwd: Path) -> int:
@@ -67,7 +56,7 @@ def _prefixed_rel(files: list[str]) -> list[str]:
 
 
 def _has_qt6_qmllint() -> bool:
-    return _load_ci_metadata().has_qt6_qmllint()
+    return meta.has_qt6_qmllint()
 
 
 def check_shell(
@@ -102,11 +91,7 @@ def check_zsh(
             return _skip("Skipping Zsh syntax checks: zsh not installed.")
         print("ERROR: zsh is not installed; cannot check Zsh syntax", file=sys.stderr)
         return 1
-    if files is None:
-        meta = _load_ci_metadata()
-        targets = meta.zsh_inputs(root)
-    else:
-        targets = _safe_rel(files)
+    targets = meta.zsh_inputs(root) if files is None else _safe_rel(files)
     if not targets:
         return 0
     if files is not None:
@@ -160,7 +145,6 @@ def check_python(
         if status != 0:
             return status
         return _run(["ruff", "format", "--check", *config_args, "--", *targets], cwd=root)
-    meta = _load_ci_metadata()
     targets = meta.ruff_inputs(root)
     config = str(root / ".github/linters/ruff.toml")
     status = _run(["ruff", "check", "--config", config, "--", *targets], cwd=root)
@@ -248,7 +232,6 @@ def check_workflows(
         workflows = _safe_rel(files)
     else:
         workflows_dir = root / ".github/workflows"
-        meta = _load_ci_metadata()
         workflows = (
             sorted(
                 str(path)

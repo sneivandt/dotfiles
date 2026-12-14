@@ -78,19 +78,16 @@ def load_quotes(path=None):
     target = config_path() if path is None else Path(path)
     try:
         raw = json.loads(target.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return QUOTES
+        parsed = _parse_configured_quotes(raw)
+        if parsed is None:
+            raise ValueError("expected a non-empty list of quote objects")
     except (OSError, ValueError) as error:
+        override = path is None and os.environ.get("DOTFILES_STOCKS_CONFIG")
+        if isinstance(error, FileNotFoundError) and not override:
+            return QUOTES, ""
         print(f"Ignoring invalid market config {target}: {error}", file=sys.stderr)
-        return QUOTES
-    parsed = _parse_configured_quotes(raw)
-    if parsed is None:
-        print(
-            f"Ignoring invalid market config {target}: expected a non-empty list of quote objects",
-            file=sys.stderr,
-        )
-        return QUOTES
-    return parsed
+        return QUOTES, "Cannot load your watchlist. Using the default watchlist."
+    return parsed, ""
 
 
 def number(value):
@@ -360,7 +357,7 @@ def main(argv=()):
         "--force", action="store_true", help="Bypass fresh cache and refetch quotes."
     )
     args = parser.parse_args(list(argv))
-    configured = load_quotes()
+    configured, config_warning = load_quotes()
     base = os.environ.get("XDG_CACHE_HOME")
     cache_dir = (
         Path(base) if base and Path(base).is_absolute() else Path.home() / ".cache"
@@ -383,6 +380,8 @@ def main(argv=()):
         code = 1
     available = {quote["symbol"] for quote in payload["quotes"]}
     missing = [symbol for _, symbol, _, _ in configured if symbol not in available]
+    if config_warning:
+        payload["configWarning"] = config_warning
     print(json.dumps({**payload, "missing": missing}, separators=(",", ":"), allow_nan=False))
     return 1 if args.force and payload.get("failed") else code
 

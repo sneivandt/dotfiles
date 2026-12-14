@@ -4,7 +4,6 @@
 import argparse
 from contextlib import ExitStack, contextmanager
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -19,20 +18,6 @@ import types
 from urllib.parse import urlsplit
 
 SCRIPTS = Path(__file__).resolve().parent
-
-
-def _load_sibling(name: str):
-    if name in sys.modules:
-        return sys.modules[name]
-    path = SCRIPTS / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load sibling module {name} from {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 GIB = 1024**3
 MIN_CACHE_FREE = 10 * GIB
 
@@ -40,7 +25,7 @@ MIN_CACHE_FREE = 10 * GIB
 def plan(selection, docs_checked=False, windows_checked=False, linter_stages=None, meta=None):
     """Return safe local commands and selected coverage reserved for CI."""
     if meta is None:
-        meta = _load_sibling("ci_metadata")
+        import ci_metadata as meta
     if linter_stages is None:
         linter_stages = meta.LINTER_STAGES
     stages = ["ci"] if docs_checked else ["docs", "ci"]
@@ -113,7 +98,7 @@ def plan(selection, docs_checked=False, windows_checked=False, linter_stages=Non
 def windows_plan(selection, docs_checked=False, meta=None):
     """Run native fixtures, leaving platform-independent stages to Linux."""
     if meta is None:
-        meta = _load_sibling("ci_metadata")
+        import ci_metadata as meta
     commands = []
     if not docs_checked:
         commands.extend(
@@ -278,6 +263,9 @@ def committed_policy(root, head):
                 module = types.ModuleType(name)
                 exec(compile(source, path, "exec"), module.__dict__)
                 sys.modules[name] = module
+            else:
+                # A missing committed helper must not resolve to the working tree.
+                sys.modules[name] = None
         namespace = {
             "__name__": "committed_ci_policy",
             "_ci_metadata": sys.modules.get("ci_metadata"),
@@ -295,7 +283,9 @@ def committed_policy(root, head):
 def snapshot(root, head, destination):
     # A clone preserves executable bits, excludes untracked/unstaged inputs,
     # and supplies real Git metadata needed by configuration/build fixtures.
-    _load_sibling("ci_metadata").snapshot_commit(root, head, destination)
+    from ci_metadata import snapshot_commit
+
+    snapshot_commit(root, head, destination)
 
 
 def target_cache(root):
@@ -567,6 +557,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (subprocess.CalledProcessError, OSError, RuntimeError) as error:
+    except (subprocess.CalledProcessError, OSError, RuntimeError, ImportError) as error:
         print(f"Pre-push validation failed: {error}", file=sys.stderr)
         sys.exit(1)

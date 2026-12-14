@@ -1,28 +1,14 @@
 #!/usr/bin/env python3
 """Check CI scheduling and reject accidental skips in the aggregate gate."""
 
-import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import sys
 
-
-def _load_sibling(name: str):
-    if name in sys.modules:
-        return sys.modules[name]
-    path = Path(__file__).resolve().with_name(f"{name}.py")
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load sibling module {name} from {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_META = _load_sibling("ci_metadata")
-_YAML = _load_sibling("workflow_yaml")
+import ci_metadata as _META
+import workflow_yaml as _YAML
 
 WORKFLOW = Path(__file__).resolve().parents[1] / "ci.yml"
 CLI_ROOT = Path(__file__).resolve().parents[3] / "cli"
@@ -151,7 +137,9 @@ def check(workflow: str) -> None:
 
 
 def check_mutation(workflow: str) -> None:
-    _load_sibling("ci_contract_mutations").check_mutation(workflow)
+    import ci_contract_mutations
+
+    ci_contract_mutations.check_mutation(workflow)
 
 
 def check_release(workflow: str) -> None:
@@ -280,11 +268,15 @@ def check_release(workflow: str) -> None:
 
 
 def check_pages(workflow: str, ci_workflow: str) -> None:
-    _load_sibling("ci_contract_pages").check_pages(workflow, ci_workflow)
+    import ci_contract_pages
+
+    ci_contract_pages.check_pages(workflow, ci_workflow)
 
 
 def check_mutation_symbols(cli_root: Path = CLI_ROOT, mutation_run: dict | None = None) -> None:
-    _load_sibling("ci_contract_mutations").check_mutation_symbols(cli_root, mutation_run)
+    import ci_contract_mutations
+
+    ci_contract_mutations.check_mutation_symbols(cli_root, mutation_run)
 
 
 def check_results(needs: dict) -> None:

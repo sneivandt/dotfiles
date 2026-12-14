@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import fnmatch
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,6 +11,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 import tomllib
+import workflow_yaml as _YAML
 
 SKIP_DIRS = frozenset(
     {
@@ -41,22 +41,6 @@ XML_EXACT_PATHS = frozenset(
         "symlinks/config/nuget/nuget.config",
     }
 )
-
-
-def _load_workflow_yaml():
-    name = "workflow_yaml"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = Path(__file__).resolve().with_name(f"{name}.py")
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load sibling module {name} from {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_YAML = _load_workflow_yaml()
 
 
 def _normalize_rel_path(rel_path: str) -> str:

@@ -2,10 +2,12 @@
 
 from pathlib import Path
 import runpy
+import sys
 import tempfile
 import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[2] / ".github/workflows/scripts"
+sys.path.insert(0, str(SCRIPTS))
 LINKS = runpy.run_path(str(SCRIPTS / "check-doc-links.py"))
 SITE = runpy.run_path(str(SCRIPTS / "check-doc-site.py"))
 

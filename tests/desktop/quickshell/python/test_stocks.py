@@ -489,7 +489,7 @@ class StocksCacheTests(unittest.TestCase):
         output = io.StringIO()
         with (
             patch.dict(os.environ, {"XDG_CACHE_HOME": str(self.cache)}),
-            patch.object(stocks, "load_quotes", return_value=stocks.QUOTES),
+            patch.object(stocks, "load_quotes", return_value=(stocks.QUOTES, "")),
             patch.object(stocks, "fetch_quote", side_effect=fetch),
             contextlib.redirect_stdout(output),
             contextlib.redirect_stderr(io.StringIO()),
@@ -669,7 +669,7 @@ class StocksCacheTests(unittest.TestCase):
 
     def test_load_quotes_reads_custom_config_and_validates_entries(self):
         config = self.cache / "stocks.json"
-        self.assertEqual(stocks.load_quotes(config), stocks.DEFAULT_QUOTES)
+        self.assertEqual(stocks.load_quotes(config), (stocks.DEFAULT_QUOTES, ""))
 
         config.write_text(
             json.dumps(
@@ -681,7 +681,8 @@ class StocksCacheTests(unittest.TestCase):
                 }
             )
         )
-        custom = stocks.load_quotes(config)
+        custom, warning = stocks.load_quotes(config)
+        self.assertEqual(warning, "")
         self.assertEqual(
             custom, (("AAPL", "AAPL", "Apple", "$"), ("ETH-USD", "ETH", "Ethereum", "$"))
         )
@@ -708,8 +709,39 @@ class StocksCacheTests(unittest.TestCase):
                 config.write_text(bad)
                 stderr = io.StringIO()
                 with contextlib.redirect_stderr(stderr):
-                    self.assertEqual(stocks.load_quotes(config), stocks.DEFAULT_QUOTES)
+                    configured, warning = stocks.load_quotes(config)
+                self.assertEqual(configured, stocks.DEFAULT_QUOTES)
+                self.assertIn("default watchlist", warning)
                 self.assertIn("Ignoring invalid market config", stderr.getvalue())
+
+    def test_main_reports_watchlist_fallback_until_config_is_fixed(self):
+        config = self.cache / "stocks.json"
+
+        def fetch(query, symbol, name, prefix, now):
+            return stocks.parse_quote(PAYLOAD, symbol, name, prefix, now)
+
+        with (
+            patch.dict(
+                os.environ,
+                {"DOTFILES_STOCKS_CONFIG": str(config), "XDG_CACHE_HOME": str(self.cache)},
+            ),
+            patch.object(stocks, "fetch_quote", side_effect=fetch),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            for content in (None, "not json"):
+                if content:
+                    config.write_text(content)
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(stocks.main(), 0)
+                payload = json.loads(output.getvalue())
+                self.assertIn("default watchlist", payload["configWarning"])
+                self.assertEqual(payload["quotes"][0]["symbol"], stocks.DEFAULT_QUOTES[0][1])
+            config.write_text('[{"query":"AAPL"}]')
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(stocks.main(), 0)
+            payload = json.loads(output.getvalue())
+            self.assertNotIn("configWarning", payload)
+            self.assertEqual(payload["quotes"][0]["symbol"], "AAPL")
 
     def test_concurrent_subprocesses_single_refresh_ignores_legacy_lock_dirs(self):
         with tempfile.TemporaryDirectory() as root_str:

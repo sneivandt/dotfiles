@@ -1,28 +1,14 @@
 #!/usr/bin/env python3
 """Check published routes, anchors, and local assets in the built docs site."""
 
-import importlib.util
 from pathlib import Path
 import re
 import runpy
 import sys
 from urllib.parse import unquote, urljoin, urlsplit
 
-
-def _load_sibling(name: str):
-    if name in sys.modules:
-        return sys.modules[name]
-    path = Path(__file__).resolve().with_name(f"{name}.py")
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load sibling module {name} from {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_PARSER = _load_sibling("doc_site_parser")
-_STRUCTURE = _load_sibling("doc_site_structure")
+import doc_site_parser as _PARSER
+import doc_site_structure as _STRUCTURE
 
 VOID_TAGS = _PARSER.VOID_TAGS
 Page = _PARSER.Page

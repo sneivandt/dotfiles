@@ -626,7 +626,7 @@ fn apply_plan_executes_single_discovered_plan_and_forwards_verified_arguments() 
     let fixture = tempfile::tempdir_in(".").unwrap();
     let root = crate::infra::fs::canonicalize(fixture.path()).unwrap();
     fs::create_dir(root.join("system")).unwrap();
-    let source = root.join("system/example.toml");
+    let source = root.join("system").join("example.toml");
     let fragment = "[section]\nmanaged = 2\n";
     fs::write(&source, fragment).unwrap();
     let target = root.join("example.toml");

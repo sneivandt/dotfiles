@@ -19,6 +19,8 @@ from ci_changes_tests.helpers import (
     classify,
 )
 
+COLLECT_CHILD_MUTANT = "src/infra/exec/mod.rs:176:22: replace || with && in collect_child"
+
 
 class GateTests(unittest.TestCase):
     def test_archlinux_image_digest_must_be_consistent(self):
@@ -652,7 +654,7 @@ class GateTests(unittest.TestCase):
                         "caught": 1 - missed - timed_out,
                         "total_mutants": count,
                     }
-                    mutation = "src/infra/exec/process.rs:30:4: replace || with && in collect_child"
+                    mutation = COLLECT_CHILD_MUTANT
                     (shard / "outcomes.json").write_text(json.dumps(outcome), encoding="utf-8")
                     (shard / "missed.txt").write_text((mutation + "\n") * missed, encoding="utf-8")
                     (shard / "timeout.txt").write_text(
@@ -670,7 +672,7 @@ class GateTests(unittest.TestCase):
         cli_root = CONTRACT["WORKFLOW"].parents[2] / "cli"
         referenced: set[str] = set(MUTATION_RUN["NATIVE_MODULES"])
         referenced.update(MUTATION_RUN["WINDOWS_FILES"])
-        for files, _, _ in MUTATION_RUN["FOCUSED"].values():
+        for files, _ in MUTATION_RUN["FOCUSED"].values():
             referenced.update(files)
         path_re = re.compile(r"^\^(src/[A-Za-z0-9_./\\-]+\.rs):")
         for table in ("LINUX_EXCLUSIONS", "WINDOWS_EXCLUSIONS"):
@@ -685,6 +687,30 @@ class GateTests(unittest.TestCase):
                     referenced.add(match.group(1).replace(r"\.", "."))
         missing = sorted(path for path in referenced if not (cli_root / path).is_file())
         self.assertEqual(missing, [], f"Stale mutation paths in run-mutations.py: {missing}")
+
+    def test_planning_rejects_one_stale_alternative_even_when_the_suite_matches(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plan = root / "mutation-plan.json"
+            plan.write_text("{}", encoding="utf-8")
+            diff = root / "mutants.diff"
+            diff.write_text("unrelated change", encoding="utf-8")
+            focused = {"process": MUTATION_RUN["FOCUSED"]["process"]}
+            inventory = (
+                f"{COLLECT_CHILD_MUTANT}\n"
+                "src/infra/exec/mod.rs:248:5: replace wait_for_pipe_close -> bool with false\n"
+                "src/infra/exec/process.rs:150:5: replace child_exited_without_reaping "
+                "-> Result<bool> with Ok(true)\n"
+            )
+            with (
+                patch.dict(MUTATION_RUN["plan"].__globals__, CLI=root, PLAN=plan, FOCUSED=focused),
+                patch.object(subprocess, "check_output", return_value=inventory) as listing,
+                self.assertRaisesRegex(ValueError, "process: .*child_exited_without_reaping"),
+            ):
+                MUTATION_RUN["plan"]()
+            listing.assert_called_once()
+            self.assertNotIn("--in-diff", listing.call_args.args[0])
+            self.assertEqual(plan.read_text(encoding="utf-8"), "{}")
 
     def test_linux_shards_cover_inventory_without_empty_jobs(self):
         for lib_count, app_count, expected_lib, expected_app in (
@@ -733,7 +759,7 @@ class GateTests(unittest.TestCase):
             root = Path(temporary)
             stage = root / "stage"
             out = root / "mutants.out"
-            mutation = "src/infra/exec/process.rs:30:4: replace || with && in collect_child"
+            mutation = COLLECT_CHILD_MUTANT
             for suite, start, end, caught, missed, entries in (
                 ("liveness", "2026-11-22T09:00:00Z", "2026-11-22T09:00:30Z", 2, 0, []),
                 ("process", "2026-11-22T09:00:31Z", "2026-11-22T09:01:00Z", 0, 1, [mutation]),
@@ -828,18 +854,43 @@ class GateTests(unittest.TestCase):
         options, _ = MUTATION_RUN["suite_options"]("linux")
         for suite, example, expected_target in (
             (
+                "registry",
+                "src/engine/access.rs:46:9: replace AccessRegistry::try_acquire -> Option<AccessGuard> with None",
+                "engine::access::tests::acquisition_is_atomic_deduplicated_and_order_independent",
+            ),
+            (
                 "liveness",
-                "src/engine/access.rs:6:3: delete ! in AccessScope::enter",
+                "src/engine/access.rs:170:16: delete ! in AccessScope::enter",
+                "engine::access::tests::",
+            ),
+            (
+                "liveness",
+                "src/engine/access.rs:183:9: replace AccessScope::try_acquire -> Result<Option<AccessGuard>> with Ok(None)",
                 "engine::access::tests::",
             ),
             (
                 "context",
-                "src/engine/context.rs:6:3: replace Context::try_access -> Option<AccessGuard> with None",
+                "src/engine/context.rs:176:9: replace Context::try_access -> Result<Option<AccessGuard>> with Ok(None)",
+                "engine::context::tests::",
+            ),
+            (
+                "context",
+                "src/engine/access.rs:230:9: replace ConcurrencyScope::try_access -> Result<Option<AccessGuard>> with Ok(None)",
+                "engine::context::tests::",
+            ),
+            (
+                "context",
+                "src/engine/access.rs:208:9: replace ConcurrencyScope::cancellation_token -> CancellationToken with Default::default()",
                 "engine::context::tests::",
             ),
             (
                 "process",
-                "src/infra/exec/process.rs:6:3: replace || with && in collect_child",
+                COLLECT_CHILD_MUTANT,
+                "infra::exec::tests::interruption::bounded_command_wait_",
+            ),
+            (
+                "process",
+                "src/infra/exec/process.rs:150:5: replace child_exited_without_reaping -> rustix::io::Result<bool> with Ok(false)",
                 "infra::exec::tests::interruption::bounded_command_wait_",
             ),
             (
@@ -855,8 +906,13 @@ class GateTests(unittest.TestCase):
         ):
             focused, target = MUTATION_RUN["suite_options"](suite)
             pattern = focused[focused.index("--re") + 1]
+            self.assertIn(("--file", example.split(":", 1)[0]), tuple(pairwise(focused)))
             self.assertIn(("--exclude-re", pattern), tuple(pairwise(options)))
             self.assertRegex(example, pattern)
+            for other in MUTATION_RUN["FOCUSED"]:
+                if other != suite:
+                    other_options, _ = MUTATION_RUN["suite_options"](other)
+                    self.assertNotRegex(example, other_options[other_options.index("--re") + 1])
             self.assertEqual(target, ["--cargo-arg=--lib", "--", expected_target])
             _, nextest_target = MUTATION_RUN["suite_options"](suite, test_tool="nextest")
             self.assertEqual(

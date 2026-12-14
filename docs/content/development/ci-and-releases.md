@@ -137,6 +137,11 @@ changes are strictly Linux-only, the fixed two-shard Windows suite also runs
 for registry, PATH encoding, elevation, file placement, and locks; unrelated
 docs and config changes skip both suites.
 
+When there are Linux inputs, planning checks each focused filter against
+`cargo mutants --list` for its entire source file. A stale filter stops the
+plan and names the affected suite. Only mutants in the selected diff count
+toward the shards.
+
 To replay a specific range without advancing the baseline, dispatch **Mutation
 Testing** with an ancestor SHA in `mutation_base` (tagged as a replay run so
 future default dispatches ignore it as a baseline). Reports stay available as

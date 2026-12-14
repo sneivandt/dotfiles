@@ -26,33 +26,59 @@ APP_PATHS = ("src/main.rs", "src/lib.rs", "src/app/**", "src/testing.rs")
 
 # Mutants that can block unrelated tests get a bounded test target.
 FOCUSED = {
+    # A registry that always refuses access blocks the nested scope tests.
+    "registry": (
+        {"src/engine/access.rs": (r"replace AccessRegistry::try_acquire -> \S+ with None",)},
+        "engine::access::tests::acquisition_is_atomic_deduplicated_and_order_independent",
+    ),
     "liveness": (
-        (
-            "src/engine/access.rs",
-            "src/infra/atomic_flag.rs",
-            "src/infra/cancellation.rs",
-        ),
-        r"^src/(engine/access\.rs|infra/(atomic_flag|cancellation)\.rs):[0-9]+:[0-9]+: (delete ! in AccessScope::enter|replace AccessRegistry::try_acquire -> Option<AccessGuard> with None|replace AtomicFlag::set with \(\)|replace AtomicFlag::get -> bool with false|replace CancellationToken::cancel with \(\)|replace CancellationToken::is_cancelled -> bool with false)$",
+        {
+            "src/engine/access.rs": (
+                "delete ! in AccessScope::enter",
+                r"replace AccessScope::try_acquire -> \S+ with Ok\(None\)",
+            ),
+            "src/infra/atomic_flag.rs": (
+                r"replace AtomicFlag::set with \(\)",
+                "replace AtomicFlag::get -> bool with false",
+            ),
+            "src/infra/cancellation.rs": (
+                r"replace CancellationToken::cancel with \(\)",
+                "replace CancellationToken::is_cancelled -> bool with false",
+            ),
+        },
         "engine::access::tests::",
     ),
     "context": (
-        ("src/engine/context.rs",),
-        r"^src/engine/context\.rs:[0-9]+:[0-9]+: (replace Context::try_access -> Option<AccessGuard> with None|replace Context::cancellation_token -> CancellationToken with Default::default\(\))$",
+        {
+            "src/engine/context.rs": (
+                r"replace Context::try_access -> \S+ with Ok\(None\)",
+                r"replace Context::cancellation_token -> CancellationToken with Default::default\(\)",
+            ),
+            "src/engine/access.rs": (
+                r"replace ConcurrencyScope::try_access -> \S+ with Ok\(None\)",
+                r"replace ConcurrencyScope::cancellation_token -> CancellationToken with Default::default\(\)",
+            ),
+        },
         "engine::context::tests::",
     ),
     "process": (
-        ("src/infra/exec/mod.rs", "src/infra/exec/process.rs"),
-        r"^src/infra/exec/(mod|process)\.rs:[0-9]+:[0-9]+: replace (\|\| with && in collect_child|wait_for_pipe_close -> bool with false|child_exited_without_reaping -> nix::Result<bool> with Ok\(false\))$",
+        {
+            "src/infra/exec/mod.rs": (
+                r"replace \|\| with && in collect_child",
+                "replace wait_for_pipe_close -> bool with false",
+            ),
+            "src/infra/exec/process.rs": (
+                r"replace child_exited_without_reaping -> \S+ with Ok\(false\)",
+            ),
+        },
         "infra::exec::tests::interruption::bounded_command_wait_",
     ),
     "dispatch": (
-        ("src/engine/orchestrate.rs",),
-        r"^src/engine/orchestrate\.rs:[0-9]+:[0-9]+: delete ! in process_items$",
+        {"src/engine/orchestrate.rs": ("delete ! in process_items",)},
         "engine::tests::orchestrate::pipelines_accumulate_mixed_states_in_both_execution_modes",
     ),
     "utc": (
-        ("src/infra/logging/utils.rs",),
-        r"^src/infra/logging/utils\.rs:[0-9]+:[0-9]+: replace .* in civil_from_epoch_secs$",
+        {"src/infra/logging/utils.rs": ("replace .* in civil_from_epoch_secs",)},
         "infra::logging::utils::tests::unix_seconds_convert_to_utc_across_day_and_calendar_boundaries",
     ),
 }
@@ -231,13 +257,43 @@ def resolve_test_tool(requested="auto"):
     return requested
 
 
+def focused_patterns(files):
+    for path, clauses in files.items():
+        for clause in clauses:
+            yield rf"^{re.escape(path)}:[0-9]+:[0-9]+: {clause}$"
+
+
+def check_focused_filters():
+    # Check every alternative against its whole file, not just the changed lines.
+    paths = sorted({path for files, _ in FOCUSED.values() for path in files})
+    inventory = subprocess.check_output(
+        [
+            "cargo",
+            "mutants",
+            "--list",
+            "--no-shuffle",
+            *(arg for path in paths for arg in ("--file", path)),
+        ],
+        cwd=CLI,
+        encoding="utf-8",
+    )
+    stale = [
+        f"{suite}: {pattern}"
+        for suite, (files, _) in FOCUSED.items()
+        for pattern in focused_patterns(files)
+        if not re.search(pattern, inventory, re.MULTILINE)
+    ]
+    if stale:
+        raise ValueError("Focused filters matched no cargo mutants:\n" + "\n".join(stale))
+
+
 def suite_options(suite, exact=None, test_tool="cargo"):
     nextest = test_tool == "nextest"
     quiet_nextest = ("--status-level=none", "--final-status-level=fail")
     if suite in ("linux", "linux-lib", "linux-app"):
         excludes = [
             *LINUX_EXCLUSIONS,
-            *(("--exclude-re", pattern) for _, pattern, _ in FOCUSED.values()),
+            *(("--exclude-re", "|".join(focused_patterns(files))) for files, _ in FOCUSED.values()),
         ]
         scope = []
         if suite == "linux-lib":
@@ -264,7 +320,8 @@ def suite_options(suite, exact=None, test_tool="cargo"):
         )
         pattern = WINDOWS_PATTERN
     else:
-        files, pattern, test = FOCUSED[suite]
+        files, test = FOCUSED[suite]
+        pattern = "|".join(focused_patterns(files))
         options = ["--in-diff", DIFF, *(arg for path in files for arg in ("--file", path))]
         test_target = (
             ["--cargo-arg=--lib", "--", *quiet_nextest, test]
@@ -370,6 +427,7 @@ def plan():
     manifest = json.loads(PLAN.read_text(encoding="utf-8"))
     counts = dict.fromkeys(("linux-lib", "linux-app", *FOCUSED), 0)
     if (CLI / DIFF).stat().st_size:
+        check_focused_filters()
         counts = {suite: len(list_mutants(suite)) for suite in counts}
     manifest["linux_shards"] = linux_matrix(counts)
     manifest["windows_shards"] = WINDOWS_SHARDS

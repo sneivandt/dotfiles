@@ -160,75 +160,6 @@ def check_mutation(workflow: str) -> None:
             raise ValueError(f"native Windows mutation coverage missing {required}")
 
 
-def _expand_path_pattern(expr: str) -> set[str]:
-    unescaped = expr.replace(r"\.", ".")
-
-    def parse(pos: int, nested: bool = False) -> tuple[list[str], int]:
-        alts: list[str] = []
-        cur = [""]
-        while pos < len(unescaped):
-            ch = unescaped[pos]
-            if ch == "(":
-                sub, pos = parse(pos + 1, nested=True)
-                cur = [prefix + part for prefix in cur for part in sub]
-            elif ch == "|":
-                alts.extend(cur)
-                cur = [""]
-                pos += 1
-            elif ch == ")":
-                if not nested:
-                    raise ValueError(f"unbalanced FOCUSED file prefix: {expr}")
-                alts.extend(cur)
-                return alts, pos + 1
-            else:
-                cur = [prefix + ch for prefix in cur]
-                pos += 1
-        if nested:
-            raise ValueError(f"unclosed FOCUSED file prefix: {expr}")
-        alts.extend(cur)
-        return alts, pos
-
-    paths, end = parse(0)
-    if (
-        end != len(unescaped)
-        or not paths
-        or any(re.search(r"[\\*+?\[\]{}^$]", path) for path in paths)
-    ):
-        raise ValueError(f"unrecognized FOCUSED file prefix: {expr}")
-    return set(paths)
-
-
-def _split_top_level_alts(expr: str) -> list[str]:
-    parts: list[str] = []
-    buf: list[str] = []
-    depth = 0
-    index = 0
-    while index < len(expr):
-        ch = expr[index]
-        if ch == "\\" and index + 1 < len(expr):
-            buf.append(ch)
-            buf.append(expr[index + 1])
-            index += 2
-            continue
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth < 0:
-                raise ValueError(f"unbalanced FOCUSED symbol group: {expr}")
-        elif ch == "|" and depth == 0:
-            parts.append("".join(buf))
-            buf = []
-            index += 1
-            continue
-        buf.append(ch)
-        index += 1
-    if depth != 0:
-        raise ValueError(f"unclosed FOCUSED symbol group: {expr}")
-    parts.append("".join(buf))
-    return parts
-
-
 def check_mutation_symbols(cli_root: Path = CLI_ROOT, mutation_run: dict | None = None) -> None:
     """Verify every Rust file and symbol referenced in run-mutations.py exists in cli/src/."""
     if mutation_run is None:
@@ -335,50 +266,18 @@ def check_mutation_symbols(cli_root: Path = CLI_ROOT, mutation_run: dict | None 
         if not found:
             raise ValueError(f"WINDOWS_PATTERN symbol not found in WINDOWS_FILES: {symbol}")
 
-    for suite, (files, pattern, _test) in mutation_run["FOCUSED"].items():
-        if not files:
-            raise ValueError(f"FOCUSED suite {suite!r} has no files")
-        focused_sources = {rel_path: read_source(rel_path) for rel_path in files}
-        match = re.match(r"^\^(src/[^:]+):\[0-9\]\+:\[0-9\]\+: (.+)\$$", pattern)
-        if match is None:
-            raise ValueError(f"unrecognized FOCUSED pattern for {suite!r}: {pattern}")
-        pattern_files = _expand_path_pattern(match.group(1))
-        missing_files = pattern_files - focused_sources.keys()
-        if missing_files:
-            raise ValueError(
-                f"FOCUSED suite {suite!r} omits files matched by its regex: {sorted(missing_files)}"
-            )
-        body = match.group(2)
-        if body.startswith("replace (") and body.endswith(")"):
-            clauses = _split_top_level_alts(body[len("replace (") : -1])
-        elif body.startswith("(") and body.endswith(")"):
-            clauses = _split_top_level_alts(body[1:-1])
-        else:
-            clauses = [body]
-        for clause in clauses:
-            in_fn = re.search(
-                r"\bin (?:([A-Za-z_][A-Za-z0-9_]*)::)?([A-Za-z_][A-Za-z0-9_]*)$",
-                clause,
-            )
-            replace_fn = re.match(
-                r"^(?:replace )?(?:([A-Za-z_][A-Za-z0-9_]*)::)?([A-Za-z_][A-Za-z0-9_]*)"
-                r"(?: -> | with )",
-                clause,
-            )
-            symbol_match = in_fn or replace_fn
-            if symbol_match is None:
-                raise ValueError(f"unrecognized FOCUSED symbol clause for {suite!r}: {clause}")
-            type_name, fn_name = symbol_match.groups()
-            found = any(
-                re.search(rf"\bfn\s+{re.escape(fn_name)}\b", src)
-                and (
-                    type_name is None
-                    or re.search(rf"\bimpl\b[^{{;]*\b{re.escape(type_name)}\b", src)
+    for suite, (files, _) in mutation_run["FOCUSED"].items():
+        if not files or not all(files.values()):
+            raise ValueError(f"FOCUSED suite {suite!r} has an empty selection")
+        for path, clauses in files.items():
+            source = read_source(path)
+            for clause in clauses:
+                symbol = re.search(r"\bin ([\w:]+)$", clause) or re.match(
+                    r"replace ([\w:]+) (?:->|with) ", clause
                 )
-                for src in focused_sources.values()
-            )
-            if not found:
-                qualified = f"{type_name}::{fn_name}" if type_name else fn_name
-                raise ValueError(
-                    f"FOCUSED suite {suite!r} symbol not found in its files: {qualified}"
-                )
+                if not symbol:
+                    raise ValueError(f"unrecognized FOCUSED clause for {suite!r}: {clause}")
+                owner, _, name = symbol.group(1).rpartition("::")
+                if owner and not re.search(rf"\bimpl\b[^{{;]*\b{re.escape(owner)}\b", source):
+                    raise ValueError(f"mutation reference {path} is missing impl {owner}")
+                require_fn(path, source, name)

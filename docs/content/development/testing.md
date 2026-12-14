@@ -89,8 +89,17 @@ cargo test --locked --profile ci --test integration update_command -- --list
 cargo test --locked --profile ci --test integration update_command::
 ```
 
-Filters match test-name substrings, so check the reported test count (a typo
-matches zero tests and still exits `0`). See the
+Cargo filters match test-name substrings, and a typo can match zero tests
+and still exit `0`. To require at least one passing test, run a focused
+check from the repository root. It targets the library by default or a single
+integration binary with `--test-target`:
+
+```sh
+python3 -B tests/check.py test --filter domains::files::resources::tests::symlink::
+python3 -B tests/check.py test --test-target integration --filter check_command::
+```
+
+An ignored-only selection also fails. See the
 [suite inventory](writing-tests.md#integration-test-suites) to locate a target,
 or [Debugging](debugging.md) to trace a failure.
 
@@ -98,8 +107,10 @@ or [Debugging](debugging.md) to trace a failure.
 
 The repository's unified cross-platform check and test runner is
 [tests/check.py](https://github.com/sneivandt/dotfiles/blob/main/tests/check.py).
-From the repository root, pick the stages relevant to your patch or use
-`--tests`, `--lint`, or `--all` to run stage groups.
+From the repository root, name one or more stages or choose a single group
+(`--tests`, `--lint`, or `--all`). You can add `--strict` to either form.
+The runner rejects extra selectors after a group or `--list` and fails if
+the checkout lacks `.github/workflows/scripts/ci_metadata.py`.
 
 ```sh
 python3 -B tests/check.py --list
@@ -146,10 +157,10 @@ Cargo stages use `--locked` and `--profile ci` where applicable, resolving
 tools from `PATH` and failing on a mismatched Rust version rather than
 switching toolchains automatically. Missing tools normally print `SKIP`;
 passing `--strict` or `DOTFILES_CHECK_STRICT=1` turns both missing-tool
-preflights and inner `unittest` skips (via `tests/runner.py`) into failures,
-and any installed tool's nonzero exit (including exit code `2`) fails
-immediately. See [Analyzer prerequisites](#analyzer-prerequisites) for required
-tools.
+preflights and inner `unittest` skips (via `tests/runner.py`) into failures.
+An installed tool's nonzero exit (including exit code `2`) fails its stage.
+The runner continues with the remaining stages and reports all failures in
+the summary. See [Analyzer prerequisites](#analyzer-prerequisites) for required tools.
 
 Opt-in stages are `msrv` (checks compilation with the installed MSRV from
 `cli/Cargo.toml` without downloading toolchains) and, on Linux, `qml` (Qt

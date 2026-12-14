@@ -1,7 +1,6 @@
 """Pre-push planning, coordinator, and local check regression tests."""
 
 import contextlib
-import importlib.util
 import io
 import json
 import os
@@ -13,6 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+import ci_metadata as meta
+
 from ci_changes_tests.helpers import (
     PRE_PUSH,
     REPO_ROOT,
@@ -20,6 +21,13 @@ from ci_changes_tests.helpers import (
     SCRIPTS_PREFIX,
     classify,
 )
+
+
+def copy_check_runner(root: Path) -> None:
+    for relative in ("tests/check.py", SCRIPTS_PREFIX + "ci_metadata.py"):
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO_ROOT / relative, target)
 
 
 class PrePushPlanTests(unittest.TestCase):
@@ -107,8 +115,7 @@ class PrePushPlanTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "cli").mkdir()
-            (root / "tests").mkdir()
-            shutil.copyfile(REPO_ROOT / "tests/check.py", root / "tests/check.py")
+            copy_check_runner(root)
             (root / "python3").symlink_to(sys.executable)
             for stage in ("shell", "desktop-hypr", "vim-config"):
                 for strict, expected in ((False, 0), (True, 1)):
@@ -164,36 +171,24 @@ class PrePushPlanTests(unittest.TestCase):
             self.assertIn("skipped in strict mode", strict_env.stderr)
 
     def test_qmllint_stage_is_included_in_linux_lint_group(self):
-        spec = importlib.util.spec_from_file_location(
-            "dotfiles_check_runner", REPO_ROOT / "tests/check.py"
-        )
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        self.assertIn("qmllint", module.LINUX_DEFAULT_STAGES)
-        self.assertIn("qmllint", module.LINUX_LINT_STAGES)
+        self.assertIn("qmllint", meta.LINUX_DEFAULT_STAGES)
+        self.assertIn("qmllint", meta.LINUX_LINT_STAGES)
 
     def test_check_runner_and_pre_push_share_stage_metadata(self):
-        meta_spec = importlib.util.spec_from_file_location(
-            "ci_metadata_check", SCRIPTS / "ci_metadata.py"
-        )
-        meta = importlib.util.module_from_spec(meta_spec)
-        meta_spec.loader.exec_module(meta)
-        check_spec = importlib.util.spec_from_file_location(
-            "dotfiles_check_runner_meta", REPO_ROOT / "tests/check.py"
-        )
-        check_mod = importlib.util.module_from_spec(check_spec)
-        check_spec.loader.exec_module(check_mod)
+        check_mod = meta.load_sibling("check", REPO_ROOT / "tests")
         runner = check_mod.Runner(REPO_ROOT, check_mod.Console())
         implemented = set(runner.stage_map())
-        self.assertEqual(implemented, set(check_mod.Runner.STAGE_NAMES))
         self.assertEqual(check_mod.CARGO_PROFILE, meta.CARGO_PROFILE)
+        available = set()
         for platform in ("linux", "win32"):
             defaults, optional = meta.platform_check_stages(platform)
             groups = meta.platform_check_groups(platform)
             known = set(defaults) | set(optional)
-            self.assertLessEqual(known, implemented)
+            available.update(known)
             for group_stages in groups.values():
+                self.assertTrue(group_stages)
                 self.assertLessEqual(set(group_stages), known)
+        self.assertEqual(implemented, available)
         linux_known = set(meta.LINUX_DEFAULT_STAGES) | set(meta.LINUX_OPTIONAL_STAGES)
         for _, stage in meta.PRE_PUSH_FLAG_STAGES:
             self.assertIn(stage, linux_known)
@@ -615,6 +610,65 @@ class PrePushCoordinatorTests(unittest.TestCase):
 
 
 class LocalCheckTests(unittest.TestCase):
+    def test_focused_rust_checks_require_a_passing_test_in_the_selected_binary(self):
+        module = meta.load_sibling("check", REPO_ROOT / "tests")
+        for target, passed, ignored, code, expected in (
+            (None, 1, 0, 0, 0),
+            ("integration", 2, 0, 0, 0),
+            ("integration", 0, 0, 0, 1),
+            (None, 0, 1, 0, 1),
+            (None, 1, 0, 101, 1),
+        ):
+            args = ["test", "--filter", "example::"]
+            if target:
+                args.extend(["--test-target", target])
+            output = (
+                f"test result: ok. {passed} passed; 0 failed; {ignored} ignored; 1 filtered out\n"
+            )
+            with (
+                self.subTest(target=target, passed=passed, ignored=ignored, code=code),
+                patch.object(module.Runner, "check_pinned_toolchain", return_value=True),
+                patch.object(
+                    subprocess, "run", return_value=Mock(returncode=code, stdout=output)
+                ) as run,
+                contextlib.redirect_stdout(io.StringIO()) as stdout,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(module.main(args), expected)
+                command = run.call_args.args[0]
+                self.assertIn(target or "--lib", command)
+                self.assertIn("example::", command)
+                if not passed:
+                    self.assertIn("No Rust tests ran", stdout.getvalue())
+
+    def test_missing_metadata_cannot_pass_an_empty_test_group(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "tests").mkdir()
+            shutil.copyfile(REPO_ROOT / "tests/check.py", root / "tests/check.py")
+            result = subprocess.run(
+                [sys.executable, "-B", "tests/check.py", "--strict", "--tests"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("ci_metadata.py", result.stderr)
+            self.assertNotIn("All requested checks passed", result.stdout)
+
+    def test_group_and_list_selectors_never_ignore_extra_arguments(self):
+        module = meta.load_sibling("check", REPO_ROOT / "tests")
+        for selector in ("--tests", "--lint", "--all", "--list"):
+            with (
+                self.subTest(selector=selector),
+                patch.object(module, "Runner") as runner,
+                contextlib.redirect_stderr(io.StringIO()) as error,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(module.main([selector, "--strict", "fmt"]), 2)
+                self.assertIn(selector, error.getvalue())
+                runner.assert_not_called()
+
     def test_tool_failures_are_not_optional_tool_skips(self):
         stages = (
             "fmt",
@@ -695,7 +749,7 @@ class LocalCheckTests(unittest.TestCase):
                 encoding="utf-8",
                 newline="\n",
             )
-            shutil.copyfile(REPO_ROOT / "tests/check.py", root / "tests/check.py")
+            copy_check_runner(root)
             shutil.copyfile(REPO_ROOT / "tests/runner.py", root / "tests/runner.py")
             tools = root / "tools"
             tools.mkdir()
@@ -762,11 +816,7 @@ class LocalCheckTests(unittest.TestCase):
                         )
 
     def test_command_start_failures_do_not_pass(self):
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location("check_runner", REPO_ROOT / "tests/check.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = meta.load_sibling("check", REPO_ROOT / "tests")
         runner = module.Runner(REPO_ROOT, module.Console())
         with contextlib.redirect_stdout(io.StringIO()):
             status = runner.run_cmd(["dotfiles-fixture-command-that-does-not-exist", "--version"])
@@ -776,8 +826,7 @@ class LocalCheckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="dotfiles-check-strict-") as temporary:
             root = Path(temporary)
             (root / "cli").mkdir()
-            (root / "tests").mkdir()
-            shutil.copyfile(REPO_ROOT / "tests/check.py", root / "tests/check.py")
+            copy_check_runner(root)
             empty_path = root / "empty-bin"
             empty_path.mkdir()
             env = os.environ | {"PATH": str(empty_path), "DOTFILES_CHECK_STRICT": "0"}
@@ -809,22 +858,11 @@ class LocalCheckTests(unittest.TestCase):
                         )
 
     def test_stage_groups_and_windows_native_stages(self):
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location(
-            "check_runner_win", REPO_ROOT / "tests/check.py"
-        )
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-
-        lint_spec = importlib.util.spec_from_file_location(
-            "check_lint_mod", SCRIPTS / "check_lint.py"
-        )
-        lint_module = importlib.util.module_from_spec(lint_spec)
-        lint_spec.loader.exec_module(lint_module)
+        module = meta.load_sibling("check", REPO_ROOT / "tests")
+        lint_module = meta.load_sibling("check_lint")
 
         with patch.object(sys, "platform", "win32"):
-            default_stages, optional_stages = module.platform_stages()
+            default_stages, optional_stages = meta.platform_check_stages()
             self.assertIn("docs", default_stages)
             self.assertIn("ci", default_stages)
             self.assertIn("python", default_stages)
@@ -833,7 +871,7 @@ class LocalCheckTests(unittest.TestCase):
             self.assertNotIn("shell", default_stages)
             self.assertIn("shell", optional_stages)
             self.assertIn("msrv", optional_stages)
-            groups = module.platform_groups()
+            groups = meta.platform_check_groups()
             self.assertIn("test", groups["--tests"])
             self.assertIn("prompt", groups["--tests"])
             self.assertIn("python", groups["--lint"])

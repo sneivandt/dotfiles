@@ -61,6 +61,10 @@ replay process-execution mutants with their bounded test target:
 python3 -B .github/workflows/scripts/run-mutations.py run process
 ```
 
+For an `AccessRegistry::try_acquire` mutation that always returns `None`,
+use `run registry` rather than `run liveness`. The registry test checks
+acquisition directly, without waiting for a nested scope that can never start.
+
 Use `run linux` for the full Linux slice, or `run linux-lib` / `run linux-app`
 for just the library (`--lib`) or CLI/integration slice.
 

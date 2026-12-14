@@ -11,14 +11,18 @@ Usage:
   python3 -B tests/check.py --tests         # run all host-safe isolated test suites
   python3 -B tests/check.py --lint          # run all static-analysis checks
   python3 -B tests/check.py fmt clippy      # run named stages
+  python3 -B tests/check.py test --filter engine::access::  # focused Rust unit tests
   python3 -B tests/check.py --all           # include all opt-in stages
   python3 -B tests/check.py --list          # list available stages
 """
 
+import argparse
 from collections.abc import Callable
+from functools import partial
 import importlib.util
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -30,42 +34,18 @@ os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
 
 
 def _load_ci_metadata():
-    """Load shared stage/tool metadata when running inside a full repository checkout."""
+    """Use the same stage selection as CI, even in isolated checkouts."""
     path = Path(__file__).resolve().parents[1] / ".github/workflows/scripts/ci_metadata.py"
-    if not path.is_file():
-        return None
-    if "ci_metadata" in sys.modules:
-        return sys.modules["ci_metadata"]
     spec = importlib.util.spec_from_file_location("ci_metadata", path)
-    if spec is None or spec.loader is None:
-        return None
+    if spec is None or spec.loader is None or not path.is_file():
+        raise SystemExit(f"Cannot load check stages from {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
 _META = _load_ci_metadata()
-CARGO_PROFILE = _META.CARGO_PROFILE if _META is not None else "ci"
-LINUX_DEFAULT_STAGES = _META.LINUX_DEFAULT_STAGES if _META is not None else ()
-LINUX_OPTIONAL_STAGES = _META.LINUX_OPTIONAL_STAGES if _META is not None else ()
-LINUX_TEST_STAGES = _META.LINUX_TEST_STAGES if _META is not None else ()
-LINUX_LINT_STAGES = _META.LINUX_LINT_STAGES if _META is not None else ()
-WINDOWS_DEFAULT_STAGES = _META.WINDOWS_DEFAULT_STAGES if _META is not None else ()
-WINDOWS_OPTIONAL_STAGES = _META.WINDOWS_OPTIONAL_STAGES if _META is not None else ()
-WINDOWS_TEST_STAGES = _META.WINDOWS_TEST_STAGES if _META is not None else ()
-WINDOWS_LINT_STAGES = _META.WINDOWS_LINT_STAGES if _META is not None else ()
-
-
-def platform_stages() -> tuple[tuple[str, ...], tuple[str, ...]]:
-    if _META is not None:
-        return _META.platform_check_stages()
-    return Runner.STAGE_NAMES, ()
-
-
-def platform_groups() -> dict[str, tuple[str, ...]]:
-    if _META is not None:
-        return _META.platform_check_groups()
-    return {"--tests": (), "--lint": ()}
+CARGO_PROFILE = _META.CARGO_PROFILE
 
 
 class Console:
@@ -86,35 +66,6 @@ class Console:
 
 
 class Runner:
-    STAGE_NAMES = (
-        "fmt",
-        "clippy",
-        "test",
-        "rustdoc",
-        "config",
-        "docs",
-        "ci",
-        "shell",
-        "zsh",
-        "powershell",
-        "python",
-        "lua",
-        "qmllint",
-        "structured",
-        "audit",
-        "deny",
-        "msrv",
-        "qml",
-        "hooks",
-        "hook-inputs",
-        "wrapper",
-        "prompt",
-        "shell-config",
-        "vim-config",
-        "desktop-hypr",
-        "desktop-python",
-    )
-
     def __init__(self, repo_root: Path, console: Console, *, strict: bool = False) -> None:
         self.repo_root = repo_root
         self.cli_root = repo_root / "cli"
@@ -256,17 +207,42 @@ class Runner:
             ]
         )
 
-    def stage_test(self) -> str:
-        return self.cargo_stage(
-            [
-                "test",
-                "--locked",
-                "--profile",
-                CARGO_PROFILE,
-                "--manifest-path",
-                str(self.manifest),
-            ]
-        )
+    def stage_test(self, test_filter: str | None = None, test_target: str | None = None) -> str:
+        args = [
+            "test",
+            "--locked",
+            "--profile",
+            CARGO_PROFILE,
+            "--manifest-path",
+            str(self.manifest),
+        ]
+        if test_filter is None:
+            return self.cargo_stage(args)
+        if not self.check_pinned_toolchain():
+            return "FAIL"
+        target = ["--test", test_target] if test_target else ["--lib"]
+        try:
+            result = subprocess.run(
+                ["cargo", *args, *target, "--", "--format=pretty", "--color=never", test_filter],
+                cwd=self.cli_root,
+                env=os.environ | {"DOTFILES_CHECK_STRICT": "1"} if self.strict else None,
+                stdout=subprocess.PIPE,
+                text=True,
+                errors="replace",
+                check=False,
+            )
+        except OSError as error:
+            self.console.note(f"Cannot run cargo: {error}")
+            return "FAIL"
+        print(result.stdout, end="", flush=True)
+        if result.returncode:
+            return "FAIL"
+        if not re.search(r"^test result: ok\. [1-9][0-9]* passed;", result.stdout, re.MULTILINE):
+            self.console.note(
+                f"No Rust tests ran for filter {test_filter!r} in {test_target or 'lib'}."
+            )
+            return "FAIL"
+        return "pass"
 
     def stage_rustdoc(self) -> str:
         env = os.environ | {"RUSTDOCFLAGS": "-D warnings"}
@@ -456,13 +432,8 @@ class Runner:
     def stage_lua(self) -> str:
         return self._run_lint("lua", required_tools=("luacheck",))
 
-    def has_qt6_qmllint(self) -> bool:
-        if _META is not None:
-            return _META.has_qt6_qmllint()
-        return self.have("qmllint6") or self.have("qmllint")
-
     def stage_qmllint(self) -> str:
-        if not self.has_qt6_qmllint():
+        if not _META.has_qt6_qmllint():
             self.console.note("Qt 6 qmllint not installed; skipping")
             return "skip"
         return self._run_lint("qml")
@@ -708,9 +679,10 @@ class Runner:
 
 
 def usage(default_stages: tuple[str, ...], optional_stages: tuple[str, ...]) -> str:
-    groups = platform_groups()
+    groups = _META.platform_check_groups()
     return (
-        "Usage: python3 -B tests/check.py [--strict] [--tests | --lint | --all | --list | STAGE...]\n\n"
+        "Usage: python3 -B tests/check.py [--strict] [--tests | --lint | --all | --list | STAGE...]\n"
+        "       python3 -B tests/check.py test --filter NAME [--test-target TARGET]\n\n"
         f"Stages (default): {' '.join(default_stages)}\n"
         f"Stages (opt-in):  {' '.join(optional_stages)}\n\n"
         "Groups:\n"
@@ -718,6 +690,8 @@ def usage(default_stages: tuple[str, ...], optional_stages: tuple[str, ...]) -> 
         f"  --lint    Run static-analysis checks:   {' '.join(groups['--lint'])}\n"
         "  --all     Run every stage, including opt-in stages.\n\n"
         "Options:\n"
+        "  --filter  Run matching Rust library tests; fail if none run.\n"
+        "  --test-target  Select a Cargo integration test binary instead of the library.\n"
         "  --strict  Fail if any requested stage is skipped.\n"
         "  --list    List available stages and exit.\n"
         "  -h        Show this help and exit.\n"
@@ -726,8 +700,8 @@ def usage(default_stages: tuple[str, ...], optional_stages: tuple[str, ...]) -> 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    default_stages, optional_stages = platform_stages()
-    groups = platform_groups()
+    default_stages, optional_stages = _META.platform_check_stages()
+    groups = _META.platform_check_groups()
     known = default_stages + optional_stages
     console = Console()
     strict = os.environ.get("DOTFILES_CHECK_STRICT") == "1"
@@ -742,11 +716,26 @@ def main(argv: list[str] | None = None) -> int:
     if filtered and filtered[0] in {"-h", "--help"}:
         print(usage(default_stages, optional_stages), end="")
         return 0
+    if len(filtered) > 1 and filtered[0] in {"--list", "--all", *groups}:
+        print(f"{filtered[0]} cannot be combined with other selectors.", file=sys.stderr)
+        print(usage(default_stages, optional_stages), end="", file=sys.stderr)
+        return 2
     if filtered and filtered[0] == "--list":
         for stage in known:
             print(stage)
         return 0
-    if filtered and filtered[0] == "--all":
+    focus = None
+    if filtered[:1] == ["test"] and any(arg.startswith("-") for arg in filtered[1:]):
+        parser = argparse.ArgumentParser(prog="tests/check.py test", allow_abbrev=False)
+        parser.add_argument("--filter", required=True)
+        parser.add_argument("--test-target")
+        focus = parser.parse_args(filtered[1:])
+        if not focus.filter.strip() or focus.filter.startswith("-"):
+            parser.error("--filter requires a nonempty test name, not an option")
+        if focus.test_target is not None and not re.fullmatch(r"[\w-]+", focus.test_target):
+            parser.error("--test-target requires a single test binary name")
+        selected = ["test"]
+    elif filtered and filtered[0] == "--all":
         selected = list(known)
     elif filtered and filtered[0] in groups:
         selected = list(groups[filtered[0]])
@@ -754,6 +743,10 @@ def main(argv: list[str] | None = None) -> int:
         selected = filtered
     else:
         selected = list(default_stages)
+
+    if not selected:
+        print("No check stages selected.", file=sys.stderr)
+        return 1
 
     for stage in selected:
         if stage not in known:
@@ -764,6 +757,8 @@ def main(argv: list[str] | None = None) -> int:
     repo_root = Path(__file__).resolve().parents[1]
     runner = Runner(repo_root, console, strict=strict)
     actions = runner.stage_map()
+    if focus is not None:
+        actions["test"] = partial(runner.stage_test, focus.filter, focus.test_target)
 
     results: list[tuple[str, str]] = []
     failed = False

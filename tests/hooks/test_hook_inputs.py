@@ -18,9 +18,19 @@ sys.path.insert(0, str(SCRIPT_DIR.parent))
 from hook_inputs_tests.test_allowlists import AllowlistTests
 from hook_inputs_tests.test_build_triggers import BuildTriggerTests
 from hook_inputs_tests.test_staged_guards import StagedGuardTests
+from hook_inputs_tests.test_staged_linters import StagedLinterTests
+from hook_inputs_tests.test_staged_quoting import StagedQuotingTests
+from hook_inputs_tests.test_staged_snapshot import StagedSnapshotTests
 from runner import pop_strict_flag, run_suite
 
-TEST_CLASSES = (StagedGuardTests, BuildTriggerTests, AllowlistTests)
+TEST_CLASSES = (
+    StagedGuardTests,
+    StagedLinterTests,
+    StagedQuotingTests,
+    StagedSnapshotTests,
+    BuildTriggerTests,
+    AllowlistTests,
+)
 
 
 def build_suite(selected: list[str], *, skip_build_triggers: bool = False) -> unittest.TestSuite:

@@ -525,7 +525,7 @@ fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
     let repo = common::TestContextBuilder::new()
         .with_config_file(
             "symlinks.toml",
-            "[base]\nsymlinks=['secret']\n[desktop]\nsymlinks=['desktop-only']\n",
+            "[base]\nsymlinks=['secret']\n[desktop]\nsymlinks=['absent/*', 'desktop-only']\n",
         )
         .with_config_file(
             "chmod.toml",
@@ -555,7 +555,7 @@ fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
     assert_eq!(json["section"], "base");
     assert_eq!(json["permissions"], serde_json::json!(["600"]));
 
-    // Inactive symlink from a non-selected category
+    // An unmatched sibling glob must not hide the inactive link's declaration.
     let inactive = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
         .args(["--format", "json", ".desktop-only"])
         .output()
@@ -578,6 +578,27 @@ fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
     assert_eq!(sys_json["active"], false);
     assert_eq!(sys_json["section"], "desktop");
     assert_eq!(sys_json["merge_strategy"], "create-only");
+}
+
+#[cfg(unix)]
+#[test]
+fn explain_reports_inactive_glob_inspection_errors_instead_of_claiming_no_match() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let repo = common::TestContextBuilder::new()
+        .with_config_file("symlinks.toml", "[desktop]\nsymlinks=['apps/*']\n")
+        .with_symlink_source_content("apps/editor", "fixture")
+        .build();
+    let apps = repo.root_path().join("symlinks/apps");
+    std::fs::write(apps.join(std::ffi::OsStr::from_bytes(b"\xff")), "fixture").unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let result = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+        .arg(".apps/unknown")
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    let error = String::from_utf8(result.stderr).unwrap();
+    assert!(error.contains("expanding symlink glob 'apps/*'"), "{error}");
 }
 
 #[cfg(unix)]

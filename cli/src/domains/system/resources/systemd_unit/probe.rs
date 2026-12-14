@@ -152,9 +152,9 @@ impl SystemdUnitResource {
     /// Uses `systemctl is-enabled` for authoritative on-disk enablement (rather
     /// than `systemctl show`'s cached `UnitFileState`) and `systemctl show` for
     /// runtime and reload properties. Returns an empty map when fewer than two
-    /// units are supplied, when `is-enabled` writes stderr or lacks an exit
-    /// code, when `show` fails, or when line/stanza counts do not match
-    /// `names`, allowing callers to fall back to individual unit probes.
+    /// units are supplied, when `is-enabled` writes stderr or exits outside
+    /// its expected protocol, when `show` fails, or when line/stanza counts
+    /// do not match `names`, allowing callers to fall back to individual probes.
     pub(crate) fn batch_probe_scope(
         executor: &dyn Executor,
         scope: &UnitScope,
@@ -171,14 +171,14 @@ impl SystemdUnitResource {
         enabled_args.push("is-enabled");
         enabled_args.extend_from_slice(names);
 
-        // `systemctl is-enabled u1 u2 ...` exits non-zero when all units are
-        // disabled/not-found, but still prints one authoritative state per unit.
+        // Exit 1 is normal when all units are disabled. Resolve not-found
+        // (exit 4) and other failures individually before trusting any state.
         let enabled_result = executor.execute(
             CommandSpec::new("systemctl")
                 .args(&enabled_args)
                 .unchecked(),
         )?;
-        if enabled_result.code.is_none() || !enabled_result.stderr.trim().is_empty() {
+        if !matches!(enabled_result.code, Some(0 | 1)) || !enabled_result.stderr.trim().is_empty() {
             return Ok(HashMap::new());
         }
         let enabled_normalized = enabled_result.stdout.replace("\r\n", "\n");
@@ -273,15 +273,11 @@ impl SystemdUnitResource {
                     ResourceState::Correct
                 }
             }
-            "not-found" if !self.enabled => ResourceState::Correct,
+            "not-found" if !self.enabled => return Ok(Some(PlannedState::Correct)),
             _ => return Ok(None),
         };
-        self.finish_live_or_offline_system_discover(
-            enablement,
-            probe.is_enabled == "not-found",
-            Some(&probe.properties),
-        )
-        .map(Some)
+        self.finish_live_or_offline_system_discover(enablement, Some(&probe.properties))
+            .map(Some)
     }
 
     pub(super) fn state_from_is_enabled(
@@ -359,22 +355,16 @@ impl SystemdUnitResource {
         }
 
         let disabled = result.code == Some(1)
-            && result.stdout.lines().map(str::trim).any(|state| {
-                matches!(
-                    state,
-                    "disabled" | "linked" | "linked-runtime" | "masked" | "masked-runtime"
-                )
-            });
+            && matches!(
+                result.stdout.trim(),
+                "disabled" | "linked" | "linked-runtime" | "masked" | "masked-runtime"
+            );
         if disabled {
             return if self.enabled {
                 ResourceState::Missing
             } else {
                 ResourceState::Correct
             };
-        }
-
-        if !self.enabled && is_not_found_result(result) {
-            return ResourceState::Correct;
         }
 
         ResourceState::Unknown {
@@ -505,14 +495,11 @@ pub(super) fn command_output(result: &crate::infra::exec::ExecResult) -> String 
     }
 }
 
-pub(super) fn is_not_found_result(result: &crate::infra::exec::ExecResult) -> bool {
+pub(super) fn is_not_found_result(result: &crate::infra::exec::ExecResult, name: &str) -> bool {
     matches!(result.code, Some(1 | 4))
-        && (result
-            .stdout
-            .lines()
-            .map(str::trim)
-            .any(|line| line == "not-found")
-            || command_output(result).contains("could not be found"))
+        && (result.stdout.trim() == "not-found"
+            || (result.stdout.trim().is_empty()
+                && result.stderr.trim() == format!("Unit {name} could not be found.")))
 }
 
 pub(super) fn exit_status(result: &crate::infra::exec::ExecResult) -> String {

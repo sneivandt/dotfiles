@@ -484,6 +484,8 @@ class LauncherTests(ScriptFixture):
     def test_browser_single_web_target_still_opens_app(self):
         for target, url in [
             ("https://example.invalid/a", "https://example.invalid/a"),
+            ("HtTpS://example.invalid/Path?Key=X", "HtTpS://example.invalid/Path?Key=X"),
+            ("HTTP://example.invalid/Case", "HTTP://example.invalid/Case"),
             ("example.invalid", "https://example.invalid"),
         ]:
             with self.subTest(target=target):

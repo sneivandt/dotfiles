@@ -38,7 +38,7 @@ do
     fi
 
     target=$1
-    case "$target" in
+    case "$normalized" in
       \~/*)
         exec "$browser" "${HOME:-'~'}/${target#'~/'}"
         ;;

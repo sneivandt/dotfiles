@@ -533,6 +533,21 @@ fn current_state_unknown_for_ambiguous_or_failed_static_probes() {
             Some(2),
         ),
         (UnitScope::User, true, "", "disabled\n", Some(1)),
+        (UnitScope::User, true, "enabled\ndisabled\n", "", Some(1)),
+        (
+            UnitScope::System,
+            false,
+            "enabled\nnot-found\n",
+            "",
+            Some(4),
+        ),
+        (
+            UnitScope::System,
+            false,
+            "",
+            "Unit other.service could not be found.",
+            Some(1),
+        ),
     ] {
         let resource = queried_unit(
             "dunst.service",

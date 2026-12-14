@@ -4,6 +4,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import http.client
 import json
 import math
 import os
@@ -305,6 +306,7 @@ def quotes(cache_dir, fetch=None, force=False, configured=None):
                     return quote, True, None
                 reason = "invalid quote payload"
             except (
+                http.client.HTTPException,
                 OSError,
                 urllib.error.URLError,
                 ValueError,

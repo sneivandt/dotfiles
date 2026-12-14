@@ -289,7 +289,6 @@ impl SystemdUnitResource {
     pub(super) fn finish_live_or_offline_system_discover(
         &self,
         enablement: ResourceState,
-        is_not_found: bool,
         batch_properties: Option<&str>,
     ) -> ResourceResult<PlannedState<SystemdUnitPlan>> {
         if !self.enabled
@@ -370,12 +369,10 @@ impl SystemdUnitResource {
                 ResourceState::Invalid { .. } | ResourceState::Unknown { .. } => {}
             }
         }
-        // Missing disabled units need no runtime probe. Ambiguous enablement
-        // must keep its diagnostic instead of being treated as converged.
+        // Ambiguous enablement must keep its diagnostic instead of being treated as converged.
         if !self.manager_available
             || !matches!(enablement, ResourceState::Correct)
             || (self.enabled && !self.start)
-            || (!self.enabled && is_not_found)
         {
             return Ok(self.attach_default_plan(enablement));
         }
@@ -489,8 +486,10 @@ impl PlannedResource for SystemdUnitResource {
         if result.success && result.stdout.trim() == "alias" {
             return self.alias_state();
         }
-        let enablement = self.state_from_is_enabled(&result);
-        self.finish_live_or_offline_system_discover(enablement, is_not_found_result(&result), None)
+        if !self.enabled && is_not_found_result(&result, &self.name) {
+            return Ok(PlannedState::Correct);
+        }
+        self.finish_live_or_offline_system_discover(self.state_from_is_enabled(&result), None)
     }
 
     fn apply_plan(&self, plan: Self::Plan) -> ResourceResult<ResourceChange> {

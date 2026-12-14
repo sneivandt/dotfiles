@@ -225,12 +225,8 @@ fn explain_inactive_symlink(
     identity: &[OsString],
     resolved_identity: Option<&[OsString]>,
 ) -> Result<Option<RenderedExplanation>> {
-    let mut expanded = Vec::new();
-    for entry in &config.validation_symlinks {
-        if let Ok(items) = config::expand_glob_patterns(std::slice::from_ref(entry), &config.root) {
-            expanded.extend(items);
-        }
-    }
+    let expanded =
+        config::expand_optional_glob_patterns(&config.validation_symlinks, &config.root)?;
     let resources = symlinks::resources_for(
         &config.root,
         config.overlay.as_deref(),

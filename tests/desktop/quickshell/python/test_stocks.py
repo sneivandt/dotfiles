@@ -2,6 +2,7 @@
 
 import contextlib
 import copy
+import http.client
 import importlib.util
 import io
 import json
@@ -459,6 +460,20 @@ class StocksCacheTests(unittest.TestCase):
         self.assertEqual(result.pop("failed"), ["MSFT"])
         self.assertEqual(result, json.loads(self.path.read_text()))
         self.assertEqual(list(self.cache.glob(".quotes-prices.*")), [])
+
+    def test_truncated_http_response_only_affects_that_quote(self):
+        self.write_cache()
+
+        def fetch(query, symbol, name, prefix, now):
+            if symbol == "MSFT":
+                raise http.client.IncompleteRead(b"partial")
+            return stocks.parse_quote(PAYLOAD, symbol, name, prefix, now)
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            result = stocks.quotes(self.cache, fetch)
+        self.assertEqual(result["failed"], ["MSFT"])
+        self.assertEqual(result["quotes"][0], self.cached["quotes"][0])
+        self.assertTrue(all(q["updated"] > 1 for q in result["quotes"][1:]))
 
     def test_forced_partial_refresh_reports_recent_fallback_without_caching_failure(self):
         cache_dir = self.cache / "quickshell-stocks"

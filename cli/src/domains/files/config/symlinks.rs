@@ -150,10 +150,7 @@ fn find_declaring_section(
         let expanded = if categories.is_some() {
             expand_glob_patterns(&items, root)?
         } else {
-            let Ok(expanded) = expand_glob_patterns(&items, root) else {
-                continue;
-            };
-            expanded
+            expand_optional_glob_patterns(&items, root)?
         };
         if expanded.iter().any(|item| {
             item.source == entry.source && target_identity(item) == target_identity(entry)

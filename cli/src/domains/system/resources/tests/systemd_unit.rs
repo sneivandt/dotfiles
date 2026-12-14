@@ -490,6 +490,20 @@ fn offline_enablement_and_reconcile_propagate_filesystem_errors() {
 }
 
 #[test]
+fn batch_probe_rejects_unexpected_is_enabled_exit_codes_despite_complete_output() {
+    let names = ["a.service", "b.service"];
+    let executor = ScriptedExecutor::new().command(
+        systemctl(&["is-enabled", names[0], names[1]]),
+        Ok(ExecResult::failure("disabled\ndisabled\n", "", Some(2))),
+    );
+    assert!(
+        SystemdUnitResource::batch_probe_scope(&executor, &UnitScope::System, &names)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn is_enabled_rejects_generated_transient_and_unexpected_exit_zero_states() {
     for enabled in [true, false] {
         for state in ["generated", "transient"] {

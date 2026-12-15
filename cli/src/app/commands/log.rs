@@ -90,15 +90,10 @@ fn run_in_dir(
     let mut runs = discover_runs(log_dir)?;
     let logs_exist = !runs.is_empty();
 
-    if let Some(id) = &opts.id {
-        runs.retain(|run| run.id() == *id);
-        if runs.is_empty() {
-            anyhow::bail!("No retained run with ID {id}. {LIST_HINT}");
-        }
-    } else if let Some(command) = opts.command {
+    if let Some(command) = opts.command {
         runs.retain(|run| command.matches(&run.command));
     }
-    if runs.is_empty() && opts.run.is_none() {
+    if runs.is_empty() && opts.run.is_none() && opts.id.is_none() {
         if opts.list
             && let Some(format @ (DiscoveryFormat::Json | DiscoveryFormat::Plain)) = opts.format
         {
@@ -113,10 +108,12 @@ fn run_in_dir(
         return Ok(());
     }
 
-    if opts.list {
+    if opts.list || opts.tree {
         for run in &mut runs {
             read_run_metadata(run)?;
         }
+    }
+    if opts.list {
         return write_run_list(
             &runs,
             opts.format.unwrap_or(DiscoveryFormat::Table),
@@ -125,14 +122,73 @@ fn run_in_dir(
         );
     }
 
-    let index = opts.run.unwrap_or(0);
-    let Some(entry) = runs.get(index) else {
-        anyhow::bail!(
-            "No run at index {index} ({} retained). {LIST_HINT}",
-            runs.len()
-        );
+    let entry = if let Some(id) = &opts.id {
+        runs.iter()
+            .find(|run| run.id() == *id)
+            .with_context(|| format!("No retained run with ID {id}. {LIST_HINT}"))?
+    } else {
+        let index = opts.run.unwrap_or(0);
+        runs.get(index).with_context(|| {
+            format!(
+                "No run at index {index} ({} retained). {LIST_HINT}",
+                runs.len()
+            )
+        })?
     };
 
+    if opts.tree {
+        let tree = run_tree(entry, &runs)?;
+        for (run, depth) in &tree {
+            let indent = "  ".repeat(*depth);
+            writeln!(
+                out,
+                "{indent}{} · {}",
+                style.bold(&run.id()),
+                run.outcome_label()
+            )
+            .context("writing log output")?;
+        }
+        for (run, _) in tree {
+            writeln!(out).context("writing log output")?;
+            write_run_log(run, opts, verbose, style, out)?;
+        }
+        return Ok(());
+    }
+    write_run_log(entry, opts, verbose, style, out)
+}
+
+fn run_tree<'a>(root: &'a RunEntry, runs: &'a [RunEntry]) -> Result<Vec<(&'a RunEntry, usize)>> {
+    let mut children: HashMap<&str, Vec<&RunEntry>> = HashMap::new();
+    for run in runs {
+        if let Some(parent) = run.parent_run_id.as_deref() {
+            children.entry(parent).or_default().push(run);
+        }
+    }
+
+    let mut tree = Vec::new();
+    let mut pending = vec![(root, 0)];
+    let mut seen = HashSet::new();
+    while let Some((run, depth)) = pending.pop() {
+        let id = run.id();
+        if !seen.insert(&run.path) {
+            anyhow::bail!("Cycle in retained log parent links at {id}");
+        }
+        tree.push((run, depth));
+        // Discovery is newest first, so the stack visits the oldest sibling first.
+        if let Some(group) = children.get(id.as_str()) {
+            pending.extend(group.iter().map(|child| (*child, depth + 1)));
+        }
+    }
+    Ok(tree)
+}
+
+fn write_run_log(
+    entry: &RunEntry,
+    opts: &LogOpts,
+    verbose: bool,
+    style: StyleChoice,
+    out: &mut dyn std::io::Write,
+) -> Result<()> {
     let file = std::fs::File::open(&entry.path)
         .with_context(|| format!("reading dotfiles log {}", entry.path.display()))?;
     write_selected_log(

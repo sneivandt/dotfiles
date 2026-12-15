@@ -182,6 +182,65 @@ fn history_and_stable_selection_survive_newer_runs_and_missing_finish() {
 }
 
 #[test]
+fn tree_follows_retained_descendants_in_branch_order_and_rejects_cycles() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = "20260907T100000Z-update-1";
+    let first = "20260907T100001Z-update-2";
+    let second = "20260907T100002Z-update-3";
+    let nested = "20260907T100003Z-update-4";
+    let unrelated = "20260907T100004Z-update-5";
+    let write = |id: &str, parent: &str, message: &str| {
+        let content = record(
+            "main",
+            Record::RunStart {
+                run_id: id.into(),
+                command: "update".into(),
+                parent_run_id: Some(parent.into()),
+            },
+        ) + message;
+        write_run(tmp.path(), &format!("{id}.log"), &content);
+    };
+    write(root, "expired", "root message\n");
+    write(first, root, "first message\n");
+    write(second, root, "second message\n");
+    write(nested, first, "nested failure\n");
+    write(unrelated, "expired", "unrelated message\n");
+
+    let selected = LogOpts {
+        id: Some(root.into()),
+        tree: true,
+        ..opts()
+    };
+    let output = capture(tmp.path(), &selected, false);
+    let (outline, logs) = output.split_once("\n\n").unwrap();
+    assert_eq!(
+        outline,
+        format!(
+            "{root} · unfinished\n  {first} · unfinished\n    {nested} · unfinished\n  {second} · unfinished"
+        )
+    );
+    assert_eq!(
+        logs.lines()
+            .filter(|line| !line.is_empty() && !line.starts_with("Run:"))
+            .collect::<Vec<_>>(),
+        [
+            "root message",
+            "first message",
+            "nested failure",
+            "second message"
+        ]
+    );
+    assert!(!output.contains(unrelated), "{output}");
+
+    write(root, nested, "root message\n");
+    let mut out = Vec::new();
+    let error =
+        run_in_dir(tmp.path(), &selected, false, StyleChoice::plain(), &mut out).unwrap_err();
+    assert!(error.to_string().contains("Cycle"), "{error}");
+    assert!(out.is_empty());
+}
+
+#[test]
 fn run_list_aligns_profile_size_and_parent_columns_and_styles_outcomes() {
     let tmp = tempfile::tempdir().unwrap();
     let long_id = "20260907T100001Z-update-2";

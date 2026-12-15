@@ -70,12 +70,13 @@ If you lost the ID, find it with `dotfiles log --list`. Substitute it for
 `<run-id>` below:
 
 ```text
-dotfiles log --id <run-id>
+dotfiles log --id <run-id> --tree
 dotfiles log --id <run-id> --task symlinks --verbose
 ```
 
-Follow any linked child logs from CLI self-update or Windows elevation
-before filtering by task. Replace `symlinks` with the failing selector. See
+Start the tree at the parent run to include CLI restarts and Windows elevation.
+Then use the ID of the run that executed the failing task and replace
+`symlinks` with its selector. See
 [Logs](../guides/commands-and-usage.md#logs) for log layout and retention.
 
 Distinguish genuine failures from skipped, blocked, and inapplicable tasks, and

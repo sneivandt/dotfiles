@@ -71,7 +71,16 @@ fn completion_respects_conflicts_and_required_flags() {
             vec!["--raw", "--task", "--id", "--verbose"],
             "--format",
         ),
-        (vec!["dotfiles", "log", "--"], vec!["--format"], "--list"),
+        (
+            vec!["dotfiles", "log", "--"],
+            vec!["--format", "--tree"],
+            "--list",
+        ),
+        (
+            vec!["dotfiles", "log", "--id", "run-id", "--"],
+            vec!["--list"],
+            "--tree",
+        ),
         (
             vec!["dotfiles", "list", "--"],
             vec!["--only", "--skip", "--with-deps"],

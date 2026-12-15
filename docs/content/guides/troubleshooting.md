@@ -43,8 +43,9 @@ dotfiles log --id <run-id>
 
 Check the profile, overlay, and task selection. For a `BLOCKED` row, start
 with the prerequisite named in the reason. If the CLI restarted or delegated
-elevation, follow the child log ID. Once you know which task failed, narrow
-the output, for example:
+elevation, run `dotfiles log --id <run-id> --tree` with the parent ID to
+read the retained child logs too. Once you know which task failed, narrow
+the output using the ID of the run that executed it, for example:
 
 ```text
 dotfiles log --id <run-id> --task symlinks --verbose

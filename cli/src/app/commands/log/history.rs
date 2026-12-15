@@ -280,7 +280,7 @@ const METADATA_HEAD_LIMIT: u64 = 16 * 1024;
 const METADATA_TAIL_WINDOW: u64 = 16 * 1024;
 
 pub(super) fn read_run_metadata(run: &mut RunEntry) -> Result<()> {
-    // Discovery reads headers; only history listing inspects run records.
+    // Only history and tree views need metadata from every retained log.
     let file = std::fs::File::open(&run.path)
         .with_context(|| format!("reading dotfiles log {}", run.path.display()))?;
     let file_len = file

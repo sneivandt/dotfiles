@@ -298,7 +298,8 @@ dotfiles log --raw                    # original stored records
 |---|---|
 | `-l`, `--list` | Show history. Only this view accepts `--format table\|plain\|json`. |
 | `-c`, `--command <name>` | Filter history before indexing. Accepts `update`, `remove`, `check` (includes old `test` runs), `install`, or `uninstall`. |
-| `--id <run-id>` | Read one run. Cannot combine with an index, `--list`, or `--command`. |
+| `--id <run-id>` | Select a run by exact ID. Cannot combine with an index, `--list`, or `--command`. |
+| `--tree` | With `--id`, show the selected run and its retained descendants. Accepts `--verbose`, but not `--raw` or `--task`. |
 | `--task <selector>` | Filter a single run by selector or stored task identity. |
 | `-v`, `--verbose` | Expand diagnostics for one run. Cannot combine with `--raw`. |
 | `--raw` | Show stored records for one run. |
@@ -311,8 +312,14 @@ unrecognized lines visible. `--raw` dumps the stored records verbatim, though
 routine successful stdout isn't saved in the first place, and oversized command
 output is marked truncated rather than treated as a complete inventory.
 
-Restarted or elevated child processes write their own logs linked via `PARENT`,
-and `unfinished` indicates no finish record yet (the process may still be
+Restarted or elevated child processes write their own logs linked via `PARENT`.
+`dotfiles log --id <run-id> --tree` prints an indented outline of IDs and
+outcomes, then the logs in the same order: parent first, each child's branch
+before the next sibling, oldest sibling first. It follows only links through
+logs retained in the same directory. Selecting a child doesn't include its
+ancestors or siblings.
+
+`unfinished` indicates no finish record yet (the process may still be
 running or was killed). Retention keeps the newest 50 Dotfiles logs without
 deleting active ones or unrelated files, and reading logs never starts a new
 logged run.

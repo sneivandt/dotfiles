@@ -86,6 +86,13 @@ fn retained_history_selects_exact_runs_and_preserves_parent_and_actions() {
     for internal in [task_id, "[main]", "elapsed_us", "[info]"] {
         assert!(!normal.contains(internal), "{normal}");
     }
+    let tree = read_retained_log(&log_dir, &["--id", parent_id, "--tree", "-v"]);
+    assert!(
+        tree.starts_with(&format!("{parent_id} · succeeded\n  ")),
+        "{tree}"
+    );
+    assert_eq!(tree.matches("[run_start]").count(), 2, "{tree}");
+    assert_eq!(tree.matches("[action]").count(), 2, "{tree}");
     assert_eq!(
         common::retained_logs(&log_dir).len(),
         2,

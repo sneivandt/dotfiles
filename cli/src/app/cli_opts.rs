@@ -493,6 +493,10 @@ pub(crate) struct LogOpts {
     )]
     pub id: Option<String>,
 
+    /// With --id, show the run and its retained descendants, parent first
+    #[arg(long, requires = "id", conflicts_with_all = ["list", "raw", "task"])]
+    pub tree: bool,
+
     /// Filter by task selector or stored identity
     #[arg(long, value_name = "SELECTOR", conflicts_with = "list")]
     pub task: Option<String>,

@@ -90,6 +90,20 @@ fn log_selection_modes_and_output_options_reject_ignored_combinations() {
             ErrorKind::ArgumentConflict,
         ),
         (
+            &["dotfiles", "log", "--tree"][..],
+            ErrorKind::MissingRequiredArgument,
+        ),
+        (
+            &["dotfiles", "log", "--id", "run-id", "--tree", "--raw"][..],
+            ErrorKind::ArgumentConflict,
+        ),
+        (
+            &[
+                "dotfiles", "log", "--id", "run-id", "--tree", "--task", "git",
+            ][..],
+            ErrorKind::ArgumentConflict,
+        ),
+        (
             &["dotfiles", "log", "--list", "--task", "symlinks"][..],
             ErrorKind::ArgumentConflict,
         ),

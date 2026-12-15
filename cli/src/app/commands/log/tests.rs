@@ -4,6 +4,7 @@ fn opts() -> LogOpts {
     LogOpts {
         run: None,
         id: None,
+        tree: false,
         task: None,
         raw: false,
         list: false,

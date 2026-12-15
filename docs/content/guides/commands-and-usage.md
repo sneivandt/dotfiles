@@ -258,10 +258,11 @@ dotfiles log                          # newest run
 dotfiles log --list                   # history and stable run IDs
 ```
 
-Read the whole run with `dotfiles log --id <run-id>`, replacing `<run-id>`
-with the ID from the list. If the CLI restarted or delegated elevation,
-follow the child log ID shown in the output. Add `--task symlinks --verbose`
-to narrow the log to one task. Review logs for private paths, settings, or tool output
+Read one run with `dotfiles log --id <run-id>`, replacing `<run-id>` with the
+ID from the list. If the CLI restarted or delegated elevation, use
+`dotfiles log --id <run-id> --tree` with the parent ID to see the related
+logs together. To narrow the output to one task, use that run's ID with
+`--task symlinks --verbose` instead of `--tree`. Review logs for private paths, settings, or tool output
 before sharing them. See the [log reference](../reference/cli-reference.md#logs)
 for filters, raw JSONL records, retention rules, and storage paths.
 

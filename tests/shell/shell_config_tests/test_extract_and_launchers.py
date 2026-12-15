@@ -118,6 +118,27 @@ class ExtractAndLaunchersTests(ShellConfigTestCase):
                     self.assertEqual(archive.read_bytes(), payload)
                 self.assertFalse((self.home / archive.stem).exists())
 
+    def test_extract_resolves_symlinks_before_parent_components(self):
+        real = self.home / "real"
+        (real / "nested").mkdir(parents=True)
+        (self.home / "link").symlink_to(real / "nested")
+        other = self.home / "sample.gz"
+        original = gzip.compress(b"other")
+        other.write_bytes(original)
+        selected = real / "sample.gz"
+        selected.write_bytes(gzip.compress(b"selected"))
+
+        self.run_extract("link/../sample.gz", options=("--destination", "link/../out"))
+        self.assertEqual(other.read_bytes(), original)
+        self.assertFalse(selected.exists())
+        self.assertEqual((real / "out/sample").read_bytes(), b"selected")
+        self.assertFalse((self.home / "out").exists())
+
+        with tarfile.open(real / "archive.tar", "w") as output:
+            output.addfile(tarfile.TarInfo("member"))
+        self.run_extract("link/../archive.tar", options=("--destination", "link/../out"))
+        self.assertTrue((real / "out/member").is_file())
+
     def test_extract_container_destination_preserves_archive_and_handles_option_names(self):
         archive = self.home / "--sample with spaces.tar.gz"
         with tarfile.open(archive, "w:gz") as output:

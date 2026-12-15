@@ -84,8 +84,9 @@ if ! command -v "${extractor[1]}" >/dev/null 2>&1; then
 fi
 
 if [[ -n "$destination" ]]; then
-  archive="${archive:a}"
-  destination="${destination:a}"
+  # Keep symlink/.. intact so extraction and removal use the file checked above.
+  [[ "$archive" == /* ]] || archive="$PWD/$archive"
+  [[ "$destination" == /* ]] || destination="$PWD/$destination"
   mkdir -p -- "$destination" || return $?
 fi
 
@@ -106,7 +107,7 @@ if [[ "$single_file" == true && ( "$keep" == true || -n "$destination" ) ]]; the
   )
 elif [[ -n "$destination" ]]; then
   (
-    cd -- "$destination" || exit $?
+    cd -P -- "$destination" || exit $?
     "${extractor[@]}" "$archive"
   )
 else

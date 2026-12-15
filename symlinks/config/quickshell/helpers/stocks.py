@@ -116,15 +116,13 @@ def parse_quote(payload, symbol, fallback_name, prefix, now):
     closes = raw_closes if isinstance(raw_closes, list) else []
     raw_timestamps = result.get("timestamp")
     timestamps = raw_timestamps if isinstance(raw_timestamps, list) else []
+    history_start = meta.get("firstTradeDate", now)
+    for index, (value, stamp) in enumerate(zip(closes, timestamps, strict=False)):
+        if number(value) and number(stamp):
+            history_start = stamp
+            closes = closes[index:]
+            break
     history = [value for value in closes if number(value)] or [price]
-    history_start = next(
-        (
-            stamp
-            for value, stamp in zip(closes, timestamps, strict=False)
-            if number(value) and number(stamp)
-        ),
-        meta.get("firstTradeDate", now),
-    )
     if not number(history_start):
         history_start = now
     name = meta.get("shortName") or meta.get("longName")

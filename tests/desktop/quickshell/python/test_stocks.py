@@ -64,6 +64,14 @@ class QuoteTests(unittest.TestCase):
             },
         )
 
+    def test_history_and_change_start_at_the_first_dated_price(self):
+        payload = copy.deepcopy(PAYLOAD)
+        payload["chart"]["result"][0]["timestamp"][0] = None
+        quote = self.parse(payload)
+        self.assertEqual(quote["historyStart"], 3000)
+        self.assertEqual(quote["history"], [100, 110])
+        self.assertEqual(quote["yearChange"], 10)
+
     def test_missing_history_and_metadata_fall_back(self):
         payload = {
             "chart": {

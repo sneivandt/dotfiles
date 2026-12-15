@@ -25,10 +25,13 @@ test('the first reading path leads from setup through usage to configuration and
     ['Private overlays', '/private-overlays'],
     ['Package management', '/package-management'],
   ]) {
-    const next = page.locator('.VPDocFooter .next');
+    const next = page.locator(`.VPDocFooter .next[href="${nextRoute}"]`);
     await expect(next).toContainText(nextLabel);
     await next.click();
     await expect(page).toHaveURL(nextRoute);
+    await expect(page.getByRole('heading', { level: 1, name: nextLabel })).toBeVisible();
+    // VitePress updates the route before resetting scroll; don't race the next click.
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   }
 });
 

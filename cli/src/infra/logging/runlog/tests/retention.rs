@@ -372,6 +372,29 @@ fn new_prunes_older_runs_beyond_retention() {
 }
 
 #[test]
+fn leased_old_run_does_not_displace_newer_closed_logs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let [live, expired, recent, newest] = [1, 2, 3, 4].map(|day| {
+        let path = tmp
+            .path()
+            .join(format!("2020010{day}T000000Z-update-1.log"));
+        fs::write(&path, "# Dotfiles test\n").unwrap();
+        path
+    });
+    let lease = open_lock(&lease_path(&live)).unwrap();
+    lease.lock().unwrap();
+    prune_run_logs(tmp.path(), 2);
+    assert!(live.exists());
+    assert!(!expired.exists());
+    assert!(recent.exists() && newest.exists());
+
+    drop(lease);
+    prune_run_logs(tmp.path(), 2);
+    assert!(!live.exists());
+    assert!(recent.exists() && newest.exists());
+}
+
+#[test]
 fn retention_preserves_live_logs_and_prunes_them_after_drop() {
     let tmp = tempfile::tempdir().unwrap();
     let first = RunLog::new_retaining("first", tmp.path(), Instant::now(), 1).unwrap();

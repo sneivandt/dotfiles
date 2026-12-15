@@ -125,7 +125,7 @@ pub(super) fn create_run_log_file_with(
     None
 }
 
-/// Delete the oldest run logs until at most `keep` remain.
+/// Prune closed run logs outside the newest `keep` entries.
 ///
 /// Require a matching filename and a readable Dotfiles header before counting
 /// or pruning. The log directory override can be shared with other tools. Active leases are
@@ -172,15 +172,12 @@ pub(super) fn prune_run_logs_with(
             Some((sort_stamp(Some(&header), &stamp), name))
         })
         .collect();
-    let mut excess = runs.len().saturating_sub(keep);
+    let excess = runs.len().saturating_sub(keep);
     if excess == 0 {
         return;
     }
     runs.sort_unstable();
-    for (_, name) in runs {
-        if excess == 0 {
-            break;
-        }
+    for (_, name) in runs.into_iter().take(excess) {
         let path = dir.join(name);
         let lease_path = lease_path(&path);
         let lease = match open_lock(&lease_path) {
@@ -198,7 +195,10 @@ pub(super) fn prune_run_logs_with(
                 continue;
             }
         }
-        if !apply_prune_removal(fs::remove_file(&path), &path, &mut excess) {
+        if let Err(error) = fs::remove_file(&path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::debug!("could not prune run log {}: {error}", path.display());
             continue;
         }
         drop(lease);
@@ -208,47 +208,5 @@ pub(super) fn prune_run_logs_with(
                 lease_path.display()
             );
         }
-    }
-}
-
-fn apply_prune_removal(result: std::io::Result<()>, path: &Path, excess: &mut usize) -> bool {
-    match result {
-        Ok(()) => {
-            *excess -= 1;
-            true
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            *excess -= 1;
-            true
-        }
-        Err(error) => {
-            tracing::debug!("could not prune run log {}: {error}", path.display());
-            false
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn apply_prune_removal_decrements_for_ok_and_not_found_only() {
-        let path = Path::new("sample.log");
-        let mut excess = 3;
-        assert!(apply_prune_removal(Ok(()), path, &mut excess));
-        assert_eq!(excess, 2);
-        assert!(apply_prune_removal(
-            Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
-            path,
-            &mut excess
-        ));
-        assert_eq!(excess, 1);
-        assert!(!apply_prune_removal(
-            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
-            path,
-            &mut excess
-        ));
-        assert_eq!(excess, 1);
     }
 }

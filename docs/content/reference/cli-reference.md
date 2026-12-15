@@ -308,9 +308,10 @@ Default log output shows task outcomes, actions, warnings, and failed-command
 output; add `-v` for passing-check counts, task starts, resource operations,
 successful and unchecked command diagnostics, timings, and event IDs. Both views
 escape NUL bytes as `\0` and keep
-unrecognized lines visible. `--raw` dumps the stored records verbatim, though
-routine successful stdout isn't saved in the first place, and oversized command
-output is marked truncated rather than treated as a complete inventory.
+unrecognized lines visible. `--raw` copies stored records verbatim. With
+`--task`, it preserves the matching records' original bytes and line endings.
+Routine successful stdout isn't saved in the first place, and oversized
+command output is marked truncated rather than treated as a complete inventory.
 
 Restarted or elevated child processes write their own logs linked via `PARENT`.
 `dotfiles log --id <run-id> --tree` prints an indented outline of IDs and
@@ -320,9 +321,10 @@ logs retained in the same directory. Selecting a child doesn't include its
 ancestors or siblings.
 
 `unfinished` indicates no finish record yet (the process may still be
-running or was killed). Retention keeps the newest 50 Dotfiles logs without
-deleting active ones or unrelated files, and reading logs never starts a new
-logged run.
+running or was killed). Retention keeps the newest 50 Dotfiles logs plus any
+older runs still active. The next run can prune those older logs once they
+close. Unrelated files are left alone. Reading logs never starts a new logged
+run.
 
 ### Log locations
 

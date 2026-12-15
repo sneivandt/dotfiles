@@ -14,7 +14,7 @@ fn metadata_skips_payload_shapes_and_incomplete_facts_do_not_hide_legacy_lines()
     assert_eq!(metadata.context, "task-a");
     let mut raw = Vec::new();
     write_selected_contents(command, false, true, Some("task-a"), &mut raw).unwrap();
-    assert_eq!(raw, format!("{command}\n").as_bytes());
+    assert_eq!(raw, command.as_bytes());
 
     let content = concat!(
         "000001 +10 stamp [task-a] [task_done] retain this outcome\n",

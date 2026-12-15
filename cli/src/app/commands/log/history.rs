@@ -19,6 +19,18 @@ pub(super) fn write_run_list(
     }
 }
 
+struct RunRow<'a> {
+    index: String,
+    when: String,
+    id: String,
+    command: &'a str,
+    outcome: &'static str,
+    duration: String,
+    profile: &'a str,
+    size: String,
+    parent: &'a str,
+}
+
 fn write_run_table(
     runs: &[RunEntry],
     style: StyleChoice,
@@ -27,92 +39,53 @@ fn write_run_table(
     let rows: Vec<_> = runs
         .iter()
         .enumerate()
-        .map(|(index, run)| {
-            (
-                index.to_string(),
-                format_stamp(&run.stamp),
-                run.id(),
-                run.command.as_str(),
-                run.outcome_label(),
-                run.elapsed_us.map_or_else(|| "-".into(), format_duration),
-                run.profile.as_deref().unwrap_or("-"),
-                format_size(run.size),
-                run.parent_run_id.as_deref().unwrap_or("-"),
-            )
+        .map(|(index, run)| RunRow {
+            index: index.to_string(),
+            when: format_stamp(&run.stamp),
+            id: run.id(),
+            command: &run.command,
+            outcome: run.outcome_label(),
+            duration: run.elapsed_us.map_or_else(|| "-".into(), format_duration),
+            profile: run.profile.as_deref().unwrap_or("-"),
+            size: format_size(run.size),
+            parent: run.parent_run_id.as_deref().unwrap_or("-"),
         })
         .collect();
-    let index_width = rows.iter().map(|row| row.0.len()).max().unwrap_or(0).max(3);
-    let when_width = rows
-        .iter()
-        .map(|row| row.1.len())
-        .max()
-        .unwrap_or(0)
-        .max(20);
-    let id_width = rows
-        .iter()
-        .map(|row| row.2.len())
-        .max()
-        .unwrap_or(0)
-        .max("ID".len());
-    let command_width = rows
-        .iter()
-        .map(|row| row.3.len())
-        .max()
-        .unwrap_or(0)
-        .max("Command".len());
-    let outcome_width = rows
-        .iter()
-        .map(|row| row.4.len())
-        .max()
-        .unwrap_or(0)
-        .max("Outcome".len());
-    let duration_width = rows
-        .iter()
-        .map(|row| row.5.len())
-        .max()
-        .unwrap_or(0)
-        .max("Duration".len());
-    let profile_width = rows
-        .iter()
-        .map(|row| row.6.len())
-        .max()
-        .unwrap_or(0)
-        .max("Profile".len());
-    let size_width = rows
-        .iter()
-        .map(|row| row.7.len())
-        .max()
-        .unwrap_or(0)
-        .max("Size".len());
+    let column_width =
+        |minimum, width: fn(&RunRow<'_>) -> usize| rows.iter().map(width).fold(minimum, usize::max);
+    let index_width = column_width(3, |row| row.index.len());
+    let when_width = column_width(20, |row| row.when.len());
+    let id_width = column_width("ID".len(), |row| row.id.len());
+    let command_width = column_width("Command".len(), |row| row.command.len());
+    let outcome_width = column_width("Outcome".len(), |row| row.outcome.len());
+    let duration_width = column_width("Duration".len(), |row| row.duration.len());
+    let profile_width = column_width("Profile".len(), |row| row.profile.len());
+    let size_width = column_width("Size".len(), |row| row.size.len());
     let header = format!(
         "{:>index_width$}  {:<when_width$}  {:<id_width$}  {:<command_width$}  {:<outcome_width$}  {:>duration_width$}  {:<profile_width$}  {:>size_width$}  Parent",
         "#", "When", "ID", "Command", "Outcome", "Duration", "Profile", "Size"
     );
     writeln!(out, "{}", style.paint(TextStyle::Dim, &header)).context("writing log output")?;
-    for (index, when, id, command, outcome, duration, profile, size, parent) in rows {
-        let outcome_tone = match outcome {
+    for row in rows {
+        let outcome_tone = match row.outcome {
             "succeeded" => TextStyle::Green,
             "failed" => TextStyle::Red,
             "interrupted" => TextStyle::Yellow,
             _ => TextStyle::Dim,
         };
-        let profile_cell = if profile == "-" {
-            pad_left(profile, profile_width, style, Some(TextStyle::Dim))
-        } else {
-            pad_left(profile, profile_width, style, None)
-        };
+        let profile_tone = (row.profile == "-").then_some(TextStyle::Dim);
         writeln!(
             out,
             "{}  {}  {}  {}  {}  {}  {}  {}  {}",
-            pad_right(&index, index_width, style, Some(TextStyle::Dim)),
-            pad_left(&when, when_width, style, Some(TextStyle::Dim)),
-            pad_left(&id, id_width, style, None),
-            pad_left(command, command_width, style, Some(TextStyle::Cyan)),
-            pad_left(outcome, outcome_width, style, Some(outcome_tone)),
-            pad_right(&duration, duration_width, style, Some(TextStyle::Dim)),
-            profile_cell,
-            pad_right(&size, size_width, style, Some(TextStyle::Dim)),
-            style.paint(TextStyle::Dim, parent),
+            pad_right(&row.index, index_width, style, Some(TextStyle::Dim)),
+            pad_left(&row.when, when_width, style, Some(TextStyle::Dim)),
+            pad_left(&row.id, id_width, style, None),
+            pad_left(row.command, command_width, style, Some(TextStyle::Cyan)),
+            pad_left(row.outcome, outcome_width, style, Some(outcome_tone)),
+            pad_right(&row.duration, duration_width, style, Some(TextStyle::Dim)),
+            pad_left(row.profile, profile_width, style, profile_tone),
+            pad_right(&row.size, size_width, style, Some(TextStyle::Dim)),
+            style.paint(TextStyle::Dim, row.parent),
         )
         .context("writing log output")?;
     }

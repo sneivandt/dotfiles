@@ -90,6 +90,30 @@ fn selection_and_render_cover_non_startup_context_verbose_text_and_action_event(
 }
 
 #[test]
+fn filtered_raw_logs_preserve_matching_bytes_and_line_endings() {
+    let contents = b"00:00:00.001 [one] [info] first\r\n\
+                     00:00:00.002 [two] [info] excluded\n\
+                     00:00:00.003 [one] [info] legacy \xff\n\
+                     00:00:00.004 [one] [info] last";
+    let mut output = Vec::new();
+    write_selected_log(
+        &mut std::io::Cursor::new(contents),
+        false,
+        true,
+        Some("one"),
+        StyleChoice::plain(),
+        &mut output,
+    )
+    .unwrap();
+    assert_eq!(
+        output,
+        b"00:00:00.001 [one] [info] first\r\n\
+          00:00:00.003 [one] [info] legacy \xff\n\
+          00:00:00.004 [one] [info] last"
+    );
+}
+
+#[test]
 fn unfiltered_raw_logs_are_copied_without_parsing_or_rewinding() {
     #[derive(Debug)]
     struct NoRewind(std::io::Cursor<Vec<u8>>);

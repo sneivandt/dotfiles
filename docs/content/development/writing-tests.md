@@ -81,19 +81,18 @@ domain rather than by CI runner:
 | `tests/wrapper/` | POSIX (`test_shell_wrapper_linux.py`, `linux/`), PowerShell (`Test-ShellWrapper.ps1`, `windows/`), and parity (`test_parity.py`) bootstrap wrapper suites |
 | `tests/integration/` | Installed-home smoke suites (`test_git.py`, `test_zsh.py`, `test_vim.py`, `test_nvim.py`, `test-nvim-lock.lua`), cross-platform install/uninstall round-trip (`test_install_uninstall.py`), Arch container acceptance, and APM deployment (`test_apm.py`) |
 
-The unified cross-platform local runner is
-[tests/check.py](https://github.com/sneivandt/dotfiles/blob/main/tests/check.py),
-and [tests/runner.py](https://github.com/sneivandt/dotfiles/blob/main/tests/runner.py)
-provides the shared `unittest` entry point with `--strict` /
-`DOTFILES_CHECK_STRICT=1` skip enforcement.
-CI orchestration (`pre-push.py`, `check_lint.py`, `check_docs.py`,
-`ci_fixture_home.py`, path/release classification, docs checks, and mutation
-runners) lives under `.github/workflows/scripts/` (with OS-specific helpers
-under `linux/` and `windows/`). Python test entrypoints use `snake_case`
-`test_*.py` modules built on `unittest`. When adding a new file under `tests/`,
-wire its path into
+Use [tests/check.py](https://github.com/sneivandt/dotfiles/blob/main/tests/check.py)
+to run checks locally. Python suites use unittest and share
+[tests/runner.py](https://github.com/sneivandt/dotfiles/blob/main/tests/runner.py)
+for [strict skip handling](testing.md#stage-based-checks). Name new test
+modules in snake case with the pattern `test_*.py`.
+
+Keep CI orchestration in
+[workflow scripts](https://github.com/sneivandt/dotfiles/tree/main/.github/workflows/scripts/),
+with platform helpers in the Linux and Windows subdirectories. If a new
+test file needs its own CI job, add its path to
 [classify-ci-changes.py](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/scripts/classify-ci-changes.py)
-and its regression suite if it needs its own CI job.
+and cover it in the classifier's regression suite.
 
 ## Confine every writable path
 
@@ -134,9 +133,10 @@ outcomes independently:
 
 All four live in
 [app/test_helpers](https://github.com/sneivandt/dotfiles/tree/main/cli/src/app/test_helpers/).
-`ScriptedExecutor::command` asserts program, arguments, working directory, and
-checked mode (and `.git(...)` asserts a checked Git invocation), whereas `ok`
-and `err` return canned results without checking what command ran.
+When the invocation matters, use `ScriptedExecutor::command` to check the
+program, arguments, working directory, and checked mode. The Git helper
+also expects a checked invocation. A canned success or error alone won't
+catch a command that ran with the wrong arguments.
 
 Use typed `ExecError` values when testing failure propagation, and
 `ExecResult::failure` only for unchecked commands whose exit code production

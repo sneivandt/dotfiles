@@ -10,11 +10,10 @@ applied, and a retry can sync repositories or repeat external installs. If the
 CLI printed a `dotfiles log --id` command, copy it before you retry. If the
 wrapper never started the CLI, use the terminal error instead.
 
-The commands below assume you are in your checkout with `dotfiles` on `PATH`.
-If the launcher itself is in doubt, call `./bin/dotfiles` or
-`.\bin\dotfiles.exe` directly only after confirming you trust that cached
-binary, since running a wrapper can download or build the CLI before printing
-output.
+Run these commands from the checkout with the launcher on PATH. If the
+launcher might be the problem, use a trusted cached binary directly:
+`./bin/dotfiles` on Linux or `.\bin\dotfiles.exe` on Windows. The wrapper
+can download or build the CLI before you see any output.
 
 ## Find the symptom
 
@@ -41,7 +40,7 @@ If you didn't save the run ID, find it with `dotfiles log --list`. Replace
 dotfiles log --id <run-id>
 ```
 
-Check the profile, overlay, and task selection. For a `BLOCKED` row, start
+Check the profile, overlay, and task selection. For a blocked task, start
 with the prerequisite named in the reason. If the CLI restarted or delegated
 elevation, run `dotfiles log --id <run-id> --tree` with the parent ID to
 read the retained child logs too. Once you know which task failed, narrow
@@ -51,8 +50,8 @@ the output using the ID of the run that executed it, for example:
 dotfiles log --id <run-id> --task symlinks --verbose
 ```
 
-Without `--id`, you get the newest run, which may be a later preview. Leave
-off `--task` if configuration failed before any task started.
+Without an ID, you get the newest run, which may be a later preview. Leave
+off the task filter if configuration failed before any task started.
 
 See the [Logs reference](../reference/cli-reference.md#logs) for raw/verbose
 modes, missing output, and interrupted runs. If logging itself failed, check
@@ -66,8 +65,8 @@ If the failure was an interrupted Git merge, follow
 [Recover from an interrupted merge](../reference/repository.md#recover-from-an-interrupted-merge)
 first; narrowing task filters will not bypass its recovery marker.
 
-If `systemd` reported a missing user unit, check the `symlinks` and package
-results in the same run. `systemd` waits for those tasks but can still run
+If systemd reported a missing user unit, check the home link and package
+results in the same run. The service task waits for those tasks but can run
 after they fail. Restore a missing tracked source or resolve a link conflict
 before retrying. Keep the original profile and overlay.
 
@@ -79,14 +78,14 @@ dotfiles list --graph update --only systemd --with-deps --skip repo
 dotfiles update --no-repo-update --only systemd --with-deps --dry-run
 ```
 
-Because `--with-deps` can pull in package installation or other setup tasks,
-review the entire preview before dropping `--dry-run`. Omit `--with-deps`
-from both commands when prerequisites are already satisfied.
+Review the entire preview before applying. It can include package installs
+and other setup work. If the prerequisites are already in place, omit
+`--with-deps` from both commands.
 
 After applying, repeat the focused preview: expect no further planned work
 for the repaired task and no unresolved skips, blocks, or failures. A clean
 focused retry says nothing about tasks it excluded. Preview a full update
-after addressing other failures; don't use `remove` as a reset.
+after addressing other failures. Removal won't undo a partial update.
 
 ## Startup and configuration
 
@@ -98,7 +97,7 @@ after addressing other failures; don't use `remove` as a reset.
 | Latest release/download unavailable | DNS, proxy, HTTPS access, rate limits, and whether that publisher has releases |
 | Unsupported architecture | Published assets support Linux x86-64/AArch64 and Windows x86-64 |
 | Missing checksum or checksum mismatch | The matching release asset/checksum file; never execute a failed download |
-| Provenance verification failed | `gh`, authentication, network access, and the verification error |
+| Provenance verification failed | GitHub CLI, authentication, network access, and the verification error |
 | Binary cannot execute | OS/architecture, Linux executable permission, and local file-access policy |
 
 Forks never silently fall back to upstream binaries. If your fork has no
@@ -108,7 +107,7 @@ releases, configure an explicit publisher or build from source following
 If the wrapper reports `gh not found`, it stops without installing the
 download. Install GitHub CLI and retry, or
 [build from your reviewed checkout](../development/contributing.md#source-builds).
-If `gh` is already installed, verify it can access the release repository.
+If GitHub CLI is already installed, verify it can access the release repository.
 A valid checksum does not replace
 [build provenance verification](security-and-trust.md#build-provenance-verification),
 so do not disable provenance checks to clear an unexplained error.
@@ -119,13 +118,14 @@ it first.
 
 ### CLI does not self-update
 
-Only `update` and `remove` check for a release, and only from a release binary
-in the selected checkout's `bin/`. Its publisher is embedded (changing `origin`
-or `DOTFILES_RELEASE_REPO` does not retarget it), `DOTFILES_SKIP_SELF_UPDATE=1`
-disables checks, `--dry-run` only reports available updates, and metadata is
-cached for ten minutes. See
-[CLI self-update](../reference/cli-reference.md#cli-self-update) for the exact
-rules.
+Check which binary you're running. Only a release binary in the selected
+checkout's `bin/` directory checks for new versions, and only during updates
+and removals. It keeps its original publisher even if you change the Git
+remote or wrapper settings.
+
+A preview reports new versions without installing them. Release metadata
+can be up to ten minutes old. If you see no check at all, look for
+`DOTFILES_SKIP_SELF_UPDATE=1`. See [CLI self-update](../reference/cli-reference.md#cli-self-update).
 
 A release lookup failure lets the current CLI continue; a download or
 verification failure stops the run. If self-update was interrupted, wait for
@@ -137,7 +137,7 @@ If the installed binary fails this check, the wrapper tries the backup.
 If both fail, keep both files and inspect `bin/` before retrying.
 
 Release discovery checks `GH_TOKEN`, then `GITHUB_TOKEN`, then an unattended
-saved `gh` login. Fix or unset an expired explicit token (denied credentials
+saved GitHub CLI login. Fix or unset an expired explicit token (denied credentials
 never fall back anonymously), or wait out IP rate limits / run `gh auth login`.
 For Linux desktop keyring credentials, see
 [Build provenance verification](security-and-trust.md#build-provenance-verification).
@@ -161,8 +161,9 @@ git config --local --get dotfiles.profile
 Profiles must be exactly `base` or `desktop` (invalid values, including stray
 whitespace, fail instead of falling back). `DOTFILES_PROFILE` overrides the
 saved Git setting, and `--profile` overrides both for one run without saving.
-`list`, `explain`, and unattended runs (non-TTY stdin, JSON Lines, or `CI`)
-never prompt for a profile. See [Resolution priority](profiles-and-categories.md#resolution-priority).
+You won't get a profile prompt when listing tasks, inspecting a path, or
+running unattended (redirected input, JSON Lines, or CI). See
+[Resolution priority](profiles-and-categories.md#resolution-priority).
 
 ### Configuration does not parse
 
@@ -179,7 +180,7 @@ linked files to advance. This won't bypass an interrupted-merge marker.
 
 Otherwise repair the reported file and retest with `dotfiles check`. It does
 not apply configuration, but writes a log and can save selections.
-`diagnostics` fails on warnings too. See
+Configuration warnings also fail the check. See
 [Configuration validation](configuration-basics.md#validation) and
 [CLI validation](../development/testing.md#cli-validation).
 
@@ -224,7 +225,7 @@ dotfiles list --graph update --only systemd
 | What you see | What to check |
 |---|---|
 | Unknown selector | Use an exact selector or full label from `dotfiles list`, not a substring or package ID |
-| Missing from the command | Check the right command group (`update`, `remove`, or `check`); try `dotfiles list --all` |
+| Missing from the command | Look in the update, removal, or check group of `dotfiles list --all` |
 | `filtered` or `skipped` in the graph | Check both `--only` and `--skip` flags |
 | Omitted prerequisite warning | Decide whether to include `--with-deps` |
 | No normal result row | The task may already be current or inapplicable (`--verbose` shows unchanged tasks; logs also show inapplicable ones) |
@@ -244,16 +245,16 @@ rather than narrowing your retry.
 
 ### Repository is locked
 
-`update`, `remove`, and `check` acquire locks on the main checkout, any active
-Git overlay, and your home directory (even during previews). Linked worktrees
+Updates, removals, and checks lock the main checkout, any active Git overlay,
+and your home directory, even during previews. Linked worktrees
 share an account-local lock, and separate clones targeting the same home share
 `~/.local/state/dotfiles/home-run.lock` (Linux) or
 `~/AppData/Local/dotfiles/home-run.lock` (Windows). The lock error prints the
 lock path and, when available, the owner PID, command, and start time (which
 may belong to a restarted child after a CLI self-update).
 
-Wait for the owning process to finish or inspect it; `list` and `log` still
-work while locked. **Never delete the lock file to force concurrent runs**: the
+Inspect the process or wait for it to finish. You can still list tasks and
+read logs. **Never delete the lock file to force concurrent runs**: the
 OS lock is held by the running process, and leftover owner text does not keep a
 released lock active.
 
@@ -286,8 +287,8 @@ Untracked files can still block a fast-forward even after readiness checks
 pass, and a failed fast-forward stops the rest of the run. Git may write files
 before advancing the branch (including files linked into your home), and if the
 main repo advanced before the overlay failed, the main repo stays at the new
-commit. A recovery marker in either checkout blocks all subsequent `update` and
-`remove` runs, including previews and `--only` retries.
+commit. A recovery marker in either checkout blocks all subsequent updates
+and removals, including previews and retries of individual tasks.
 
 Follow [Recover from an interrupted merge](../reference/repository.md#recover-from-an-interrupted-merge)
 before clearing the marker. If the launcher itself is broken, use Git directly
@@ -306,18 +307,18 @@ updated configuration and rebuilds the remaining task graph in the same run.
 |---|---|
 | `elevation declined` | Windows UAC prompt was cancelled |
 | `elevation unavailable in a non-interactive session` | No interactive UAC prompt path is available |
-| `sudo credentials unavailable` | Linux `sudo` was missing, denied, or could not be primed |
-| `sudo credentials unavailable in a non-interactive session` | No usable cached or passwordless `sudo` authorization |
+| `sudo credentials unavailable` | Linux couldn't find sudo or get authorization |
+| `sudo credentials unavailable in a non-interactive session` | No usable cached or passwordless sudo authorization |
 | `blocked by incomplete dependency: <task>` / `blocked by failed dependency: <task>` | A blocking prerequisite did not complete or failed |
 | `ran in elevated session` | Work ran in the elevated child; inspect the linked child log |
 
-Windows delegates only selected machine tasks, and Linux primes `sudo` for
+Windows delegates only selected machine tasks, and Linux primes sudo for
 privileged commands; neither requires running the entire session elevated.
 Independent tasks continue normally, though `--fail-on-skip` and CI turn
 privilege skips into command failures.
 
 Restore authorization for the affected scope and retry rather than relaxing
-policy or adding passwordless `sudo` rules just to silence an error. Note that
+policy or adding passwordless sudo rules just to silence an error. Note that
 [WinGet installer refusals](windows-and-wsl.md#packages) count as failed
 package items rather than skips.
 
@@ -325,9 +326,10 @@ package items rather than skips.
 
 ### Packages do not install
 
-First identify which task failed: `packages`, `paru`, or `aur`. Native
-Linux packages require pacman (there is no `apt` or `dnf` provider), Windows
-uses WinGet, and AUR packages require Arch with a healthy Paru helper.
+First check whether the failure is in Packages, Paru, or AUR packages.
+The native package task below uses pacman on Arch and WinGet on Windows.
+Other Linux distributions need manual installation. AUR packages require
+a working Paru installation on Arch.
 
 ```bash
 dotfiles update --only packages --dry-run --verbose
@@ -358,12 +360,12 @@ pacman -Q paru
 cargo --version
 ```
 
-Bootstrapping Paru requires Git, `makepkg`, `sudo`, and a working `cargo` (a
-`rustup` shim with no active toolchain can exist on `PATH` and still fail
-`cargo --version`).
+Building Paru requires Git, makepkg, sudo, and a working Cargo installation.
+If the last command fails even though your shell finds Cargo, check that
+rustup has an active toolchain.
 
 Install complete Arch build prerequisites through a full system upgrade, or
-configure your intended `rustup` toolchain; never attempt partial library
+configure your intended rustup toolchain. Never attempt partial library
 upgrades.
 
 A missing `libalpm.so.*` error means Paru needs a rebuild against the updated
@@ -377,7 +379,7 @@ target root rather than the live ISO environment.
 dotfiles update --only apm --dry-run --verbose
 ```
 
-Verify that your selected fragments exist, `apm` is on `PATH`, and any reported
+Verify that your selected fragments exist, APM is on PATH, and any reported
 authentication issue is resolved. Check the dependency graph before adding
 `--with-deps`. Edit tracked fragments and plugins rather than generated
 manifests or deployed files; see
@@ -387,13 +389,13 @@ merge, preview, and integration checks.
 ### Analyzers are skipped
 
 `dotfiles check` runs [four validation tasks](../reference/task-reference.md#validation-tasks),
-not the repository's script linters. If `apm-plugins` skips, check that `apm`
-is on `PATH`. Use `--fail-on-skip` to require that check to run.
+not the repository's script linters. If plugin validation skips, check that
+APM is on PATH. Use `--fail-on-skip` to require that check to run.
 
 For a missing linter or module in `tests/check.py`, see
 [Analyzer prerequisites](../development/testing.md#analyzer-prerequisites).
 That runner uses `--strict`, not `--fail-on-skip`. Open a new shell if
-`PATH` changed and rerun the affected stage.
+PATH changed and rerun the affected stage.
 
 ## Platform settings
 
@@ -432,7 +434,7 @@ startup error (an existing file alone doesn't prove it executed).
 
 If execution policy blocks the profile or wrapper, follow your organization's
 policy and PowerShell's error message rather than relaxing machine-wide policy.
-Adjust any mismatched destination in `conf/symlinks.toml`, preview `symlinks`,
+Adjust any mismatched destination in `conf/symlinks.toml`, preview the links,
 and edit preferences in the tracked profile source rather than a copy.
 
 ### Service changes are not visible
@@ -449,7 +451,7 @@ Replace `quickshell.service` with your unit, and omit `--user` for system
 units. The journal command shows logs from the current boot (press `q` to quit
 the pager). Verify that required packages, linked unit files, and helper
 scripts are present; ordering after those tasks doesn't guarantee every
-unrelated failure in them blocked `systemd`.
+unrelated failure in them blocked the service task.
 
 When no systemd user manager is running (such as during Arch chroot
 provisioning), dotfiles enables user units offline without starting them; log
@@ -498,9 +500,9 @@ autologin supplies no password for PAM to unlock the keyring.
 Check which file controls the setting:
 
 - **Networking or memory across WSL 2 distributions:** inspect `.wslconfig`
-  in your Windows home. The Windows `symlinks` task links this file.
+  in your Windows home. The Symlinks task on Windows links this file.
 - **Systemd or Windows PATH imports:** inspect `/etc/wsl.conf` inside the
-  affected distribution. Its Linux `system-files` task merges this file.
+  affected distribution. The System files task on Linux merges this file.
 
 Save work across every running distribution, then restart WSL from Windows:
 
@@ -513,13 +515,12 @@ one. Reopen your distribution afterward; see [WSL setup](windows-and-wsl.md#wsl)
 
 ## Removal leaves settings behind
 
-That behavior is intentional. `dotfiles remove` materializes selected home
-symlinks into ordinary files, removes matching managed Git hooks and launchers,
-and runs active overlay removal scripts; it does not restore a pre-install
-snapshot or uninstall packages and settings.
+Removal replaces managed home links with copies of their current sources,
+not the files you had before setup. It also deletes matching Git hooks and
+launchers and runs active overlay removal scripts. Packages and settings
+stay in place.
 
-Run `remove` with your original profile and overlay while the checkout is still
-present, and remember that materialized files hold the current checkout's
-content rather than pre-dotfiles originals. See
+Use the original profile and overlay and keep the checkout until removal
+succeeds. See
 [Remove integrations](commands-and-usage.md#remove-integrations) for the full
 breakdown of what stays behind.

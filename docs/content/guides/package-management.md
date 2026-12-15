@@ -22,13 +22,13 @@ are separate from package installation.
 
 Add or review declarations in
 [conf/packages.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml).
-Put packages in the matching category section: `[arch]` and `[windows]` apply
-to both profiles, while `[arch-desktop]` and `[windows-desktop]` add desktop
-applications (see [Profiles and categories](profiles-and-categories.md)).
+Use the section for your platform to install a package on both profiles.
+For desktop applications only, add the desktop tag to the section name
+(see [Profiles and categories](profiles-and-categories.md)).
 
 Use a package name for the official Arch repositories. For an Arch User
 Repository (AUR) package or a [dotfiles-managed recipe](#custom-arch-packages),
-add `aur = true` so Paru handles it. On Windows, use the exact WinGet ID.
+select Paru as shown below. On Windows, use the exact WinGet ID.
 This illustrative example selects ripgrep, the stable VS Code AUR package,
 and Git for Windows; the tracked desktop list selects VS Code **Insiders**.
 
@@ -49,9 +49,8 @@ and use exact package identifiers rather than display names. A
 matching declaration (see [Merge rules](private-overlays.md#merge-rules) and
 the [Packages reference](../reference/packages.md#configuration)).
 
-Other Linux distributions can still use shared configuration from dotfiles, but
-dotfiles does not install packages through `apt`, `dnf`, or other managers;
-install those prerequisites directly with your distribution's package manager.
+On Linux distributions other than Arch, you can use the shared configuration
+but need to install prerequisites with your own package manager.
 
 ## Install and upgrade
 
@@ -63,10 +62,8 @@ dotfiles update --no-repo-update --dry-run
 ```
 
 Review the active profile, package names, and planned actions before removing
-`--dry-run`. The `packages` task installs native Arch or Windows packages,
-while `aur` handles Arch entries marked `aur = true`. If querying the
-installed inventory fails, the task stops with an error rather than assuming
-everything is missing.
+`--dry-run`. If dotfiles can't tell what's installed, it stops with an error
+rather than assuming everything is missing.
 
 On an already configured machine, you can preview just the native package task:
 
@@ -74,9 +71,9 @@ On an already configured machine, you can preview just the native package task:
 dotfiles update --only packages --dry-run
 ```
 
-`--only packages` covers **all active native packages**, not one ID. For AUR
-and custom packages, `--only aur` assumes Paru and any local recipes are
-ready. To include their preparation, inspect the graph first:
+This covers **all active native packages**, not one ID. Selecting the AUR
+task alone assumes Paru and any local recipes are ready. To include their
+preparation, inspect the graph first:
 
 ```sh
 dotfiles list --graph update --only aur --with-deps
@@ -106,11 +103,9 @@ requested package is now present: a post-transaction hook may have failed. A
 retry requests only missing packages; it won't replay a hook for a package
 that is already installed.
 
-Paru builds and installs AUR packages, and the `paru` task bootstraps the
-helper or rebuilds it if a library upgrade breaks it. Keep the main dotfiles
-run under your normal user account so Paru runs without an extra `sudo`
-wrapper, and always review AUR recipes and upstream sources before trusting
-them.
+Dotfiles installs Paru or rebuilds it if a library upgrade breaks it.
+Run dotfiles as your normal user so Paru can build AUR packages without
+elevation. Review the recipes and upstream sources before trusting them.
 
 To upgrade installed packages, refresh the dotfiles recipes first, then review
 Paru's transaction. The first command is a **full dotfiles update**, not just

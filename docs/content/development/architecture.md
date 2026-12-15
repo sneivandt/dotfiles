@@ -59,14 +59,13 @@ The Rust CLI is organized into four layers:
 | [domains/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/domains) | Concrete desired-state implementations (packages, files, Git, editors, services, and agents) |
 | [infra/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/infra) | Filesystem, subprocesses, environment, platform capabilities, and logging |
 
-Desired-state data lives outside Rust: `conf/` holds declarations, `symlinks/`
-holds managed home content, `system/` holds `/etc` fragments, and `packages/`
-holds custom Arch package recipes. Application, shell, desktop, wrapper, hook,
-and integration tests live under
-[tests/](https://github.com/sneivandt/dotfiles/tree/main/tests/), while CI
-orchestration scripts stay under `.github/workflows/scripts/`. Most preference
-edits stay in `conf/`, `symlinks/`, `system/`, or `packages/` rather than in
-Rust.
+Most preference changes don't need Rust. Edit the [declarations](../guides/configuration-basics.md),
+[home files](https://github.com/sneivandt/dotfiles/tree/main/symlinks),
+[system fragments](https://github.com/sneivandt/dotfiles/tree/main/system),
+or [Arch recipes](https://github.com/sneivandt/dotfiles/tree/main/packages) directly.
+Application, shell, desktop, wrapper, hook, and integration tests live in
+[tests/](https://github.com/sneivandt/dotfiles/tree/main/tests/).
+CI orchestration lives in [.github/workflows/scripts/](https://github.com/sneivandt/dotfiles/tree/main/.github/workflows/scripts/).
 
 Sibling domains never import each other directly to coordinate work; cross-domain
 edges live in the application catalog. The
@@ -90,43 +89,43 @@ checksum and provenance verification.
 
 Before logging starts, engine commands resolve a single
 [RuntimePolicy](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/runtime.rs)
-from CLI flags, the injected environment, and terminal capabilities. Startup
-splits that decision cleanly between the engine and the application:
+from CLI flags, the injected environment, and terminal capabilities.
+The engine's [Context](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/context.rs)
+receives only what tasks need:
 
-- The engine's [Context](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/context.rs)
-  stays lean with four fields: `Arc<SharedRuntime>` (paths, overlay, home,
-  platform, executor, injected environment, and a lazy `HttpSlot` initialized
-  on first network use), `Arc<dyn Log>`, a five-flag `ExecutionPolicy`
-  (`dry_run`, `parallel`, `is_ci`, `require_complete`, `non_interactive`), and
-  a `ConcurrencyScope` owning the cooperative `CancellationToken` and
-  `AccessScope`.
-- Application-only elevation and terminal prompting flags (`elevated_child`,
-  `stdout_terminal`, and `can_prompt`) stay on `ElevationPolicy` inside the
-  application layer rather than leaking into `Context`.
-- `CI` activates whenever the variable is present (even if empty or `"false"`),
-  disabling prompts and setting `require_complete`.
-- Running non-interactively does **not** by itself turn unmet work into
-  failures: locally, unmet prerequisites show as skipped unless you pass
-  `--fail-on-skip`, whereas genuine task failures always fail the command.
-- Both the binary self-update restart guard (which carries a runner-verified
-  restart lease marker) and the elevated-child marker require nonempty values.
-- Structured JSON Lines output disables interactive prompts, while terminal
-  exit pauses on Windows and signal handling remain separate.
+| Component | Responsibility |
+|---|---|
+| Shared runtime | Paths, overlay, home, platform, executor, environment, and an HTTP client initialized on first use |
+| Log | Shared event sink |
+| Execution policy | Preview mode, parallelism, CI detection, completeness, and non-interactive execution |
+| Concurrency scope | Cooperative cancellation and shared access claims |
+
+The application keeps control of elevation and terminal prompts. This
+distinction matters when deciding whether to skip a task or fail the run:
+
+- Non-interactive mode and JSON Lines output disable prompts. Neither
+  alone makes an unmet prerequisite fail the command.
+- Setting `CI` to any value, even an empty string or “false”, disables
+  prompts and requires complete work. Locally, use `--fail-on-skip` for
+  the same completeness rule. Genuine task failures always fail the command.
+- Unlike CI detection, both the elevated-child marker and the self-update
+  restart guard require nonempty values. The runner verifies the restart
+  lease. Windows exit pauses and signal handling remain separate.
 
 [CommandRunner](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/runner.rs)
 holds the locks (main checkout, active Git overlay, and home), the
 configuration store, and the execution context. The home lock coordinates even
 independent clones targeting the same home directory regardless of
-state-directory environment overrides. Static `update` and `remove` tasks come
+state-directory environment overrides. Static update and removal tasks come
 from [catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs),
-while `check` uses its own
+while validation uses its own
 [task list](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/check.rs).
 The [execution coordinator](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/execution.rs)
 manages elevation, reload phases, progress output, and final exit status.
 
 ### Read-only commands
 
-`list` and `explain` read configuration without running tasks, writing run
+Task listings and path lookups read configuration without running tasks, writing run
 logs, taking run locks, or saving selections.
 
 | Command | What it inspects |
@@ -151,7 +150,7 @@ Loading errors abort normal startup before tasks are built.
 [Repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
 can still sync a checkout that fails to load. Semantic diagnostics come from
 `Config::validate`: normal startup prints them as warnings, whereas
-`diagnostics` fails if any remain. Keep those two stages distinct and
+the diagnostics check fails if any remain. Keep those two stages distinct and
 never silently substitute defaults for invalid input.
 
 [ConfigStore](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/store.rs)
@@ -186,30 +185,27 @@ and [execution.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/c
 ## Task engine
 
 The [Task](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/task/mod.rs)
-trait has eight focused methods (`meta`, `task_id`, `log_key`, `access_claims`,
-`should_run`, `needs_elevation`, `ordering_requirements`, and `run`), keeping
-dependency plumbing and command membership out of domain structs. Tasks are
-plain structs that implement `fn meta(&self) -> TaskMeta<'_>` explicitly to
-declare their name, `--only`/`--skip` selector, visibility, and result display
-policy.
+trait describes a task's identity, access claims, readiness checks,
+privilege needs, and execution. Implement it on a plain struct. Declare the
+name, selector, visibility, and result display policy in `meta()`. Keep
+command membership and dependencies out of the domain struct.
 
 Each task separates its internal, public, and logging identities:
 
 | Identity | Purpose |
 |---|---|
 | `task_id()` | Dependency identity: a static `TypeId`, or a type plus a stable dynamic key |
-| `selector()` | Stable public `--only` / `--skip` name from `TaskMeta` |
-| `name()` | Human-readable display label from `TaskMeta` |
+| `selector()` | Stable public name used by task filters |
+| `name()` | Human-readable display label |
 | `log_key()` | Persistent log identity, including any dynamic instance key |
 | Visibility | Whether normal discovery, console rows, and totals include the task |
 
-Command membership belongs to whichever catalog or command registers the task
-(`all_update_tasks`, `all_remove_tasks`, or `check`'s task list) rather than a
-trait method. Dynamic tasks must have stable instance keys and are discovered
-from startup configuration rather than created during execution.
+Register a task separately for every command that supports it. Discover
+dynamic tasks from startup configuration, not during execution, and give
+each instance a stable key.
 
-Every scheduled task is wrapped in `RegisteredTask`, which caches `task_id()`
-and `log_key()` at construction and owns all static dependency edges centrally
+Each `RegisteredTask` caches its task ID and log key at construction.
+Declare static dependencies centrally
 in [catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs):
 
 - `.requires::<T>()` and `.requires_ids(...)` add failure-blocking edges.
@@ -219,30 +215,28 @@ in [catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/cata
 
 ### Execution outcome model
 
-The engine separates what a resource or task meant from how the console renders
-it and whether the command fails:
+Don't infer success from a console label. A skipped task may have had
+nothing to do, lacked a prerequisite, or run in an elevated child.
+`TaskExecution` pairs the display status with the outcome the scheduler uses.
 
-- **Item outcomes:** `ResourceChange` has four variants (`Applied`,
-  `AlreadyCorrect`, `Skipped`, and `Unmet`), mapping into `ItemOutcome`
-  (`Changed`, `AlreadyOk`, `Skipped`, `Unmet`, `Failed`) and `TaskStats`
-  counters (including `unmet`). Hard resource errors return `Err(ResourceError)`
-  and count as `Failed`.
-- **Task results:** `TaskResult` distinguishes benign `Skipped` from `Unmet`
-  (applicable work could not converge), `Failed`, and structured `Batch(TaskStats)`.
-- **Semantic vs. presentation outcomes:** Task execution produces a
-  `TaskExecution` pairing console/log `TaskStatus` with semantic `TaskOutcome`
-  (`Satisfied`, `Unmet`, `Failed`, `Blocked`, `Cancelled`). `TaskOutcome::is_failure(require_complete)`
-  defines the single failure rule: `Failed` always fails, `Unmet` fails only
-  under `require_complete` (such as CI or `--fail-on-skip`), and `Blocked` or
-  `Cancelled` never inflate failure counts.
-- **Pre-execution seeds:** `TaskSeed` (`Delegated`, `Unmet`, `Failed`,
-  `Cancelled`) captures outcomes decided before dispatch (such as elevation
-  delegation or refusal) so inconsistent `(TaskStatus, TaskOutcome)` pairs are
-  unrepresentable.
-- **Run accounting:** The scheduler's `ExecutionSummary` records each task's
-  `TaskOutcome` and `DependencySignal` via `record_completion` (and
-  `record_outcome` in tests), preserving dependency signals across phases such
-  as the repository reload boundary.
+| Outcome | Effect on the failure count |
+|---|---|
+| Satisfied | No failure |
+| Unmet | Counts only when the run requires complete work |
+| Failed | Always counts |
+| Blocked or cancelled | Doesn't count as another failure |
+
+Keep the decision in `TaskOutcome::is_failure`. A missing prerequisite can
+block dependent tasks even when it doesn't fail the command.
+
+At the item level, the engine counts changes, already-correct items, skips,
+unmet work, and hard errors separately. A resource error counts as a failed
+item. A task can report one result or return batch statistics.
+
+When elevation or cancellation settles a task before dispatch, use
+`TaskSeed` to keep its status and outcome consistent. The scheduler records
+each outcome and dependency signal in `ExecutionSummary` so later phases
+can use them even after a repository reload.
 
 ### Dependencies and assessment
 
@@ -258,22 +252,16 @@ validated pipeline in
 [phase.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/execution/phase.rs)
 and [scheduler.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/scheduler.rs):
 
-1. **Graph reuse or resolution:** `PreparedPhase` reuses the declared
-   `ResolvedTaskGraph` from `FilterSelection` when `--with-deps` already built
-   one for the same task slice, or resolves it once.
-2. **Phase assessment and waivers:** Each task is assessed once for
-   applicability, elevation, and conditional ordering waivers;
-   `ResolvedTaskGraph::apply_waivers` updates active ordering edges without
-   touching blocking edges or static selection.
-3. **Read-only elevation preparation:** `ElevationBroker::prepare` arranges
-   credentials or delegation without mutating the task list, returning a
-   `HashMap<TaskId, TaskSeed>` for any tasks whose outcome is already known.
-4. **Validated dispatch:** `ScheduledPhase::new` verifies that the resolved
-   graph matches the task slice and every seed targets a task in the phase,
-   then `scheduler::run_phase` executes the phase as the single authoritative
-   dependency-propagation path. Seeded `Unmet`, `Failed`, or `Cancelled` tasks
-   propagate their `DependencySignal` to blocking dependents through the exact
-   same rules as executed tasks, while `Delegated` seeds satisfy dependents.
+1. Resolve the graph once. If dependency expansion already built one for
+   the same set of tasks in the same order, reuse it.
+2. Assess each task once for applicability, elevation, and waits that can
+   be waived. Waivers change ordering only, never selection or blocking edges.
+3. Prepare credentials or delegation without changing the task list.
+   Record any outcomes already known as seeds.
+4. Verify that the graph matches the tasks and that every seed belongs to
+   the phase. Then dispatch through `scheduler::run_phase`. A delegated
+   seed satisfies dependents. Unmet, failed, or cancelled seeds affect
+   blocking dependents just as if the task had run.
 
 Applicability and elevation must stay read-only and deterministic for a phase.
 Inputs that a predecessor might create belong inside `run()` after dependencies
@@ -323,15 +311,14 @@ is a named, read-only probe returning one of three outcomes:
 | `Unsatisfied { reason }` | Required input is missing; records unmet work |
 | `Unknown { error }` | Probe failed; preserves the original typed error |
 
-Call `process_requirement()` inside `run()`. It checks the `Preview` or `Apply`
+Call `process_requirement()` inside the task's run method. It checks the preview or apply
 contract once and passes the evidence to the continuation, which still obeys
 the normal dry-run gate. Never re-query the same input or silently install a
 missing prerequisite.
 
-Preview contracts can be lighter than apply contracts: an AUR package preview,
-for example, checks pacman's installed database without needing the `paru`
-binary that an earlier task only planned to install (while still noting that a
-passing preview doesn't guarantee apply will succeed).
+A preview can need less than an actual update. For example, pacman can tell
+you which AUR packages are missing even if an earlier task only planned to
+install Paru. A successful preview doesn't guarantee installation will work.
 
 Requirements also enable conservative early dispatch. A task declares its
 ordering requirements, and [catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs)
@@ -359,28 +346,21 @@ The declared graph and `--with-deps` expansion stay unchanged.
 ## Resources
 
 A [Resource](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/resource/contract.rs)
-manages one independent item (a symlink, package, registry value, etc.) through
-a **discover -> plan -> preview or apply** lifecycle. Two discovery contracts
-feed the same orchestration pipeline:
+manages one independent item, such as a link, package, or registry value.
+The engine inspects it, plans any changes, then previews or applies them.
+Choose the discovery contract based on what the next step needs:
 
-- **Planned resources (`PlannedResource` + `PlannedState<P>`):** `discover()`
-  computes the current state and an immutable typed plan `P` once, and the
-  engine passes that exact plan directly to `pre_apply_warning_plan`,
-  `dry_run_preview_plan`, and `apply_plan` via `process_planned_resources`,
-  `process_planned_resources_with_cache`, or `run_planned_resource_task`. Use
-  this when computing desired state or diffs is expensive or multi-step (such
-  as symlinks, system files, systemd units, and agent settings). Resources
-  remain responsible for deliberate safety revalidation right before mutation
-  (such as TOCTOU baseline checks).
-- **Simple resources (`IntrinsicState` + `Resource`):** `current_state()`
-  returns a `ResourceState` without a separate plan payload, driven through
-  `process_resources`, `run_resource_task`, or `run_batch_resource_task` (for a
-  single shared batch query). Internally, `process_resources` and
-  `run_resource_task` adapt `IntrinsicState` resources into the same planned
-  pipeline with a unit `()` plan.
+- Use `IntrinsicState` when knowing the current state is enough. The engine
+  can query items individually or share one inventory query across a batch.
+  Internally, simple items use the same pipeline with an empty plan.
+- Use `PlannedResource` when discovery computes a diff or another costly
+  plan. Warnings, previews, and application all receive that same immutable
+  plan. For example, a system file preview shows the merge the resource
+  planned. The resource must still check for intervening edits before writing.
 
-`Correct` items require no action. `Missing` and `Incorrect` items follow the
-selected processing mode:
+See [Adding a task](adding-a-task.md#implement-inspection-and-application)
+for the entry points. Correct items need no work. The processing mode
+determines what happens to missing or incorrect items:
 
 | Mode | Behavior |
 |---|---|
@@ -393,13 +373,10 @@ Unknown state is **never** treated as missing state: failed discovery must
 never trigger speculative creation, and discovery or pre-apply warning errors
 stay fatal even in `Lenient` mode (continuation applies only to apply errors).
 
-`ResourceChange` distinguishes `Applied`, `AlreadyCorrect`, `Skipped`, and
-`Unmet` outcomes so unmet prerequisites block dependents and escalate under
-`require_complete` instead of masquerading as clean no-ops, while hard errors
-return `Err(ResourceError)` and count as failed items regardless of
-`require_complete`. Removal is a separate `RemovableResource` trait whose
-default plan acts only on matching managed state; unknown ownership blocks
-removal and reports a failure rather than touching user data.
+Report unmet prerequisites separately from items that are already correct
+(see [Execution outcome model](#execution-outcome-model)). Removal uses a
+separate trait, `RemovableResource`. Its default plan acts only on matching
+managed state. Uncertain ownership fails removal and leaves user data alone.
 
 Interrupted or stopped batches return a typed
 [BatchReport](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/batch.rs)
@@ -416,10 +393,9 @@ models a single workflow such as repository synchronization or an
 overlay script. `current_state()` reports complete, not applicable, blocked, or
 needs-run along with an immutable plan.
 
-`process_operation()` feeds that **exact plan** into `preview()` or `apply()`.
-Planning stays strictly read-only, and preview must neither recompute nor
-partially execute the plan. Always reuse this lifecycle instead of hand-rolling
-parallel check/dry-run/apply branches.
+Use `process_operation()` to pass the same plan to preview or apply.
+Planning must be read-only. A preview must neither recompute the plan nor
+execute part of it.
 
 Keep in mind that an operation is neither a transaction nor a sandbox: the
 engine cannot roll back a partially executed external command, and script
@@ -433,13 +409,13 @@ OS-specific APIs. Keep paths in native OS encoding so a non-UTF-8 home path is
 never misread as a missing environment variable.
 
 The [elevation broker](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/execution/elevation.rs)
-keeps the main run unelevated: Linux primes `sudo` for privileged commands and
+keeps the main run unelevated. Linux primes sudo for privileged commands and
 invokes a scoped privileged helper (`system-file-helper`) inside an atomic
 staging directory for `/etc` merges, while Windows delegates only
 machine-scoped Developer Mode work to a short-lived elevated child so home
 links and HKCU registry values remain under the original user account.
-Unavailable elevation leaves unmet work and blocks blocking dependents without
-halting independent tasks; see
+If elevation is unavailable, tasks that require that work can't proceed.
+Independent tasks continue. See
 [Elevation](../guides/security-and-trust.md#elevation).
 
 ## Error handling and observability
@@ -487,26 +463,23 @@ errors. Neither scrubs values logged separately by callers; see
 
 ## Desktop shell and Hyprland
 
-The Arch desktop layer lives in tracked configuration trees rather than the
-Rust engine, linked into `~/.config/` by `symlinks` and managed as user
-services by `systemd`:
+The Arch desktop lives in tracked configuration, not the Rust engine.
+Dotfiles links the files into your home directory and manages the background
+processes as systemd user services.
 
-- **Hyprland session ([symlinks/config/hypr/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/hypr/)):**
-  Uses a Lua configuration entry point (`hyprland.lua` loading `conf/*.lua`)
-  instead of native `.conf` syntax, paired with `hypridle.conf`,
-  `hyprlock.conf`, and small POSIX shell helpers under `scripts/`. UWSM owns
-  session identity variables, while long-running desktop daemons live under
-  [symlinks/config/systemd/user/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/systemd/user/)
-  bound to the graphical session target rather than duplicated in Hyprland
-  autostart.
-- **Quickshell UI ([symlinks/config/quickshell/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/quickshell/)):**
-  Rooted at `shell.qml`, which owns shared state modules (`state/`) so bars
-  (`bar/`) and popups (`menus/`, built on `components/ShellPopup.qml`) reuse
-  shared pollers and load expensive details on demand. Overlays (`overlays/`)
-  render OSD and reload notices, `lib/` holds shared JS logic (theme, battery,
-  active media player tracking), and `helpers/` provides Python JSON helpers
-  (`network_helper.py`, `stocks.py`) that pass secrets only via stdin and never
-  through argv or logs.
+The [Hyprland session](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/hypr/)
+loads Lua modules from `hyprland.lua`. The same directory holds the Hypridle
+and Hyprlock settings and POSIX shell helpers. UWSM sets session identity
+variables. Bind long-running processes to the graphical session through
+[user services](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/systemd/user/)
+instead of starting them again in Hyprland.
+
+In [Quickshell](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/quickshell/),
+the root component owns shared state. Bars and popups reuse the same pollers
+and load expensive details on demand. Overlays display status and reload
+notices. Shared JavaScript handles themes, battery status, and media player
+selection. The network and market helpers exchange JSON with Python. Pass
+secrets only through standard input, never through arguments or logs.
 
 Isolated regression suites live under
 [tests/desktop/hypr/](https://github.com/sneivandt/dotfiles/tree/main/tests/desktop/hypr/)

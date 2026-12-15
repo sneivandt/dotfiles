@@ -16,26 +16,19 @@ stores secrets securely.
 
 ## Create an overlay
 
-Include only the configuration files you need:
-
-```text
-dotfiles-private/
-  conf/
-    git-config.toml
-```
-
-Overlay declarations are optional. They use the same
+Create a directory next to the main checkout and add only the files you
+need. Overlay declarations use the same
 [configuration formats](configuration-basics.md) and
 [category rules](profiles-and-categories.md) as the main repository. For
-example, an overlay's `conf/git-config.toml` might set a preferred editor:
+example, one file is enough to set your preferred Git editor:
 
 ```toml title="dotfiles-private/conf/git-config.toml"
 [base]
 core.editor = "nvim"
 ```
 
-This adds `core.editor`, or replaces any main declaration for that same key,
-while keeping unrelated settings untouched. Put overlay symlink sources under
+This sets Neovim as your Git editor, overriding any editor declared in the
+main checkout. Other keys keep their values. Put overlay symlink sources under
 the overlay's `symlinks/` directory and system fragments under its `system/`
 directory; relative paths always resolve against the repository that declared
 them.
@@ -73,22 +66,18 @@ checkout before changing your saved overlay:
 dotfiles explain .config/git/config --overlay ../dotfiles-private
 ```
 
-`Source` should name the private copy. `Update` can still say `blocked`
-because **replacing a declaration does not replace an installed link**.
+Look for the private copy on the Source line. The update may still be
+blocked: **changing a declaration doesn't retarget an installed link**.
 When you're ready to save this overlay, preview all active links:
 
 ```sh
 dotfiles update --overlay ../dotfiles-private --only symlinks --dry-run
 ```
 
-This preview saves the overlay path once configuration loads cleanly. Confirm
-the overlay path in the header and review every planned link. If
-`~/.config/git/config` does not exist yet, the preview plans the new link; if
-it still points to the main checkout, expect a conflict, since dotfiles never
-silently retargets an existing link.
-
-If the destination is vacant, skip to the clean preview and apply.
-Otherwise inspect the existing destination before touching it:
+This preview saves the overlay path once configuration loads. Check the
+header and review every planned link. If the Git destination is vacant,
+expect a new link. If it still points to the main checkout, expect a
+conflict. Inspect the existing destination before touching it. On Linux:
 
 ```sh
 readlink "$HOME/.config/git/config"
@@ -109,8 +98,8 @@ ordinary files or unrelated links instead of assuming they are managed). Re-run
 the preview until it plans the overlay link cleanly, then drop `--dry-run` to
 apply. Verify both parts afterward:
 
-1. Run `dotfiles explain .config/git/config` to confirm `Source` points into
-   the overlay and `Update: already linked` reports a match.
+1. Run `dotfiles explain .config/git/config` to confirm the source is in the
+   overlay and the result says `Update: already linked`.
 2. In a repository that uses this identity, run
    `git config --show-origin --get user.name` and check both the **value** and
    origin (Git may display the home symlink path rather than its resolved
@@ -135,8 +124,8 @@ dotfiles list --overlay ../dotfiles-private
 dotfiles update --overlay ../dotfiles-private --dry-run
 ```
 
-Use `list` to inspect tasks without saving the selection. Check the resolved
-overlay and profile in the update preview header.
+The first command lists tasks without saving your choice. The second saves
+the overlay. Check its resolved path and the profile in the preview header.
 
 Missing optional config files in an overlay contribute nothing. If an
 overlay file or its `conf/` directory is a broken symlink, however, loading
@@ -151,11 +140,13 @@ Dotfiles resolves the overlay path in this order:
 2. A nonempty `DOTFILES_OVERLAY` environment variable
 3. The repository-local Git setting `dotfiles.overlay`
 
-Relative paths resolve from your **current working directory**, and the target
-must be an existing directory. Passing `--overlay` to `update`, `remove`, or
-`check` persists its absolute path once configuration loads (`update --only
-repo` saves it at startup without loading TOML). `DOTFILES_OVERLAY`,
-`list`, and `explain` affect only the current invocation.
+Relative paths start at your **current working directory**. The directory
+must already exist.
+
+Updates, removals, and checks save an explicit `--overlay` as an absolute
+path once configuration loads, even during previews. A repository-only
+update saves it at startup without loading TOML. Listing tasks, inspecting
+a path, or choosing an overlay through the environment never saves the path.
 
 <details>
 <summary>Linked worktrees and read-only overlays</summary>
@@ -164,7 +155,7 @@ repo` saves it at startup without loading TOML). `DOTFILES_OVERLAY`,
   to `--overlay` asks for interactive confirmation (defaulting to no) and is
   rejected in unattended or CI runs. Prefer a primary checkout for unattended
   overlays.
-- **Locking and read-only overlays:** `update`, `remove`, and `check`
+- **Locking and read-only overlays:** Updates, removals, and checks
   coordinate Git overlays with account-local locks. You can inspect or apply a
   read-only overlay with `update --no-repo-update`, though syncing it with Git
   requires write access to its Git metadata.
@@ -232,11 +223,11 @@ excluded from these active-value conflict checks.
 Reach for an overlay script only when none of the built-in declaration types
 can express the work. Declare scripts in the overlay's `conf/scripts.toml` (the
 main repository cannot define script tasks); each active entry becomes its own
-task in `update` and `remove`.
+task for both updates and removals.
 
-See [Overlay scripts](../reference/overlay-scripts.md) for the schema, selector
-naming, required `--check`, apply, `--dryrun`, and `--remove` modes, and
-failure handling. Keep secrets out of script output: it can end up in logs.
+See [Overlay scripts](../reference/overlay-scripts.md) for the schema, task
+names, required script modes, and failure handling. Keep secrets out of
+script output: it can end up in logs.
 
 ## Change or stop using an overlay
 
@@ -246,8 +237,8 @@ uses the current declarations and sources. Keep the old overlay intact until
 you've checked the result. Packages, settings, services, and merged system
 files remain in place unless you change them separately.
 
-Select a different overlay by passing `--overlay` to `update`, `remove`, or
-`check`. To use just the main checkout, clear the saved setting there:
+To switch overlays, specify the new path on your next update, removal, or
+check. To use just the main checkout, clear the saved setting there:
 
 ```sh
 git config --local --unset dotfiles.overlay

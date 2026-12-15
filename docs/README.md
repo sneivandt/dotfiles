@@ -266,9 +266,12 @@ The Guides header link opens Getting started, which owns
 the setup walkthrough. Guides have a heading outline through level three, source
 edit links, and previous/next navigation within the current section.
 
-Use the default theme's typography, surfaces, navigation, callouts, and code
-blocks (with Pagefind search styled to match VitePress's native palette), with
-Tokyo Night brand accent colors in
+Inline code uses a monospace font in the surrounding text color, without a
+background or padding. Keep that rule separate from fenced examples and
+preserve the background of safety warnings. The home page lists guide links
+without cards; the entire description remains clickable.
+
+The site uses VitePress's default theme with Tokyo Night accents in
 [.vitepress/theme/style.css](.vitepress/theme/style.css), the hero heading
 wordmark mask in [.vitepress/theme/wordmark.svg](.vitepress/theme/wordmark.svg),
 and theme-matched header wordmark assets in

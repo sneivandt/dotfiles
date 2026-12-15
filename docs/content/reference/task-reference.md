@@ -30,7 +30,7 @@ use [dotfiles explain](cli-reference.md#explain).
 Run `dotfiles list` to see which tasks apply to your platform and profile, or
 `dotfiles list --all` to include the rest. Listing doesn't test prerequisites:
 a task can appear here and still skip during an update if a tool is missing.
-These are the built-in `update` selectors.
+These are the built-in update selectors.
 
 | Selector | Task and availability |
 |---|---|
@@ -59,30 +59,31 @@ These are the built-in `update` selectors.
 ## Overlay scripts
 
 Each active private overlay script registers its own `script-<normalized-name>`
-task for both `update` and `remove`; see [Overlay scripts](overlay-scripts.md)
+task for updates and removals. See [Overlay scripts](overlay-scripts.md)
 for discovery, preview behavior, and the script protocol.
 
 ## Remove tasks
 
-`remove` reads **current configuration rather than a historical inventory**, so
+Removal uses **current configuration rather than a historical inventory**, so
 keep the original profile, overlay, and source files available until it finishes.
 
 | Selector | What removal does |
 |---|---|
 | `symlinks` | Replaces managed links with source copies, preserving ordinary files and missing targets (`--restore-missing` also populates absent targets) |
 | `git-hooks` | Deletes matching managed hooks while preserving modified hooks and unrelated names |
-| `launcher` | Deletes a matching managed launcher while preserving modified copies and leaving `PATH` intact |
+| `launcher` | Deletes a matching managed launcher while preserving modified copies and leaving PATH intact |
 | `script-<name>` | Runs the active script's removal protocol (safety and completeness depend on the script) |
 
-`remove` is not a full backup restore: packages, services, registry/Git/agent
-settings, login shell, permissions, completions, WSL config, editor extensions,
-and agent deployments are not automatically undone. See
+Removal doesn't restore earlier settings or uninstall software. Packages,
+services, registry values, Git and agent preferences, the login shell,
+permissions, completions, WSL configuration, editor extensions, and agent
+deployments stay in place. See
 [Symlinks](symlinks.md#removal) for copy rules and links left in
 place.
 
 ## Validation tasks
 
-`check` runs its own independent validation graph rather than the update graph:
+Configuration checks use a separate set of tasks:
 
 | Selector | What it checks |
 |---|---|
@@ -91,10 +92,10 @@ place.
 | `diagnostics` | [Config diagnostics](config-diagnostics.md): aggregated diagnostics (warning-severity findings also fail) |
 | `symlink-sources` | [Symlink sources](symlink-sources.md): symlink/glob and chmod sources, including inactive categories |
 
-Configuration loads before task filters apply, so `--only` cannot bypass a
-malformed [required file](../guides/configuration-basics.md#files). Missing
-optional tools surface as unmet skips (turning into failures under
-`--fail-on-skip` or `CI`). Local plugin checks don't validate every remote
+Configuration loads before task filters apply. Even a single check needs
+valid [configuration files](../guides/configuration-basics.md#files). A missing
+optional tool skips its check. In CI or with `--fail-on-skip`, that skip
+fails the command. Local plugin checks don't validate every remote
 package or private overlay script. See
 [CLI validation](../development/testing.md#cli-validation) for local commands.
 
@@ -102,8 +103,8 @@ package or private overlay script. See
 
 The summary table lists the selector, commands, and availability. **Requires
 success** and **Runs after** describe other tasks, not tools you need to
-install. They apply only when both tasks are selected. For example, `--only
-aur` assumes Paru is ready; it doesn't run `paru`.
+install. They apply only when both tasks are selected. For example, selecting
+only AUR packages assumes Paru is ready. It doesn't install the helper.
 
 ## Preview and apply
 
@@ -126,14 +127,14 @@ clear, not in catalog order.
 | `requires <-` (`blocking` in JSON) | Predecessor failure or unmet work blocks the dependent |
 | `after <-` (`after` in JSON) | Wait, then inspect this task even if the predecessor failed |
 
-For example, `aur` requires `paru` to succeed, whereas `systemd`
-merely waits after `packages` and `symlinks` so an unrelated package failure
-doesn't stop it from managing already-installed units.
+For example, if Paru setup fails, AUR packages can't install. By contrast,
+the Systemd units task waits for packages and home links but can still
+manage installed units after an unrelated package failure.
 
-Package waits for `systemd`, `vscode`, and `apm` are also
-conditional: on pacman systems, readiness probes can release the wait early when
-configured packages are already installed, Paru is healthy, and the task's own
-inputs are ready. Inspect your live graph with:
+On pacman systems, the tasks for systemd units, VS Code extensions, and APM
+packages can start before the package tasks finish. Dotfiles first checks
+that the configured packages are installed, Paru works, and the task's own
+inputs are ready. Inspect each command's dependencies with:
 
 ```sh
 dotfiles list --graph update
@@ -141,10 +142,10 @@ dotfiles list --graph remove
 dotfiles list --graph check
 ```
 
-Add `--with-deps` to `update --only` to include predecessors. Inspect the
+Add `--with-deps` to a scoped update to include predecessors. Inspect the
 [expanded graph](cli-reference.md#dependency-graphs) first: it may include
-package installs or repository sync. `remove` and `check` don't accept
-`--with-deps`.
+package installs or repository sync. Removal and validation don't support
+dependency expansion.
 
 Independent tasks run in parallel by default and print as they finish.
 `--no-parallel` runs them sequentially. Neither mode rolls back completed
@@ -153,11 +154,17 @@ for the runtime checks that can shorten a wait.
 
 ### Selector aliases
 
-Listings and completions display canonical selectors, while `--only` and
-`--skip` still accept legacy aliases (such as `repository` for `repo`,
-`file-permissions` for `permissions`, `aur-packages` for `aur`,
-`vscode-extensions` for `vscode`, `agent-packages` for `apm`,
-`custom-package-versions` for `recipe-versions`, `custom-package-repository`
-and `paru-config` for `recipes`, `shell` for `login-shell`,
-`config-diagnostics` and `config-warnings` for `diagnostics`, and historical
-full console labels).
+Listings and completions show current selectors. Task filters still accept
+older console labels and aliases, including these:
+
+| Current selector | Older names |
+|---|---|
+| `apm` | `agent-packages` |
+| `aur` | `aur-packages` |
+| `diagnostics` | `config-diagnostics`, `config-warnings` |
+| `login-shell` | `shell` |
+| `permissions` | `file-permissions` |
+| `recipe-versions` | `custom-package-versions` |
+| `recipes` | `custom-package-repository`, `paru-config` |
+| `repo` | `repository` |
+| `vscode` | `vscode-extensions` |

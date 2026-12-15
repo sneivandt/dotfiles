@@ -5,10 +5,10 @@ description: Enable, start, disable, or stop systemd user and system services, t
 
 # Systemd units
 
-Systemd manages services and other unit types, including timers and sockets.
-A user unit belongs to the user's service manager; a system unit belongs to
-the machine's manager. This task manages both persistent enablement and the
-current running state, not the contents of the unit files themselves.
+This task controls whether systemd services, timers, and other units run
+now and whether they're enabled for future sessions. Choose user scope
+for your account or system scope for the whole machine. The task doesn't
+edit the unit files themselves.
 
 | Task detail | Value |
 |---|---|
@@ -21,35 +21,34 @@ current running state, not the contents of the unit files themselves.
 
 ## What it does
 
-Enables units marked `enabled = true` and stops and disables units marked
-`enabled = false`. Enabled units start immediately unless marked `graphical = true`,
-in which case they wait for an active user graphical session. The task checks unit
-state once its ordering dependencies finish, even if one of those failed. Because the
-first-login user service invokes `~/.local/bin/dotfiles`, enabling it waits for
-launcher installation whenever both tasks are selected.
-
-This task requires `systemctl`, is skipped in CI, and in WSL requires systemd to
-already be running or degraded. An offline WSL manager skips the task, while a failed
-status query reports an error rather than assuming systemd is offline. System units may
-require `sudo`. Without a running user manager, dotfiles creates per-user enablement
-links for the next login; during Arch chroot provisioning, it also prepares system-unit
-links for the next boot without querying, reloading, or starting a manager inside the
-chroot.
-
-Remember the distinction between enablement and running state: enabling wires a unit
-into future boot or login targets, whereas starting activates it right now. A timer
-can be active while its paired one-shot service sits idle, which is normal. The
+Enabling a unit connects it to a future boot or login. Starting it makes it
+active now. By default, dotfiles does both. Graphical units wait for a
+desktop session. Disabling a unit also stops it. A timer can be active
+while its one-shot service sits idle. That's normal. The
 [systemctl reference](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html)
 explains unit states, enablement, and masking.
+
+Dotfiles checks the actual unit state even if an earlier package or link
+task failed. The first-login service calls the dotfiles launcher, so enabling
+it waits for launcher installation when both tasks are selected.
+
+This task requires systemctl and doesn't run in CI. In WSL, systemd must be running
+or degraded. An offline manager skips the task. A failed status query is
+an error, not evidence that systemd is offline.
+
+Without a running user manager, dotfiles creates enablement links for the
+next login. During Arch chroot provisioning it also prepares system links
+for the next boot without querying, reloading, or starting a manager in
+the chroot.
 
 ## Configuration
 
 Edit
 [conf/systemd-units.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml).
 
-The illustrative declarations below assume you provide `backup.timer` and
-`old-backup.timer` as user units and the system provides `fstrim.timer`. Replace them
-with your real units; these entries never create unit files:
+This example enables a user backup timer and a system trim timer, then
+retires the old user timer. Substitute units that already exist. These
+declarations don't create unit files.
 
 ```toml title="conf/systemd-units.toml (example)"
 [linux]
@@ -60,29 +59,32 @@ units = [
 ]
 ```
 
-A plain string declares an enabled user unit. A table requires `name`, with
-`scope` defaulting to `user` (`user` or `system`) and `enabled` defaulting to
-`true`. Include a supported suffix
-(`.service`, `.timer`, `.socket`, `.target`, `.path`, `.mount`, `.automount`, or
-`.swap`) and use the canonical unit name; if the live manager reports an alias,
-dotfiles asks you to declare the backing unit.
+A name alone means an enabled user unit. Use a table to change the defaults:
 
-`graphical = true` is an optional setting for user units (default `false`). Outside an
-active `graphical-session.target`, dotfiles only enables graphical units and skips
-checking or repairing their running state or Thunar preferences, letting their install
-links start them when the graphical session begins. Inside an active graphical session,
-normal runtime convergence applies. A failed session-state query stops the task rather
-than guessing whether it is safe to start units.
+| Field | Meaning |
+|---|---|
+| `name` | Required. Use the canonical name with its suffix, not an alias. |
+| `scope` | `user` by default, or `system` for the whole machine |
+| `enabled` | Defaults to true. Set to false to stop and disable the unit. |
+| `graphical` | User units only. Defaults to false. Set to true to wait for a graphical session before starting. |
+
+Use one of these suffixes: .service, .timer, .socket, .target, .path,
+.mount, .automount, or .swap. If systemd reports an alias, declare the
+underlying unit instead.
+
+While `graphical-session.target` is inactive, dotfiles enables graphical
+units for the next session but doesn't check or repair their running state
+or Thunar preferences. Once the session starts, normal checks apply.
+If dotfiles can't determine the session state, it stops rather than guessing.
 
 ### With a live manager
 
-- `enabled = true` requires persistent enablement and, when the graphical policy allows,
-  a running unit. Runtime-only enablement is not enough, and static units without
-  install instructions cannot satisfy this declaration. Dotfiles retries a start that a
-  condition previously skipped so systemd re-evaluates it; retrying a system unit can
-  still prompt for `sudo` even if the condition keeps it stopped.
-- `enabled = false` disables and stops the unit, including stopping a static unit that
-  has no enablement links.
+- Enabled units need persistent enablement. Runtime-only enablement isn't
+  enough. If a condition prevented startup, dotfiles retries so systemd
+  checks the condition again. This can prompt for sudo authorization even
+  if the unit stays stopped.
+- A static unit without install instructions can't be enabled. Declaring
+  it disabled still stops it even though there are no links to remove.
 - If systemd reports an indirect unit, declare the unit that owns the install links;
   disabling an indirect unit can remove links belonging to another unit.
 - Disabling is not masking, so another unit may still start it later. If an
@@ -92,13 +94,13 @@ than guessing whether it is safe to start units.
   dotfiles cannot confirm permanent disablement until the mask expires or is lifted.
 - When a locally installed user unit already has enablement links, dotfiles reconciles
   changed `WantedBy` and `RequiredBy` targets using the same directive support as
-  offline enablement; other units use native `systemctl` enablement.
+  offline enablement. Other units use systemctl directly.
 - Dotfiles reloads the system manager when it reports a stale definition for a
   configured system unit.
 
 User unit files typically arrive via home symlinks, while packages provide others.
-System-scope changes can require `sudo`. Inside WSL, systemd must already be running
-or degraded; editing `wsl.conf` does not start it in the current session.
+System changes may require sudo. In WSL, [restart the distribution](../guides/windows-and-wsl.md#restart-and-verify-wsl)
+after configuring systemd. Editing the file won't start it in the current session.
 
 ### First-login and Thunar services
 

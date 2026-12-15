@@ -5,10 +5,9 @@ description: Declare Visual Studio Code (VS Code) extension IDs, install missing
 
 # VS Code extensions
 
-Extensions add editor functionality such as language support and formatting.
-They are installed through the editor CLI, separately from installing the
-editor package or linking its settings. This task ensures the selected IDs
-are present; it does not pin extension versions or configure their preferences.
+This task uses the VS Code command line to install missing extensions.
+It doesn't pin versions or set preferences. Installing the editor and
+linking its settings are separate tasks.
 
 | Task detail | Value |
 |---|---|

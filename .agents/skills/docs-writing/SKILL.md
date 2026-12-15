@@ -13,6 +13,11 @@ for page ownership, authoring rules, and acceptance scenarios.
 
 - Keep skill links out of human docs. Limit routine README edits to facts,
   managed areas, links, and terminal illustration drift.
+- Apply the [code formatting test](../../../docs/content/development/writing-documentation.md#decide-what-needs-code-formatting)
+  to every paragraph. Don't use backticks for emphasis: write “the desktop
+  profile” in prose, `--profile desktop` where someone needs the syntax.
+  Keep exact selectors in lookup tables and commands. Explain the outcome
+  instead of repeating flags. Preserve warnings at the decision point.
 - Verify update and removal graphs independently in
   [catalog.rs](../../../cli/src/app/catalog.rs). Check validation membership in
   [check.rs](../../../cli/src/app/commands/check.rs). Trace fresh, managed,

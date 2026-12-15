@@ -104,28 +104,28 @@ Each row runs only when the classifier selects that job:
 | Full commit-hook suite | Yes | No |
 | Coverage reports | Yes | Yes |
 
-Keep the limits in mind: the Arch container tests package installs, a
-system-file merge, denied elevation, offline user-unit drop-ins, redirected
-directory rejection, repeat runs, and offline `packages/` recipe checks
-(`release.json` and `PKGBUILD` contracts, `namcap`, and synthetic-archive
-packaging), while Quickshell startup runs under headless Sway rather than
-native Hyprland. There is no Git-for-Windows full
-hook suite, profile previews skip VS Code, profile `check` omits external APM
-validation, and the Windows app-integration job skips APM (covered by
-its own Windows APM job), packages, and VS Code. Coverage uploads are
-informational only.
+Read the results with these limits in mind:
+
+- The Arch container covers package installs, a system file merge, denied
+  elevation, offline user unit drop-ins, redirected directories, and repeat
+  runs. Offline recipe checks validate release descriptors and PKGBUILDs,
+  run namcap, and build packages from synthetic archives.
+- Quickshell starts under headless Sway, not Hyprland.
+- Profile previews skip VS Code. Profile checks omit external APM validation.
+- Windows has no full Git hook suite. The application integration job skips
+  packages, VS Code, and APM. A separate Windows job covers APM.
+
+Coverage uploads are informational only.
 
 ## On-demand mutation testing
 
 [mutation.yml](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/mutation.yml)
-runs on demand via manual dispatch (`workflow_dispatch`), not on a schedule,
-and independently of `ci-success`, releases, and Pages deployment.
+runs only when started manually. It doesn't gate push CI, releases, or Pages.
 
-A default dispatch on `main` (leaving `mutation_base` blank) diffs against the
-last successful baseline run on `main` (a passing default dispatch or a legacy
-scheduled run), so failed or cancelled runs keep pending changes in scope;
-without a verified baseline it scans all source, and API or history errors fail
-loudly.
+Leave `mutation_base` blank on main to compare against the last successful
+default or legacy scheduled run on that branch. Failed and cancelled runs
+don't advance the baseline. With no verified baseline the workflow scans
+all source. An API or history error stops the workflow.
 
 On Linux, changed Rust files are mutated in full (including production code
 beside inline tests), and module-local tests or tracked inputs read by Rust
@@ -142,15 +142,13 @@ When there are Linux inputs, planning checks each focused filter against
 plan and names the affected suite. Only mutants in the selected diff count
 toward the shards.
 
-To replay a specific range without advancing the baseline, dispatch **Mutation
-Testing** with an ancestor SHA in `mutation_base` (tagged as a replay run so
-future default dispatches ignore it as a baseline). Reports stay available as
-artifacts for seven days. Linux splits mutants across library (`linux-lib`,
-`--lib`) and CLI/integration (`linux-app`) shards plus a consolidated `focused`
-shard, running with `[profile.mutants]` and `cargo-nextest` fail-fast
-execution. The job summary lists tested ranges, counts, missing reports, and
-copy-paste replay commands; survivors, timeouts, tool errors, and incomplete
-coverage fail the workflow.
+To replay a range, enter an ancestor SHA in `mutation_base`. Replays don't
+advance the baseline. The job summary lists tested ranges, counts, missing
+reports, and commands to repeat the run. Reports remain available for seven days.
+
+Linux splits the work into library, CLI and integration, and focused shards.
+They use the mutants profile and cargo-nextest with fail-fast enabled.
+Survivors, timeouts, tool errors, and incomplete coverage fail the workflow.
 
 Because passing push CI does not run mutations, dispatch the workflow
 periodically or after larger Rust changes when you want remote Linux and native
@@ -161,8 +159,8 @@ Windows verification. For local runs before pushing, see
 
 [dependency-security.yml](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/dependency-security.yml)
 runs `cargo audit`, `cargo deny check all`, and a docs `npm audit` weekly and
-on manual dispatch (with `cargo deny` still running if `cargo audit` finds an
-advisory). The docs CI job also runs `npm audit` before building the site;
+on manual dispatch. The Rust policy check still runs if the advisory check
+finds a problem. The docs job also checks dependencies before building the site;
 advisories at any severity fail the run.
 
 This workflow doesn't gate `ci-success` or trigger releases. Enable Actions

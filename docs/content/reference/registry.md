@@ -5,10 +5,10 @@ description: Manage Windows HKEY_CURRENT_USER registry preferences, choose DWORD
 
 # Registry
 
-The [Windows registry](https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry)
-stores typed settings in named keys and values. This task manages only
-HKEY_CURRENT_USER (HKCU), the current user's hive. It is intended for declared
-user preferences, not arbitrary registry imports or machine policy.
+This task changes [Windows registry](https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry)
+preferences for the current user only (HKEY_CURRENT_USER, or HKCU). It
+sets individual values by name and type. It doesn't import registry files
+or set machine policy.
 
 | Task detail | Value |
 |---|---|
@@ -23,8 +23,8 @@ user preferences, not arbitrary registry imports or machine policy.
 
 Applies declared current-user registry values while leaving undeclared values untouched.
 This task is separate from machine-level Developer Mode and never requests brokered
-elevation. Some applications only read these settings when they start, and `dotfiles
-remove` does not restore previous values.
+elevation. Some applications only read these settings when they start.
+Removal doesn't restore previous values.
 
 ## Configuration
 
@@ -55,11 +55,12 @@ TOML literal single-quoted strings as shown so you do not have to escape backsla
 | Parseable hexadecimal string, such as `"0x0E"` | `REG_DWORD` |
 | Ordinary string, including `"14"` | `REG_SZ` |
 
-DWORD entries accept both unsigned and signed 32-bit integers: negative values keep
-their two's-complement bit pattern, so `-1` writes `0xFFFFFFFF`, while hexadecimal
-strings must fit in unsigned 32-bit range. Other TOML types serialize as strings.
-Note that DWORD `14` and `"0x0E"` represent the same value, whereas DWORD `14` and
-string `"14"` do not.
+The hexadecimal example represents the number 14. Quoting the decimal
+digits instead stores text. Other TOML types also become strings.
+
+DWORD values accept signed and unsigned 32-bit integers. Negative numbers
+keep their two's-complement bit pattern, so `-1` writes `0xFFFFFFFF`.
+Hexadecimal strings must fit the unsigned 32-bit range.
 
 Configuration diagnostics check registry paths and DWORD ranges on every platform, and
 Windows previews and updates reject invalid paths or values before processing any

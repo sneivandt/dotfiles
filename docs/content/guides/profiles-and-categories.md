@@ -5,16 +5,14 @@ description: Choose base or desktop profiles, resolve platform categories and sa
 
 # Profiles and categories
 
-One repository serves both minimal terminal environments (such as WSL or
-servers) and a full Arch Linux workstation without maintaining separate
-branches. You choose a *profile* (`base` or `desktop`) to match what the
-machine does, and dotfiles combines that profile with automatically detected
-platform tags to select matching entries from `conf/`.
+You choose what the machine is for. Dotfiles detects where it's running.
+Together, your profile and the platform determine which settings apply, so
+a server and a workstation can share one checkout's configuration.
 
 ## Built-in profiles
 
-- Use `base` for core shell tools and terminal configuration.
-- Use `desktop` for everything in `base` plus workstation applications and graphical settings.
+- Choose base for shell tools and terminal settings, for example on a server or in WSL.
+- Choose desktop to add workstation applications and graphical settings.
 
 Compare the tasks available for each profile without changing your saved choice:
 
@@ -23,8 +21,8 @@ dotfiles list --profile base
 dotfiles list --profile desktop
 ```
 
-The lists show **tasks, not their contents**. For example, both profiles
-list `symlinks` on Arch, but only `desktop` links the Hyprland configuration.
+The lists show **tasks, not their contents**. Both profiles list Symlinks
+on Arch, but only the desktop profile links the Hyprland configuration.
 To compare one path without applying changes, run:
 
 ```sh
@@ -36,16 +34,15 @@ On Arch with the tracked defaults, the first reports an inactive declaration.
 The second shows the source, destination, and proposed action.
 
 ::: warning Profiles are roles, not safety levels
-`base` does not mean unprivileged or home-directory-only. Platform tasks can
-still install packages, change your login shell, or merge system files under
-`/etc`. Always review a [preview](commands-and-usage.md#dry-run-scope) before
+Even the base profile can install packages, change your login shell, or
+merge system files under `/etc`. Review a [preview](commands-and-usage.md#dry-run-scope) before
 applying either profile.
 :::
 
 ## Automatic categories
 
-A *category* is a tag used in configuration section names. Both profiles
-activate `base`, and the workstation profile also activates `desktop`.
+A category is a tag in a configuration section name. Both profiles
+activate the base category. The desktop profile adds the desktop category.
 The remaining tags depend on where you run the CLI:
 
 | Where the CLI runs | Automatic categories |
@@ -84,10 +81,8 @@ packages = ["git"]
 packages = ["quickshell"]
 ```
 
-On an Arch Linux workstation using the `desktop` profile, the active categories
-are `base`, `desktop`, `linux`, and `arch`. Both `[arch]` and `[arch-desktop]`
-match, so both package lists are included. On the same machine with `base`,
-only `[arch]` of these two sections matches.
+On Arch Linux, the base profile selects Git. Switching to desktop adds
+Quickshell and keeps Git. On other distributions neither section matches.
 
 Tag order does not matter (`[arch-desktop]` and `[desktop-arch]` are
 equivalent), and all matching sections combine rather than the more specific
@@ -99,8 +94,8 @@ uses named settings groups that apply on every Windows run regardless of
 profile. See [Category sections](configuration-basics.md#category-sections) for
 file-specific rules and overlay merging.
 
-Choosing `desktop` on Ubuntu selects shared Linux application settings, but
-doesn't add an `apt` integration. Install the applications themselves with
+Choosing desktop on Ubuntu selects shared Linux application settings, but
+doesn't install the applications. Install them with
 Ubuntu's package manager.
 
 ### Distinguish profiles from task filters
@@ -119,9 +114,8 @@ Dotfiles resolves the active profile in this order:
 3. The repository-local Git setting `dotfiles.profile`.
 4. An interactive prompt, when the command supports one.
 
-Passing `--profile` overrides the profile for that single run without updating
-the saved default. Answering an interactive prompt saves the chosen profile once
-configuration loads cleanly, even during `check` or `--dry-run`.
+A command-line choice lasts one run. Answering the prompt saves your choice
+once configuration loads, even during a check or preview.
 
 To inspect or change the saved default directly from your checkout:
 
@@ -131,14 +125,13 @@ git config --local dotfiles.profile base
 ```
 
 The first command exits nonzero with no output if no default is saved yet. The
-second writes to local Git config rather than a tracked file. Because linked
-worktrees share repository-local Git config, use `--profile` whenever a
-specific worktree needs a different profile for one run.
+second changes the default for every linked worktree, not a tracked file.
+Use the command-line flag to try a different profile in just one worktree.
 
 ### When there is no prompt
 
-`list`, `explain`, and unattended setup commands need a profile from a flag,
-environment variable, or saved setting. Help, version, logs, and
+Listing tasks, inspecting a path, and running unattended all require a
+profile from a flag, environment variable, or saved setting. Help, version, logs, and
 [repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
 need none. See [Unattended runs](commands-and-usage.md#unattended-runs) for
 automation flags, or
@@ -147,10 +140,9 @@ selection error.
 
 ## Changing profiles or categories
 
-A profile controls what dotfiles manages going forward, not what it deletes.
-**Switching from `desktop` to `base` does not uninstall desktop
-configuration.** Existing desktop packages, services, links, and settings stay
-in place so you can decide what to keep (see
+**Switching back to base doesn't uninstall the desktop.** Existing
+packages, services, links, and settings stay in place. The profile only
+changes what dotfiles manages from now on (see
 [Removing configuration](configuration-basics.md#removing-configuration)).
 
 ### Preview a different profile
@@ -167,8 +159,8 @@ dotfiles update --profile desktop --dry-run
 Keep the original overlay and checkout in place. Handle any cleanup you want
 before changing the saved profile:
 
-1. While `desktop` is still active, set unwanted services to `enabled = false`,
-   preview the `systemd` task, and apply the change before removing their
+1. With the desktop profile still active, set unwanted services to `enabled = false`,
+   preview the Systemd units task, and apply the change before removing their
    declarations. Save open work before stopping services tied to your live
    session.
 2. If you want to detach the links, run
@@ -187,9 +179,9 @@ before changing the saved profile:
 4. Save the new default in your checkout with
    `git config --local dotfiles.profile base`, make sure `DOTFILES_PROFILE` is
    not overriding it, and preview `dotfiles update --dry-run`. Confirm
-   `base` in the header without forcing it with a flag.
+   the base profile appears in the header without forcing it with a flag.
 5. Leave desktop-only package entries in place for other machines. Uninstall
-   unwanted packages with your package manager after checking that `base`
+   unwanted packages with your package manager after checking that the base profile
    doesn't also select or need them. Handle registry keys, system files, and
    other persistent settings manually.
 

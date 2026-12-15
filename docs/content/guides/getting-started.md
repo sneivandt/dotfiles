@@ -17,13 +17,13 @@ Already installed? Go to [Commands and usage](commands-and-usage.md).
 
 ### 1. Clone into a permanent directory
 
-Install Git and GitHub CLI (`gh`) first. The wrapper uses `gh` to
+Install Git and GitHub CLI first. The wrapper uses GitHub CLI to
 [verify the release](security-and-trust.md#build-provenance-verification)
 before dotfiles can install any packages.
 
 | Published CLI | Also needed |
 |---|---|
-| Linux x86-64 or AArch64 | A POSIX shell, `curl` or `wget`, `sha256sum`, and `flock` |
+| Linux x86-64 or AArch64 | A POSIX shell, curl or wget, sha256sum, and flock |
 | Windows x86-64 | [PowerShell](windows-and-wsl.md#requirements) |
 
 On Arch Linux and Windows, dotfiles can install applications for you. On
@@ -46,12 +46,12 @@ If its location must change later, use
 
 ### 2. Review the configuration
 
-Choose a *profile*: `base` for the shared terminal setup, or `desktop` to
+Choose the base profile for the shared terminal setup, or desktop to
 include workstation software and settings such as Hyprland on Arch Linux.
 Either profile can change system settings. Your profile and operating system
 determine [which configuration entries apply](profiles-and-categories.md).
 
-For example, both profiles select `"config/git/config"` in
+For example, both profiles use the Git link in
 [conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml),
 which links `~/.config/git/config` to the tracked
 [symlinks/config/git/config](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config).
@@ -71,7 +71,7 @@ Before applying for the first time, review these defaults carefully:
 - **Arch packages:** installing one missing package can trigger a full
   system upgrade. [Recipe preparation](../reference/package-recipes.md)
   runs PKGBUILD code and replaces your Paru configuration. Back up any
-  existing `paru.conf` before applying, even on `base`.
+  existing `paru.conf` before applying, even with the base profile.
 - **Automatic cleanup:** both Linux profiles enable daily
   [~/tmp cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-home-tmp.service)
   for files, links, and empty directories whose contents, metadata, and access
@@ -90,11 +90,11 @@ Before applying for the first time, review these defaults carefully:
 
 ### 3. Preview the selected work
 
-Run a preview from your checkout in an interactive terminal. When no profile is
-saved yet, the CLI prompts you to pick `base` or `desktop` and remembers your
-choice after configuration loads. For unattended runs, pass `--profile base`
-or `--profile desktop` explicitly. `--no-repo-update` keeps setup on the
-checkout you just reviewed instead of fetching new commits.
+Open an interactive terminal in your checkout. If you haven't saved a profile,
+the CLI asks you to choose one and remembers it once configuration loads.
+For [unattended runs](commands-and-usage.md#unattended-runs), supply the profile
+on the command line. Both previews below skip Git sync so you inspect the
+checkout you just reviewed.
 
 ::: warning A preview is not a sandbox
 If you use an overlay, read its scripts first: their check and preview modes
@@ -116,8 +116,8 @@ On Windows, run PowerShell as your normal user rather than as Administrator:
 ```
 
 Check the header for the profile, platform, and overlay. The output groups
-related work into *tasks*. For example, a Windows `desktop` preview with
-`--no-symbols`, a missing Git link, and no VS Code CLI might include:
+related work into tasks. Here's part of a Windows desktop preview with
+text labels instead of symbols (`--no-symbols`):
 
 ```text
 Update · dry run · desktop profile · Windows
@@ -128,8 +128,8 @@ PLANNED Symlinks
   link ~/.config/git/config → symlinks/config/git/config
 ```
 
-`PLANNED` shows where the Git link would point. `SKIPPED` explains why VS Code
-extensions won't be installed. Read the **whole plan**, including packages,
+The Git link is ready to create, but the extensions won't install until
+the VS Code CLI is available. Read the **whole plan**, including packages,
 services, system files, failures, and skips. Unchanged items are hidden unless
 you pass `--verbose`. You can [select fewer tasks](commands-and-usage.md#select-tasks),
 but selecting Symlinks still covers every active link, not just Git.
@@ -145,11 +145,11 @@ the planned destination and source before applying.
 ### 4. Apply what you reviewed
 
 These commands **modify your machine**. Repeat your preview command without
-`--dry-run`. Keep any filters and an explicit `--profile` if you used one:
-unlike a prompted choice, that flag isn't saved. The CLI inspects the machine
+`--dry-run`. Keep any filters and any profile you supplied on the command
+line. Unlike a prompted choice, that profile isn't saved. The CLI inspects the machine
 again; it doesn't replay a cached plan.
 
-Don't count on `dotfiles remove` to undo an update: it can detach managed
+Don't count on removal to undo an update: it can detach managed
 links, for example, but it won't uninstall packages or restore old settings.
 
 On Linux:
@@ -170,8 +170,8 @@ of your setup was not applied.
 
 ### 5. Verify the installation
 
-Open a new shell so the updated PATH and launcher take effect. If you used
-`--profile` instead of answering the prompt, pass it to `list` too or
+Open a new shell so the updated PATH and launcher take effect. If you chose
+a profile on the command line, include it when listing tasks below or
 [save a default](profiles-and-categories.md#resolution-priority).
 
 On Linux:
@@ -190,10 +190,10 @@ Get-Item "$HOME/.config/git/config" | Select-Object FullName, LinkType, Target
 dotfiles list
 ```
 
-You should see `dotfiles` resolving inside your home directory's `.local/bin`,
-your Git config pointing into the checkout (or overlay), and `dotfiles list`
-showing tasks for your saved profile and platform. If you skipped a task or
-edited the link list, verify the integrations you enabled instead.
+Look for the launcher in `~/.local/bin`, a Git link pointing into your
+checkout or overlay, and a task list for your profile and platform.
+If you skipped a task or edited the link list, verify the integrations
+you enabled instead.
 
 If setup stopped partway through, [recover from the failed run](troubleshooting.md#recover-from-a-partial-update).
 `dotfiles check` validates declarations and tracked sources; it doesn't verify

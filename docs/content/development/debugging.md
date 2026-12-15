@@ -30,14 +30,14 @@ cargo run --locked --profile ci -- --version
 cargo run --locked --profile ci -- --help
 ```
 
-For a task-selection bug, inspect the graph (this example selects `base` from
-the parent checkout):
+For a task-selection bug, inspect the graph. This example uses the base
+profile from the parent checkout:
 
 ```sh
 cargo run --locked --profile ci -- list --root .. --profile base --graph update --only symlinks --with-deps
 ```
 
-`list` reads configuration to show selected tasks and declared dependencies.
+The graph shows selected tasks and declared dependencies.
 It doesn't probe runtime prerequisites or save your choices. Include the relevant
 profile and overlay when reproducing locally, while keeping private overlay
 data out of shared bug reports.
@@ -65,9 +65,8 @@ exit-code conventions belong in that tool's domain resource.
 
 ## Read an existing run without repeating it
 
-Use the log command printed by the failed run rather than repeating `update`.
-If you lost the ID, find it with `dotfiles log --list`. Substitute it for
-`<run-id>` below:
+Use the log command printed by the failed run instead of repeating the update.
+If you lost the ID, find it with `dotfiles log --list` and use it below:
 
 ```text
 dotfiles log --id <run-id> --tree
@@ -126,12 +125,11 @@ try {
 }
 ```
 
-Backtraces supplement panics rather than replacing clear error context on
-returned `Err` values. If stack frames lack symbols, turn on debug info for the
-matching Cargo profile (`CARGO_PROFILE_CI_DEBUG` for `--profile ci`, not the
-`dev` or `test` variables; see
-[Builds and debugging](contributing.md#builds-and-debugging)). Remove temporary
-debug logs and check snapshot diffs before committing.
+Backtraces help diagnose panics. Returned errors still need context.
+If stack frames lack symbols, enable debug info for the Cargo profile you
+actually ran. For the CI profile above, set `CARGO_PROFILE_CI_DEBUG`, not
+the development or test equivalent. See [Builds and debugging](contributing.md#builds-and-debugging).
+Remove temporary debug logs and check snapshot diffs before committing.
 
 ## Verify the fix, not just the symptom
 

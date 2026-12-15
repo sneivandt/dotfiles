@@ -46,16 +46,16 @@ files first. The defaults are mine, right down to the Git identity.
 ## What's inside
 
 - [Application settings](guides/application-settings.md)
-  Shells, Git, Vim, Neovim, and VS Code configured from tracked symlinks.
+  Find the files behind my shell prompts, Git aliases, and editor shortcuts.
 - [Arch desktop](guides/arch-desktop.md)
-  Hyprland session, Quickshell bar and menus, systemd services, Linux `/etc` system files, and screen locking.
+  Tour the Hyprland desktop, customize the Quickshell bar, or change how the screen locks.
 - [Windows and WSL](guides/windows-and-wsl.md)
-  Windows setup, Developer Mode symlinks, registry preferences, and WSL configuration.
+  See which settings belong on Windows and which go inside each Linux distribution.
 - [Package management](guides/package-management.md)
-  Declarative Arch packages, AUR packages, custom recipes, and WinGet installations.
+  Choose software for Arch or Windows and see when an install can trigger an upgrade.
 - [Agent configuration](guides/agent-configuration.md)
-  Copilot and Codex preferences, reusable skills, and APM plugin bundles.
+  Set Copilot and Codex preferences or share skills across projects.
 - [Task reference](reference/task-reference.md)
-  What each task changes, how to select it, and what removal leaves behind.
+  Look up what a task changes, how to select it, and what removal leaves behind.
 
 </section>

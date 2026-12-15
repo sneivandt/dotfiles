@@ -5,10 +5,9 @@ description: Declare private overlay setup and removal scripts in conf/scripts.t
 
 # Overlay scripts
 
-Overlay scripts are the escape hatch for private setup that the built-in
-declarations cannot express. A script is executable code with its own
-inspection, application, preview, and removal behavior. Prefer an existing
-package, file, service, or settings declaration when it already owns the work.
+Use an overlay script for private setup that a package, file, service, or
+settings declaration can't express. Review it before previewing changes:
+even the code that checks your machine runs with your account's privileges.
 
 | Task detail | Value |
 |---|---|
@@ -21,9 +20,9 @@ package, file, service, or settings declaration when it already owns the work.
 ## What it does
 
 Each active entry in a private overlay's `conf/scripts.toml` becomes a task for
-`update` and `remove`. Its configured name is the console label, its selector is
-`script-<normalized-name>`, and each script records its own result and output. The main
-repository's `conf/scripts.toml` is never loaded.
+updates and removals. The console shows each script's name, result, and
+output separately. Dotfiles ignores a script declaration file in the main
+checkout.
 
 Script tasks are discovered at startup and again after a repository sync reload,
 never added dynamically while other tasks are running.
@@ -37,16 +36,18 @@ path = "scripts/configure-workstation.sh"
 description = "Apply workstation settings that are not already in place"
 ```
 
-`name` and `path` are required; `description` is optional. Names must be non-empty and
-produce distinct selectors. This example normalizes to `script-configure-private-workstation`
-by lowercasing ASCII alphanumeric words and joining them with hyphens. Putting it under
-`[[linux.scripts]]` keeps this POSIX shell script off Windows; use `[[windows.scripts]]`
-with a `.ps1` file for Windows-only work.
+Give each script a nonempty name and a path. The description is optional.
+Dotfiles takes words made of ASCII letters and digits, lowercases them, and
+joins them with hyphens. The resulting selector must be unique. Here it's
+`script-configure-private-workstation`.
 
-Paths must stay inside the overlay even after resolving symlinks, and scripts run with
-the overlay root as their working directory. `.ps1` matching is case-insensitive and
-runs under PowerShell (`pwsh`, or Windows PowerShell when available on Windows); other
-extensions require POSIX `sh` on the target platform.
+The Linux section keeps this shell script off Windows. For Windows-only
+work, use `[[windows.scripts]]` with a PowerShell script.
+
+Scripts run from the overlay root and must stay inside it even after
+resolving symlinks. Files ending in `.ps1` (any case) use PowerShell,
+with Windows PowerShell as a fallback on Windows. Other extensions require
+a POSIX shell.
 
 ## Script protocol
 
@@ -59,11 +60,11 @@ Implement every mode before enabling a script:
 | `--dryrun` | Describe needed changes without applying them. Note the spelling. |
 | `--remove` | Conservatively remove the script's managed state. |
 
-Update runs `--check` first and calls apply or `--dryrun` only when the check returns 1.
-Remove uses the opposite convention: 0 means there is state to remove and 1 means nothing
-to remove. A remove dry-run checks and reports removal without invoking `--remove` or
-`--dryrun`. Missing or unreadable scripts fail, including files that disappear between
-inspection and execution.
+An update applies or previews changes only when the check returns 1.
+Removal reverses the interpretation: 0 means there's state to remove and
+1 means there's nothing to do. A removal preview runs only the check,
+never the script's removal or preview action. Missing or unreadable scripts
+fail, including files that disappear between inspection and execution.
 
 For a script that can leave partial state behind, set `check_remove = true` on its
 entry and implement `--check-remove`. Return 0 whenever managed state needs cleanup

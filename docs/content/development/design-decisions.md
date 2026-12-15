@@ -33,8 +33,8 @@ environments. See [About this project](../index.md).
 **Trade-offs and guardrails:** External readers are welcome to borrow configs
 or fork the repo, but the CLI will not absorb generic abstractions for
 unrelated platforms. Avoid proposing multi-user templating engines, plugin
-ecosystems, or new package-manager backends (such as `apt`, `dnf`, or
-`brew`) unless the owner's machines actually move to them.
+ecosystems, or support for package managers such as APT, DNF, or Homebrew
+unless the owner's machines actually move to them.
 
 ### Declarative data over CLI code and thin wrappers
 
@@ -74,19 +74,16 @@ and never describe `--dry-run` or overlay layering as isolating untrusted code.
 
 ### Fixed profiles, additive categories, and local Git state
 
-**Decision:** Profiles (`base` and `desktop`) and platform categories (`linux`,
-`arch`, `wsl`, and `windows`) are a fixed set defined in Rust rather than
-user-defined in TOML. Matching category sections combine additively (hyphens
-act as AND, and all matching sections contribute rather than more specific
-headers overriding broader ones), while per-machine selections
-(`dotfiles.profile` and `dotfiles.overlay`) live in repository-local Git config
-instead of a separate state file under `~/.config`. See
+**Decision:** Rust defines the base and desktop profiles and the supported
+platform tags. TOML sections select from that vocabulary. A section matches
+only when every tag in its name is active. More specific sections add to
+broader ones rather than overriding them. The checkout's local Git settings
+store the selected profile and overlay. See
 [Profiles and categories](../guides/profiles-and-categories.md).
 
-**Why:** A closed vocabulary catches typos immediately and prevents per-host
-profile sprawl, additive sections keep shared defaults readable without
-duplication, and storing two selections in `git config --local` ties host state
-to the checkout without adding another state file format to manage.
+**Why:** A fixed vocabulary catches typos and avoids a profile per machine.
+Shared defaults need only one declaration. Local Git settings tie choices
+to a checkout without another state file format.
 
 **Trade-offs and guardrails:** Machine-specific differences belong in a
 [private overlay](../guides/private-overlays.md), and linked Git worktrees
@@ -158,40 +155,35 @@ remaining tasks. See [Update](../guides/commands-and-usage.md#update) and the
 
 **Why:** The normal everyday goal is bringing a machine up to date in a single
 step, including updated config files, packages, and system settings. Narrow
-controls (`--only`, `--skip`, `--no-repo-update`, `DOTFILES_SKIP_SELF_UPDATE`)
-already exist for targeted runs.
+[controls](../guides/commands-and-usage.md#control-what-advances) let you
+limit the tasks, keep the current checkout, or pin the CLI.
 
 **Trade-offs and guardrails:** A default update is intentionally broad and can
 pull live config changes (and upgrade Arch packages incidentally when
 installing a missing package; see
 [Ensure declared packages are present, leave routine upgrades manual](#ensure-declared-packages-are-present-leave-routine-upgrades-manual)).
-Do not split `update` into mandatory separate sync and apply commands, hide
+Do not split updates into mandatory separate sync and apply commands, hide
 standard profile tasks behind extra opt-in flags, or remove the mid-run reload
 boundary that prevents applying stale configuration.
 
 ### Ensure declared packages are present, leave routine upgrades manual
 
-**Decision:** `packages` and `aur` converge package presence, not latest
-versions. On Arch Linux, `pacman -Syu --needed --noconfirm` runs only when at
-least one declared native package is missing (avoiding partial upgrades).
-Otherwise the task checks inventory without installing or upgrading anything.
-On Windows, WinGet installs with
-`--exact --no-upgrade` and never runs `winget upgrade --all`. Routine system
-upgrades stay manual (`paru -Syu` on Arch after `dotfiles update` refreshes
-custom recipe pins, or `winget upgrade` on Windows), and broken or unavailable
-custom recipes under `packages/` fail rather than falling back to the public
-AUR. See [Package management](../guides/package-management.md).
+**Decision:** Install missing packages, not the latest version of every
+application. On Arch, pacman performs a full system upgrade only when
+installing a missing native package. On Windows, WinGet matches the exact
+package ID and skips upgrades. If a custom recipe is broken or unavailable,
+report the failure instead of switching to the public AUR. See
+[Package management](../guides/package-management.md#install-and-upgrade)
+for the commands and the order of manual upgrades.
 
 **Why:** Separating configuration convergence from full system upgrades keeps
-routine `dotfiles update` runs predictable while still honoring Arch's rule
+routine updates predictable while still honoring Arch's rule
 against installing new packages against an unupgraded database.
 
 **Trade-offs and guardrails:** Installing a newly declared Arch package can
 still upgrade installed packages during that transaction, and keeping software
 current requires deliberate upgrade commands. Do not switch Arch installs to
-`pacman -S`, do not add unconditional `pacman -Syu` or `winget upgrade --all`
-to `dotfiles update`, and do not fall back to public AUR packages when a
-dotfiles-managed recipe fails.
+partial upgrades or add unconditional upgrades on either platform.
 
 ### Live home symlinks
 
@@ -199,9 +191,8 @@ dotfiles-managed recipe fails.
 the checkout (or active overlay) rather than copied or rendered files. See
 [Symlinks](../reference/symlinks.md).
 
-**Why:** Editing a tracked file under `symlinks/` or pulling a commit makes the
-change visible at the home path immediately without another `dotfiles update`,
-and `git diff` always reflects what applications read.
+**Why:** An edit or a Git pull changes what applications read immediately.
+You can inspect local edits with `git diff` without applying another update.
 
 **Trade-offs and guardrails:** Keeping links live requires leaving the checkout
 in place and remembering that edits can affect auto-reloading applications
@@ -211,10 +202,10 @@ rendering step; keep materializing copies strictly inside explicit removal.
 ### Forward-only profiles and explicit removal
 
 **Decision:** Profiles and TOML declarations select what future runs manage,
-not what to delete. Switching from `desktop` to `base` or deleting a
+not what to delete. Switching from desktop to base or deleting a
 declaration stops managing those items without uninstalling packages, removing
-links, or reverting settings. `dotfiles remove` is a separate, bounded
-capability limited to tasks that can verify ownership safely. See
+links, or reverting settings. Removal is a separate action for tasks that
+can verify ownership safely. See
 [Changing profiles or categories](../guides/profiles-and-categories.md#changing-profiles-or-categories)
 and [Removing configuration](../guides/configuration-basics.md#removing-configuration).
 
@@ -224,7 +215,7 @@ database to track every historical install.
 
 **Trade-offs and guardrails:** Retiring configuration takes deliberate cleanup
 steps before changing profiles or removing declarations. Do not add automatic
-pruning of undeclared items, do not turn `remove` into a universal undo or
+pruning of undeclared items, do not turn removal into a universal undo or
 rollback command, and do not invent removal behavior for tasks (such as
 packages or file permissions) whose pre-dotfiles state is not recorded. Where a
 temporary compatibility adapter must mirror an upstream tool's own deployment
@@ -238,9 +229,8 @@ automatically pulling in their predecessors. Callers opt into dependency
 expansion explicitly with `--with-deps`. See
 [Select tasks](../guides/commands-and-usage.md#select-tasks).
 
-**Why:** Running a single fast task such as `systemd` or `symlinks` stays fast
-and predictable instead of unexpectedly triggering package installs, AUR setup,
-or repository syncs.
+**Why:** Someone updating home links or services shouldn't unexpectedly
+install packages, set up the AUR helper, or sync a repository.
 
 **Trade-offs and guardrails:** Omitting a prerequisite relies on the caller
 knowing the host state, so the CLI warns when required predecessors are
@@ -254,18 +244,17 @@ inspectable with `dotfiles list --graph update`.
 [catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs)
 default to ordering-only waits (`after`) rather than blocking dependencies
 (`requires`) unless the downstream task genuinely cannot act without the
-predecessor's output (such as `apm` requiring `symlinks`). Failed or
+predecessor's output (for example, APM needs the home links). Failed or
 interrupted runs keep completed changes in place rather than attempting
 rollback. See
 [Dependencies and assessment](architecture.md#dependencies-and-assessment) and
 [Error handling and observability](architecture.md#error-handling-and-observability).
 
-**Why:** An unrelated failure in one domain (for example, one unavailable
-package) should not stop tasks such as `systemd`, `login-shell`, or
-`system-files` from inspecting their actual prerequisites and converging what
-they can. External package managers, services, and system-file merges cannot be
-rolled back reliably anyway, and idempotent reruns recover cleanly once the
-underlying error is fixed.
+**Why:** One unavailable package shouldn't prevent dotfiles from enabling
+an installed service, setting the login shell, or updating a system file.
+Each task checks what it actually needs. External installers, services, and
+file merges can't reliably be rolled back. A retry can inspect what changed
+and finish the remaining work.
 
 **Trade-offs and guardrails:** Downstream tasks must check their own runtime
 prerequisites through [Requirements](architecture.md#requirements) rather than
@@ -283,16 +272,16 @@ rollback pipelines over external commands.
 uncertain, and structural configuration loading rejects unknown TOML keys and
 invalid declarations across inactive categories too (while conflict merging
 runs on active sections, with inactive Windows registry declarations retained
-for `check` diagnostics on non-Windows hosts). Existing files follow three
+for diagnostics on non-Windows hosts). Existing files follow three
 explicit ownership tiers:
 
-- **Whole-file targets:** `symlinks` reports existing files, directories, and
-  unrelated links as conflicts. `create-only` system files accept identical
+- **Whole-file targets:** The Symlinks task reports files, directories, and
+  unrelated links as conflicts. Create-only system files accept identical
   content but never overwrite different content.
-- **Key- and rule-level targets** (`system-files` using `toml`, `json`, `ini`,
-  or `pam`, `agent-settings`, `git`, and `registry`): declared keys or
-  rules merge into existing files while preserving unrelated settings, failing
-  closed on malformed files, duplicate JSON keys, or unsafe paths.
+- **Individual settings:** System file merges (TOML, JSON, INI, and PAM),
+  agent preferences, Git settings, and registry updates change only declared
+  keys or rules. Malformed files, duplicate JSON keys, and unsafe paths
+  stop the change.
 - **Generated tool outputs** (`~/.apm/apm.yml`, `paru.conf` when custom Arch
   recipes are prepared, and managed Copilot App workflow state): replaced or
   reconciled as documented tool outputs rather than merged line by line.
@@ -316,38 +305,33 @@ whole-file replacement beyond explicitly documented generated outputs.
 **Decision:** Both bootstrap wrappers and CLI self-update verify downloaded
 release binaries with SHA-256 checksums, GitHub build provenance
 (`gh attestation verify`), and a `--version` smoke check before accepting or
-replacing a binary. GitHub CLI (`gh`) is a hard requirement with no silent
-fallback when `gh` is missing or unauthenticated. Self-update pins its
-publisher inside the compiled binary (ignoring later changes to Git `origin`),
-and automated `gh` calls disable interactive prompts and desktop keyrings. See
+replacing a binary. Verification requires an authenticated GitHub CLI.
+Self-update uses the publisher built into the binary even if the Git remote
+changes later. Automated calls disable prompts and desktop keyrings. See
 [Release downloads](../guides/security-and-trust.md#release-downloads).
 
 **Why:** Verifying both bytes and build origin stops tampered downloads or
 redirected remotes from executing untrusted binaries, and disabling interactive
 prompts and desktop keyrings keeps unattended runs deterministic.
 
-**Trade-offs and guardrails:** Bootstrapping a release binary requires `gh`
-(or `--build` from a reviewed checkout), and machines whose `gh` credentials
-live only in a desktop keyring need `GH_TOKEN` or `GITHUB_TOKEN`. Do not make
-provenance verification optional when `gh` is absent, do not fall back to
-checksum-only downloads, and do not let `origin` or `DOTFILES_RELEASE_REPO`
-retarget an existing release binary's self-update publisher. Keep
+**Trade-offs and guardrails:** If GitHub CLI credentials live only in a
+desktop keyring, verification needs `GH_TOKEN` or `GITHUB_TOKEN`. Without
+GitHub CLI, build from a reviewed checkout instead. Never silently fall back
+to checksums alone or let a wrapper setting redirect self-update. Keep
 `DOTFILES_SKIP_ATTESTATION=1` and `--skip-attestation` strictly opt-in and
 never bypassing SHA-256 checks.
 
 ### Unelevated main process with narrow elevation
 
-**Decision:** Run `dotfiles` from a normal user account and request elevation
-only for tasks that genuinely need administrator privileges. Linux primes
-`sudo` only for privileged commands and delegates `/etc` system-file merges to
-a scoped privileged helper (`system-file-helper`) inside an atomic staging
-directory, while Windows delegates machine-scoped Developer Mode work to a
-short-lived UAC-elevated child so home symlinks and `HKEY_CURRENT_USER`
-registry settings stay under the original user account. See
+**Decision:** Run dotfiles as a normal user. On Linux, use sudo only for
+privileged commands. A dedicated helper merges system files in an atomic
+staging directory. On Windows, a short-lived Administrator process enables
+Developer Mode. The original account keeps control of home links and
+current-user registry settings. See
 [Elevation](../guides/security-and-trust.md#elevation).
 
 **Why:** Keeping the main process unelevated limits blast radius and prevents
-home files, logs, or user registry values from being created under `root` or a
+home files, logs, or user registry values from being created under root or a
 different Administrator account.
 
 **Trade-offs and guardrails:** Declined elevation leaves privileged tasks and

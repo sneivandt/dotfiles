@@ -5,10 +5,9 @@ description: Check required conf TOML files in the main repository before update
 
 # Config files
 
-The main checkout has a required set of configuration files, even when a
-platform has no entries for some domains. Keeping that structure makes an
-empty declaration distinguishable from an incomplete checkout. Optional
-overlay files follow different loading rules.
+An empty configuration file is valid. A missing required file means the
+checkout is incomplete, even if this platform wouldn't use it. In a private
+overlay, you can omit files you don't need.
 
 | Task detail | Value |
 |---|---|

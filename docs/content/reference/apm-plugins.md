@@ -13,7 +13,7 @@ structure, not whether an instruction is effective or a tool is safe.
 |---|---|
 | Selector | `apm-plugins` |
 | Commands | `check` |
-| Scope and tools | Main and overlay plugin directories; requires `apm` on `PATH` |
+| Scope and tools | Main and overlay plugin directories; requires APM on PATH |
 | Task dependencies | None; configuration loads before task selection |
 | Implementation | [app/validation/checks.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/validation/checks.rs) |
 
@@ -43,5 +43,5 @@ dotfiles check --only apm-plugins --fail-on-skip --verbose
 ```
 
 Check the verbose log for the expected plugin paths. `--fail-on-skip`
-makes a missing `apm` executable an error. Fix the named source and rerun before
+makes a missing APM installation an error. Fix the named source and rerun before
 [previewing deployment](../guides/agent-configuration.md#validate-preview-and-apply).

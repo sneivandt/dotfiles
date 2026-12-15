@@ -9,15 +9,13 @@ import workspaceScreenshot from "../assets/arch-desktop-workspace.png";
 
 # Arch desktop
 
-The `desktop` profile builds a Wayland workstation on Arch Linux around
-Hyprland (configured in Lua) and a custom Quickshell bar with popups for
-workspaces, network, media, volume, markets, calendar, and power controls.
-Sessions launch through UWSM on `tty1`, and systemd user services run the
-background daemons. The desktop uses Tokyo Night colors for Hyprland,
-Quickshell, GTK apps such as Thunar, notifications, the launcher, and the
-lock screen. Qt Widgets apps use KvArcDark through Kvantum by default.
+On Arch Linux, the desktop profile pairs Hyprland, a tiling Wayland
+compositor, with a custom Quickshell bar. The bar shows workspaces, markets,
+and the calendar, with controls for networking, media, volume, and power.
+Tokyo Night colors carry through to GTK apps, notifications, the launcher,
+and the lock screen.
 
-Choose `desktop` in [Getting started](getting-started.md) to install it, or
+Choose the desktop profile in [Getting started](getting-started.md) to install it, or
 browse the [everyday shortcuts](#everyday-shortcuts),
 [customization files](#where-to-customize), and
 [session layout](#session-and-services) directly.
@@ -40,16 +38,18 @@ managed login profile asks UWSM (Universal Wayland Session Manager) whether
 it can start Hyprland. Opening a terminal inside the desktop does not launch
 a second session.
 
-If you stay at a prompt, check that this is an interactive login on `tty1`,
-`~/.zprofile` and `~/.config/shell/profile-arch-desktop.sh` are readable,
-and `uwsm` is installed. If a previous session is still stopping, the profile
-waits up to 15 seconds, then checks again. If Hyprland starts but the bar
+If you stay at a prompt, check that the login is interactive, UWSM is
+installed, and both `~/.zprofile` and `~/.config/shell/profile-arch-desktop.sh`
+are readable. If a previous session is still stopping, the profile waits
+up to 15 seconds before checking again.
+
+Systemd user services run the background processes. If Hyprland starts but the bar
 doesn't, [inspect the Quickshell service](#diagnose-a-desktop-problem) rather
 than adding another autostart command.
 
 ## Everyday shortcuts
 
-`Super` is the Windows/logo key. See
+Super is the Windows logo key. See
 [binds.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/conf/binds.lua)
 for the complete mapping.
 
@@ -86,7 +86,7 @@ Super + C, or by running `chatgpt`. Fully quit the app before testing changes.
 | Print | Capture the focused monitor |
 | Super + Print | Capture the entire desktop |
 
-Press Escape to cancel an area selection. If `slurp` is missing or the focused
+Press Escape to cancel an area selection. If slurp is missing or the focused
 monitor cannot be identified, the corresponding shortcut saves and copies
 nothing.
 
@@ -186,14 +186,17 @@ The Markets menu fetches quotes when opened and refreshes every five minutes
 while it remains open, plus on demand via its refresh button. If a refresh
 fails, the menu names the symbols showing cached prices and lists any without
 a quote separately. Each cached price keeps its original timestamp and gets a
-stale label after 15 minutes. Defaults live in
-[stocks.py](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/quickshell/helpers/stocks.py);
-override the tracked list locally in `~/.config/quickshell-stocks.json` (or the
-file named by `DOTFILES_STOCKS_CONFIG`) using a JSON array (or `{"quotes": [...]}`)
-of objects with `query` and optional `symbol`, `name`, and `prefix` fields.
+stale label after 15 minutes.
+
+To replace the [default watchlist](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/quickshell/helpers/stocks.py),
+create `~/.config/quickshell-stocks.json` or set `DOTFILES_STOCKS_CONFIG`
+to another file. Supply a JSON array, either directly or under a `quotes`
+key. Each entry needs a `query`. The optional fields are `symbol`, `name`,
+and `prefix`.
+
 If the file is unreadable or invalid, the menu warns that it is using the
 default watchlist. Fix the file and refresh to switch back.
-The menu uses `name` when the provider omits the instrument name. Changes to
+The menu uses your fallback name when the provider omits it. Changes to
 the fallback name or price prefix take effect on the next refresh, even
 when prices come from the cache. The prefix only changes the label.
 

@@ -5,10 +5,10 @@ description: Verify committed patches before pushing with the cross-platform pre
 
 # Pre-push verification
 
-Inspect the full intended commit range against the refreshed destination
-branch (comparing against the last successful ancestor if an earlier push
-failed so pending changes stay in scope). Make sure your selected checks cover
-the **committed** inputs: unstaged edits never validate a commit.
+Refresh the destination branch and review every outgoing commit. If the
+previous push failed CI, compare against the last successful ancestor so
+you include the changes that still need verification. Run checks against
+the committed files, not a working tree with uncommitted fixes.
 
 For choosing and running targeted local checks during development, see
 [Testing](testing.md). To follow remote jobs after pushing, see
@@ -71,29 +71,31 @@ python3 -B .github/workflows/scripts/pre-push.py --cache-status
 Use `python` on Windows, or run from WSL to inspect the Linux cache. Before
 compiling Rust, the coordinator locks its cache and clears its own build output
 if free space is under 10 GiB (stopping if free space stays below 10 GiB).
-Ordinary local `cargo` commands continue using the checkout's own `target/`.
+Ordinary Cargo commands still use the checkout's own build directory.
 
 ### Baseline and prerequisites
 
 Refresh `origin/main` before planning. By default, the checker uses
-authenticated `gh` reads to verify that tip's push CI. If it did not succeed,
+GitHub CLI to verify the push CI result for that commit. If it did not succeed,
 the checker selects full coverage from a successful ancestor so pending source
 changes stay in scope even when the latest fix only edits tests. API errors,
 missing auth, or a missing successful ancestor fail loudly rather than silently
 narrowing coverage.
 
-For a different destination, offline work, or retrying against a known
-baseline, pass `--base <original-verified-sha>` (and optionally
-`--head <commit>`), keeping that original baseline throughout recovery rather
-than replacing it with a failed push's tip. Pass `--full` for conservative full
-coverage. `--plan` prints the selection without running anything.
+For offline work, another destination, or a retry, set the comparison point
+with `--base <original-verified-sha>`. Keep that same baseline throughout
+recovery. Don't replace it with the failed commit. You can also specify
+the target with `--head <commit>`.
+
+Use `--plan` to see the selection without running checks. Use `--full` when
+you need every check.
 
 The checker exports the target commit into temporary Git checkouts and runs
 CI-selected checks with strict skip handling, reusing the Cargo cache and
 redirecting CLI state and logs into temporary directories.
 
 Provide the tools required by the printed plan before running the checker: the
-pinned Rust toolchain on `PATH` (plus MSRV and the Windows target when Rust
+pinned Rust toolchain on PATH (plus MSRV and the Windows target when Rust
 changes select them), a configured WSL distro for Windows implementation runs,
 Bash/Zsh/fzf/zstd/bat/tmux for shell fixtures, Vim/Neovim for editor fixtures,
 and Playwright's Chromium runtime when docs have not already been checked. The

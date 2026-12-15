@@ -8,7 +8,7 @@ description: Customize Git, shell prompts and completion, Vim, Neovim, and VS Co
 Browse or borrow the files under
 [symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/).
 On a managed machine, edit the tracked source of an existing link and reload
-the application. You don't need another `dotfiles update` unless you change
+the application. You don't need another update unless you change
 which files are linked. To install the applications themselves, see
 [Package management](package-management.md).
 
@@ -63,7 +63,7 @@ If you want dotfiles to set individual global Git keys directly, declare them
 in [conf/git-config.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/git-config.toml)
 (see [Git config](../reference/git-config.md#configuration)
 for platform rules). Avoid setting
-conflicting values in both the linked config and `git-config.toml`.
+conflicting values in the linked config and the global settings file.
 
 | Shortcut | Purpose |
 |---|---|
@@ -77,15 +77,15 @@ run `git config --show-origin --get <key>` inside the affected repository to
 see whether an included file or repository-local value is overriding the shared
 default.
 
-`git delete-merged` uses `git branch -d` on local branches merged into `HEAD`.
-It skips branches checked out in any worktree, the branch named by
-`origin/HEAD` when present, and the names `main`, `master`, `dev`, and
-`develop`. Tags are not candidates.
+To clean up local branches merged into the current commit, run
+`git delete-merged`. It uses Git's safe branch deletion, leaves tags alone,
+and protects the default branch of origin (if known), main, master, dev,
+develop, and any branch checked out in a worktree.
 
-On Windows, the `base` profile leaves Git's editor choice to your environment,
-while `desktop` adds `config/git/windows-desktop` to select VS Code Insiders.
-Switching back to `base` leaves an already-installed desktop link in place, so
-remove that link deliberately if you no longer want it.
+On Windows, the base profile leaves Git's editor choice to your environment.
+The desktop profile links `config/git/windows-desktop` to select VS Code
+Insiders. Switching back to base leaves that link in place. Remove it
+separately if you no longer want it.
 
 ### Git templates
 
@@ -100,15 +100,16 @@ overwriting repository-specific hooks.
 
 **The templates can automatically delete local branches.** After a merge or
 rebase, [branch cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/clean-merged-branches)
-prunes local branches merged into `origin/HEAD` using `git branch -d`. It
-preserves the current branch, the default branch, `main`, `master`, `dev`,
-`develop`, and any branch checked out in a worktree. It never touches remote
-branches and skips silently if `origin/HEAD` is absent or after an amend.
-Both manual and automatic cleanup stop before deleting any branches if Git
-reports an error reading `origin/HEAD` or listing branches or worktrees.
+uses `git branch -d` on branches merged into the default branch of origin,
+not necessarily your current branch. It protects the same names and worktrees
+as manual cleanup, including the current branch. It never changes remote
+branches and silently skips cleanup after an amend or if `origin/HEAD` is absent.
+
+Both cleanup methods stop before deleting anything if Git reports an error
+reading the default branch or listing branches or worktrees.
 
 The [push-protection hook](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/pre-push)
-guards `main`, `master`, `develop`, and the push remote's default branch. You
+guards main, master, develop, and the push remote's default branch. You
 can protect extra branch names with repository-local `dotfiles.protectedBranch`
 entries. GitHub remotes whose URL owner matches `github.user` (or fallback
 `github.username`) are exempt based on that local name check rather than a live
@@ -142,31 +143,29 @@ requires `git status`. The prompts show host and nested shell context only
 when needed and turn the prompt sigil red after a failed command. Zsh and
 PowerShell also show execution time for commands taking 5 seconds or longer.
 
-In tmux, `prefix + f` opens a
-fuzzy session/window switcher popup when `fzf` is installed (falling back to
-`choose-tree`), the session badge highlights while prefix is armed, and zoomed
-windows display `[Z]`.
+In tmux, press the prefix key, then f to switch sessions or windows. The
+switcher uses fzf if installed and the built-in tree otherwise. The session
+badge lights up while tmux waits for the next key. Zoomed windows show `[Z]`.
 
 ### Environment and paging
 
-To preserve any login setup you had before installing dotfiles, the managed
-`~/.bash_profile` sources `~/.bash_login` first (falling back to `~/.profile`
-if `~/.bash_login` is absent or unreadable).
+The managed Bash login profile first loads `~/.bash_login`. If that file is
+missing or unreadable, Bash loads `~/.profile` instead.
 
-`config/shell/profile.sh` provides defaults for XDG directories, editor,
-locale, terminal settings, and `less`, while keeping any existing `EDITOR`,
-`VISUAL`, `LANG`, and XDG values intact. Managed `.config` symlinks always
-target `~/.config`, so setting `XDG_CONFIG_HOME` elsewhere triggers a shell
-warning and fails `dotfiles check` and symlink installation; unset it or point
-it at `~/.config` before applying.
+The shared profile supplies defaults for XDG directories, the editor, locale,
+terminal, and pager. It keeps your existing editor, language, and XDG settings.
+
+Managed application links always go under `~/.config`. If you set
+`XDG_CONFIG_HOME` elsewhere, the shell warns you and both validation and link
+installation fail. Unset the variable or point it at that directory first.
 
 Explicit `WGETRC` and `INPUTRC` values are kept as-is. When unset, the profile
 checks the XDG directory first and then the managed `~/.config` path, leaving
 the variable unset if neither file exists so tools don't break on missing
 paths. Other defaults, including pager colors, are applied on startup.
 
-`config/shell/path.sh` prepends user command directories to `PATH` without
-duplicating entries, honoring `CARGO_HOME`, `GOBIN`, and `GOPATH`. This shell
+The shared path script puts user command directories first on PATH without
+duplicating entries. It respects CARGO_HOME, GOBIN, and GOPATH. This shell
 startup ordering is separate from the CLI's
 [PATH task](../reference/path.md), which persists `~/.local/bin`
 for the dotfiles launcher.
@@ -176,26 +175,24 @@ for the dotfiles launcher.
 In Zsh, pressing Tab once uses normal completion; pressing Tab again tries
 approximate matching.
 
-Tab completion for `dotfiles` itself is generated by the
+Tab completion for dotfiles comes from the
 [Completions task](../reference/completions.md) directly from the
 running CLI rather than maintained by hand.
 
-When `pwsh` is installed, Bash and Zsh lazily register completion for `pwsh`
-and `.ps1` scripts via PowerShell's `TabExpansion2`
-([config/powershell/complete-script.ps1](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/powershell/complete-script.ps1),
-[config/shell/pwsh-completion.sh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/pwsh-completion.sh)).
-`pwsh` is not started during shell startup or non-PowerShell completions; it
-only runs when pressing Tab on a `.ps1` script's arguments, and delegates
-filesystem path parameters back to native shell file completion.
+If PowerShell is installed, Bash and Zsh also offer completion for its
+scripts. The [shell helper](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/pwsh-completion.sh)
+starts PowerShell only when you press Tab on a `.ps1` script's arguments,
+not when you open a terminal. The [PowerShell helper](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/powershell/complete-script.ps1)
+asks PowerShell for suggestions and leaves file paths to your shell.
 
 ### Extracting archives
 
 The Zsh [extract helper](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/functions/extract)
 accepts one archive and selects its extraction tool by filename extension.
-Both Arch profiles include `unzip` for ZIP extraction.
-Archive containers such as `.tar.gz`, `.zip`, and `.rpm` extract into the
-current directory and keep the archive. Standalone `.gz`, `.bz2`, `.xz`,
-`.Z`, and `.zst` files decompress beside the input and remove it on success.
+Both Arch profiles include unzip for ZIP files. Archives such as tarballs,
+ZIPs, and RPMs unpack into the current directory and leave the archive intact.
+For a single compressed file (gzip, bzip2, xz, Unix compress, or Zstandard), the
+helper writes beside the input and **deletes the compressed file on success**.
 
 Use `--keep` to preserve a standalone compressed input, or `--destination DIR`
 to create and extract into another directory without changing your shell's
@@ -207,16 +204,15 @@ extract --keep --destination "unpacked files" source.tar.gz
 extract --destination unpacked -- --archive.zip
 ```
 
-`--keep` also works with containers, which already retain their input.
-Without `--keep`, standalone files still remove their compressed input after
-successful extraction into a destination. With either option, standalone
-output is published only after decompression succeeds and refuses existing
-output paths. Container extraction retains the selected tool's own overwrite
-behavior; a destination directory is not a sandbox for untrusted archives.
+Choosing a destination doesn't change whether the input is kept. For a
+single file, the helper refuses to overwrite existing output and only puts
+the result in place after decompression succeeds. Archives follow the
+extraction tool's own overwrite rules. A destination directory isn't a
+sandbox for untrusted archives.
 
 ## Visual Studio Code
 
-The `desktop` profile installs VS Code Insiders on Arch and Windows and links
+The desktop profile installs VS Code Insiders on Arch and Windows and links
 shared settings into both stable and Insiders user directories (even if only
 one edition is installed). Edit
 [settings.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/Code/User/settings.json)
@@ -227,8 +223,7 @@ focus change, and default terminal (Zsh on Linux, PowerShell on Windows).
 Editor and extension updates stay manual, and changing settings inside the VS
 Code UI writes back through the symlink, so review `git diff` afterward.
 
-Under the `desktop` profile, dotfiles links these paths beneath your home
-directory (`base` omits them):
+These paths are relative to your home directory. The base profile omits them:
 
 - Linux: `.config/Code/User/` and `.config/Code - Insiders/User/`
 - Windows: `AppData/Roaming/Code/User/` and `AppData/Roaming/Code - Insiders/User/`
@@ -265,8 +260,9 @@ separately in [Agent configuration](agent-configuration.md).
 
 ## Vim and Neovim
 
-On Linux, `symlinks/vim/` is linked to both `~/.vim` and `~/.config/nvim`
-across both `base` and `desktop` profiles. Plain Vim uses the shared settings
+On Linux, both profiles link `~/.vim` and `~/.config/nvim` to the same
+[Vim directory](https://github.com/sneivandt/dotfiles/tree/main/symlinks/vim).
+Plain Vim uses the shared settings
 with no third-party plugins, while Neovim loads lazy.nvim plugins. Because
 those directories link directly into the checkout, edits and plugin lockfile
 updates appear in `git diff`.
@@ -328,9 +324,9 @@ after plugin updates because they can change `lazy-lock.json`.
 ### Language servers and completion
 
 Neovim 0.11+ enables language servers only when their executables are on
-`PATH`. Check [lsp.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lsp.lua)
+PATH. Check [lsp.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lsp.lua)
 for the exact commands, file types, and project markers. For example, Python
-uses `ruff` and `basedpyright-langserver`, while Rust uses `rust-analyzer`
+uses Ruff and Basedpyright, while Rust uses rust-analyzer
 with Clippy. Installing a Tree-sitter parser doesn't install a language server.
 
 Once a server attaches, use these shortcuts alongside Neovim's `gr*` mappings:

@@ -6,10 +6,9 @@ description: Declare Arch User Repository packages, install missing AUR software
 # AUR packages
 
 The [Arch User Repository](https://wiki.archlinux.org/title/Arch_User_Repository)
-(AUR) hosts community build recipes rather than official Arch binary packages,
-and Paru builds and installs them. In `dotfiles`, `aur = true` also routes
-locally managed recipes through Paru, so the flag selects the installer path
-rather than proving a package came from the public AUR.
+(AUR) hosts community build recipes rather than official Arch binaries.
+Paru builds and installs packages from those recipes. It also handles
+local recipes, so choosing Paru doesn't mean a package comes from the AUR.
 
 | Task detail | Value |
 |---|---|
@@ -22,13 +21,12 @@ rather than proving a package came from the public AUR.
 
 ## What it does
 
-Installs missing `aur = true` entries through Paru. When selected together,
-`paru` must succeed first. The task also waits for `recipes` if selected,
+This task installs missing packages. If you also select Paru setup, it
+must succeed first. The task waits for selected recipe preparation too,
 but a broken custom recipe doesn't block unrelated AUR packages.
 
-`--dry-run` queries pacman's installed database without requiring Paru to be
-installed yet (query errors still fail the preview). Applying this task builds
-and executes package-supplied recipe code.
+A preview asks pacman what's installed, so it works even before you install
+Paru. A failed query fails the preview. Applying the task executes recipe code.
 
 ## Configuration
 
@@ -48,8 +46,7 @@ Use Arch package names, not winget IDs; see
 recipes.
 
 Review recipes and upstream sources before installing: PKGBUILDs execute shell
-code, and adding a name to `packages.toml` isn't a security review. This task
-only installs missing packages; use the
+code. Use the
 [Arch upgrade workflow](../guides/package-management.md#arch-linux) to upgrade
 existing AUR installs.
 
@@ -68,5 +65,5 @@ inventory preview does not inspect recipe code.
 
 ## Removal
 
-This task never uninstalls packages. Remove the entry from `conf/packages.toml`,
+This task never uninstalls packages. Remove the declaration,
 review dependencies, and uninstall deliberately with your package manager.

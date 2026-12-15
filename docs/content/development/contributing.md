@@ -78,7 +78,7 @@ together in the same patch, and avoid unrelated cleanup that clutters the diff.
 Test observable failure modes, not only the happy path. State-changing code
 should cover repeat runs (idempotency), previews, missing prerequisites, and
 partial failures where relevant. Test removal only for tasks that actually
-support it, since `remove` is not a universal undo command.
+support it. Removal isn't a universal undo command.
 
 ### 4. Review, commit, and verify the push
 
@@ -122,7 +122,7 @@ instead.
 
 ### Selecting the pinned toolchain
 
-Use rustup-managed `cargo` and `rustc` from inside `cli/`, where rustup reads
+Run Cargo and the Rust compiler through rustup from the CLI directory. There, rustup reads
 [rust-toolchain.toml](https://github.com/sneivandt/dotfiles/blob/main/cli/rust-toolchain.toml)
 and installs any missing components or targets:
 
@@ -132,7 +132,7 @@ rustup show active-toolchain
 rustc --version
 ```
 
-Verify the reported toolchain matches `rust-toolchain.toml` before running
+Verify the reported toolchain matches the pinned version before running
 checks (system-packaged Rust toolchains can ignore it). Configure your editor
 to use the same toolchain and restart rust-analyzer after switching.
 
@@ -198,15 +198,15 @@ applying any configuration:
 .\dotfiles.ps1 --build --version
 ```
 
-Run them from the repository root with the build prerequisites installed. The
-wrapper compiles with the `dev-opt` profile and executes Cargo's output
-artifact directly (respecting custom target directories rather than writing
-`bin/dotfiles` or `bin\dotfiles.exe`).
+Run these commands from the repository root after installing the build
+prerequisites. The wrapper uses the `dev-opt` profile and runs Cargo's
+output directly, even with a custom target directory. It doesn't replace
+your downloaded binary.
 
-`--build` applies only to that invocation, so keep passing it (or use
-`dotfiles --build` via the installed launcher) whenever you want a source
-build; omitting it returns to the downloaded or cached binary path. For
-day-to-day Rust development, prefer direct `cargo` commands from `cli/`.
+Build mode lasts one invocation. Include `--build` each time you want the
+source build, whether you use a wrapper or the installed launcher. Otherwise
+you get the cached or downloaded release. For everyday Rust development,
+run Cargo directly from `cli/`.
 
 ## Change checklists
 

@@ -16,7 +16,7 @@ configuration you didn't intend.
 |---|---|
 | Run a wrapper | Check the wrapper and its release publisher. Verification authenticates the download, not every dependency. |
 | Preview an overlay | Read its script declarations and the scripts they invoke. Even the probes run with your account access. |
-| Apply an update | Confirm the profile, overlay, destinations, package sources, and tools on `PATH`. Back up important files; `remove` is not a rollback. |
+| Apply an update | Confirm the profile, overlay, destinations, package sources, and tools on PATH. Back up important files. Removal won't restore them. |
 | Sync a checkout | Shell settings, editor configuration, and hooks can become live as soon as their sources change. To stay on reviewed sources, use `--no-repo-update` for both preview and apply. |
 | Approve elevation | Check which task needs privileges. Task selection limits what is scheduled, not what an external installer can do. |
 | Enable a service or timer | Check what it will do after dotfiles exits, including [automatic file cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-home-tmp.service). |
@@ -42,10 +42,10 @@ checkout and its dependencies instead of checking a release attestation.
 
 ### Build provenance verification
 
-Wrappers use the GitHub repository named by `origin`, unless you set
-`DOTFILES_RELEASE_REPO`. Self-update uses the publisher embedded in the binary;
-changing `origin` doesn't change it. To verify this repository's Linux release
-binary manually:
+Wrappers download releases from the GitHub repository named by `origin`
+unless you set `DOTFILES_RELEASE_REPO`. An installed binary keeps using
+its original publisher for self-updates, even if you change the remote.
+To verify this repository's Linux release manually:
 
 ```sh
 gh attestation verify bin/dotfiles --repo sneivandt/dotfiles
@@ -54,18 +54,17 @@ gh attestation verify bin/dotfiles --repo sneivandt/dotfiles
 Use `bin/dotfiles.exe` on Windows. If the release came from a fork, substitute
 that fork's name only if it is the publisher you intended to trust.
 
-Both bootstrap and self-update require GitHub CLI (`gh`) and enforce checksum
-and provenance verification. If `gh` is missing, attestation fails, or
-authentication fails, the download is rejected and any existing binary stays
-untouched. Install GitHub CLI before bootstrapping, or use `--build` to compile
-from a checkout you've reviewed.
+Install GitHub CLI before the first download. Both the wrapper and the
+self-updater reject the download if GitHub CLI is missing or authentication,
+checksum, or provenance verification fails. They leave any existing binary
+in place. Alternatively, use `--build` to compile a checkout you've reviewed.
 
 Setting `DOTFILES_SKIP_ATTESTATION=1` skips provenance checks in both paths;
 the CLI's `--skip-attestation` flag applies only to self-update, not bootstrap.
 Neither bypasses SHA-256 checksum verification. Avoid using either bypass to
 work around an unexplained failure.
 
-Automatic `gh` calls disable interactive prompts and Linux desktop keyring
+Automated GitHub CLI calls disable interactive prompts and Linux desktop keyring
 access, including under WSL. A working interactive login may therefore fail
 during verification. If your credentials live only in the keyring, supply
 `GH_TOKEN` or `GITHUB_TOKEN` in the invoking environment, not in tracked
@@ -77,12 +76,11 @@ configuration or a shared diagnostic. See
 Launch dotfiles from your normal user account. Starting it from an elevated
 shell gives the whole run those privileges; dotfiles doesn't drop them.
 
-On Linux, dotfiles reuses cached `sudo` credentials or primes them in the
-foreground when running interactively. On Windows, machine-scoped Developer
-Mode work runs in a single short-lived UAC-elevated child while home symlinks
-and user registry settings remain in your original process (even if UAC
-authenticates a different Administrator account). Dotfiles itself doesn't
-prompt for `sudo` or UAC in a non-interactive or CI run.
+On Linux, dotfiles reuses cached sudo credentials or asks for them in the
+foreground. On Windows, only the Developer Mode task runs in a separate
+Administrator process. Home links and registry settings still belong to
+your original account, even if you approve UAC with another account.
+Dotfiles doesn't prompt for elevation in unattended runs or CI.
 
 If you decline, tasks requiring that authorization don't run. Their blocking
 dependents can't proceed, but independent tasks can. `--fail-on-skip` (also

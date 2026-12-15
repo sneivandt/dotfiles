@@ -62,8 +62,8 @@ and what remains for CI.
 | Repository checks | Build caches and sometimes network access; CLI checks can write logs and selection metadata |
 | Host integration | Real home files, packages, services, registry values, or Git history |
 
-Never run live `update`, `remove`, package upgrades, elevation, or desktop
-restarts to fill a test gap. Full install/remove and application integration
+Never update or remove a live setup, upgrade packages, elevate privileges,
+or restart the desktop to fill a test gap. Installation, removal, and application integration
 belong in disposable homes, runners, or VMs.
 
 ## Fast local sequence
@@ -71,8 +71,8 @@ belong in disposable homes, runners, or VMs.
 ### Targeted Rust tests
 
 Use the [pinned toolchain](contributing.md#selecting-the-pinned-toolchain).
-For example, to run every configuration drift test and just the `check`
-command's integration tests, start at the repository root:
+For example, start at the repository root to run every configuration drift
+test and just the integration tests for the check command:
 
 ```sh
 cd cli
@@ -105,12 +105,10 @@ or [Debugging](debugging.md) to trace a failure.
 
 ### Stage-based checks
 
-The repository's unified cross-platform check and test runner is
-[tests/check.py](https://github.com/sneivandt/dotfiles/blob/main/tests/check.py).
-From the repository root, name one or more stages or choose a single group
-(`--tests`, `--lint`, or `--all`). You can add `--strict` to either form.
-The runner rejects extra selectors after a group or `--list` and fails if
-the checkout lacks `.github/workflows/scripts/ci_metadata.py`.
+Run [tests/check.py](https://github.com/sneivandt/dotfiles/blob/main/tests/check.py)
+from the repository root. Name one or more stages, or choose a single
+group. Don't add stage names to a group or to the list command. The runner
+requires the checkout's [CI metadata](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/scripts/ci_metadata.py).
 
 ```sh
 python3 -B tests/check.py --list
@@ -153,21 +151,25 @@ host-safe isolated test suite for the current platform):
 | `desktop-hypr` / `desktop-python` | Hyprland helper script and Quickshell Python helper fixtures (Linux only) |
 | `shell-config` / `vim-config` | Isolated Bash/Zsh and Vim/Neovim config fixtures (Linux only) |
 
-Cargo stages use `--locked` and `--profile ci` where applicable, resolving
-tools from `PATH` and failing on a mismatched Rust version rather than
-switching toolchains automatically. Missing tools normally print `SKIP`;
-passing `--strict` or `DOTFILES_CHECK_STRICT=1` turns both missing-tool
-preflights and inner `unittest` skips (via `tests/runner.py`) into failures.
-An installed tool's nonzero exit (including exit code `2`) fails its stage.
-The runner continues with the remaining stages and reports all failures in
-the summary. See [Analyzer prerequisites](#analyzer-prerequisites) for required tools.
+Cargo stages use the lockfile and CI profile where applicable. The runner
+looks for tools on PATH and fails on a Rust version mismatch rather than
+switching toolchains.
 
-Opt-in stages are `msrv` (checks compilation with the installed MSRV from
-`cli/Cargo.toml` without downloading toolchains) and, on Linux, `qml` (Qt
-`qmllint` and Qt Quick Test). `--tests` runs every host-safe test stage for the
-current platform, `--lint` runs every static-analysis and formatting stage, and
-`--all` runs default plus opt-in stages. None of them run mutation testing or
-live host integration.
+Missing tools normally skip a check. Use `--strict` or set
+`DOTFILES_CHECK_STRICT=1` to fail on missing tools and skipped Python tests.
+Any nonzero exit from an installed tool fails its stage. The runner finishes
+the remaining stages and reports all failures together. See
+[Analyzer prerequisites](#analyzer-prerequisites).
+
+| Group | Coverage |
+|---|---|
+| `--tests` | Every host-safe test stage for this platform |
+| `--lint` | All static analysis and formatting stages |
+| `--all` | Default and opt-in stages |
+
+The opt-in stages check the minimum supported Rust version (`msrv`) and,
+on Linux, run QML linting and Qt Quick Test (`qml`). The minimum version
+must already be installed. No group runs mutations or live host integration.
 
 The Linux `docs` stage requires Python, Cargo, the Node version in
 `docs/.node-version`, and the
@@ -227,7 +229,7 @@ linters (ShellCheck, PSScriptAnalyzer, Ruff, Luacheck, Qt 6 `qmllint`, and
 structured-file checks) run through `tests/check.py --lint`, the pre-commit
 hook, and CI rather than `dotfiles check`.
 
-To reproduce Linux CI's APM deployment check with APM 0.37.0 on `PATH`:
+To reproduce Linux CI's APM deployment check with APM 0.37.0 on PATH:
 
 ```sh
 cargo build --locked --profile ci --manifest-path cli/Cargo.toml
@@ -250,15 +252,14 @@ overwriting it.
 | QML lint (`qmllint` stage) | Qt 6 `qmllint` (Qt 6.9+ enables strict explicit-category mode) |
 | QML tests (`qml` stage) | Qt 6 `qmltestrunner` and `qmllint` |
 
-Missing `apm` causes the CLI's APM check to skip (turning into a failure under
-`--fail-on-skip` or `CI`). Script linting for PowerShell requires
+Without APM, the CLI skips plugin validation. That skip fails the command
+in CI or with `--fail-on-skip`. Script linting for PowerShell requires
 PowerShell 7 (pwsh) and the PSScriptAnalyzer module; Windows PowerShell cannot
 substitute for it.
 
-If `pwsh` is installed but the PSScriptAnalyzer module is missing or broken,
-`tests/check.py` (with `--strict`, or on Linux) and the pre-commit hook fail
-(on Windows, `tests/check.py` skips `powershell` if PSScriptAnalyzer is missing
-unless `--strict` is passed).
+If PowerShell 7 is installed but its analyzer module is missing or broken,
+the pre-commit hook and Linux runner fail. On Windows, the runner can skip
+a missing module unless you enable strict mode.
 
 ### Wrapper and hook tests
 
@@ -341,13 +342,13 @@ Use `test_vim_config.py` for [Neovim bootstrap changes](../guides/application-se
 It checks the pinned revision with a fake Git executable in an isolated data
 directory. Starting Neovim in your own home can install missing plugins.
 
-Installed-home application smoke harnesses live under `tests/integration/`
-(`test_git.py`, `test_bash.py`, `test_zsh.py`, `test_vim.py`, `test_nvim.py`);
-each runs every check by default or accepts specific test names (and `--strict`
-to fail on skips).
+The [integration suites](https://github.com/sneivandt/dotfiles/tree/main/tests/integration)
+exercise Git, Bash, Zsh, Vim, and Neovim in a prepared home. Each runs all
+its checks by default. Pass test names to narrow the run or `--strict` to
+fail on skips.
 
 The PowerShell suite checks first-start discovery, custom Cargo paths, literal
-fragment directories, and `PATH` deduplication on reload. Install required
+fragment directories, and PATH deduplication on reload. Install required
 tools so cases actually run rather than skipping.
 
 ### CI selection fixtures
@@ -358,7 +359,7 @@ python3 -B .github/workflows/scripts/test_ci_changes.py
 
 Tests path classification, aggregate `ci-success` gating, release contracts,
 renames and deletions, unusual paths, and invalid ranges using temporary repos
-and mocked `gh` calls (pass `ClassificationTests GateTests` to run just those
+and mocked GitHub CLI calls (pass `ClassificationTests GateTests` to run just those
 groups). Run the local `ci` stage too whenever workflow YAML or contracts
 change. See [CI and releases](ci-and-releases.md) for how gating and
 [release selection](ci-and-releases.md#release-selection) work remotely.

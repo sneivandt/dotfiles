@@ -5,10 +5,10 @@ description: Merge TOML, JSON, INI, and PAM fragments into administrator-owned L
 
 # System files
 
-Some settings belong to administrator-owned files rather than a user's home.
-This task merges selected fragments into those files while preserving unrelated
-settings. It is not a whole-file symlink or a text patch: the selected format
-determines which keys or rules the fragment owns.
+Dotfiles merges configuration fragments into administrator-owned Linux
+files under `/etc`. Unlike a home link, a merge leaves the destination
+file independent of the checkout. The format determines which keys or
+rules change. Unrelated settings stay in place.
 
 | Task detail | Value |
 |---|---|
@@ -57,12 +57,15 @@ Applying this example manages `logging.level` while keeping unrelated keys intac
 The application and key are illustrative rather than files dotfiles requires every
 machine to have; substitute the real application's format and keys.
 
-`source` and `merge` are required. Sources live under the declaring repository's
-`system/`, and the optional `target` defaults to `/etc/<source>` (and must be an
-absolute path under `/etc`). Neither path may contain `..`. The destination must
-resolve within `/etc`, with parent directories owned by root and writable only by root.
-Duplicate active destinations in one repository are rejected, and an active destination
-cannot be a parent directory of another active destination even across repositories.
+Specify both a source and a merge strategy. The source is relative to the
+declaring repository's `system/` directory. By default the same relative
+path is used under `/etc`. To choose a different destination, set `target`
+to an absolute path under that directory.
+
+Neither path may contain `..`. The resolved destination must stay under
+`/etc`. Only root may own or write to its parent directories. Two active
+entries in one repository can't share a destination. One destination can't
+be a parent of another, even across repositories.
 
 ### Choose a merge strategy
 
@@ -88,7 +91,7 @@ owns the lines after it.
 
 ### Arch package cache retention
 
-The Arch `paccache` timer uses a dedicated `create-only` drop-in and environment file.
+The Arch package cache timer uses a create-only drop-in and environment file.
 Because systemd accumulates `EnvironmentFile=` directives, treating them as plain INI
 keys could drop administrator settings; the drop-in instead adds a file that sets only
 `PACCACHE_ARGS` without resetting the list.
@@ -103,10 +106,10 @@ Ordering and overrides follow these rules:
   back to other retention defaults.
 
 If the task reports a conflict, compare the installed files under
-`/etc/systemd/system/paccache.service.d/` with their `system/` sources. An older
-managed `retention.conf` included an empty `EnvironmentFile=` reset: back up that file
-outside the active `.conf` directory before replacing it with the tracked
-`retention.conf`, and move any local overrides you still need into a separate drop-in.
+`/etc/systemd/system/paccache.service.d/` with their tracked sources. An older
+version of `retention.conf` reset the list with an empty `EnvironmentFile=`
+directive. Back it up outside the active drop-in directory before installing
+the tracked version. Keep local overrides in a separate drop-in.
 Retry the task, then
 [reload the service manager and preview the retention policy](../guides/package-management.md#arch-mirrors-and-package-cache).
 

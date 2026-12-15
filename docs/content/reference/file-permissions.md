@@ -5,10 +5,9 @@ description: Declare Unix permission modes for home-directory paths, preview chm
 
 # File permissions
 
-Unix permission modes control owner, group, and other users' read, write, and
-execute access. For directories, execute grants traversal rather than running
-the directory as a program. This task applies declared modes to home content;
-it does not manage file ownership or Windows access-control lists.
+Set who can read, write, or execute files in your home directory. On a
+directory, execute permission lets someone traverse it. This task changes
+Unix permissions, not file ownership or Windows access-control lists.
 
 | Task detail | Value |
 |---|---|
@@ -21,8 +20,8 @@ it does not manage file ownership or Windows access-control lists.
 
 ## What it does
 
-Applies Unix modes to existing home paths. If you also select `symlinks`,
-that task must succeed first.
+Only existing paths are eligible. If you also select the Symlinks task,
+it must succeed first.
 Directory entries recurse, granting traversal bits wherever the mode grants read access,
 while clearing execute bits on ordinary files unless a separate entry configures them.
 Missing files are never created, and changes applied through symlinks can affect files
@@ -32,11 +31,15 @@ in the checkout.
 
 Edit [conf/chmod.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/chmod.toml).
 
-The Linux default sets `~/.gnupg` to `700`, `~/.gnupg/gpg-agent.conf` to `600`,
-`~/.ssh` to `700`, and `~/.ssh/config` to `600`.
+On Linux, only the owner can access the GnuPG and SSH directories (mode 700)
+or read and write the two configuration files (mode 600).
 
-To restrict an existing SSH directory and its configuration, extend the category's
-`permissions` array:
+| Application | Directory | Configuration file |
+|---|---|---|
+| GnuPG | `~/.gnupg` | `~/.gnupg/gpg-agent.conf` |
+| SSH | `~/.ssh` | `~/.ssh/config` |
+
+Here's the SSH part of that policy. Extend the existing array when adding rules:
 
 ```toml title="conf/chmod.toml (example)"
 [linux]

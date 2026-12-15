@@ -27,13 +27,11 @@ Before writing Rust types, spell out what the feature owns:
 | What can a preview know? | Read-only observations and prerequisites that only apply will create |
 | What survives removal? | Whether the feature can safely remove owned state or only apply changes |
 
-Pick a `Resource` when items can be inspected and converged independently
-(`IntrinsicState` + `run_resource_task` for simple items, or `PlannedResource`
-+ `run_planned_resource_task` when discovery computes a typed plan or diff
-reused by warnings, preview, and apply), or an `Operation` when a multi-step
-workflow must plan and report as one unit. The task itself owns eligibility and
-privilege assessment while `app/catalog.rs` owns static dependency wiring;
-avoid inventing a new engine abstraction for a single domain.
+Can you inspect and change each item independently? If so, model each as a
+[resource](architecture.md#resources). If several steps need one plan and
+one result, use an [operation](architecture.md#operations). The task decides
+whether the work applies and what privileges it needs. The application
+catalog decides which tasks must run first.
 
 In the File permissions example, each declared path is an independent resource.
 The task runs on Unix-capable platforms after Symlinks, the resource owns
@@ -53,10 +51,9 @@ permissions = [
 ]
 ```
 
-It ensures `~/.ssh/config` has owner-only read/write permissions once the file
-exists (extend the existing `permissions` array rather than repeating `[linux]`).
-Creating the file itself belongs to Symlinks or the user, not File
-permissions.
+Only the owner should be able to read and write `~/.ssh/config`. The file
+must already exist, whether created by Symlinks or by the user. To add a
+rule, extend the existing array rather than repeating the section header.
 
 Here is how that single entry flows through the codebase:
 
@@ -97,7 +94,7 @@ run_resource_task(
 )
 ```
 
-When both tasks are selected, `symlinks` must succeed first. The adapter
+When both tasks are selected, Symlinks must succeed first. The adapter
 sorts paths by depth so it can restore parent access before inspecting
 descendants. `fix_existing` repairs existing files and skips missing ones.
 Preserve the source-root and descendant-exclusion logic if you adapt this
@@ -109,8 +106,8 @@ From `cli/`, inspect the task's update graph without changing any permissions:
 cargo run --locked --profile ci -- list --root .. --profile desktop --graph update --only permissions --with-deps
 ```
 
-You'll see `permissions` along with `symlinks` and any transitive
-predecessors. `list --graph` reads configuration but doesn't check the
+You'll see File permissions, Symlinks, and any tasks they depend on.
+The graph reads configuration but doesn't check the
 current modes of those files. Verify permission changes with an isolated
 Unix test fixture.
 
@@ -155,23 +152,23 @@ Keep constructors and discovery strictly read-only. Never collapse a failed
 inspection query into "missing": return a typed resource error so the engine
 doesn't speculatively overwrite or reinstall state.
 
-Delegate previewing, applying, skipping, and no-op detection to the shared
-orchestration helpers instead of writing custom apply loops:
+Let the engine decide when to preview, apply, or skip work. Start with the
+helper that matches the information your task needs:
 
-- Use `IntrinsicState` with `run_resource_task`, `run_batch_resource_task`, or
-  `process_resources` for simple resources whose `apply()` does not need a
-  discovery-built plan.
-- Use `PlannedResource` with `run_planned_resource_task`,
-  `process_planned_resources`, or `process_planned_resources_with_cache` when
-  discovery computes a typed plan or diff that pre-apply warnings, dry-run
-  previews, and `apply_plan` should reuse directly (still revalidating safety
-  immediately before mutation to prevent TOCTOU races).
-- Use `Operation` with `process_operation` when the task models one cohesive
-  multi-step workflow rather than independent items.
+| What discovery produces | Contract | Entry point |
+|---|---|---|
+| Current state for each item | `IntrinsicState` | `run_resource_task` |
+| One inventory for a batch | `IntrinsicState` | `run_batch_resource_task` |
+| A typed plan or diff for each item | `PlannedResource` | `run_planned_resource_task` |
+| One plan for the whole workflow | `Operation` | `process_operation` |
 
-Pick `ProcessOpts` for its actual policy rather than just a verb (File
-permissions uses `fix_existing` specifically so missing files are never
-created).
+For a custom adapter, the lower-level resource helpers are `process_resources`,
+`process_planned_resources`, and `process_planned_resources_with_cache`.
+Reuse the same plan for warnings, previews, and application. Recheck safety
+immediately before writing in case the underlying state changed.
+
+Choose the processing policy by what should happen to missing items. File
+permissions uses `fix_existing` because changing a mode must never create a file.
 
 Route subprocesses and environment lookups through the injected executor and
 environment, and declare `AccessClaim` entries whenever concurrent tasks or
@@ -185,11 +182,11 @@ needs a remove counterpart.
 
 ## Define task metadata and readiness
 
-Pick a stable public selector and a clear console label. Static tasks use their
-type identity, while dynamic tasks also supply a stable instance key. Implement
-`Task` on a plain struct with an explicit `fn meta(&self) -> TaskMeta<'_>`
-(using `TaskMeta::new(NAME).with_selector(...)`, plus `.with_visibility(...)`
-or `.with_result_display(...)` when needed).
+Pick a stable public selector and a clear console label. Follow the
+[permissions example](#follow-one-declaration-through-the-task) to declare
+both in the task's metadata. Override visibility or result display only if
+the defaults don't fit. Static tasks use their type as their identity.
+Dynamic tasks also need a stable key for each instance.
 
 Keep applicability and runtime requirements cleanly separated: applicability
 decides whether the task belongs in this run, whereas a requirement checks
@@ -203,17 +200,14 @@ read-only and never prompt independently of the application's elevation broker.
 
 ## Wire command membership and dependencies
 
-Register static `update` and `remove` tasks in
+Register static update and removal tasks in
 [app/catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs),
 and validation tasks in the
 [check command's task list](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/check.rs).
-Only add a task to the `remove` catalog if it promises a supported removal
-action.
+Register a removal task only if it can safely undo work it owns.
 
-Wire all static dependencies (both intra-domain and cross-domain) centrally on
-`RegisteredTask::new(...)` in `app/catalog.rs` so domain structs stay free of
-dependency plumbing and sibling-domain imports. Catalog order does not control
-execution order:
+Declare dependencies when you register a task, not by importing a sibling
+domain into its implementation. Catalog order doesn't control execution:
 
 | Relationship | Registration method | Use it when |
 |---|---|---|
@@ -221,12 +215,11 @@ execution order:
 | Runs after | `.after::<T>()` / `.after_ids(...)` | The task should wait, then inspect its own state even if the predecessor failed |
 | Conditional ordering wait | `.waive_ordering_when(deps, req)` | Readiness evidence can safely waive selected ordering-only waits early |
 
-For example, `app/catalog.rs` wires File permissions with
-`.requires::<InstallSymlinks>()`, while Systemd's waits on packages and files
-use `.after_ids(...)` paired with `.waive_ordering_when(...)` for package
-stability. Keep those distinctions consistent across tests and task reference
-tables, and remember that `remove` defines its own graph rather than inheriting
-`update` edges.
+For example, File permissions requires Symlinks to succeed. The Systemd
+units task only waits for packages and links. If the package readiness
+checks pass, the engine can waive the package wait but not the link wait. Reflect these
+differences in tests and task references. The removal graph is independent
+and doesn't inherit update dependencies.
 
 Test task selection with and without `--with-deps`, skipped predecessors,
 inapplicable tasks, and command membership using the existing

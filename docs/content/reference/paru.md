@@ -5,10 +5,9 @@ description: Install and check Paru, the Arch User Repository helper, and unders
 
 # Paru
 
-[Paru](https://github.com/Morganamilo/paru) is the AUR helper used by this setup.
-It coordinates recipe retrieval, building, and installation with Arch's
-packaging tools. This task ensures the helper itself is usable; the
-[AUR packages](aur-packages.md) task uses it to install selected applications.
+This task installs or repairs [Paru](https://github.com/Morganamilo/paru),
+the helper that builds packages from Arch User Repository recipes.
+The [AUR packages](aur-packages.md) task uses it to install applications.
 
 | Task detail | Value |
 |---|---|
@@ -21,25 +20,19 @@ packaging tools. This task ensures the helper itself is usable; the
 
 ## What it does
 
-On pacman platforms, checks both that a `paru` package is registered and that
-`/usr/bin/paru --version` succeeds, rebuilding an installed helper if a library
-upgrade broke it. Failed package queries or interrupted health probes fail the task
-instead of triggering a speculative rebuild.
+A library upgrade can leave Paru installed but unable to start. Dotfiles
+checks both pacman's package records and the result of `/usr/bin/paru --version`.
+It rebuilds a broken helper. A failed package query or an interrupted
+version check fails the task instead of triggering a rebuild.
 
 The task waits for system packages without letting unrelated package failures block it.
-Rebuilding requires `git`, `makepkg`, `sudo`, and a working `cargo --version` (an
-unconfigured rustup proxy is not enough), and the rebuilt helper is re-verified before
-dependent AUR installations proceed.
+Rebuilding requires Git, makepkg, sudo, and a working Rust toolchain.
+Check that `cargo --version` succeeds. Dotfiles verifies the rebuilt helper
+before dependent AUR installations proceed.
 
 During Arch provisioning, this task probes the target chroot rather than the live ISO.
 AUR installations always invoke the validated `/usr/bin/paru` rather than an arbitrary
-copy on `PATH`.
-
-Finding `paru` on `PATH` is not enough on its own, because Paru can stay installed yet
-fail to start after a shared library upgrade. Checking both package registration and
-execution catches that drift. There is no TOML declaration for this task: it manages
-the Paru helper itself, while [AUR packages](aur-packages.md) controls which packages
-Paru installs.
+copy on PATH. The helper itself needs no TOML declaration.
 
 ## Preview and apply
 
@@ -55,5 +48,4 @@ confirm the task reports a validated helper before retrying AUR installs.
 
 ## Removal
 
-Not part of `dotfiles remove`. Changing profiles or declarations does not uninstall
-Paru.
+Neither removal nor a change of profile or declarations uninstalls Paru.

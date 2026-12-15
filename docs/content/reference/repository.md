@@ -46,7 +46,7 @@ If the upstream commit is not present locally, preview cannot verify a
 fast-forward. Normal [preview side effects](../guides/commands-and-usage.md#dry-run-scope)
 still apply, including saving an explicit `--overlay`.
 
-For `update`, `--no-repo-update` skips this task even during dependency expansion. It does
+Use `--no-repo-update` to skip this task even during dependency expansion. It does
 **not** disable binary self-update or all network access.
 
 ## Configuration
@@ -101,17 +101,17 @@ that every link still works.
 
 Before starting a merge, dotfiles writes a recovery marker inside that worktree's
 Git directory and clears it only after verifying the new `HEAD` and index.
-If the merge fails, is cancelled, or the process exits unexpectedly, `update` and `remove`
-refuse to proceed while the main checkout or selected overlay is marked. That check runs
-before binary self-update or loading task configuration, even with `--only`,
-`--no-repo-update`, or `--dry-run`. `dotfiles check` still inspects the
+If the merge fails or stops early, the marker blocks updates and removals
+until you recover the affected checkout or overlay. Dotfiles checks for
+the marker before updating the binary or loading configuration. Previews,
+task filters, and skipping Git sync can't bypass it. `dotfiles check` still inspects the
 configuration, reports that recovery is pending, and exits with an error while a
 selected checkout is marked. You can still inspect retained runs with `dotfiles log`.
 A different linked worktree is unaffected, and an ordinary dirty checkout with no marker
 behaves as usual.
 
 The marker cannot protect a home link that already points into the checkout.
-If `dotfiles` on `PATH` no longer starts, its launcher may be calling a missing
+If the installed command no longer starts, its launcher may be calling a missing
 or partially written wrapper inside the checkout. From the intended checkout, use an
 existing `./bin/dotfiles` (`.\bin\dotfiles.exe` on Windows) **only if you can
 verify it is the trusted binary you previously installed** (for example, by matching

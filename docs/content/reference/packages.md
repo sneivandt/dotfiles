@@ -5,11 +5,10 @@ description: Declare and install missing Arch Linux pacman packages or Windows W
 
 # Packages
 
-This task asks the platform's package manager to install declared applications
-that are missing. Arch uses [pacman](https://man.archlinux.org/man/pacman.8.en);
-Windows uses [WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/).
-Their package names and installer policies differ. Dotfiles shares selection
-rules, not a universal package namespace.
+Install missing applications with [pacman](https://man.archlinux.org/man/pacman.8.en)
+on Arch Linux or [WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/)
+on Windows. For community builds and custom Arch recipes, use
+[AUR packages](aur-packages.md).
 
 | Task detail | Value |
 |---|---|
@@ -22,18 +21,18 @@ rules, not a universal package namespace.
 
 ## What it does
 
-Installs missing non-AUR packages using `pacman` on Arch Linux or `winget` on
-Windows. Other Linux distributions are unsupported, even if a `pacman` binary happens
-to be on `PATH`, and missing or unsupported package managers report unmet work.
-If the inventory query fails, the task stops rather than assuming every package is
-missing. After a failed Arch batch transaction, it re-queries installed packages so it
-can report any that succeeded while still marking the transaction failed.
+Dotfiles first asks the package manager what's installed. If the query
+fails, the task stops rather than assuming every package is missing.
+A missing or unsupported package manager leaves work incomplete. Installing
+pacman on another distribution doesn't make that distribution supported.
 
 **Installing missing Arch packages can upgrade the whole system.** Dotfiles runs
 `pacman -Syu --needed --noconfirm`. If every declared package is already installed,
-this task does nothing and does not trigger a system upgrade.
+this task does nothing and does not trigger a system upgrade. If a batch
+fails, dotfiles checks again to report which packages installed. The
+transaction still counts as a failure.
 
-Windows installs pass `--no-upgrade` to `winget` so an application installed since the
+Windows installs pass `--no-upgrade` to WinGet so an application installed since the
 inventory check stays on its current version. Any installer failure fails the task even
 when other packages succeed, and installers may show their own UAC prompts. See
 [Package management](../guides/package-management.md#windows) for user-scope fallback
@@ -56,19 +55,13 @@ packages = ["git", "ripgrep"]
 packages = ["Git.Git", "Microsoft.PowerShell"]
 ```
 
-A plain string is shorthand for `{ name = "...", aur = false }`. Because package names
-are provider-specific rather than portable aliases, put Arch names in Arch categories
-and winget IDs in Windows categories.
+Notice that Git has different package names on Arch and Windows. Use the
+exact ID for each platform. A plain string is shorthand for
+`{ name = "...", aur = false }`.
 
-A tool with the same command name on both platforms often needs two different package
-IDs. On Arch, use [AUR packages](aur-packages.md) for community or custom recipes; on
-other Linux distributions, install prerequisites through the distro's own package
-manager instead of adding an Arch entry that will not run there.
-
-Regular Arch entries install with `pacman`, while `aur = true` routes an entry through
-Paru (including [custom Arch recipes](../guides/package-management.md#custom-arch-packages),
-not just remote AUR packages). The host's repositories and package-manager policies,
-including `IgnorePkg`, remain in effect.
+On Arch, set `aur = true` to use Paru for community packages and
+[custom recipes](../guides/package-management.md#custom-arch-packages).
+The host's repositories and package policies, including `IgnorePkg`, still apply.
 
 This task ensures packages are installed rather than keeping every package at its
 latest release. For deliberate upgrades, package search, and uninstalls, see

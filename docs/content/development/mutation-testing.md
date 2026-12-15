@@ -20,13 +20,15 @@ independently of push CI and releases.
 
 ## Prerequisites and baseline
 
-Install `cargo-mutants` 27.1.0 to match CI. Installing `cargo-nextest` (0.9.152
-in CI) is optional locally and enables fail-fast test runs automatically when
-found on `PATH` (pass `--test-tool cargo` to force `cargo test`). Use the
-pinned Rust toolchain on the native filesystem for the OS under test, since
-Linux and Windows mutations exercise different runtime contracts.
+Install cargo-mutants 27.1.0 to match CI. If cargo-nextest is on PATH,
+the runner uses it automatically to stop tests at the first failure.
+It's optional locally. CI uses version 0.9.152. Pass `--test-tool cargo`
+to use Cargo's own test runner instead.
 
-The runner compiles under the incremental `[profile.mutants]` profile so
+Use the pinned Rust toolchain on the native filesystem for the OS under
+test. Linux and Windows mutations exercise different behavior.
+
+The runner uses the incremental mutants profile so
 repeated in-place edits reuse unchanged crates.
 
 For a hosted mutation failure, open the **Mutation: Results** summary (or

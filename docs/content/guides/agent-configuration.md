@@ -26,12 +26,12 @@ repository stay in that checkout.
 
 ## How the setup fits together
 
-Your [profile and categories](profiles-and-categories.md) select preference
-keys for `agent-settings` and YAML fragments for `apm`. The latter
-task merges the fragments into `~/.apm/apm.yml` and invokes
-[Microsoft APM](https://github.com/microsoft/apm) (Agent Package Manager).
-Edit the selected sources, not that generated manifest, the lockfile, or the
-copies deployed to a harness (the application that runs the agent).
+Your [profile and categories](profiles-and-categories.md) select both
+preferences and packages. Dotfiles writes preferences directly to each
+application. For packages, it combines the selected YAML files into
+`~/.apm/apm.yml` and calls [Agent Package Manager](https://github.com/microsoft/apm)
+(APM) to deploy them. Edit the source files rather than the generated
+manifest, the lockfile, or the copies in each application.
 
 A plugin can bundle skills (instructions with optional supporting files),
 hooks, or other reusable content. MCP servers provide tools the agent can call.
@@ -50,7 +50,7 @@ flowchart TB
 The [base fragment](https://github.com/sneivandt/dotfiles/blob/main/symlinks/apm/config/base.yml)
 selects two local plugins: [dot-skill](https://github.com/sneivandt/dotfiles/tree/main/symlinks/apm/plugins/dot-skill/)
 for deciding where customization belongs, and [dot-workflow](https://github.com/sneivandt/dotfiles/tree/main/symlinks/apm/plugins/dot-workflow/)
-for the `ship` and `audit` skills. These are skills you invoke, not scheduled
+for the ship and audit skills. You invoke these yourself. They aren't scheduled
 Copilot App workflows. The [Arch fragment](https://github.com/sneivandt/dotfiles/blob/main/symlinks/apm/config/arch.yml)
 adds an external Arch Linux triage skill on Arch hosts.
 
@@ -81,23 +81,22 @@ for their selection and cleanup rules.
 
 ## Agent preferences
 
-The `agent-settings` task edits only declared keys in these documents, leaving
+The Agent settings task edits only declared keys in these documents, leaving
 unmanaged keys and TOML comments intact:
 
 | Application | User settings |
 |---|---|
-| `copilot` | `~/.copilot/settings.json` |
-| `codex` | `$CODEX_HOME/config.toml`, defaulting to `~/.codex/config.toml` |
+| Copilot | `~/.copilot/settings.json` |
+| Codex | `$CODEX_HOME/config.toml`, defaulting to `~/.codex/config.toml` |
 
 Use the same `CODEX_HOME` when running dotfiles and Codex; a nonempty override
 must be an absolute path and does not move the old default file. Removing a
 declaration stops managing the key without deleting the stored value.
 
-For example, `[base]` sets model and reasoning effort for both harnesses,
-`[desktop]` connects Copilot CLI to the editor, and `autoUpdate` is off for
-Copilot on Linux and on for Windows. Edit the applicable section in
-`conf/agent-settings.toml`. With dotfiles installed and a profile selected,
-preview just the preference changes:
+Both profiles set the model and reasoning effort for each tool. The desktop
+profile also connects Copilot CLI to the editor. Copilot updates automatically
+on Windows but not on Linux. After editing the relevant section in
+`conf/agent-settings.toml`, preview just the preferences:
 
 ```sh
 dotfiles update --only agent-settings --dry-run
@@ -107,7 +106,8 @@ Review the changed documents, then remove `--dry-run` to apply. See
 [Agent settings](../reference/agent-settings.md) for the schema, conflict and
 malformed-file safeguards, and overlay override rules.
 
-The base profile sets `includeCoAuthoredBy` to `false` in Copilot CLI and
+The base profile turns off co-author attribution in Copilot CLI
+(`includeCoAuthoredBy = false`) and
 links `~/.copilot/copilot-instructions.md` for hosted sessions that may still
 add attribution. Run `dotfiles update --only agent-settings,symlinks` to apply
 both. If you already have a personal instructions file, the
@@ -198,7 +198,7 @@ destinations.
 
 ## Validate, preview, and apply
 
-With a profile selected and `apm` on `PATH`, check the local sources first:
+With a profile selected and APM available in your shell, check the local sources first:
 
 ```sh
 dotfiles check --only diagnostics,symlink-sources,apm-plugins --fail-on-skip

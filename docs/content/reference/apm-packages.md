@@ -5,11 +5,10 @@ description: Install and update Agent Package Manager (APM) packages, merge YAML
 
 # APM packages
 
-[Agent Package Manager](https://github.com/microsoft/apm) (APM) resolves and
-deploys reusable agent content such as skills, instructions, and plugins.
-`dotfiles` selects and merges your YAML fragments, while APM handles dependency
-resolution and deployment. (For application preferences like Copilot or Codex
-settings, see [Agent settings](agent-settings.md).)
+Dotfiles combines your selected YAML files into one manifest.
+[Agent Package Manager](https://github.com/microsoft/apm) (APM) uses it to
+resolve dependencies and deploy skills, instructions, and plugins.
+For Copilot or Codex preferences, see [Agent settings](agent-settings.md).
 
 | Task detail | Value |
 |---|---|
@@ -24,8 +23,8 @@ settings, see [Agent settings](agent-settings.md).)
 
 Merges selected fragments with additional files in `~/.apm/config/`, updates
 dependencies within their declared version bounds, and deploys agent content
-for the current user. When selected together, `symlinks` must succeed first.
-Finding `apm` on `PATH` alone isn't enough to skip the
+for the current user. If you also select Symlinks, it must succeed first.
+Finding APM on PATH alone isn't enough to skip the
 [package waits](task-reference.md#scheduling-model).
 
 See [Agent configuration](../guides/agent-configuration.md) for targets,
@@ -93,8 +92,8 @@ it. Exact merge examples and regressions live in
 
 ## Detected integrations
 
-Beyond manifest targets, `apm` runs two host-detected integrations
-after primary APM deployment.
+After APM deploys to the targets in the manifest, dotfiles checks for two
+additional applications on the machine.
 
 ### Copilot App workflows
 
@@ -183,7 +182,7 @@ dotfiles update --only apm --dry-run
 Check the target harnesses and reported dependency additions, updates, or
 removals (keeping in mind
 [what a preview can show](../guides/agent-configuration.md#what-a-preview-can-show)).
-Ensure fragment links, `apm`, and any needed auth are ready before
+Check the fragment links, APM installation, and any required sign-in before
 [applying](task-reference.md#preview-and-apply), then verify the deployed files
 in your target harnesses.
 

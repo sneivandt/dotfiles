@@ -6,9 +6,8 @@ description: Enable Windows Developer Mode machine policy for file symlinks and 
 # Developer Mode
 
 [Developer Mode](https://learn.microsoft.com/en-us/windows/advanced-settings/developer-mode)
-is a Windows machine setting for development features. Dotfiles uses it to
-support file symlink creation without running every setup task as Administrator.
-It is not a switch for Windows Terminal, WSL, or the user's editor settings.
+lets your Windows account create file symlinks without running all of setup
+as Administrator. Enabling it affects the whole machine, not just your account.
 
 | Task detail | Value |
 |---|---|
@@ -35,10 +34,9 @@ of being delegated to a potentially different Administrator account. See
 There are no TOML settings for this task. It sets
 `AllowDevelopmentWithoutDevLicense` under
 `HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock` to DWORD `1`.
-Because this is a machine-wide policy (unlike the `HKCU` entries in
-[Registry](registry.md)), check organizational
-device policies before applying it; adding a user registry setting cannot
-replace this machine-level flag.
+Check your organization's device policies before applying it. The
+[Registry task](registry.md) only changes current-user settings and can't
+enable Developer Mode.
 
 ## Preview and apply
 
@@ -50,10 +48,10 @@ dotfiles update --only developer-mode --dry-run
 
 Confirm that the proposed change is the machine-wide value described above. If
 organizational policy or elevation blocks it, resolve that restriction before
-applying rather than adding an `HKCU` entry. Afterward, preview
+applying. Afterward, preview
 [Symlinks](symlinks.md) to see what link work remains.
 
 ## Removal
 
-Developer Mode stays enabled after `dotfiles remove`. To turn it off, use Windows
+Developer Mode stays enabled after removal. To turn it off, use Windows
 Settings after checking whether any applications or file symlinks depend on it.

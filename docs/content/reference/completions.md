@@ -5,9 +5,9 @@ description: Generate dotfiles tab completion for zsh and PowerShell, load shell
 
 # Completions
 
-Completion lets the shell suggest dotfiles commands, flags, and task selectors
-when you press Tab. The registration connects the shell to the running CLI's
-candidates; it is not a second hand-maintained catalog of task names.
+Press Tab in Zsh or PowerShell to see dotfiles commands, flags, and tasks
+that match your configuration. The shell asks the running CLI for suggestions
+so there's no separate list of task names to maintain.
 
 | Task detail | Value |
 |---|---|
@@ -25,7 +25,6 @@ Writes the shell completion registration after repository synchronization:
 - Linux: `symlinks/config/zsh/completions/_dotfiles` **inside the checkout**.
 - Windows: `~/.config/powershell/profile.d/dotfiles-completions.ps1`.
 
-Candidates come directly from the running CLI, including configuration-aware selectors.
 This task does not install the shell itself or manage its profile symlinks.
 
 Writing the file is only half of the setup: your shell still has to load it.
@@ -54,6 +53,6 @@ after `dotfiles update --only `.
 
 ## Removal
 
-Not part of `dotfiles remove`. Delete the generated completion file manually if
+Removal leaves the generated file in place. Delete it manually if
 you no longer want completions, and make sure your shell profile does not still
 expect it.

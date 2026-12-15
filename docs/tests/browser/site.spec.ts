@@ -266,7 +266,9 @@ test('guides link to the owning command and application references', async ({ pa
 
 test('inline code and fenced code blocks render visibly on reference pages', async ({ page }) => {
   await page.goto('/cli-reference');
-  await expect(page.locator('main :not(pre) > code').first()).toBeVisible();
+  const inline = page.locator('main :not(pre) > code').first();
+  await expect(inline).toBeVisible();
+  await expect(inline).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(page.locator('main pre').first()).toBeVisible();
 });
 
@@ -438,7 +440,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(route);
       const selector = route === '/'
         ? '.VPHero .tagline, .VPHero .actions .VPButton, main p, main p a, main li, main li a, .site-footer, .site-footer a'
-        : 'main p, main p a, main li a, main .custom-block-title, .site-footer, .site-footer a';
+        : 'main p, main p a, main li a, main :not(pre) > code, main .custom-block-title, .site-footer, .site-footer a';
       const measurements = await page.locator(selector).evaluateAll((elements) => {
         type Color = [number, number, number, number];
         function color(value: string): Color {

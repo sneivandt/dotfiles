@@ -5,12 +5,12 @@ description: Look up dotfiles command flags, wrapper bootstrap, configuration pa
 
 # CLI reference
 
-`dotfiles [OPTIONS] [COMMAND]` defaults to **`update`**, not help.
-Use `dotfiles --help` for the command list or `dotfiles <command> --help`
-for accepted options. For task names and dependencies, see
+Usage: `dotfiles [OPTIONS] [COMMAND]`. **Omitting the command applies an
+update.** Use `dotfiles --help` for the command list or
+`dotfiles <command> --help` for accepted options. For task names and dependencies, see
 [Task reference](task-reference.md).
 
-Commands below use the installed `dotfiles` launcher and assume a configured
+Examples use the installed launcher and assume a configured
 checkout and saved profile. Before installing the launcher, substitute
 `./dotfiles.sh` on Linux or `.\dotfiles.ps1` on Windows from the checkout root
 (see [Wrapper bootstrap](#wrapper-bootstrap)).
@@ -32,15 +32,17 @@ checkout and saved profile. Before installing the launcher, substitute
 Flags can appear before or after the command name. Use `dotfiles --version`
 or `dotfiles -V` for the CLI version.
 
-`--color auto|always|never` is accepted by all commands. In the default `auto`
-mode, a nonempty `NO_COLOR` disables ANSI styling, a nonempty `CLICOLOR_FORCE`
-other than `0` enables it even when piped, and otherwise styling follows
-whether the target stream is a terminal. Explicit `--color always` and
-`--color never` override both environment variables.
+All commands accept `--color auto|always|never`. Forcing color on or off
+overrides the environment. In automatic mode (the default), the first
+matching rule wins:
+
+1. A nonempty `NO_COLOR` disables ANSI styling.
+2. A nonempty `CLICOLOR_FORCE` other than `0` enables styling even in a pipe.
+3. Otherwise, only streams connected to a terminal get styling.
 
 ### Configuration selection
 
-Available on `update`, `remove`, `check`, `list`, and `explain`:
+Use these options for updates, removals, checks, task listings, and path lookups:
 
 | Option | Purpose |
 |---|---|
@@ -54,8 +56,8 @@ Profile and overlay selection have different persistence rules:
 |---|---|
 | `--profile`, `DOTFILES_PROFILE`, `DOTFILES_OVERLAY` | No |
 | Answer to the profile prompt | Yes, after configuration loads |
-| `--overlay` on `update`, `remove`, or `check` | Yes, even during a preview |
-| `--overlay` on `list` or `explain` | No |
+| `--overlay` during an update, removal, or check | Yes, even during a preview |
+| `--overlay` when listing tasks or inspecting a path | No |
 
 Flags take precedence over environment variables, then repository-local Git
 settings. See [profile resolution](../guides/profiles-and-categories.md#resolution-priority)
@@ -66,25 +68,25 @@ for the exact rules.
 
 | Option | Where it applies |
 |---|---|
-| `--only <selectors>` | Include tasks in `update`, `remove`, `check`, or a `list` graph |
-| `--skip <selectors>` | Exclude tasks in those commands; takes precedence over `--only` |
-| `--with-deps` | With `--only`, include both required and ordering dependencies for `update` or an `update` graph |
-| `-n`, `--dry-run` | Preview `update` or `remove` |
-| `--no-repo-update` | Omit repository synchronization from `update` |
-| `--restore-missing` | With `remove`, also create source copies at missing configured home targets |
+| `--only <selectors>` | Select tasks for updates, removals, checks, or dependency graphs |
+| `--skip <selectors>` | Exclude tasks from those selections |
+| `--with-deps` | With `--only`, include required and ordering dependencies in updates or update graphs |
+| `-n`, `--dry-run` | Preview an update or removal |
+| `--no-repo-update` | Skip Git sync during an update |
+| `--restore-missing` | During removal, also copy sources to missing home destinations |
 
-Pass selectors as comma-separated values or repeated flags. `--only` does
-not include prerequisites by default. `--with-deps` expands the selection
-before `--skip` excludes tasks. Combining `--only repo` with
+Separate selectors with commas or repeat the flag. By default, selecting a
+task doesn't include its prerequisites. Exclusions apply last, even after
+dependency expansion. Combining `--only repo` with
 `--no-repo-update` is an error.
 
 ### Execution and output
 
-Available on `update`, `remove`, and `check`:
+Available for updates, removals, and checks:
 
 | Option | Purpose |
 |---|---|
-| `-v`, `--verbose` | Include unchanged tasks, decisions, timings, and `--dry-run` unified diff previews for readable merged files (also accepted by `log`) |
+| `-v`, `--verbose` | Show unchanged tasks, decisions, timings, and unified diffs for readable merged files in previews. Also available when reading logs. |
 | `-q`, `--quiet` | Send only warnings, incomplete outcomes, failure details, and recovery hints to stderr |
 | `--format human\|jsonl` | Choose human-readable or JSON Lines output |
 | `--no-parallel` | Run selected work sequentially |
@@ -92,7 +94,7 @@ Available on `update`, `remove`, and `check`:
 | `--fail-on-skip` | Fail if applicable tasks cannot complete |
 | `--no-symbols` | Use text status labels |
 
-`update` and `remove` also accept `--skip-attestation` for CLI self-update.
+Updates and removals also accept `--skip-attestation` for CLI self-update.
 Unlike `DOTFILES_SKIP_ATTESTATION=1`, the flag cannot bypass wrapper
 provenance checks. Neither disables SHA-256 checksums. Investigate an
 unexplained verification failure rather than bypassing it.
@@ -102,29 +104,27 @@ unexplained verification failure rather than bypassing it.
 | Option | Where it applies |
 |---|---|
 | `--format table\|plain\|json` | Task listing, graphs, or `log --list` |
-| `--format human\|json` | Structured output for `explain` |
-| `--graph update\|remove\|check` | Inspect a command graph with `list` |
-| `--all` | Include inapplicable tasks in `list` (cannot combine with `--graph`) |
+| `--format human\|json` | Choose text or JSON for a path lookup |
+| `--graph update\|remove\|check` | Show a command's dependencies in the task list |
+| `--all` | Include inapplicable tasks in the list (not available for graphs) |
 
 See [Task discovery output](#task-discovery-output) for graph notation and
 [Logs](#logs) for log filtering.
 
 ## Repository and overlay paths
 
-`--root .` targets your current directory. Without `--root`, `dotfiles` checks
-`DOTFILES_ROOT`, paths relative to its own executable, and then the current
-directory (a directly invoked `bin/dotfiles` prefers its own checkout even when
-nested inside another one, and wrappers set `DOTFILES_ROOT` to their checkout).
+Use `--root .` to read configuration from your current directory. Without
+an explicit root, the CLI checks `DOTFILES_ROOT`, paths relative to the
+executable, then the current directory. Wrappers set the variable to their
+own checkout. A binary invoked directly prefers its own checkout even
+when it's nested inside another.
 
-`--root` selects configuration, **not the executable**: an installed launcher
-still invokes the binary from its own checkout. Run the target checkout's
-wrapper or built binary directly when you need a specific executable.
+The root selects configuration, **not the executable**. To run a particular
+binary, invoke it or its checkout's wrapper directly.
 
-Use `--overlay <PATH>` for private or machine-specific additions. `update`,
-`remove`, and `check` remember an explicit overlay for subsequent runs (even
-under `--dry-run`), whereas `list` and `explain` use it for that single call.
-See [Private overlays](../guides/private-overlays.md) for setup, path
-precedence, worktree confirmation, merging, and scripts.
+For private or machine-specific additions, see [Private overlays](../guides/private-overlays.md).
+Check [which choices persist](#configuration-selection) before previewing
+another overlay.
 
 ## Wrapper bootstrap
 
@@ -147,7 +147,7 @@ being installed. See [Build provenance verification](../guides/security-and-trus
 if the publisher or authentication is in doubt. The Linux shell wrapper uses
 `flock` from `util-linux` to avoid concurrent installs.
 
-**Even wrapper `--help`, `list`, and `--dry-run` can trigger a download.**
+**Even asking for help, listing tasks, or previewing changes can trigger a download.**
 Invoke an existing binary directly if you want to skip bootstrap.
 
 The release publisher comes from Git's `origin` remote unless overridden by
@@ -162,18 +162,20 @@ Release binaries embed their publisher for future self-updates, so changing
 `origin` or `DOTFILES_RELEASE_REPO` later does not retarget an existing binary.
 Normal development builds never self-update.
 
-Once `launcher` and `path` succeed, open a new shell. The installed launcher
+Once the Launcher and PATH tasks succeed, open a new shell. The installed launcher
 in `~/.local/bin` delegates back to your checkout rather than standing alone,
 so keep your checkout at a stable path.
 
 ## CLI self-update
 
-`update` and `remove` check for a newer CLI before task selection if the
-running binary is a release in the selected checkout's `bin/` with an
-embedded publisher. `--only` and `--no-repo-update` do not disable that
-check; `DOTFILES_SKIP_SELF_UPDATE=1` does. Fresh release metadata can be
-reused for ten minutes. `--dry-run` reports an available version without
-installing it or writing release caches.
+Updates and removals check for a newer CLI before selecting tasks. This
+requires a release binary with an embedded publisher in the selected
+checkout's `bin/` directory. The CLI can reuse release metadata for ten
+minutes. Previews report a newer version without installing it or writing
+release caches.
+
+Neither filtering tasks nor skipping Git sync disables the release check.
+To keep the current CLI, set `DOTFILES_SKIP_SELF_UPDATE=1`.
 
 A failed release lookup leaves the current CLI running. Once a newer release
 is found, a failed download or verification stops the run. After [release
@@ -191,29 +193,29 @@ dotfiles list --graph update
 dotfiles list --format json
 ```
 
-By default, `dotfiles list` groups selectors by `update`, `remove`, and `check`
-and hides tasks ruled out by platform or configuration. `--all` includes
+The default list groups tasks by command and hides those ruled out by
+platform or configuration. Adding `--all` includes
 those tasks too. Neither option tests installed tools or predicts changes.
 
-Table output sorts selectors alphabetically within each group, while `plain`
-(tab-separated) and `json` list each selector once with its command membership.
-`list --format json` returns an array of objects with `selector`, `task`
+The table sorts selectors alphabetically within each group. Tab-separated
+text and JSON list each selector once with the commands that accept it.
+The JSON array contains objects with `selector`, `task`
 (display name), and `commands` (an array of command names).
 
 ### Dependency graphs
 
-`--only` and `--skip` require `--graph` on `list`. To see what a scoped
-update would select without repository sync, use `--skip repo` in the graph
-and `--no-repo-update` on the actual update:
+Task filters work on graphs, not on the ordinary list. To compare a graph
+with an update that skips Git sync, exclude the repository task from the
+graph too:
 
 ```sh
 dotfiles list --graph update --only git-hooks --with-deps --skip repo
 dotfiles update --only git-hooks --with-deps --no-repo-update --dry-run
 ```
 
-The human graph prints one block per task in dependency order (including
-internal tasks), labeling each as `default`, `requested`, `dependency`,
-`filtered`, or `skipped`. `requires <-` means a predecessor must succeed;
+The graph prints one block per task in dependency order, including
+internal tasks. Each label explains the selection: default, requested,
+dependency, filtered, or skipped. `requires <-` means a predecessor must succeed;
 `after <-` waits without inheriting failure. Filters annotate excluded nodes
 instead of hiding them, and internal tasks cannot be selected directly.
 
@@ -222,11 +224,11 @@ Graph JSON replaces `commands` with `internal` (boolean), `blocking` and
 The graph shows declared dependencies, not which waits a readiness check
 can waive at runtime.
 
-`list` and `explain` need loadable configuration and a profile from `--profile`,
-`DOTFILES_PROFILE`, or the saved setting. Neither prompts for a profile nor
-saves selections. Passing a linked Git worktree via `--overlay` still requires
-confirmation; without an interactive terminal or under CI, that selection
-is declined.
+Task listings and path lookups need valid configuration and a
+[profile](#configuration-selection). Neither prompts for a profile or saves
+your choices. Explicitly selecting a linked Git worktree as an overlay still
+requires confirmation. The CLI declines that choice in CI or without an
+interactive terminal.
 
 ## Explain
 
@@ -237,52 +239,58 @@ dotfiles explain /etc/pacman.conf
 dotfiles explain .bashrc --format json
 ```
 
-`explain <path>` inspects which declaration owns a managed home symlink or
-`/etc` system configuration file and what `update` and `remove` would do for
-it. Absolute paths are checked as given; `~`-prefixed and relative paths
-resolve against the detected home directory. It accepts `--profile`, `--root`,
-`--overlay`, `--format human|json`, and `--color`.
+The lookup shows which declaration owns a home link or system file and
+what an update or removal would do. Absolute paths are checked as given.
+Relative paths and paths starting with a tilde resolve from your home
+directory. The command accepts the [configuration options](#configuration-selection),
+output format, and color controls above.
 
-For a home path, `explain` checks all active symlink targets for collisions.
+For a home path, the CLI checks all active symlink targets for collisions.
 A collision elsewhere can fail the command even if the requested path
 matched. An absolute `/etc` path uses the system-file declarations instead.
 Both lookups report an inactive declaration if only another profile or
 category selects the path. No matching declaration is an error.
 
-**A successful lookup doesn't mean the change can proceed.** Check `Update`
-and `Remove` for `blocked (...)` and the reason. Human output includes:
+**A successful lookup doesn't mean the change can proceed.** Read the
+Update and Remove lines for any reason the action is blocked.
 
 | Field | Meaning |
 |---|---|
-| `Profile` | Active profile name |
-| `Active overlay` | Included when an overlay is active |
-| `Status` | Shown when the match belongs to another profile (`inactive (not selected by current profile)`) |
-| `Declaration` | Owning `conf/symlinks.toml` or `conf/system-files.toml` path and `[section]` |
-| `Source` | Tracked source file or directory |
-| `Target` | Declared home link or `/etc` destination |
-| `Resolved target` / `Target blocked` | Verified target path for active home links, or why target resolution is blocked |
-| `Merge strategy` | Merge strategy for `/etc` system files (`toml`, `json`, `ini`, `pam`, or `create-only`) |
-| `Permissions` | Matching `conf/chmod.toml` mode for home paths, when declared |
-| `Update` | Current state, proposed action, inactive selection, or reason the update is blocked |
-| `Remove` | Whether removal would copy the source, leave the target alone, or be blocked |
+| Profile | Active profile name |
+| Active overlay | Shown only when an overlay is active |
+| Status | Explains why a declaration is inactive |
+| Declaration | Path and section in the symlink or system file configuration |
+| Source | Tracked source file or directory |
+| Target | Declared home link or system destination |
+| Resolved target / Target blocked | Verified destination for an active home link, or why it couldn't be resolved |
+| Merge strategy | How the [system file](system-files.md#configuration) will be updated |
+| Permissions | Declared home file mode, if any |
+| Update | Current state, proposed action, inactive selection, or reason the update is blocked |
+| Remove | Whether removal would copy the source, leave the target alone, or be blocked |
 
-`--format json` returns one object, not JSON Lines. Use `kind` (`symlink` or
-`system-file`) and the boolean `active` rather than parsing a status label.
-`declaration` and `section` are separate strings. `profile`, `source`,
-`target`, `update`, and `remove` describe the selection and actions. Optional
-fields (`overlay`, `resolved_target`, `target_blocked`, `merge_strategy`,
-and the `permissions` array) are omitted when absent.
+JSON output is one object, not JSON Lines. Read the boolean `active`
+instead of parsing the status label. Optional fields are omitted when absent.
 
-With an existing binary, `explain` runs no tasks, takes no run locks, requests
-no elevation, writes no log, and saves no selections. Like `list`, it can
+| JSON fields | Contents |
+|---|---|
+| `kind`, `active` | Resource type (`symlink` or `system-file`) and whether it's selected |
+| `profile`, `overlay` | Profile and optional overlay |
+| `declaration`, `section` | File and section as separate strings |
+| `source`, `target` | Declared paths |
+| `update`, `remove` | Actions for the current state |
+| `resolved_target`, `target_blocked` | Optional resolved path or reason resolution failed |
+| `merge_strategy`, `permissions` | Optional merge strategy or array of permission rules |
+
+With an existing binary, a lookup runs no tasks, takes no run locks, requests
+no elevation, writes no log, and saves no selections. Like a task listing, it can
 still ask for confirmation of an explicit linked-worktree overlay.
 
 ## Logs
 
 After a failure, run the exact `dotfiles log --id ...` command printed by the
-CLI. Run IDs stay stable across later runs, unlike numeric history indexes; in
-`log --list`, copy the `ID` beside a timestamp, and check `PARENT` to see if a
-run was spawned by a restart or elevation.
+CLI. Run IDs stay stable across later runs, unlike numeric history indexes.
+In the history list, copy the ID beside a timestamp. The PARENT column
+identifies runs started by a restart or elevation.
 
 ```bash
 dotfiles log                          # newest run
@@ -313,7 +321,7 @@ unrecognized lines visible. `--raw` copies stored records verbatim. With
 Routine successful stdout isn't saved in the first place, and oversized
 command output is marked truncated rather than treated as a complete inventory.
 
-Restarted or elevated child processes write their own logs linked via `PARENT`.
+Restarted or elevated child processes write their own logs linked to the parent.
 `dotfiles log --id <run-id> --tree` prints an indented outline of IDs and
 outcomes, then the logs in the same order: parent first, each child's branch
 before the next sibling, oldest sibling first. It follows only links through
@@ -352,12 +360,16 @@ For scripted automation, use JSON Lines (`--format jsonl`):
 dotfiles check --profile base --only diagnostics --format jsonl
 ```
 
-Wrapper bootstrap logs go to stderr. Each stdout line is a JSON object with
-`schema: 1`, `run_id`, `context`, and `type` (`run_start`, `run_scope`,
-`run_context`, `task_result`, `task_duration`, `message`, or `run_finish`).
-`task_result` carries IDs, selectors, stored statuses (`ok`, `dry_run`,
-`not_applicable`, etc.), reasons, and action counts; `run_finish` carries
-outcome, elapsed microseconds, and exit code.
+Wrapper bootstrap logs go to stderr. Each stdout line is one JSON object.
+All records share four fields: schema version, run ID, context, and type.
+The type determines what else to read.
+
+| Record type | What to look for |
+|---|---|
+| `run_start`, `run_scope`, `run_context` | Command, selections, and execution context |
+| `task_result` | Task identity, selector, stored status (such as `dry_run`), reason, and action counts |
+| `task_duration`, `message` | Timings and diagnostics |
+| `run_finish` | Outcome, elapsed microseconds, and exit code |
 
 This excerpt comes from an isolated passing config check (run/task IDs and
 elapsed time are normalized, and intermediate scope/context/duration/diagnostic
@@ -381,9 +393,9 @@ lines are omitted):
 | `actions` | Object of integer item counts; these are not task totals |
 | `outcome`, `exit_code`, `elapsed_us` | Finish outcome string, integer process code, and integer elapsed microseconds |
 
-Match tasks by `selector` rather than internal `task_id` or `context`. Group
-records by `run_id`, linking children via `parent_run_id`. Ignore extra fields
-and unknown record types, but reject an unrecognized `schema`. The
+Match tasks by public selector, not by internal identity or context. Group
+records by run ID and follow parent IDs to connect related runs. Ignore
+extra fields and unknown record types, but reject an unfamiliar schema version. The
 [documentation contract fixture](https://github.com/sneivandt/dotfiles/blob/main/cli/tests/docs_contracts.rs)
 verifies this excerpt against real CLI output.
 

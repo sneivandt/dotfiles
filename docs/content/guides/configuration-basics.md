@@ -11,9 +11,9 @@ the corresponding task. To change **what an application reads through an
 existing link**, edit the source in
 [symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/).
 
-For example, `conf/symlinks.toml` selects the Git config and determines its
-destination. The Git defaults live in `symlinks/config/git/config`. Once
-linked, Git reads changes to that file without another update.
+For example, change a Git preference in the source file at the bottom of
+this diagram. Git will read the edit through the existing link. To add a
+new link, change the declaration at the top and preview the next update.
 
 ```mermaid
 flowchart TB
@@ -23,10 +23,11 @@ flowchart TB
     home -->|points to| source["symlinks/config/git/config"]
 ```
 
-For administrator-owned Linux files under `/etc`, dotfiles merges fragments from
-[system/](https://github.com/sneivandt/dotfiles/tree/main/system/) via
+Linux system files work differently. Dotfiles merges fragments from
+[system/](https://github.com/sneivandt/dotfiles/tree/main/system/) into files
+under `/etc` instead of creating links. Choose which files to manage in
 [conf/system-files.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/system-files.toml)
-and manages systemd services via
+and which services to enable in
 [conf/systemd-units.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml).
 To find a particular application's settings, use [Application settings](application-settings.md).
 
@@ -49,7 +50,7 @@ platforms where its task does not run (unused files can be empty):
 
 Private overlays can also supply
 [conf/scripts.toml](private-overlays.md#overlay-scripts) for custom setup
-scripts. A `conf/scripts.toml` in the main repository is ignored.
+scripts. Dotfiles ignores that file in the main checkout.
 
 ## Making a configuration change
 
@@ -95,8 +96,9 @@ symlinks = ["wslconfig"]
 symlinks = ["config/hypr/hyprland.lua"]
 ```
 
-Here `[base]` applies everywhere, `[windows]` only on Windows, and
-`[arch-desktop]` only when **both** tags are active. Unknown tags are errors.
+Everyone gets the Git link. Only Windows gets the WSL file, and only Arch
+machines using the desktop profile get the Hyprland link. A section must
+match **all** its tags. Unknown tags are errors.
 [Profiles and categories](profiles-and-categories.md) lists the supported
 tags and explains how dotfiles decides which ones match.
 
@@ -140,9 +142,9 @@ restoring pre-install backups; see
 
 ## Loading and reload behavior
 
-Standard `update`, `remove`, and `check` runs load every required TOML file
-before selecting tasks, so `--only` cannot skip past syntax errors or
-declaration conflicts elsewhere in `conf/`.
+Updates, removals, and checks normally load every required TOML file before
+selecting tasks. Narrowing the task list won't get you past a syntax error
+or conflicting declarations in another file.
 
 The one recovery exception is `dotfiles update --only repo` (with no
 other selectors or skips), which can sync the checkout without a profile or
@@ -156,17 +158,15 @@ the updated configuration before running later tasks; see the
 
 ### Unknown keys are errors
 
-Strict schema parsing rejects unrecognized keys rather than silently ignoring
-them (`symlink` instead of `symlinks`, or `targett` instead of `target`, fails
-loading). Keys and value types are validated across inactive categories too, so
-a typo under `[windows]` is still caught on Linux.
+Misspelling `symlinks` as `symlink` stops configuration from loading.
+Dotfiles checks keys and value types even in inactive categories, so Linux
+also catches typos in the Windows section.
 
 ## Validation
 
-`dotfiles check` runs configuration diagnostics, required-file checks,
-symlink-source checks, and local APM package validation. Its
-`diagnostics` task treats warnings as failures so configuration problems
-are caught early.
+Run `dotfiles check` to catch configuration problems, missing files, broken
+link sources, and invalid local APM packages. Even a configuration warning
+fails the diagnostics check.
 
 The repository's Rust `config_drift` test suite verifies relationships between
 real declarations and tracked files across category combinations. See

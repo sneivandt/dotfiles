@@ -5,10 +5,9 @@ description: Install the dotfiles command launcher on Linux or Windows, preserve
 
 # Launcher
 
-The launcher makes `dotfiles` callable without typing the checkout's full path.
-It is a small entrypoint into the shell or PowerShell wrapper, not another
-installation of the Rust program. Binary download, source-build selection,
-and argument forwarding remain the wrapper's responsibility.
+The launcher lets you run `dotfiles` from any directory. It calls the
+wrapper in your checkout rather than installing another copy of the CLI.
+Keep the checkout in place so the launcher can find it.
 
 | Task detail | Value |
 |---|---|
@@ -24,19 +23,16 @@ and argument forwarding remain the wrapper's responsibility.
 Writes a small launcher script that invokes this checkout's wrapper:
 
 - Linux: `~/.local/bin/dotfiles`.
-- Windows: `%USERPROFILE%\.local\bin\dotfiles.cmd`, preferring `pwsh` and
+- Windows: `%USERPROFILE%\.local\bin\dotfiles.cmd`, preferring PowerShell 7 and
   falling back to Windows PowerShell.
 
-The task repairs stale launcher content without copying the Rust binary. Because the
-launcher records the checkout path, moving the checkout later can leave it pointing
-to a missing directory.
+The task repairs stale launcher content. The paths and launcher format
+are fixed, with no TOML setting. The wrapper handles downloads, source
+builds, and argument forwarding.
 
-Launcher installation and command discovery are separate tasks: [PATH](path.md)
-adds the destination directory to your user search path. Both the destination
-and launcher format are built in, with no TOML setting; keep the checkout in a
-permanent location so the recorded path stays valid. If the launcher exists on
-disk but your shell cannot find `dotfiles`, check `PATH` before reinstalling or
-moving the checkout. [Getting started](../guides/getting-started.md#5-verify-the-installation)
+If the launcher exists but your shell can't find it, check the separate
+[PATH task](path.md) before reinstalling. It adds the launcher's directory
+to your command search path. [Getting started](../guides/getting-started.md#5-verify-the-installation)
 shows how to verify the installed command.
 
 ## Preview and apply
@@ -50,11 +46,10 @@ dotfiles update --only launcher --dry-run
 Confirm that the destination is this user's `.local/bin`. If an existing launcher
 is reported as foreign or modified, back it up and move it aside rather than
 overwriting it. After applying, verify that the launcher points to the intended
-checkout, and check [PATH](path.md) if the shell still cannot find
-`dotfiles`.
+checkout.
 
 ## Removal
 
 Removal deletes the launcher only while its contents still match the managed version. Any
-modified launcher is preserved, and the `PATH` entry is left in place. Preview with
+modified launcher is preserved, and the PATH entry stays in place. Preview with
 `dotfiles remove --only launcher --dry-run` before applying.

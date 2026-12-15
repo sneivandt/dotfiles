@@ -5,10 +5,10 @@ description: Report semantic conf/ TOML configuration diagnostics during dotfile
 
 # Config diagnostics
 
-Valid TOML can still contain conflicting, unsupported, or misconfigured
-declarations. This task reports semantic diagnostics across your loaded profile
-and overlay (it does not verify package availability or whether this host can
-apply every declaration).
+Even valid TOML can ask for two different values for the same setting.
+This check reports conflicts and unsupported declarations in your profile
+and overlay. It doesn't test package availability or whether this machine
+can apply every setting.
 
 | Task detail | Value |
 |---|---|
@@ -23,7 +23,7 @@ apply every declaration).
 Aggregates semantic diagnostics across the combined main and overlay
 configuration for the selected profile, including invalid declarations and
 entry conflicts. Both error- and warning-severity findings fail this task, even
-when `update` would allow a warning to continue, so fix the underlying cause
+when the same warning wouldn't stop an update. Fix the underlying cause
 rather than skipping the check.
 
 Required TOML files must parse before task filtering runs, so `--only

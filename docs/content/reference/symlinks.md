@@ -5,11 +5,10 @@ description: Link home-directory configuration to tracked sources, resolve exist
 
 # Symlinks
 
-A symbolic link makes a home path point to a file or directory in the checkout
-instead of holding a separate copy. Once the link is installed, an edit to the
-tracked file is visible at the home path without another `dotfiles update`.
-A Git pull that changes the file has the same effect. Some applications reload
-the new contents immediately; others read them the next time they start.
+A symbolic link points from your home directory to a file or directory in
+the checkout. There's only one copy. Editing the source or pulling changes
+from Git changes what your application reads without another dotfiles
+update. Some applications reload immediately. Others need a restart.
 
 | Task detail | Value |
 |---|---|
@@ -91,11 +90,10 @@ Paths must stay inside their respective roots: sources under the declaring repos
 `symlinks/` and targets under home. Absolute paths, `..`, and entries naming the root
 itself are rejected; `./bashrc` normalizes to the same target as `bashrc`.
 
-Managed `.config` destinations are fixed under home and are not relocated by
-`XDG_CONFIG_HOME`. When selecting those links, point `XDG_CONFIG_HOME` to `~/.config`
-or leave it unset; any other value fails link installation and `dotfiles check` with an
-unsupported-layout diagnostic. Removal still operates on the declared home-relative
-destinations so an incompatible environment does not block recovery.
+Dotfiles always installs application links under `~/.config` when the
+declaration targets that directory. Leave `XDG_CONFIG_HOME` unset or point
+it there. A different location fails both validation and link installation.
+Removal still uses the declared home paths so you can recover.
 
 ### Conflicts and redirected destinations
 

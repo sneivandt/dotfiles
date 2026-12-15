@@ -5,10 +5,9 @@ description: Preview changes with dry-run, apply configuration, select tasks, ex
 
 # Commands and usage
 
-**Running `dotfiles` with no subcommand applies an update.** To see what
-would change first, run `dotfiles update --dry-run`. Before the launcher is
-installed, use `./dotfiles.sh` on Linux or `.\dotfiles.ps1` on Windows from
-the checkout. For a first installation, follow [Getting started](getting-started.md).
+**Running `dotfiles` on its own applies an update.** Start with a preview
+if you want to review the changes first. The examples below use the installed
+launcher. For the Linux and Windows wrappers, see [Getting started](getting-started.md).
 
 ## Everyday commands
 
@@ -28,15 +27,15 @@ fetch newer configuration than you previewed. To stay on the checkout you
 reviewed, add `--no-repo-update` to **both** preview and apply. On Arch,
 installing a missing package can also upgrade the system.
 
-If no profile is selected, an interactive `update`, `remove`, or `check` can
-prompt for one. For `list`, `explain`, or an [unattended run](#unattended-runs),
-supply `--profile base` or `--profile desktop` instead. An explicit profile
-applies only to that run.
+Updates, removals, and configuration checks can prompt for a missing profile.
+When listing tasks, inspecting a path, or [running unattended](#unattended-runs),
+choose a profile explicitly if you haven't saved one. For example,
+`--profile base` selects the terminal setup for this run only.
 
 ## Dry-run scope
 
-`--dry-run` previews planned configuration changes without applying them, but
-**it is not a sandbox or a guarantee of zero side effects**:
+A dry run shows planned changes without applying them. It still reads your
+machine and **can run code from your overlay**. Review the scripts first.
 
 | Activity | What a preview still does |
 |---|---|
@@ -46,19 +45,18 @@ applies only to that run.
 | Bookkeeping | Writes a run log and locks the checkout, home, and any active Git overlay |
 | Selection | Can save an interactive profile choice or an explicit `--overlay` |
 | Inspection | Reads host state and invokes external inspection tools outside a sandbox |
-| Overlay scripts | Update runs `--check` and, if needed, `--dryrun`. Removal runs `--check` or `--check-remove`, not `--remove`. Review scripts before either preview: they can ignore those flags. |
+| Overlay scripts | Runs the script's [inspection or preview actions](../reference/overlay-scripts.md). The script can ignore the requested mode. |
 
-For a read-only look at task selection, run `list` using an existing binary.
+For a read-only look at task selection, run `dotfiles list` using an existing binary.
 It loads configuration but skips task probes, overlay scripts, run locks,
 logging, and saving selections.
 
 ## Discover tasks
 
-A task is a named unit of work, such as installing packages or managing home
-symlinks, and a single task can perform many individual actions.
-
-Run `dotfiles list` to see the task selectors active for your profile and
-platform. To include inapplicable tasks or inspect dependencies:
+A task groups related changes. For instance, one Symlinks task can create
+dozens of home links. The task list normally shows only what applies to
+your profile and platform. Use the first command to include everything,
+or the second to see which tasks wait for others:
 
 ```sh
 dotfiles list --all
@@ -73,18 +71,13 @@ for graph markers and structured output formats.
 
 ## Update
 
-`dotfiles update` normally syncs the checkout, then applies the selected
-profile's packages, links, and settings. To work on just one area, preview
-its task with `--only`. For example:
+A normal update syncs the checkout, then applies your profile's packages,
+links, and settings. To work on one area, [select just that task](#select-tasks).
 
-```sh
-dotfiles update --only symlinks --dry-run
-```
-
-If an existing file blocks a link, inspect it with `dotfiles explain <path>`
-and back it up before moving it aside. Repeat the preview. When the planned
-links point where you expect, run the same command without `--dry-run`. Edits
-to linked files can affect applications immediately.
+For example, if a file blocks a planned home link, [inspect the path](#inspect-a-managed-path)
+and back up the file before moving it aside. Preview again. When the links
+point where you expect, repeat the command without `--dry-run`. Applications
+may pick up edits to linked files immediately.
 
 ### Update lifecycle
 
@@ -94,7 +87,7 @@ applications happen at different stages:
 | Stage | What happens |
 |---|---|
 | Wrapper bootstrap | Downloads a verified CLI if needed, even before help or a preview; see [Wrapper bootstrap](../reference/cli-reference.md#wrapper-bootstrap) |
-| CLI self-update | Before task selection for `update` and `remove`, an eligible binary checks for a newer release. Outside dry-run, it [verifies the download](security-and-trust.md#release-downloads), installs it, and restarts. |
+| CLI self-update | Before selecting update or removal tasks, an eligible binary checks for a newer release. Outside a preview, it [verifies the download](security-and-trust.md#release-downloads), installs it, and restarts. |
 | Selected tasks | The repository task fetches and fast-forwards the checkout and any active Git overlay, then the remaining tasks apply configuration |
 
 A preview cannot inspect commits it hasn't fetched. When a sync advances the
@@ -127,38 +120,37 @@ There is no single blanket offline switch.
 
 ### Select tasks
 
-Use exact selectors from `dotfiles list`. For example, to preview `symlinks`
-and `git-hooks` together:
+Find the task names in the list, then use them to narrow the preview. Here
+we've chosen home links and Git hooks:
 
 ```bash
 dotfiles list
 dotfiles update --only symlinks,git-hooks --dry-run
 ```
 
-- `--only` runs the named tasks; repeat the flag or separate selectors with commas.
-- `--skip` excludes tasks and takes precedence over `--only`.
-- Selectors match exactly after normalizing case, punctuation, and whitespace.
-  Full task labels also work, but partial substrings do not.
-- Unknown selectors and filters that match zero tasks are errors.
-- `--only packages` covers **all selected pacman or winget packages**, not a
-  single package and not the AUR package list.
+Separate names with commas or repeat `--only`. A task excluded with
+`--skip` stays excluded even if you selected it by name. You can also use
+a full task label. Case,
+punctuation, and whitespace don't matter, but partial names, unknown names,
+and selections that leave no tasks are errors.
 
-**Dependencies are not pulled in automatically.** That makes it easy to run
-just `systemd` without also asking dotfiles to install packages. When you omit
-a required prerequisite, dotfiles warns and continues as though it had
-succeeded. Add `--with-deps` when you do want prerequisites and ordering
-dependencies included:
+You select whole tasks, not individual items. For example, `--only packages`
+covers every selected pacman or WinGet package, but no AUR packages.
+
+**Dependencies aren't included automatically.** You can manage systemd units
+without also installing packages. If you omit a required task, dotfiles warns
+you and assumes it succeeded. To include prerequisites and tasks that normally
+run first, inspect the expanded graph before previewing:
 
 ```bash
 dotfiles list --graph update --only systemd --with-deps
 dotfiles update --only systemd --with-deps --dry-run
 ```
 
-Check the graph first so you know what `--with-deps` adds: for `systemd`, it
-can pull in package installation, AUR setup, custom package preparation,
-symlinks, and the launcher. Other selections, such as `git-hooks`, can add
-repository sync. `--skip` is evaluated after expansion so you can still exclude
-specific dependencies. `--with-deps` applies only to `update` and update graphs.
+For systemd, this can add package installation, AUR setup, custom recipe
+preparation, home links, and the launcher. For Git hooks, it can add a
+repository sync. You can still exclude individual tasks after expansion.
+Only updates and their graphs accept `--with-deps`.
 
 ### Unattended runs
 
@@ -169,15 +161,15 @@ and fail on skipped work if a complete run is required:
 dotfiles update --profile base --non-interactive --fail-on-skip --dry-run
 ```
 
-Remove `--dry-run` only when you intend to apply the full `base` configuration.
-Redirected stdin and JSON Lines output also disable prompts automatically, and
-any `CI` environment variable (even `CI=false`) disables prompts while enabling
-`--fail-on-skip`. Tasks that do not apply to the current platform or
-configuration never count as failures.
+Remove `--dry-run` only when you're ready to apply the full base profile.
+Redirecting input or requesting JSON Lines output also disables prompts.
+Setting the `CI` environment variable to any value, even false, disables
+prompts **and** makes skipped work fail. Tasks that don't apply to this
+platform or configuration never count as failures.
 
-Don't overlap `update`, `remove`, or `check` runs that share a checkout, Git
-overlay, or home, even across clones or during previews. `list` and `log`
-remain usable while another run is active.
+Run only one update, removal, or check at a time for a given checkout, Git
+overlay, or home directory. This includes previews and separate clones.
+You can still list tasks and read logs while a run is active.
 
 ## Console output
 
@@ -188,21 +180,20 @@ status: one task can change many files or packages.
 
 | Status | Meaning |
 |---|---|
-| `✓` / `CHANGED` or `PASSED` | Changes were applied, or a check passed |
-| `~` / `PLANNED` | A dry run found changes to make |
-| `○` / `UNCHANGED` | Already matches configuration; shown with `--verbose` |
-| `⊘` / `SKIPPED` | Read the reason. Work was not performed here; `ran in elevated session` points to work delegated to a child. |
-| `⊖` / `BLOCKED` | A required predecessor did not succeed |
-| `⊗` / `INTERRUPTED` | Work stopped during cancellation |
-| `✗` / `FAILED` | An operation failed |
+| ✓ CHANGED or PASSED | Changes were applied, or a check passed |
+| ~ PLANNED | A dry run found changes to make |
+| ○ UNCHANGED | Already matches configuration; visible in verbose mode |
+| ⊘ SKIPPED | Read the reason. If it says “ran in elevated session”, look in the child log. |
+| ⊖ BLOCKED | A required task didn't succeed |
+| ⊗ INTERRUPTED | Work stopped during cancellation |
+| ✗ FAILED | An operation failed |
 
-Long-running steps show elapsed time on the live spinner and on completed task
-rows once they reach 2 seconds. Use `--verbose` for unchanged tasks, decisions,
-and every task duration, `--no-symbols` for text labels, or `--color
-auto|always|never` to override terminal color detection (see
-[Command options](../reference/cli-reference.md#command-options) for `NO_COLOR`
-and `CLICOLOR_FORCE` rules). In `--quiet` mode, warnings, incomplete task rows,
-explanatory failure details, and the recovery hint print to stderr.
+The spinner and completed task rows show elapsed time for steps lasting at
+least two seconds. Add `--verbose` to see every duration, unchanged tasks,
+and the reasons behind decisions. Use `--no-symbols` for text labels.
+Quiet mode sends warnings, incomplete tasks, failure details, and recovery
+hints to stderr. See [Command options](../reference/cli-reference.md#command-options)
+for color and output controls.
 
 The summary counts tasks, not individual actions. **Unchanged** means the task
 already matched its declaration. Inapplicable and internal tasks stay out of
@@ -228,22 +219,17 @@ retrying. Earlier changes stay in place.
 
 ## Check configuration
 
-`dotfiles check` validates declarations, source paths, and local APM plugins
-in the checkout and active overlay. It doesn't check whether the declared
-packages, links, or services are installed. For that, preview the relevant
-update task. `check` doesn't accept `--dry-run`. Like
-an update, it takes run locks, writes a log, and can save a prompted profile
-choice or explicit `--overlay`.
+Run `dotfiles check` to validate declarations, source paths, and local APM
+plugins in the checkout and active overlay. To find out whether packages,
+links, or services are installed, preview the relevant update task instead.
 
-```bash
-dotfiles check
-```
+Checks don't have a dry-run mode. They take run locks, write a log, and can
+save a prompted profile choice or an explicitly selected overlay. Task
+filters can't bypass syntax or schema errors at startup.
 
-The `diagnostics` task fails on every configuration diagnostic,
-including warnings. If `apm` is missing, `apm-plugins` skips; passing
-`--fail-on-skip` or running under `CI` turns that skip into a command failure.
-Note that `--only` cannot bypass syntax or schema errors in configuration files
-loaded at startup.
+Configuration warnings fail the diagnostics check. If Agent Package Manager
+is missing, plugin validation skips. In CI or with `--fail-on-skip`, that
+skip fails the command.
 
 See [Testing](../development/testing.md#cli-validation) for scoped validation
 commands and analyzer prerequisites.
@@ -258,21 +244,21 @@ dotfiles log                          # newest run
 dotfiles log --list                   # history and stable run IDs
 ```
 
-Read one run with `dotfiles log --id <run-id>`, replacing `<run-id>` with the
-ID from the list. If the CLI restarted or delegated elevation, use
-`dotfiles log --id <run-id> --tree` with the parent ID to see the related
-logs together. To narrow the output to one task, use that run's ID with
-`--task symlinks --verbose` instead of `--tree`. Review logs for private paths, settings, or tool output
-before sharing them. See the [log reference](../reference/cli-reference.md#logs)
-for filters, raw JSONL records, retention rules, and storage paths.
+Copy the ID from the list into `dotfiles log --id <run-id>`. That ID still
+points to the same run after a retry. If the CLI restarted or delegated
+work to an elevated process, add `--tree` to the parent lookup. For one
+task instead, follow [Read the failed run](troubleshooting.md#read-the-failed-run).
+
+Review logs for private paths, settings, and tool output before sharing
+them. The [log reference](../reference/cli-reference.md#logs) covers filters,
+raw JSON Lines records, retention, and storage paths.
 
 ## Inspect a managed path
 
-Use `dotfiles explain <path>` to see which declaration owns a home symlink or
-`/etc` system file, whether a `conf/chmod.toml` permission mode applies, and
-what `update` and `remove` would do for it. Pass a path relative to your home
-directory or an absolute path (`~/.bashrc` and `/etc/pacman.conf` work on
-Linux):
+To see why dotfiles manages a path, ask for its declaration, permissions,
+and proposed update and removal actions. Use a path relative to your home
+directory or an absolute path. These Linux examples inspect a home link,
+a system file, and the same home link in JSON:
 
 ```bash
 dotfiles explain .bashrc
@@ -280,10 +266,9 @@ dotfiles explain /etc/pacman.conf
 dotfiles explain .bashrc --format json
 ```
 
-If a path is declared only in another profile, `explain` reports the inactive
-declaration so you can tell why it is not active in the current profile. Use
-the same profile and overlay you use for updates. Using an existing CLI binary,
-`explain` is read-only: it starts no tasks and writes no run log. See
+Use the same profile and overlay as your updates. If only another profile
+selects the path, you'll see an inactive declaration. With an existing CLI
+binary, this lookup starts no tasks and writes no log. See
 [Explain](../reference/cli-reference.md#explain) for path resolution, collision
 checks, and output fields.
 
@@ -296,15 +281,14 @@ managed the integrations, while the source checkout is still available:
 dotfiles remove --dry-run
 ```
 
-Drop `--dry-run` only after checking the plan. If your saved selection has
-changed since installation, pass the original `--profile` and `--overlay`
-explicitly.
+If your saved choices have changed, specify the original profile and overlay
+on the command line. Drop `--dry-run` only after checking the plan.
 
 | Removed integration | Result |
 |---|---|
 | Managed home links | Replaced with standalone copies of the current source files |
 | Managed Git hooks and launcher | Deleted only if they still match their managed contents |
-| Active overlay scripts | Runs their `--remove` action when `--check` (or `--check-remove`) finds managed state |
+| Active overlay scripts | Run their removal action if the script's check finds managed state |
 
 Home-link removals print as `copy <home path> from <source>`. **Remove is not
 a rollback:** the copies contain the checkout's current contents, not whatever
@@ -369,10 +353,9 @@ does not rewrite.
 
 ## Shell completions
 
-The `completions` task installs tab completion for Zsh or PowerShell. Open a
-new shell after it runs. Completion queries the current binary's read-only task
-discovery and carries forward `--root`, `--profile`, and `--overlay` without
-prompting for or saving a profile.
+Open a new Zsh or PowerShell session after installing completions. Pressing
+Tab asks the current CLI which tasks apply to the checkout, profile, and
+overlay on your command line. It won't prompt for or save a profile.
 
 For managed shell startup files, prompts, and aliases beyond the CLI itself,
 see [Application settings](application-settings.md).

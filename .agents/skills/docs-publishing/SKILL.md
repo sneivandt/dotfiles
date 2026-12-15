@@ -19,6 +19,10 @@ navigation, and [checks](../../../docs/README.md#checks).
 - Check both themes and 375px width. Keep all three hero actions on one row.
   Fit content by shortening labels or reorganizing it. Keep Mermaid text at
   least 14 CSS px with accessible titles and descriptions.
+- Keep inline literals unboxed in prose, tables, and warnings. Check that
+  theme overrides leave fenced examples and warning surfaces distinct. For
+  dense prose, use [the writing guide](../../../docs/content/development/writing-documentation.md#decide-what-needs-code-formatting)
+  rather than hiding code formatting with CSS.
 - Check [terminal-screenshot.svg](../../../docs/public/assets/terminal-screenshot.svg)
   against CLI output and [browser assertions](../../../docs/tests/browser/site.spec.ts).
 - Domain changes couple CNAME, canonical and social metadata, structured data,

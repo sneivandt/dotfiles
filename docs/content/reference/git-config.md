@@ -5,10 +5,9 @@ description: Manage global Git configuration values in .gitconfig from conf/git-
 
 # Git config
 
-Git settings have system, user, and repository scopes. This task manages
-selected user-wide values, so a change can affect repositories other than
-dotfiles. It is separate from linking the shared Git configuration and from
-installing this repository's Git hooks.
+This task sets individual Git defaults for your account. They can affect
+every repository you work in. Linking a shared Git configuration file and
+installing hooks in the dotfiles checkout are separate tasks.
 
 | Task detail | Value |
 |---|---|

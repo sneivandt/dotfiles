@@ -5,9 +5,8 @@ description: Manage Copilot JSON and Codex TOML preferences while preserving und
 
 # Agent settings
 
-This task updates selected preferences inside coding-agent harness config files
-(Copilot and Codex) without touching undeclared keys, plugin dependencies,
-accounts, or skills. See
+Choose which Copilot and Codex preferences to manage. Dotfiles changes only
+the keys you declare. It leaves accounts, plugins, and skills alone. See
 [How the setup fits together](../guides/agent-configuration.md#how-the-setup-fits-together)
 for how harness preferences, APM packages, and repo instructions relate.
 
@@ -47,7 +46,7 @@ model_reasoning_effort = "medium"
 
 An unset or empty `CODEX_HOME` falls back to `~/.codex/config.toml`; a nonempty
 value must be an absolute path (changing it doesn't migrate or delete the old
-file, so run `dotfiles` with the same environment as Codex).
+file, so run dotfiles with the same environment as Codex).
 
 Write keys as dotted paths or nested tables (for example `[base.copilot.footer]`).
 Non-empty nested tables flatten to dot-separated leaf keys so undeclared and
@@ -71,7 +70,7 @@ while leaving sibling keys intact. Removing a declaration leaves the stored
 value in place. Skills, plugins, hooks, and MCP servers belong in
 [Agent configuration](../guides/agent-configuration.md), not here.
 
-`dotfiles` checks declaration and file syntax, not whether the harness still
+Dotfiles checks declaration and file syntax, not whether the application still
 recognizes every key; consult upstream docs such as
 [Codex configuration](https://developers.openai.com/codex/config-basic/) when
 choosing keys, and check project or policy layers if a stored value appears
@@ -94,6 +93,6 @@ without discarding unrelated keys before
 
 ## Removal
 
-This task has no `remove` action, and deleting a declaration leaves the stored
+This task has no removal action. Deleting a declaration leaves the stored
 preference behind. Edit or remove the key directly in the harness's config file
 when you no longer want it.

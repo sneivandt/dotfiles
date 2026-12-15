@@ -69,7 +69,8 @@ an untrusted overlay still needs to know that the scripts execute.
 Before writing, read the owning command or task, its resource, its config
 decoder, and its tests. For task eligibility and dependencies, also check
 [app/catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs)
-or the `check` command's task list. Never rely solely on older docs or an
+or the [validation task list](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/check.rs).
+Never rely solely on older docs or an
 upstream tool's manual to assume what dotfiles supports.
 
 Trace the procedure from the reader's starting point: a fresh machine, an
@@ -207,13 +208,33 @@ accessible title and description, and keep the essential point in nearby
 prose. Check the result at phone width: contained scrolling can prevent page
 overflow without making a diagram or table easy to read.
 
-Write readable link labels (filenames are fine) without inline code inside the
-label. Refer to tools and concepts in plain prose, reserving inline code for
-commands, keys, values, output, and paths. Avoid canned filler like
-"seamlessly", em dashes, decorative sentence breaks, heading ellipses, long
-semicolon chains, and stacked emphasis. Preserve literal syntax and quoted
-output, and vary sentence rhythm naturally rather than repeating the same
-formula in every section.
+### Decide what needs code formatting
+
+Don't use backticks to highlight a word or two in a sentence. Write “the
+desktop profile” when describing a choice and `--profile desktop` when
+showing how to make it. Use plain text for tool names, tasks, and concepts.
+Reserve inline code for what the reader needs to type, match, or copy.
+
+For example, write “Preview the home links” before a command. After it,
+explain which destinations to check rather than naming the command and
+every flag again.
+
+Keep short literals inline. Give a command its own block when readers will
+copy it, and use a block when indentation or line breaks carry meaning. Don't
+show the same command in a table, a paragraph, and a block. Save warning
+boxes for decisions where readers risk losing data, executing untrusted code,
+or changing more than they expect. Keep the warning beside the relevant step.
+
+Read a paragraph without its formatting. If it sounds like a list of flags,
+explain the choice in words and move the exact syntax to one example or a
+lookup table. Don't replace backticks with bold or quotation marks. Use
+readable link labels, including filenames, without code inside the link.
+Keep literal syntax and quoted output exact. Avoid canned filler like
+"seamlessly", em dashes, decorative sentence breaks, heading ellipses,
+long semicolon chains, and stacked emphasis. Vary the sentence rhythm
+rather than repeating the same formula in every section.
+
+### Review the published page
 
 When adding or moving a page, update
 [site configuration](https://github.com/sneivandt/dotfiles/blob/main/docs/.vitepress/config.mts)

@@ -28,8 +28,8 @@ flag a missing Windows configuration file.
   either `symlinks/` tree or in the current home can satisfy the check.
 
 A pass doesn't prove that every file is tracked by Git, that home destinations
-are free, or that installed permissions match. Preview the `symlinks` or
-`permissions` task to inspect the machine.
+are free, or that installed permissions match. To inspect the machine,
+preview [Symlinks](symlinks.md) or [File permissions](file-permissions.md).
 
 ## Run the check
 

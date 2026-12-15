@@ -5,11 +5,9 @@ description: Install repository commit and maintenance hooks, honor core.hooksPa
 
 # Git hooks
 
-[Git hooks](https://git-scm.com/docs/githooks) are programs Git invokes at
-events such as committing. This task installs the dotfiles repository's commit
-and maintenance hooks. It does not install hooks into every repository or
-manage the personal Git templates described in
-[Application settings](../guides/application-settings.md#git-templates).
+This task installs commit and maintenance [hooks](https://git-scm.com/docs/githooks)
+only in the dotfiles checkout. For hooks that Git copies into new repositories,
+see [Git templates](../guides/application-settings.md#git-templates).
 
 | Task detail | Value |
 |---|---|

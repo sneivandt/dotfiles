@@ -5,10 +5,10 @@ description: Prepare disposable PKGBUILD snapshots for managed Arch packages, in
 
 # Package recipes
 
-Paru can build from local Git recipe repositories alongside the public AUR.
-This task prepares disposable recipe snapshots from dotfiles-managed Arch
-recipes and updates Paru's config to point to them. ("Repository" here means a
-disposable recipe snapshot, not a binary pacman repo or your source checkout.)
+Paru can build local recipes alongside packages from the public AUR.
+Dotfiles gives Paru a disposable Git snapshot of each managed Arch recipe,
+not your source checkout. It replaces Paru's configuration to point to
+those snapshots. It doesn't create a pacman repository of binary packages.
 
 | Task detail | Value |
 |---|---|
@@ -23,7 +23,7 @@ disposable recipe snapshot, not a binary pacman repo or your source checkout.)
 
 Prepares disposable Git snapshots for every managed Arch recipe under the main
 checkout's `packages/` directory (even recipes not selected by your current
-profile) after `recipe-versions` finishes, then writes Paru's local
+profile) after the version check finishes, then writes Paru's local
 repository configuration.
 
 A broken custom recipe does not block unrelated AUR packages; if a selected
@@ -35,7 +35,7 @@ for the tracked recipes.
 
 Preparation and installation are separate: applying this task executes PKGBUILD
 metadata generation and writes snapshots plus `paru.conf`, without installing
-the packages themselves. `--dry-run` neither executes recipes nor writes files.
+the packages themselves. A preview neither executes recipes nor writes files.
 
 ::: warning Review recipes before preparing packages
 PKGBUILDs execute shell code during metadata generation, even without building
@@ -52,11 +52,12 @@ release descriptors marking ownership (see
 `aur = true` entries in [AUR packages](aur-packages.md#configuration) selecting
 what to install.
 
-Snapshots include `PKGBUILD`, generated `version.sh`, optional
-`package.install`, `LICENSE`, `NOTICE`, and generated `.SRCINFO` (additional
-local files require updating
+Snapshots contain the PKGBUILD, generated version and package metadata,
+and any supported install, license, and notice files. See the
+[recipe file list](../development/custom-package-recipes.md) for exact names.
+Supporting another local file requires updating
 [snapshots.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/packages/arch_recipes/snapshots.rs)
-first). Always edit tracked sources rather than cached snapshots or generated
+first. Always edit tracked sources rather than cached snapshots or generated
 Paru sections.
 
 Editable Paru defaults live in
@@ -80,7 +81,7 @@ not merge them.
 
 The output file is `PARU_CONF` if set, otherwise
 `$XDG_CONFIG_HOME/paru/paru.conf`, otherwise `~/.config/paru/paru.conf` (empty
-or relative overrides are rejected; use the same environment for `dotfiles` and
+or relative overrides are rejected; use the same environment for dotfiles and
 Paru). See the [PKGBUILD manual](https://man.archlinux.org/man/PKGBUILD.5.en)
 and [Paru documentation](https://github.com/Morganamilo/paru) for upstream
 format details, and always investigate cache ownership conflicts rather than

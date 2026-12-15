@@ -5,10 +5,9 @@ description: Set the Linux account's login shell to zsh, check shell availabilit
 
 # Login shell
 
-The login shell is an account setting that chooses the shell for future login
-sessions. It is distinct from a terminal application's command and from the
-shell process already running. Dotfiles chooses zsh on Linux; its prompt,
-plugins, and startup files are managed separately through
+Dotfiles sets Zsh as your Linux login shell for future sessions. It doesn't
+switch your current shell or change the command your terminal launches.
+For prompts, plugins, and startup files, see
 [application settings](../guides/application-settings.md#shell-configuration).
 
 | Task detail | Value |
@@ -31,8 +30,8 @@ installed but neither path is registered, the task fails. It doesn't
 install zsh or edit `/etc/shells`. When you select [Packages](packages.md)
 too, the shell task waits for it before checking.
 
-To change the account, dotfiles uses `usermod` as root. As a normal user,
-it checks whether `sudo -n` permits the exact `usermod` command. If that
+As root, dotfiles changes the account with usermod. As a normal user,
+it checks whether `sudo -n` permits that exact command. If that
 requires authentication, interactive runs fall back to
 [chsh](https://man.archlinux.org/man/chsh.1.en) and non-interactive
 runs report unmet work.
@@ -51,5 +50,5 @@ a fresh login session. The current terminal won't switch shells.
 
 ## Removal
 
-Your account keeps its login shell after `dotfiles remove`. Switch back through
+Your account keeps its login shell after removal. Switch back through
 your operating system's account tools if needed.

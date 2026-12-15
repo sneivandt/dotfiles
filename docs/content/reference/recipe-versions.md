@@ -5,10 +5,9 @@ description: Refresh upstream release pins for managed Arch package recipes and 
 
 # Recipe versions
 
-Custom Arch recipes need an upstream release version and asset checksums
-before they can be prepared for Paru. This task refreshes those pins from
-release descriptors. It is the discovery step, not an application installer
-or a request to upgrade software already present on the machine.
+Before Paru can build a custom Arch package, its recipe needs a release
+version and checksums for the downloads. This task reads the release
+descriptors and refreshes those values. It doesn't install or upgrade software.
 
 | Task detail | Value |
 |---|---|

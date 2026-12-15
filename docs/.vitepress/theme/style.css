@@ -219,7 +219,7 @@
 .VPHome .home-explore ul {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 12px;
+  gap: 20px 32px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -234,29 +234,19 @@
 .VPHome .home-explore li {
   position: relative;
   margin: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 10px;
-  background: var(--vp-c-bg-soft);
   color: var(--vp-c-text-2);
   font-size: 14px;
   line-height: 1.55;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .VPHome .home-explore li + li {
   margin-top: 0;
 }
 
-.VPHome .home-explore li:hover,
-.VPHome .home-explore li:focus-within {
-  border-color: var(--vp-c-brand-1);
-}
-
 .VPHome .home-explore li > a {
   display: block;
   margin-bottom: 4px;
-  color: var(--vp-c-text-1);
+  color: var(--vp-c-brand-1);
   font-size: 15px;
   font-weight: 600;
   line-height: 1.35;
@@ -267,12 +257,11 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: inherit;
 }
 
 .VPHome .home-explore li > a:hover,
 .VPHome .home-explore li > a:focus-visible {
-  color: var(--vp-c-brand-1);
+  text-decoration: underline;
 }
 
 .VPHome .home-explore li > a:focus-visible {
@@ -281,7 +270,14 @@
 
 .VPHome .home-explore li > a:focus-visible::after {
   outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 2px;
+  outline-offset: 4px;
+}
+
+.vp-doc :not(pre) > code,
+.vp-doc .custom-block :not(pre) > code {
+  padding: 0;
+  background-color: transparent;
+  color: inherit;
 }
 
 .vp-doc .mermaid {

@@ -34,8 +34,8 @@ export const referenceTaskGroups = [
     'Symlinks', 'File permissions', 'Git config', 'Git hooks',
   ]],
   ['Packages and editors', [
-    'Packages', 'Paru', 'AUR packages',
-    'Recipe versions', 'Package recipes', 'VS Code extensions',
+    'Packages', 'Paru', 'Recipe versions',
+    'Package recipes', 'AUR packages', 'VS Code extensions',
   ]],
   ['System and Windows', [
     'System files', 'Systemd units',

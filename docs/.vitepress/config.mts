@@ -35,7 +35,8 @@ const group = (text: string, pages: string[]): DefaultTheme.SidebarItem => ({
 });
 
 const guide = [
-  group('Start here', ['getting-started', 'commands-and-usage', 'configuration-basics', 'profiles-and-categories', 'private-overlays']),
+  group('Start here', ['getting-started', 'commands-and-usage']),
+  group('Customize your setup', ['configuration-basics', 'profiles-and-categories', 'private-overlays']),
   group('Managed areas', ['package-management', 'application-settings', 'agent-configuration']),
   group('Platforms', ['arch-desktop', 'windows-and-wsl']),
   group('Safety and recovery', ['security-and-trust', 'troubleshooting']),
@@ -51,8 +52,8 @@ const reference = [
     'symlinks', 'file-permissions', 'git-config', 'git-hooks',
   ]),
   group('Packages and editors', [
-    'packages', 'paru', 'aur-packages',
-    'recipe-versions', 'package-recipes', 'vs-code-extensions',
+    'packages', 'paru', 'recipe-versions',
+    'package-recipes', 'aur-packages', 'vs-code-extensions',
   ]),
   group('System and Windows', [
     'system-files', 'systemd-units',

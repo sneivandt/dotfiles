@@ -22,6 +22,7 @@ CLI itself does, pick the guide that matches your next step:
 | Choose and run existing checks | [Testing](testing.md) |
 | Design a regression and its fixtures | [Writing tests](writing-tests.md) |
 | Trace an unexpected result to its cause | [Debugging](debugging.md) |
+| Check whether a test catches a fault or replay a surviving mutant | [Mutation testing](mutation-testing.md) |
 | Run pre-push verification and hook checks | [Pre-push verification](pre-push-verification.md) |
 | Understand CI and publication | [CI and releases](ci-and-releases.md) |
 

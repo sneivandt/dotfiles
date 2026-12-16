@@ -6,31 +6,35 @@ description: Preview changes with dry-run, apply configuration, select tasks, ex
 # Commands and usage
 
 **Running `dotfiles` on its own applies an update.** Start with a preview
-if you want to review the changes first. The examples below use the installed
-launcher. For the Linux and Windows wrappers, see [Getting started](getting-started.md).
+to see what would change. Even a preview can [run overlay scripts](#dry-run-scope).
+If the last update failed, [read that run](#logs) before trying again.
+
+These examples use the installed launcher. For the Linux and Windows
+wrappers, see [Getting started](getting-started.md).
 
 ## Everyday commands
 
 | Goal | What to run |
 |---|---|
-| [Find task names](#discover-tasks) | `dotfiles list` |
-| [Preview an update](#dry-run-scope) | `dotfiles update --dry-run` |
-| [Preview just the home links](#select-tasks) | `dotfiles update --only symlinks --dry-run` |
-| [Sync and apply](#update) | `dotfiles update` |
-| [Validate declarations and sources](#check-configuration) | `dotfiles check` |
+| [Find tasks for this machine](#discover-tasks) | `dotfiles list` |
 | [Inspect one home link or system file](#inspect-a-managed-path) | `dotfiles explain <path>` |
+| [Validate declarations and sources](#check-configuration) | `dotfiles check` |
+| [Preview just the home links](#select-tasks) | `dotfiles update --only symlinks --dry-run` |
+| [Preview an update](#dry-run-scope) | `dotfiles update --dry-run` |
+| [Sync and apply](#update) | `dotfiles update` |
 | [Read the latest run](#logs) | `dotfiles log` |
 | [Preview removal](#remove-integrations) | `dotfiles remove --dry-run` |
 
-Check the profile and overlay in the preview header. A normal update can
-fetch newer configuration than you previewed. To stay on the checkout you
-reviewed, add `--no-repo-update` to **both** preview and apply. On Arch,
-installing a missing package can also upgrade the system.
+**Before applying**, check the profile and overlay in the preview header.
+To stay on the checkout you reviewed, add `--no-repo-update` to **both**
+preview and apply. Otherwise, the update can fetch newer configuration.
+On Arch, installing a missing package can also upgrade the system.
 
-Updates, removals, and configuration checks can prompt for a missing profile.
-When listing tasks, inspecting a path, or [running unattended](#unattended-runs),
-choose a profile explicitly if you haven't saved one. For example,
-`--profile base` selects the terminal setup for this run only.
+If you haven't [saved a profile](profiles-and-categories.md#resolution-priority),
+specify one when listing tasks, inspecting a path, or
+[running unattended](#unattended-runs). For example, `--profile base`
+selects the terminal setup for one run. Interactive updates, removals, and
+checks can prompt you and remember your answer.
 
 ## Dry-run scope
 
@@ -47,37 +51,38 @@ machine and **can run code from your overlay**. Review the scripts first.
 | Inspection | Reads host state and invokes external inspection tools outside a sandbox |
 | Overlay scripts | Runs the script's [inspection or preview actions](../reference/overlay-scripts.md). The script can ignore the requested mode. |
 
-For a read-only look at task selection, run `dotfiles list` using an existing binary.
-It loads configuration but skips task probes, overlay scripts, run locks,
-logging, and saving selections.
-
 ## Discover tasks
 
-A task groups related changes. For instance, one Symlinks task can create
-dozens of home links. The task list normally shows only what applies to
-your profile and platform. Use the first command to include everything,
-or the second to see which tasks wait for others:
+A task groups related changes. One Symlinks task can create dozens of home
+links. With an existing binary, `dotfiles list` shows which tasks apply to
+your profile and platform without probing the machine for changes, executing
+overlay scripts, locking the checkout, writing a log, or saving selections.
 
 ```sh
-dotfiles list --all
-dotfiles list --graph update
+dotfiles list --all           # include inactive tasks
+dotfiles list --graph update  # see which tasks wait for others
 ```
 
-A listed task may still depend on tools that are not installed yet, and a graph
-explains scheduling relationships rather than predicting what will change. See
+A listed task can still skip if a tool is missing. The graph shows ordering,
+not what will change. See
 [Task reference](../reference/task-reference.md) for what each task owns and
 [Task discovery output](../reference/cli-reference.md#task-discovery-output)
 for graph markers and structured output formats.
 
 ## Update
 
-A normal update syncs the checkout, then applies your profile's packages,
-links, and settings. To work on one area, [select just that task](#select-tasks).
+For routine maintenance, sync the checkout and apply your profile's packages,
+links, and settings. If you only want to change one area,
+[select just that task](#select-tasks).
 
-For example, if a file blocks a planned home link, [inspect the path](#inspect-a-managed-path)
-and back up the file before moving it aside. Preview again. When the links
-point where you expect, repeat the command without `--dry-run`. Applications
-may pick up edits to linked files immediately.
+1. Preview the update. Read the planned actions and check any skips or failures.
+   If a file blocks a home link, [inspect the path](#inspect-a-managed-path)
+   and [back it up](getting-started.md#back-up-and-restore-a-file) before moving
+   it aside. Preview again.
+2. When the plan matches your intent, repeat the command without `--dry-run`.
+   Keep the same profile, overlay, and task filters.
+3. Check the [summary](#console-output). If you expected a change but can't
+   see it, repeat the preview with `--verbose` to include unchanged tasks.
 
 ### Update lifecycle
 
@@ -135,7 +140,8 @@ punctuation, and whitespace don't matter, but partial names, unknown names,
 and selections that leave no tasks are errors.
 
 You select whole tasks, not individual items. For example, `--only packages`
-covers every selected pacman or WinGet package, but no AUR packages.
+covers every selected pacman or WinGet package, but no AUR packages. To
+inspect just one link, use [explain](#inspect-a-managed-path) instead.
 
 **Dependencies aren't included automatically.** You can manage systemd units
 without also installing packages. If you omit a required task, dotfiles warns
@@ -272,7 +278,33 @@ binary, this lookup starts no tasks and writes no log. See
 [Explain](../reference/cli-reference.md#explain) for path resolution, collision
 checks, and output fields.
 
+## Shell completions
+
+Open a new Zsh or PowerShell session after installing completions. Pressing
+Tab asks the current CLI which tasks apply to the checkout, profile, and
+overlay on your command line. It won't prompt for or save a profile.
+
+For managed shell startup files, prompts, and aliases beyond the CLI itself,
+see [Application settings](application-settings.md#shell-configuration).
+
+## Interrupting a run
+
+1. Press Ctrl-C once to stop scheduling new tasks and let the CLI shut down.
+   It can terminate an in-flight subprocess; don't assume its work finished.
+2. Press Ctrl-C a second time to request a force quit. In an interactive
+   terminal, the confirmation prompt defaults to no.
+3. Confirming (or pressing Ctrl-C again while the prompt is open) exits
+   immediately. In non-interactive mode, the second Ctrl-C force-quits without
+   prompting.
+
+Neither graceful cancellation nor force quit rolls back completed changes.
+A force quit can leave external installers running. Check for them before
+[recovering from a partial update](troubleshooting.md#recover-from-a-partial-update).
+
 ## Remove integrations
+
+If you're only changing the checkout's location, [move it](#move-a-checkout)
+without removing integrations first.
 
 Always preview removal using the same profile and overlay that originally
 managed the integrations, while the source checkout is still available:
@@ -350,29 +382,6 @@ Keep the old sources and backups until the relocated links, launcher, and
 affected applications are all working cleanly. Custom scripts and application
 settings may still contain hardcoded absolute paths that this scoped update
 does not rewrite.
-
-## Shell completions
-
-Open a new Zsh or PowerShell session after installing completions. Pressing
-Tab asks the current CLI which tasks apply to the checkout, profile, and
-overlay on your command line. It won't prompt for or save a profile.
-
-For managed shell startup files, prompts, and aliases beyond the CLI itself,
-see [Application settings](application-settings.md).
-
-## Interrupting a run
-
-1. Press Ctrl-C once to stop scheduling new tasks and let the CLI shut down.
-   It can terminate an in-flight subprocess; don't assume its work finished.
-2. Press Ctrl-C a second time to request a force quit. In an interactive
-   terminal, the confirmation prompt defaults to no.
-3. Confirming (or pressing Ctrl-C again while the prompt is open) exits
-   immediately. In non-interactive mode, the second Ctrl-C force-quits without
-   prompting.
-
-Neither graceful cancellation nor force quit rolls back changes that already
-finished. A force quit can also leave external installers running in the
-background, so check them before retrying.
 
 Next, see [Configuration basics](configuration-basics.md) to learn how `conf/`
 declarations map to tracked files, or consult the

@@ -1,16 +1,46 @@
 ---
 title: Application settings
-description: Customize Git, shell prompts and completion, Vim, Neovim, and VS Code through tracked symlink sources.
+description: Borrow a Git alias without installing dotfiles, or customize your shell prompt, completion, Vim, Neovim, and VS Code through linked files.
 ---
 
 # Application settings
 
-Browse or borrow the files under
-[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/).
-On a managed machine, edit the tracked source of an existing link and reload
-the application. You don't need another update unless you change
-which files are linked. To install the applications themselves, see
-[Package management](package-management.md).
+You can borrow a single setting without adopting my whole setup. If you already
+use dotfiles, [find the file](#find-a-common-change) and edit the linked
+source directly.
+
+## Try a Git alias without installing dotfiles
+
+I use `git st` to see the current branch and a short list of changes. This
+[alias](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/aliases)
+only needs Git. In any existing repository, try it for one command:
+
+```sh
+git -c "alias.st=status --short --branch" st
+```
+
+Look for a line starting with `##` followed by the branch name. On a clean
+branch that may be the only line. Git forgets the temporary alias when the
+command finishes.
+
+To keep it, check whether you already have a shortcut with that name:
+
+```sh
+git config --show-origin --get-all alias.st
+```
+
+If Git prints a definition, keep it or choose a different name. If it finds
+no definition (no output and exit code 1), save the alias **only in this
+repository** and compare the result with the first command:
+
+```sh
+git config --local alias.st "status --short --branch"
+git st
+```
+
+To undo just that addition, run `git config --local --unset alias.st`.
+None of these steps changes your global Git settings or imports my identity
+or [hook templates](#git-templates).
 
 ## Find a common change
 
@@ -28,6 +58,11 @@ which files are linked. To install the applications themselves, see
   [Vim and Neovim](#vim-and-neovim), or [Agent configuration](agent-configuration.md).
 
 ## Make the change
+
+On a managed machine, edit the source under
+[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/)
+and reload the application. An existing link already points at your edits.
+To install the application itself, see [Package management](package-management.md).
 
 To link a **new file or destination**, declare it in
 [conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml)
@@ -175,9 +210,8 @@ for the dotfiles launcher.
 In Zsh, pressing Tab once uses normal completion; pressing Tab again tries
 approximate matching.
 
-Tab completion for dotfiles comes from the
-[Completions task](../reference/completions.md) directly from the
-running CLI rather than maintained by hand.
+The [Completions task](../reference/completions.md) sets up Zsh and
+PowerShell to ask the running CLI for dotfiles commands and task names.
 
 If PowerShell is installed, Bash and Zsh also offer completion for its
 scripts. The [shell helper](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/pwsh-completion.sh)

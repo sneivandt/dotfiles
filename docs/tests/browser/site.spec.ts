@@ -117,11 +117,12 @@ test('maintenance procedures link to task references and contributor guides', as
   await assertNoPageOverflow(page);
 });
 
-test('developer guides cover design decisions, custom recipes, debugging, and documentation', async ({ page }) => {
+test('the contributing overview links to specialized development guides', async ({ page }) => {
   for (const [title, route, anchor] of [
     ['Design decisions', 'design-decisions', 'scope-and-ownership'],
     ['Custom package recipes', 'custom-package-recipes', 'release-descriptor-schema'],
     ['Debugging', 'debugging', 'reproduce-the-behavior-in-a-test'],
+    ['Mutation testing', 'mutation-testing', 'prerequisites-and-baseline'],
     ['Writing documentation', 'writing-documentation', 'task-reference-pages'],
   ]) {
     await page.goto('/contributing');
@@ -335,6 +336,11 @@ test('the page contents group troubleshooting symptoms', async ({ page }) => {
   for (const anchor of ['wrapper-download-fails', 'elevation-is-unavailable', 'windows-symlink-fails']) {
     await expect(page.locator(`.VPDocAsideOutline a[href="#${anchor}"]`)).toHaveCount(1);
   }
+  const index = page.locator('main table').first();
+  const symptoms = await page.locator('main h3').evaluateAll((headings) => headings.map((heading) => heading.id));
+  for (const id of symptoms) {
+    await expect(index.locator(`a[href="#${id}"]`)).toHaveCount(1);
+  }
 });
 
 test('search opens the relevant section of the published guide', async ({ page }) => {
@@ -357,6 +363,7 @@ test('topic discovery uses reader terminology, page descriptions, and section fi
     ['Copilot JSON', 'agent-settings', 'Agent settings'],
     ['HKEY_CURRENT_USER', 'registry', 'Registry'],
     ['retire desktop', 'profiles-and-categories', 'Profiles and categories'],
+    ['borrow a Git alias', 'application-settings', 'Application settings'],
     ['dry-run', 'commands-and-usage', 'Commands and usage'],
     ['private overlay', 'private-overlays', 'Private overlays'],
     ['manual pinning', 'design-decisions', 'Design decisions'],

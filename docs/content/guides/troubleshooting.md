@@ -6,32 +6,31 @@ description: Diagnose failed or skipped tasks, bootstrap and package problems, c
 # Troubleshooting
 
 **Start with the failed run, not another full update.** Earlier changes stay
-applied, and a retry can sync repositories or repeat external installs. If the
-CLI printed a `dotfiles log --id` command, copy it before you retry. If the
-wrapper never started the CLI, use the terminal error instead.
+applied, and a retry can sync repositories or repeat installs. If the CLI
+printed a `dotfiles log --id` command, [read that run](#read-the-failed-run)
+before you retry. If the wrapper never started the CLI, use the terminal
+error instead.
+
+## Find the symptom
+
+| Where did it go wrong? | Symptom |
+|---|---|
+| Startup | [Download rejected](#wrapper-download-fails), [CLI won't self-update](#cli-does-not-self-update), [Cargo build fails](#cargo-build-fails) |
+| Configuration | [Wrong or missing profile](#no-profile-selected), [overlay ignored](#overlay-is-ignored), [configuration won't load](#configuration-does-not-parse) |
+| Update | [Missing, skipped, or blocked task](#task-is-missing-or-skipped), [elevation unavailable](#elevation-is-unavailable), [partial update](#recover-from-a-partial-update) |
+| Repository | [Checkout locked](#repository-is-locked), [sync failed](#repository-update-fails) |
+| Home files | [Link conflict](../reference/symlinks.md#preview-and-apply), [Windows symlink fails](#windows-symlink-fails) |
+| Packages and tools | [Package missing](#packages-do-not-install), [Paru won't build or start](#paru-cannot-build-or-start), [agent deployment fails](#agent-deployment-fails), [analyzer skipped](#analyzers-are-skipped) |
+| Windows and WSL | [PowerShell profile won't load](#powershell-profile-does-not-load), [WSL settings unchanged](#wsl-settings-are-unchanged) |
+| Linux session | [Service inactive](#service-changes-are-not-visible), [GNOME Keyring stays locked](#gnome-keyring-stays-locked) |
+| Removal | [Settings remain after removal](#removal-leaves-settings-behind) |
+
+## Read the failed run
 
 Run these commands from the checkout with the launcher on PATH. If the
 launcher might be the problem, use a trusted cached binary directly:
 `./bin/dotfiles` on Linux or `.\bin\dotfiles.exe` on Windows. The wrapper
 can download or build the CLI before you see any output.
-
-## Find the symptom
-
-| Symptom | Check first |
-|---|---|
-| [Download rejected](#wrapper-download-fails) | Terminal error and release publisher |
-| [Wrong profile](#no-profile-selected) or [missing overlay](#overlay-is-ignored) | Flags, environment, then local Git settings |
-| [Link conflict](../reference/symlinks.md#preview-and-apply) or [Windows link failure](#windows-symlink-fails) | Existing destination and proposed source |
-| [Missing, skipped, or blocked task](#task-is-missing-or-skipped) | Reason in the log and selected graph |
-| [Repository locked](#repository-is-locked) | Lock path and owner process |
-| [Repository sync failed](#repository-update-fails) | Branch, upstream, and recovery marker |
-| [Package missing](#packages-do-not-install) | Exact package ID and provider diagnostics |
-| [Partial update](#recover-from-a-partial-update) | Original run ID and linked child logs |
-| [Service inactive](#service-changes-are-not-visible) | User or system scope, enablement, and runtime state |
-| [WSL settings unchanged](#wsl-settings-are-unchanged) | Windows host or Linux distribution |
-| [Settings remain after removal](#removal-leaves-settings-behind) | What the task owns and what it leaves behind |
-
-## Read the failed run
 
 If you didn't save the run ID, find it with `dotfiles log --list`. Replace
 `<run-id>` below with that ID. Read the whole run first:

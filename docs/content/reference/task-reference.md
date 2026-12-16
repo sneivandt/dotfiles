@@ -5,8 +5,10 @@ description: Find a task by selector, then review its behavior, configuration, p
 
 # Task reference
 
-Use the lookup below to find a task by goal, or look up a selector for
+Find a task by goal below, or look up a selector for
 [update](#catalog-overview), [remove](#remove-tasks), or [check](#validation-tasks).
+For names from older commands, see [Selector aliases](#selector-aliases).
+
 `--only symlinks` selects **all** active home links. To inspect just one,
 use [dotfiles explain](cli-reference.md#explain).
 
@@ -99,6 +101,23 @@ fails the command. Local plugin checks don't validate every remote
 package or private overlay script. See
 [CLI validation](../development/testing.md#cli-validation) for local commands.
 
+## Selector aliases
+
+Listings and completions show current selectors. Task filters still accept
+older console labels and aliases, including these:
+
+| Current selector | Older names |
+|---|---|
+| `apm` | `agent-packages` |
+| `aur` | `aur-packages` |
+| `diagnostics` | `config-diagnostics`, `config-warnings` |
+| `login-shell` | `shell` |
+| `permissions` | `file-permissions` |
+| `recipe-versions` | `custom-package-versions` |
+| `recipes` | `custom-package-repository`, `paru-config` |
+| `repo` | `repository` |
+| `vscode` | `vscode-extensions` |
+
 ## Read a task page
 
 The summary table lists the selector, commands, and availability. **Requires
@@ -151,20 +170,3 @@ Independent tasks run in parallel by default and print as they finish.
 `--no-parallel` runs them sequentially. Neither mode rolls back completed
 work on failure. See [Architecture](../development/architecture.md#requirements)
 for the runtime checks that can shorten a wait.
-
-### Selector aliases
-
-Listings and completions show current selectors. Task filters still accept
-older console labels and aliases, including these:
-
-| Current selector | Older names |
-|---|---|
-| `apm` | `agent-packages` |
-| `aur` | `aur-packages` |
-| `diagnostics` | `config-diagnostics`, `config-warnings` |
-| `login-shell` | `shell` |
-| `permissions` | `file-permissions` |
-| `recipe-versions` | `custom-package-versions` |
-| `recipes` | `custom-package-repository`, `paru-config` |
-| `repo` | `repository` |
-| `vscode` | `vscode-extensions` |

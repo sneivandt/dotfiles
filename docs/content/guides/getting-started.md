@@ -16,8 +16,8 @@ To try this setup, clone the repository, review the defaults, and run a
 preview. **Stop after step 3** if you only want to see what would change.
 The wrapper downloads and verifies the CLI, so you don't need Rust.
 
-Just looking for a config? Browse [application settings](application-settings.md)
-or the [Arch desktop](arch-desktop.md) without installing anything.
+Just looking for a config? [Try a Git alias](application-settings.md#try-a-git-alias-without-installing-dotfiles)
+or browse the [Arch desktop](arch-desktop.md) without installing anything.
 Already installed? Go to [Commands and usage](commands-and-usage.md).
 
 ## Set up your machine

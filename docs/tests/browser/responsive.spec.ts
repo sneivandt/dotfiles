@@ -199,13 +199,15 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const sidebar = page.locator('.VPSidebar');
   const groups = sidebar.locator('.group');
-  await expect(groups.locator('h2')).toHaveText(['Start here', 'Managed areas', 'Platforms', 'Safety and recovery']);
-  for (const [label, titles] of [
-    ['Start here', ['Getting started', 'Commands and usage', 'Configuration basics', 'Profiles and categories', 'Private overlays']],
+  const guideGroups = [
+    ['Start here', ['Getting started', 'Commands and usage']],
+    ['Customize your setup', ['Configuration basics', 'Profiles and categories', 'Private overlays']],
     ['Managed areas', ['Package management', 'Application settings', 'Agent configuration']],
     ['Platforms', ['Arch desktop', 'Windows and WSL']],
     ['Safety and recovery', ['Security and trust', 'Troubleshooting']],
-  ] as const) {
+  ] as const;
+  await expect(groups.locator('h2')).toHaveText(guideGroups.map(([label]) => label));
+  for (const [label, titles] of guideGroups) {
     await expect(groups.filter({ has: page.getByRole('heading', { name: label, exact: true }) }).getByRole('link')).toHaveText([...titles]);
   }
   await expect(sidebar.getByRole('link', { name: 'About this project', exact: true })).toHaveCount(0);

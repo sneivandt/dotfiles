@@ -343,8 +343,6 @@ fn hypr_vscode_launcher_resolves_managed_code_insiders_shim() {
     let binds = std::fs::read_to_string(hypr.join("conf/binds.lua")).expect("read Hypr bindings");
     let chooser = std::fs::read_to_string(hypr.join("scripts/choose-editor.sh"))
         .expect("read editor chooser");
-    let path = std::fs::read_to_string(repo_root().join("symlinks/config/shell/path.sh"))
-        .expect("read PATH");
     let symlinks = load_symlink_sections(&repo_root().join("conf/symlinks.toml"));
 
     assert!(
@@ -358,10 +356,23 @@ fn hypr_vscode_launcher_resolves_managed_code_insiders_shim() {
             && chooser.contains("exec \"$editor\""),
         "editor chooser does not resolve code-insiders through PATH before its fallbacks"
     );
-    assert!(
-        path.contains(r#"_path_prepend "$HOME/.local/bin""#),
-        "managed user bin is not configured on PATH"
-    );
+    #[cfg(unix)]
+    {
+        let status = std::process::Command::new("/bin/sh")
+            .args([
+                "-eu",
+                "-c",
+                r#". "$1"; test "${PATH%%:*}" = "$HOME/.local/bin""#,
+                "sh",
+            ])
+            .arg(repo_root().join("symlinks/config/shell/path.sh"))
+            .env_clear()
+            .env("HOME", "/fixture home")
+            .env("PATH", "/usr/bin:/fixture home/.local/bin")
+            .status()
+            .expect("source the managed PATH");
+        assert!(status.success(), "managed user bin must come first on PATH");
+    }
     assert!(
         symlinks.get("linux-desktop").is_some_and(|sources| sources
             .iter()

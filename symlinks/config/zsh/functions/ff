@@ -7,8 +7,15 @@ setopt localoptions pipefail
 
 command -v fzf >/dev/null 2>&1 || { echo "ERROR: fzf not installed" 1>&2 && return 1; }
 
-if ! command -v locate >/dev/null 2>&1 && ! command -v fd >/dev/null 2>&1; then
-  echo "ERROR: neither locate nor fd installed" 1>&2
+local -a search
+if command -v fd >/dev/null 2>&1; then
+  search=(fd -0 --type f)
+elif command -v fdfind >/dev/null 2>&1; then
+  search=(fdfind -0 --type f)
+elif command -v locate >/dev/null 2>&1; then
+  search=(locate -0)
+else
+  echo "ERROR: install fd, fdfind or locate" 1>&2
   return 1
 fi
 
@@ -41,11 +48,7 @@ then
 fi
 query="$1"
 
-if command -v fd >/dev/null 2>&1; then
-  raw="$(fd -0 --type f -- "$query" | fzf --read0 --print0 --no-multi -0 -1; printf '\0%s %s' "${pipestatus[1]}" "${pipestatus[2]}")"
-else
-  raw="$(locate -0 -- "$query" | fzf --read0 --print0 --no-multi -0 -1; printf '\0%s %s' "${pipestatus[1]}" "${pipestatus[2]}")"
-fi
+raw="$("${search[@]}" -- "$query" | fzf --read0 --print0 --no-multi -0 -1; printf '\0%s %s' "${pipestatus[1]}" "${pipestatus[2]}")"
 statuses=${raw##*$'\0'}
 file=${raw%$'\0'*}
 # Zsh preserves the NUL terminator in command substitution. Remove only that

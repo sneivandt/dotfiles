@@ -399,7 +399,7 @@ class CompletionAndToolsTests(ShellConfigTestCase):
                 select_backend = (
                     (
                         "command() {\n"
-                        '  [[ "$1" == -v && "$2" == fd ]] && return 1\n'
+                        '  [[ "$1" == -v && "$2" == (fd|fdfind) ]] && return 1\n'
                         '  builtin command "$@"\n'
                         "}\n"
                     )
@@ -436,7 +436,7 @@ class CompletionAndToolsTests(ShellConfigTestCase):
                         'locate() { fd "$@"; }\n'
                         "fzf() { cat; return " + ("29" if failed == "selection" else "0") + "; }\n"
                         "command() {\n"
-                        '  [[ "$1" == -v && "$2" == fd && "$BACKEND" == locate ]] && return 1\n'
+                        '  [[ "$1" == -v && "$2" == (fd|fdfind) && "$BACKEND" == locate ]] && return 1\n'
                         '  builtin command "$@"\n'
                         "}\n"
                         f"BACKEND={backend}\n"
@@ -476,26 +476,24 @@ class CompletionAndToolsTests(ShellConfigTestCase):
         self.env["SEARCH_BACKEND"] = str(backend)
         helpers = (
             'fd() { python3 "$SEARCH_BACKEND" "$@"; }\n'
+            'fdfind() { python3 "$SEARCH_BACKEND" "$@"; }\n'
             'locate() { python3 "$SEARCH_BACKEND" "$@"; }\n'
             "fzf() { cat; }\n"
+            "command() {\n"
+            '  if [[ "$1" == -v && "$2" == (fd|fdfind|locate) ]]; then\n'
+            '    [[ "$2" == "$BACKEND" ]]\n'
+            "  else\n"
+            '    builtin command "$@"\n'
+            "  fi\n"
+            "}\n"
             'fpath=("$ROOT/symlinks/config/zsh/functions" $fpath)\n'
             "autoload -Uz ff\n"
         )
-        for backend_name in ("fd", "locate"):
+        for backend_name in ("fd", "fdfind", "locate"):
             for query in ("--version", "-needle", "two words"):
                 with self.subTest(backend=backend_name, query=query):
-                    self.env["QUERY"] = query
-                    select_backend = (
-                        (
-                            "command() {\n"
-                            '  [[ "$1" == -v && "$2" == fd ]] && return 1\n'
-                            '  builtin command "$@"\n'
-                            "}\n"
-                        )
-                        if backend_name == "locate"
-                        else ""
-                    )
-                    result = self.run_shell(helpers + select_backend + 'ff -- "$QUERY"\n')
+                    self.env.update(QUERY=query, BACKEND=backend_name)
+                    result = self.run_shell(helpers + 'ff -- "$QUERY"\n')
                     self.assertEqual(result.stdout.strip(), query)
 
     def test_tmux_copy_bindings_choose_the_available_session_backend(self):

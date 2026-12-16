@@ -3,6 +3,13 @@ title: Getting started
 description: Install dotfiles on Arch Linux, Windows, or Windows Subsystem for Linux (WSL), choose a release or source build, back up existing configuration, and preview setup.
 ---
 
+<script setup>
+import { ref } from 'vue';
+import PlatformCommands from '../../.vitepress/theme/PlatformCommands.vue';
+
+const platform = ref('linux');
+</script>
+
 # Getting started
 
 To try this setup, clone the repository, review the defaults, and run a
@@ -103,17 +110,25 @@ write a run log and save the selected profile or overlay. It does not apply
 the planned configuration. See [Dry-run scope](commands-and-usage.md#dry-run-scope).
 :::
 
-On Linux:
+Choosing a platform switches all the tabbed examples on this page.
+On Windows, run PowerShell as your normal user rather than as Administrator.
+
+<PlatformCommands v-model="platform">
+<template #linux>
 
 ```sh
 ./dotfiles.sh update --no-repo-update --dry-run
 ```
 
-On Windows, run PowerShell as your normal user rather than as Administrator:
+</template>
+<template #windows>
 
 ```powershell
 .\dotfiles.ps1 update --no-repo-update --dry-run
 ```
+
+</template>
+</PlatformCommands>
 
 Check the header for the profile, platform, and overlay. The output groups
 related work into tasks. Here's part of a Windows desktop preview with
@@ -152,18 +167,25 @@ again; it doesn't replay a cached plan.
 Don't count on removal to undo an update: it can detach managed
 links, for example, but it won't uninstall packages or restore old settings.
 
-On Linux:
+On Windows, review [which task needs elevation](windows-and-wsl.md#elevation)
+before approving a prompt.
+
+<PlatformCommands v-model="platform">
+<template #linux>
 
 ```sh
 ./dotfiles.sh update --no-repo-update
 ```
 
-On Windows, review [which task needs elevation](windows-and-wsl.md#elevation)
-before approving a prompt:
+</template>
+<template #windows>
 
 ```powershell
 .\dotfiles.ps1 update --no-repo-update
 ```
+
+</template>
+</PlatformCommands>
 
 Check the final summary: even with exit code 0, a skipped task may mean part
 of your setup was not applied.
@@ -174,7 +196,8 @@ Open a new shell so the updated PATH and launcher take effect. If you chose
 a profile on the command line, include it when listing tasks below or
 [save a default](profiles-and-categories.md#resolution-priority).
 
-On Linux:
+<PlatformCommands v-model="platform">
+<template #linux>
 
 ```sh
 command -v dotfiles
@@ -182,13 +205,17 @@ readlink "$HOME/.config/git/config"
 dotfiles list
 ```
 
-On Windows:
+</template>
+<template #windows>
 
 ```powershell
 Get-Command dotfiles -All
 Get-Item "$HOME/.config/git/config" | Select-Object FullName, LinkType, Target
 dotfiles list
 ```
+
+</template>
+</PlatformCommands>
 
 Look for the launcher in `~/.local/bin`, a Git link pointing into your
 checkout or overlay, and a task list for your profile and platform.
@@ -238,15 +265,22 @@ The configuration comes from your fork, but a new fork has no release binaries.
 If you trust this project's CLI to apply your fork's configuration, set the
 release publisher in the terminal you'll use for setup:
 
+<PlatformCommands v-model="platform">
+<template #linux>
+
 ```sh
 export DOTFILES_RELEASE_REPO=sneivandt/dotfiles
 ```
 
-In PowerShell:
+</template>
+<template #windows>
 
 ```powershell
 $env:DOTFILES_RELEASE_REPO = 'sneivandt/dotfiles'
 ```
+
+</template>
+</PlatformCommands>
 
 The downloaded CLI uses its publisher for self-updates. Keep the variable in
 your shell configuration if you want future wrapper downloads to use it too.

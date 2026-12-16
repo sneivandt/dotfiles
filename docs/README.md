@@ -212,7 +212,9 @@ change.
 | Search trigger and modal UI | [.vitepress/theme/PagefindSearch.vue](.vitepress/theme/PagefindSearch.vue) |
 | Theme registration | [.vitepress/theme/index.ts](.vitepress/theme/index.ts) |
 | Diagram rendering | [.vitepress/theme/MermaidDiagram.vue](.vitepress/theme/MermaidDiagram.vue) |
-| Brand accent, header/hero wordmark, and diagram containment | [.vitepress/theme/style.css](.vitepress/theme/style.css) |
+| Brand accent, wordmarks, wrapping page outlines, and diagram containment | [.vitepress/theme/style.css](.vitepress/theme/style.css) |
+| Homepage Git alias excerpt | [.vitepress/theme/HeroAliases.vue](.vitepress/theme/HeroAliases.vue) |
+| Linked Linux and Windows command tabs | [.vitepress/theme/PlatformCommands.vue](.vitepress/theme/PlatformCommands.vue) |
 | Hero heading wordmark mask | [.vitepress/theme/wordmark.svg](.vitepress/theme/wordmark.svg) |
 | Domain and static assets | [public/](public/) |
 
@@ -261,10 +263,15 @@ and test representative reader queries rather than adding keyword meta tags.
 
 The site title returns to the landing page at `/`, which is omitted from the
 Guides sidebar. The landing page uses VitePress's native `home` layout with a
-hero header, personal introduction, and footer aligned to a shared column width.
+linked Git alias excerpt, guide list, personal introduction, and footer aligned
+to a shared column width. Keep the three actions on one row at 375px and the
+excerpt consistent with [the Git aliases file](../symlinks/config/git/aliases).
 The Guides header link opens Getting started, which owns
-the setup walkthrough. Guides have a heading outline through level three, source
-edit links, and previous/next navigation within the current section.
+the setup walkthrough. Its tabbed examples share a platform choice for the
+current page. Keep warnings outside the tabs and commands in Markdown fences
+so both platforms remain searchable. Guides have a heading outline through
+level three, source edit links, and previous/next navigation within the current
+section.
 
 Inline code uses a monospace font in the surrounding text color, without a
 background or padding. Keep that rule separate from fenced examples and

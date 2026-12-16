@@ -1,6 +1,7 @@
 import DefaultTheme from 'vitepress/theme';
 import { useData, type Theme } from 'vitepress';
 import { defineComponent, h } from 'vue';
+import HeroAliases from './HeroAliases.vue';
 import MermaidDiagram from './MermaidDiagram.vue';
 import PagefindSearch from './PagefindSearch.vue';
 import './style.css';
@@ -18,6 +19,7 @@ export default {
       const { frontmatter } = useData();
       return () => h(DefaultTheme.Layout, null, {
         'nav-bar-content-before': () => h(PagefindSearch),
+        'home-hero-image': () => h(HeroAliases),
         'doc-after': () => renderSiteFooter('site-footer'),
         'layout-bottom': () => (frontmatter.value.layout === 'home' ? renderSiteFooter('site-footer site-footer--home') : null),
       });

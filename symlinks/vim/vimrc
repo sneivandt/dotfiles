@@ -202,7 +202,7 @@ nnoremap <leader>r :%s/\<<c-r><c-w>\>/<c-r><c-w>/g<left><left>
 
 " Search for a string in the current directory
 if executable('rg')
-  set grepprg=rg\ --vimgrep\ --smart-case\ --hidden\ --glob\ '!.git/*'
+  set grepprg=rg\ --vimgrep\ --smart-case\ --hidden\ --glob\ '!.git'
   set grepformat=%f:%l:%c:%m,%f:%l:%m
   nnoremap <leader>g :silent grep! '' <bar> cw<left><left><left><left><left><left>
 else
@@ -227,7 +227,7 @@ endif
 " Copy selection to system clipboard with Ctrl+C
 xnoremap <C-c> "+y
 " Paste from system clipboard with Ctrl+V (Insert/Command modes)
-inoremap <C-v> <C-r>+
+inoremap <C-v> <C-r><C-o>+
 cnoremap <C-v> <C-r>+
 " Note: Ctrl+V in Normal mode is preserved for Visual Block mode
 
@@ -318,7 +318,7 @@ nnoremap <leader>/ :FzfRg<cr>
 
 " Use ripgrep if available and the shell did not already set a default
 if empty($FZF_DEFAULT_COMMAND) && executable('rg')
-  let $FZF_DEFAULT_COMMAND = 'rg --files --hidden --follow --glob "!.git/*"'
+  let $FZF_DEFAULT_COMMAND = 'rg --files --hidden --follow --glob "!.git"'
 endif
 
 " Customize fzf colors to match vim colorscheme

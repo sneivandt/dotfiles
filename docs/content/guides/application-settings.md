@@ -312,9 +312,13 @@ updates appear in `git diff`.
 | [lazy-lock.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lazy-lock.json) | Recorded plugin revisions |
 
 The leader key is comma. Shared mappings include `,w` (toggle wrapping), `,k`
-(spell checking), and `,v` (open configuration). Neovim adds Ctrl-P (file
-search), `,/` (ripgrep search), Ctrl-E (file tree), `,b` (buffers), and `,t`
-(terminal). Inside a Neovim terminal, Escape leaves input mode and Alt+Escape
+(spell checking), and `,v` (open configuration). In Insert mode, Ctrl-V pastes
+without reindenting the text. With ripgrep installed, `,g` searches hidden files
+but skips `.git` directories even in nested repositories.
+
+Neovim adds Ctrl-P (file search), `,/` (ripgrep search), Ctrl-E (file tree),
+`,b` (buffers), and `,t` (terminal). Inside a Neovim terminal, Escape leaves
+input mode and Alt+Escape
 jumps back to the previous window. Check the source files for the complete list
 of remapped navigation and search keys.
 

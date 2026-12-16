@@ -80,6 +80,15 @@ for ft in ['rust', 'qml', 'qmljs', 'ps1', 'python']
   call assert_equal(4, &l:softtabstop, ft . ' uses 4-space softtabstop')
 endfor
 
+" Use a local register instead of the system clipboard in headless editors.
+enew
+setfiletype python
+setlocal autoindent
+let @a = "if ready:\n    first()\n    second()\ndone()"
+execute 'inoremap <C-v> ' . substitute(maparg('<C-v>', 'i'), '+$', 'a', '')
+execute "normal i\<C-v>\<Esc>"
+call assert_equal(split(@a, "\n"), getline(1, '$'), 'Pasting preserves Python indentation')
+
 " Fold labels count all lines and fit display columns rather than UTF-8 bytes.
 set encoding=utf-8
 enew

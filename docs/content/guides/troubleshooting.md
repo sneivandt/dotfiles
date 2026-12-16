@@ -32,18 +32,24 @@ launcher might be the problem, use a trusted cached binary directly:
 `./bin/dotfiles` on Linux or `.\bin\dotfiles.exe` on Windows. The wrapper
 can download or build the CLI before you see any output.
 
-If you didn't save the run ID, find it with `dotfiles log --list`. Replace
-`<run-id>` below with that ID. Read the whole run first:
+If you didn't save the run ID, use `dotfiles log --list` or narrow the
+history to updates with `dotfiles log --list --command update`. Match the
+time and outcome, then replace `<run-id>` below with the value from the
+`ID` column, not the row number. Read the whole run first:
 
 ```text
 dotfiles log --id <run-id>
 ```
 
-Check the profile, overlay, and task selection. For a blocked task, start
-with the prerequisite named in the reason. If the CLI restarted or delegated
-elevation, run `dotfiles log --id <run-id> --tree` with the parent ID to
-read the retained child logs too. Once you know which task failed, narrow
-the output using the ID of the run that executed it, for example:
+Update history includes previews. Look for `dry run` in the log header
+and check the profile, overlay, and task selection. For a blocked task,
+start with the prerequisite named in the reason.
+
+If the CLI restarted or delegated elevation, follow the `Parent` column
+in the history back to the original run. Use that ID with
+`dotfiles log --id <run-id> --tree` to read the retained child logs too.
+Once you know which task failed, narrow the output using the ID of the
+run that executed it, for example:
 
 ```text
 dotfiles log --id <run-id> --task symlinks --verbose

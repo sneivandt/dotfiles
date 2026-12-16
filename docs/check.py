@@ -76,7 +76,7 @@ def check_committed(root, base, env):
     with tempfile.TemporaryDirectory(prefix="dotfiles-docs-") as temporary:
         checkout = Path(temporary) / "source"
         _CI_METADATA.snapshot_commit(root, head, checkout, symlinks=False, env=env)
-        run([npm_command(), "ci", "--no-audit", "--no-fund"], checkout / "docs", env)
+        run([npm_command(), *_CI_METADATA.DOCS_NPM_CI_ARGS], checkout / "docs", env)
         run([sys.executable, "-B", str(checkout / "docs/check.py")], checkout, env)
     print(f"Committed documentation checks passed for {head}.", flush=True)
 

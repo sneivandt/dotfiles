@@ -5,12 +5,15 @@ description: Author and maintain dotfiles-managed Arch Linux PKGBUILD recipes, r
 
 # Custom package recipes
 
-Dotfiles maintains a small set of custom Arch Linux package recipes under
-[packages/](https://github.com/sneivandt/dotfiles/tree/main/packages/) for
-upstream tools packaged directly from GitHub releases. This guide covers the
-maintainer workflow for adding or changing recipes. For runtime behavior and
-operator flags, see [Recipe versions](../reference/recipe-versions.md)
-and [Package recipes](../reference/package-recipes.md).
+To package a GitHub release for Arch Linux, add a `PKGBUILD` and
+`release.json` together under [packages/](https://github.com/sneivandt/dotfiles/tree/main/packages/).
+The descriptor identifies the downloads. The build script tells makepkg
+how to turn them into a package.
+
+If you just want to install an [existing package](../guides/package-management.md#custom-arch-packages),
+edit the package list instead. To troubleshoot a stale build, check
+[release discovery](../reference/recipe-versions.md) before
+[snapshot preparation](../reference/package-recipes.md).
 
 ## Recipe layout
 
@@ -136,6 +139,3 @@ with installation blocked:
 3. When touching Paru cleanup or snapshot layout, run build-only Paru cleanup
    with installation blocked and confirm both your tracked checkout edits and
    cached pins survive intact.
-
-Next, see [Writing documentation](writing-documentation.md) for prose and
-task-page conventions, or [Testing](testing.md) for the full local check matrix.

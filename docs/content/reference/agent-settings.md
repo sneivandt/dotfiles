@@ -5,10 +5,9 @@ description: Manage Copilot JSON and Codex TOML preferences while preserving und
 
 # Agent settings
 
-Choose which Copilot and Codex preferences to manage. Dotfiles changes only
-the keys you declare. It leaves accounts, plugins, and skills alone. See
-[How the setup fits together](../guides/agent-configuration.md#how-the-setup-fits-together)
-for how harness preferences, APM packages, and repo instructions relate.
+Set individual Copilot and Codex preferences without replacing the entire
+settings file. For skills, plugins, or instructions shared across projects,
+use [APM packages](apm-packages.md).
 
 | Task detail | Value |
 |---|---|
@@ -21,9 +20,10 @@ for how harness preferences, APM packages, and repo instructions relate.
 
 ## What it does
 
-Writes declared dot-separated keys into Copilot JSON and Codex TOML config
-files while preserving undeclared and harness-owned settings. It never deploys
-skills or plugins.
+Dotfiles merges declared keys into the application's existing document.
+For example, changing whether Copilot shows the branch in its footer
+leaves the other footer preferences alone. A change made in the app to a
+managed key can be overwritten on the next update.
 
 ## Configuration
 
@@ -78,15 +78,15 @@ overridden.
 
 ## Preview and apply
 
-Preview which harness config files would change:
+Preview the destination files and a bounded diff of the changes. Omit
+`--verbose` to list the files without displaying their contents.
 
 ```sh
-dotfiles update --only agent-settings --dry-run
 dotfiles update --only agent-settings --dry-run --verbose
 ```
 
-The default preview lists destination files; add `--verbose` to print a bounded
-unified diff of the merged file. If an existing file is malformed, fix it
+Review the diff locally because unchanged lines can contain private values.
+If an existing file is malformed, fix it
 without discarding unrelated keys before
 [applying](task-reference.md#preview-and-apply), then inspect the saved file
 (and any project/policy overrides if the harness behaves differently).

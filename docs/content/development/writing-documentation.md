@@ -5,12 +5,11 @@ description: Choose a guide's scope, verify procedures and examples, write searc
 
 # Writing documentation
 
-Start with the reader and the question that brought them to the page. A curious
-visitor browsing guides wants to understand what this setup includes and what a
-preview will do; someone looking up `--only` needs exact syntax and scope; a
-maintainer or coding agent changing the CLI needs invariants and verification
-steps. Answer that question first, with enough context to act and a way to tell
-whether it worked.
+Answer the question in the title before introducing an example. A reader on
+[Application settings](../guides/application-settings.md) might want a shell
+prompt, a terminal shortcut, or an editor preference. Give them a way to find
+the relevant file before showing how to borrow one Git alias. On a page
+about a single task, lead with what it changes and what it leaves alone.
 
 For previews of the site itself, build checks, and publication, use the
 [site maintenance README](https://github.com/sneivandt/dotfiles/blob/main/docs/README.md).
@@ -253,7 +252,9 @@ shouldn't get the same introduction twice.
 
 Keep key lookup headings at levels two and three so they appear in the page
 outline. Place rare recovery paths after the main procedure, and start a fresh
-heading afterward if later instructions apply to everyone.
+heading afterward if later instructions apply to everyone. Let the site
+footer handle reading order. Link to another page in the text when it helps
+the reader make a decision or finish a step.
 
 ## Acceptance scenarios
 
@@ -262,6 +263,7 @@ revised guidance (read-only or in isolated fixtures):
 
 | Reader task | Essential facts the resulting explanation must preserve |
 |---|---|
+| Change a shell prompt or an editor shortcut | The opening lookup leads to the relevant source without requiring setup or an unrelated walkthrough. Explain which apps share the file and when edits take effect. |
 | Switch an installed Git link to an overlay source | Exact-target declaration replacement differs from installed-link replacement; inspect and preserve the old destination, move only the intended link aside, repeat preview, and verify the new origin |
 | Retire desktop links and return to base | Removal uses the original selection and copies current sources; base copies block link installation; preserve edits before clearing only the intended conflicts |
 | Retry a partial service update | Select the failed run by stable ID, inspect predecessor failures, review dependency expansion, and explain that earlier changes remain |
@@ -270,6 +272,3 @@ revised guidance (read-only or in isolated fixtures):
 
 Judge success by whether a real reader can complete the task and recognize the
 outcome, not by hitting a rigid sentence or section count.
-
-Once your code and docs are ready, continue to [Testing](testing.md) to select
-and run your verification checks.

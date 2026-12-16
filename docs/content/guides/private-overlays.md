@@ -9,10 +9,14 @@ An *overlay* is a separate directory or private repository that adds to the
 public configuration. You can override one Git setting, link a different
 file, or add work tools without editing the main checkout.
 
-Use a [Git setting](#create-an-overlay) to manage one key in `~/.gitconfig`.
-To replace the entire linked `~/.config/git/config`, follow
-[Replace an application file](#replace-an-application-file). Neither approach
-stores secrets securely.
+Choose the smallest change that fits. An overlay keeps files out of the
+public checkout, but it isn't a secret store.
+
+| What you need | What to put in the overlay |
+|---|---|
+| One preference, such as your Git editor | [One key](#create-an-overlay) in the matching TOML file |
+| Your own version of a linked file | [A replacement file and its link declaration](#replace-an-application-file) |
+| Extra software on a work machine | Just the additional entries in [conf/packages.toml](package-management.md#choose-packages) |
 
 ## Create an overlay
 
@@ -27,23 +31,38 @@ example, one file is enough to set your preferred Git editor:
 core.editor = "nvim"
 ```
 
-This sets Neovim as your Git editor, overriding any editor declared in the
-main checkout. Other keys keep their values. Put overlay symlink sources under
-the overlay's `symlinks/` directory and system fragments under its `system/`
-directory; relative paths always resolve against the repository that declared
-them.
+This sets the global Git editor to Neovim without installing it. Other
+keys keep their values. The next preview **saves the overlay path** for
+later runs. To inspect the selection without saving it, use
+[list](#select-and-preview) instead. With Neovim installed and a saved
+profile, run this from the main checkout:
+
+```sh
+dotfiles update --overlay ../dotfiles-private --only git --dry-run
+```
+
+Check the path and proposed global settings before repeating without
+`--dry-run`. In a repository where you want to use Neovim, run
+`git config --show-origin --get core.editor`. Expect `nvim` unless a
+more specific setting overrides it.
 
 ### Replace an application file
 
-To use a private Git identity without modifying the public checkout, replace
-the linked Git config through an overlay. From the main checkout, these POSIX
-shell commands create a new sibling overlay (pick another path if it already
-exists):
+To replace the linked Git config, the overlay needs both a source file
+and a declaration. If you created the overlay above, keep it and skip the
+first command. Otherwise, from the main checkout, create a new sibling
+directory in a POSIX shell:
 
 ```sh
-mkdir ../dotfiles-private &&
+mkdir ../dotfiles-private
+```
+
+Confirm the directory is yours and doesn't already contain a Git config
+at the destination. Then copy the public file as a starting point:
+
+```sh
 mkdir -p ../dotfiles-private/conf ../dotfiles-private/symlinks/config/git &&
-cp symlinks/config/git/config ../dotfiles-private/symlinks/config/git/config
+cp -i symlinks/config/git/config ../dotfiles-private/symlinks/config/git/config
 ```
 
 Update `[user]` name and email in the copied file and review `[github]` and the
@@ -255,6 +274,4 @@ Preserve your edits, move aside only the copies you intend to replace, and
 Check the Git identity before using it for commits.
 
 If the wrong overlay is still selected, see
-[Overlay is ignored](troubleshooting.md#overlay-is-ignored). Next, explore
-[Package management](package-management.md) to see how packages, AUR entries,
-and custom Arch recipes are declared and maintained.
+[Overlay is ignored](troubleshooting.md#overlay-is-ignored).

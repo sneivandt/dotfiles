@@ -5,16 +5,17 @@ description: Prepare Windows, handle elevation and symlink requirements, and man
 
 # Windows and WSL
 
-The Windows checkout manages WinGet packages, Developer Mode, current-user
-registry settings, the PowerShell profile, and `.wslconfig`.
-The desktop profile also links Windows Terminal settings.
+Run setup in **unelevated PowerShell in your normal Windows account**.
+If you also use Windows Subsystem for Linux (WSL), keep a separate Linux
+checkout inside each distribution you want to configure.
 
-Each [Windows Subsystem for Linux (WSL)](#wsl) distribution needs its own
-Linux checkout for shell, editor, and `/etc/wsl.conf` settings.
-
-When applying on Windows, run setup from **unelevated PowerShell in your normal
-Windows account** so home links and current-user registry settings target the
-intended account.
+| What do you want to change? | Where to run dotfiles |
+|---|---|
+| [PowerShell](#powershell-configuration), [WinGet](#packages), [registry preferences](#registry-settings), or [Developer Mode](#developer-mode-and-symlinks) | Windows |
+| [Windows Terminal](#windows-terminal) or the [Git editor](#git-editor) | Windows, desktop profile |
+| [Memory and networking for all WSL 2 distributions](#windows-host-networking-and-memory) | Windows, using `.wslconfig` |
+| [Systemd or Windows PATH imports](#linux-distribution-systemd-and-path) | Inside that distribution, using `/etc/wsl.conf` |
+| Bash, Zsh, or [Linux editor settings](application-settings.md) | Inside that distribution |
 
 ## Requirements
 
@@ -31,7 +32,9 @@ before moving any conflicting files, directories, or links. For a fork, see
 [Using a fork](getting-started.md#using-a-fork). The examples use the release
 binary; pass `--build` right after `.\dotfiles.ps1` to compile locally instead.
 
-Open PowerShell in the checkout and run a preview:
+Open PowerShell in the checkout. If you use a private overlay,
+[review its scripts](security-and-trust.md#private-overlays) before
+previewing: they can run even in a dry run.
 
 ```powershell
 .\dotfiles.ps1 update --no-repo-update --dry-run
@@ -145,7 +148,8 @@ requires Administrator rights and you approve a package-only elevated retry,
 
 ## Registry settings
 
-Review `conf/registry.toml` even on the base profile. Its tables group
+Review [conf/registry.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/registry.toml)
+even on the base profile. Its tables group
 settings by purpose, not by profile. The [Registry task](../reference/registry.md)
 changes only the listed values for the current user.
 
@@ -212,7 +216,23 @@ when those commands are available; it preserves read-only and constant aliases.
 
 Open a new PowerShell window to pick up edits. Tab completion for dotfiles
 itself is installed separately by the
-[Completions task](commands-and-usage.md#shell-completions).
+[Completions task](../reference/completions.md).
+
+## Git editor
+
+The desktop profile links [windows-desktop](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/windows-desktop)
+so Git opens VS Code Insiders and waits for you to close the file. Base
+doesn't select an editor, but switching back to base leaves an existing
+link in place. If Git still opens Insiders, check the source in the
+affected repository:
+
+```powershell
+git config --show-origin --get core.editor
+```
+
+If the source is `~/.config/git/windows-desktop`, inspect and move aside
+that link if you no longer want it. A repository-local setting or an
+individual [global Git key](../reference/git-config.md) needs a separate edit.
 
 ## Windows Terminal
 
@@ -287,7 +307,8 @@ pbpaste
 ## Remove
 
 Preview removal using the original profile and overlay while the checkout's
-source files are still intact:
+source files are still intact. Review [overlay scripts](security-and-trust.md#private-overlays)
+first, just as for an update.
 
 ```powershell
 .\dotfiles.ps1 remove --dry-run
@@ -299,8 +320,5 @@ becomes a copy of its current source, not the file that preceded it. Installed
 Windows packages, Developer Mode, registry values, and PATH entries stay in
 place. Review
 [Remove integrations](commands-and-usage.md#remove-integrations) before
-applying.
-
-Next, read [Security and trust](security-and-trust.md) to review the tool's
-trust boundaries, or jump to [Troubleshooting](troubleshooting.md) if you ran
-into a Windows or WSL error.
+applying. Removing Windows links doesn't detach links inside WSL. Handle
+each distribution from its own Linux checkout.

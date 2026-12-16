@@ -37,16 +37,24 @@ shows how to verify the installed command.
 
 ## Preview and apply
 
-Preview the launcher destination using your configured checkout:
+If `dotfiles` isn't found, run the wrapper from the checkout you want the
+launcher to use. On Linux:
 
 ```sh
-dotfiles update --only launcher --dry-run
+./dotfiles.sh update --only launcher --dry-run
+```
+
+On Windows:
+
+```powershell
+.\dotfiles.ps1 update --only launcher --dry-run
 ```
 
 Confirm that the destination is this user's `.local/bin`. If an existing launcher
 is reported as foreign or modified, back it up and move it aside rather than
 overwriting it. After applying, verify that the launcher points to the intended
-checkout.
+checkout. To set up command lookup at the same time, select
+`--only launcher,path` for both preview and apply, then open a new shell.
 
 ## Removal
 

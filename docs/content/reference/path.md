@@ -45,10 +45,18 @@ this task. Put application-specific PATH additions in your
 
 ## Preview and apply
 
-Preview the persisted launcher-directory addition:
+Use the wrapper from the checkout root if your shell can't find `dotfiles`.
+If the launcher itself is missing, [install it alongside PATH](launcher.md#preview-and-apply).
+To preview just the PATH change on Linux:
 
 ```sh
-dotfiles update --only path --dry-run
+./dotfiles.sh update --only path --dry-run
+```
+
+On Windows:
+
+```powershell
+.\dotfiles.ps1 update --only path --dry-run
 ```
 
 Confirm that the directory is `~/.local/bin`, not the checkout or its
@@ -63,15 +71,16 @@ will not remove bare exports, rewrite CRLF shell commands, or guess whether a li
 an example is live code. Remove only unguarded additions you recognize, or skip the
 task if you prefer to manage PATH yourself.
 
-If a fresh Linux shell still can't find the command after you fix the
-profile, invoke the launcher directly with a minimal PATH:
+If a fresh Linux shell still can't find the command, try the launcher
+directly. This checks whether it starts without relying on shell lookup:
 
 ```sh
-PATH=/usr/bin:/bin "$HOME/.local/bin/dotfiles" update --only path --no-repo-update
+"$HOME/.local/bin/dotfiles" --version
 ```
 
-The same launcher and temporary PATH work with the `log --id <run-id> -v` arguments
-printed after a failure.
+If that works, check whether your shell reads `~/.profile` or replaces
+PATH later in startup. If the launcher is missing or points to a moved
+checkout, [repair the launcher](launcher.md#preview-and-apply) first.
 
 ## Removal
 

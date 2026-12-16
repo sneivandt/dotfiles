@@ -15,8 +15,9 @@ missing official package can also upgrade the system.
 | [Arch User Repository (AUR)](../reference/aur-packages.md) and [custom recipes](#custom-arch-packages) | Paru | `aur` |
 | [Windows applications](#windows) | WinGet | `packages` |
 
-Application preferences and [CLI self-update](../reference/cli-reference.md#cli-self-update)
-are separate from package installation.
+For [application preferences](application-settings.md), [VS Code extensions](../reference/vs-code-extensions.md),
+or [the dotfiles CLI itself](../reference/cli-reference.md#cli-self-update),
+use their own settings and update procedures.
 
 ## Choose packages
 
@@ -26,11 +27,16 @@ Use the section for your platform to install a package on both profiles.
 For desktop applications only, add the desktop tag to the section name
 (see [Profiles and categories](profiles-and-categories.md)).
 
-Use a package name for the official Arch repositories. For an Arch User
-Repository (AUR) package or a [dotfiles-managed recipe](#custom-arch-packages),
-select Paru as shown below. On Windows, use the exact WinGet ID.
-This illustrative example selects ripgrep, the stable VS Code AUR package,
-and Git for Windows; the tracked desktop list selects VS Code **Insiders**.
+If you know the app's name but not its package ID, search before editing:
+
+| Source | Example search | What to copy |
+|---|---|---|
+| Arch repositories | `pacman -Ss ripgrep` | The package name after the repository prefix |
+| AUR | `paru -Ss visual-studio-code` | The name after `aur/`, without the version |
+| Windows | `winget search --name Git` | The exact value in the Id column |
+
+This example selects ripgrep, the stable VS Code AUR package, and Git for
+Windows. The tracked desktop list selects VS Code **Insiders** instead.
 
 ```toml title="conf/packages.toml"
 [arch]
@@ -54,26 +60,20 @@ but need to install prerequisites with your own package manager.
 
 ## Install and upgrade
 
-For a first installation, use [Getting started](getting-started.md). If
-you've added prerequisites, preview a full update from the reviewed checkout:
-
-```sh
-dotfiles update --no-repo-update --dry-run
-```
-
-Review the active profile, package names, and planned actions before removing
-`--dry-run`. If dotfiles can't tell what's installed, it stops with an error
-rather than assuming everything is missing.
-
-On an already configured machine, you can preview just the native package task:
+For a first installation, use [Getting started](getting-started.md). On an
+existing setup, preview missing official Arch packages or WinGet apps:
 
 ```sh
 dotfiles update --only packages --dry-run
 ```
 
-This covers **all active native packages**, not one ID. Selecting the AUR
-task alone assumes Paru and any local recipes are ready. To include their
-preparation, inspect the graph first:
+This covers **all active native packages**, not one ID. Check the profile
+and package names. A failed inventory query stops planning. Before applying,
+review the [Arch upgrade risk](#arch-linux) or [Windows installer behavior](#windows).
+Repeat without `--dry-run` to install.
+
+For AUR or custom packages, selecting `aur` alone assumes Paru and local
+recipes are ready. To include their preparation, inspect the graph first:
 
 ```sh
 dotfiles list --graph update --only aur --with-deps
@@ -255,7 +255,3 @@ For release-descriptor details, see
 [Recipe versions](../reference/recipe-versions.md#configuration).
 To prepare snapshots on their own or customize the tracked Paru base config,
 see [Package recipes](../reference/package-recipes.md).
-
-Once your tools are installed, head to
-[Application settings](application-settings.md) to configure Git, your shell,
-and your editors.

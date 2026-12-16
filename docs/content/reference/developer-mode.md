@@ -20,16 +20,11 @@ as Administrator. Enabling it affects the whole machine, not just your account.
 
 ## What it does
 
-Enables the machine-level Developer Mode policy when unset, which requires
-Administrator rights. [Symlinks](symlinks.md) waits for this task and then
-checks its own link capability, so unavailable Developer Mode never blocks links that
-are already correct or directory junctions that work without it.
-
-Home symlinks stay in your original user process and recheck file-link capability once
-this task finishes. If file links remain unavailable, they are skipped instead
-of being delegated to a potentially different Administrator account. See
-[Windows elevation](../guides/windows-and-wsl.md#elevation) and
-[Developer Mode and symlinks](../guides/windows-and-wsl.md#developer-mode-and-symlinks).
+Only the policy change needs [Administrator rights](../guides/windows-and-wsl.md#elevation).
+When both tasks are selected, [Symlinks](symlinks.md) waits for this task,
+then checks what your original account can do. If it still can't create
+file links, dotfiles skips pending file links. Existing correct links and
+directory junctions can still work.
 
 There are no TOML settings for this task. It sets
 `AllowDevelopmentWithoutDevLicense` under
@@ -49,7 +44,8 @@ dotfiles update --only developer-mode --dry-run
 Confirm that the proposed change is the machine-wide value described above. If
 organizational policy or elevation blocks it, resolve that restriction before
 applying. Afterward, preview
-[Symlinks](symlinks.md) to see what link work remains.
+[Symlinks](symlinks.md) to see what link work remains. Developer Mode won't
+fix an occupied destination or [links checked out as plain text](../guides/windows-and-wsl.md#developer-mode-and-symlinks).
 
 ## Removal
 

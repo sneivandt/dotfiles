@@ -12,13 +12,15 @@ const platform = ref('linux');
 
 # Getting started
 
-To try this setup, clone the repository, review the defaults, and run a
-preview. **Stop after step 3** if you only want to see what would change.
-The wrapper downloads and verifies the CLI, so you don't need Rust.
+Choose **base** for a terminal setup or **desktop** to add applications
+and graphical settings. Both profiles can install software and change
+system settings. To see what the setup would do on your machine, follow
+steps 1–3 and **stop after the preview**. You don't need Rust.
 
-Just looking for a config? [Try a Git alias](application-settings.md#try-a-git-alias-without-installing-dotfiles)
-or browse the [Arch desktop](arch-desktop.md) without installing anything.
-Already installed? Go to [Commands and usage](commands-and-usage.md).
+If you only want a prompt, editor shortcut, or theme, browse
+[Application settings](application-settings.md) or the [Arch desktop](arch-desktop.md)
+without running setup. For an existing installation, see
+[Commands and usage](commands-and-usage.md).
 
 ## Set up your machine
 
@@ -53,25 +55,16 @@ If its location must change later, use
 
 ### 2. Review the configuration
 
-Choose the base profile for the shared terminal setup, or desktop to
-include workstation software and settings such as Hyprland on Arch Linux.
-Either profile can change system settings. Your profile and operating system
-determine [which configuration entries apply](profiles-and-categories.md).
+Start with the [package list](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml)
+and [home links](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml).
+Your [profile and platform](profiles-and-categories.md) determine which
+entries apply. A link points to a live file in the checkout, not a copy.
+Keep private changes in a [separate overlay](private-overlays.md).
 
-For example, both profiles use the Git link in
-[conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml),
-which links `~/.config/git/config` to the tracked
-[symlinks/config/git/config](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config).
-Read through its Git identity, defaults, and included files. Edit the tracked
-source to change a preference, or edit the declaration to stop managing that
-link (see [Symlinks](../reference/symlinks.md#configuration) for the
-full example). Once installed, the link is live: Git reads the tracked file,
-not a snapshot. For settings that should stay private, use a
-[separate overlay](private-overlays.md).
+Pay particular attention to these defaults:
 
-Before applying for the first time, review these defaults carefully:
-
-- **Git identity:** check the configured name, email, and
+- **Git identity:** both profiles link `~/.config/git/config`. Check the
+  [name and email](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config) and
   [HTTPS-to-SSH push rewriting](application-settings.md#git).
   Also review the [Git templates](application-settings.md#git-templates):
   new repositories can inherit hooks that delete merged local branches.

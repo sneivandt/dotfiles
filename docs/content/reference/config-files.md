@@ -5,9 +5,9 @@ description: Check required conf TOML files in the main repository before update
 
 # Config files
 
-An empty configuration file is valid. A missing required file means the
-checkout is incomplete, even if this platform wouldn't use it. In a private
-overlay, you can omit files you don't need.
+This check looks for the [required TOML files](../guides/configuration-basics.md#files)
+in the main checkout and warns if the `hooks/` directory is missing.
+It doesn't check whether the declarations make sense together.
 
 | Task detail | Value |
 |---|---|
@@ -19,20 +19,13 @@ overlay, you can omit files you don't need.
 
 ## What it checks
 
-Verifies that every required main TOML file exists and warns when the repository's
-`hooks/` directory is missing. A required file can be empty, as long as it is present
-even on a platform that does not use its task.
+The main checkout needs every required file, even on platforms where its
+task doesn't run. An unused file can be empty. A private overlay can omit
+files it doesn't need.
 
-The [configuration file index](../guides/configuration-basics.md#files) lists the
-required files. TOML parsing and field validation run while configuration loads,
-before this task starts.
-
-If startup fails because a required file is missing, restore the tracked file first;
-`--only config-files` cannot get past the loader, and you should not copy a private
-overlay file into the public checkout as a workaround. Unlike a missing TOML file, a
-missing `hooks/` directory produces only a warning here. Presence checks do not
-validate semantics; run [Config diagnostics](config-diagnostics.md) for
-that.
+Configuration loads before task selection. If a missing file stops startup,
+restore the tracked version first. Selecting this check can't bypass the
+loader. Don't copy a private overlay file into the public checkout.
 
 ## Run the check
 
@@ -40,6 +33,5 @@ that.
 dotfiles check --only config-files
 ```
 
-Restore any missing tracked files before retrying. To validate declarations
-and source paths together, run
-[CLI validation](../development/testing.md#cli-validation).
+For conflicting declarations, use [Config diagnostics](config-diagnostics.md).
+For missing application files, use [Symlink sources](symlink-sources.md).

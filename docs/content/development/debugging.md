@@ -5,16 +5,14 @@ description: Reproduce a CLI problem safely, find its owning layer, and turn the
 
 # Debugging
 
-Start by pinning down the exact binary, configuration, and failure you're
-seeing, then reproduce the smallest failing case in an isolated fixture.
-Re-running `dotfiles update` against your own machine risks wiping out the
-state that explains the bug while making unrelated changes.
+To repair a failed installation, start with [Troubleshooting](../guides/troubleshooting.md).
+To investigate a CLI bug, [read the original run](#read-an-existing-run-without-repeating-it)
+and identify the first wrong decision. Repeating an update on the machine
+can destroy the state that explains the failure.
 
-This guide covers investigating the Rust CLI itself. If an installation run
-failed on your machine, start with
-[Troubleshooting](../guides/troubleshooting.md). Keep
-[Development setup](contributing.md#development-setup) and
-[Architecture](architecture.md) handy for build commands and layer boundaries.
+If a task is missing, compare the selected graph with the declarations.
+If the plan or result is wrong, [locate the responsible code](#locate-the-failing-boundary)
+and [reproduce the decision in a fixture](#reproduce-the-behavior-in-a-test).
 
 ## Confirm the inputs
 

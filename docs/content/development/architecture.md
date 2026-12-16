@@ -5,18 +5,15 @@ description: Understand the Rust CLI's layers, task scheduling, resources, opera
 
 # Architecture
 
-The Rust CLI turns declarations into tasks. A dependency graph determines
-which tasks can run together. Each resource inspects the machine and plans
-changes only where needed. A repeated update can still find new work, for
-example when a repository sync brings in different declarations.
+The Rust CLI loads declarations, selects tasks, and schedules them by
+dependency. A task can manage many independent items, like home links,
+or one coordinated operation, like synchronizing a Git checkout.
 
-This guide explains where code belongs and why the engine enforces its
-boundaries. For the project's guiding trade-offs and non-goals, see
-[Design decisions](design-decisions.md); for everyday commands, see
-[Commands and usage](../guides/commands-and-usage.md); for configuration
-schemas, see [Configuration basics](../guides/configuration-basics.md). When
-you're ready to implement a feature, move on to
-[Adding a task](adding-a-task.md) and [Writing tests](writing-tests.md).
+To trace a missing item, start with [configuration selection](#configuration-flow).
+If the task didn't run, check the [task engine](#task-engine) and
+[requirements](#requirements). If it ran but proposed the wrong change,
+follow the [resource](#resources) or [operation](#operations) that inspected
+the machine. The [repository layout](#repository-layout) maps these steps to code.
 
 ## System view
 
@@ -41,12 +38,11 @@ Two smaller primitives support them: a `Requirement` checks a runtime input
 without creating it, and an `AccessClaim` keeps concurrent work from colliding
 on shared state. Neither replaces graph dependencies.
 
-Take a symlink declaration as an example: it becomes a resource inside the Home
-symlinks task. The task waits for its graph predecessors, the resource inspects
-its source and target, and the engine decides whether to skip, preview, or
-create the link, feeding the outcome into the task summary and run log. An
-operation travels through the same selection and scheduling path, but plans one
-cohesive workflow rather than a batch of independent items.
+For example, an occupied home path can block one link while other links
+in the same task succeed. The task reports the partial result. A task
+that requires Symlinks to succeed, such as File permissions, can't proceed.
+A task that only waits for Symlinks, such as Systemd units, still inspects
+its own inputs.
 
 ## Repository layout
 
@@ -503,7 +499,5 @@ Pick the smallest abstraction that fits your change:
 | Reusable OS or tool mechanics | An infrastructure adapter |
 | Parsing or transformation only | A plain function or module |
 
-Avoid creating a task solely to split up a function. Next, walk through a
-concrete implementation in [Adding a task](adding-a-task.md), review the
-[Change checklists](contributing.md#change-checklists), and pick verification
-steps from [Testing](testing.md).
+Avoid creating a task solely to split up a function. For a worked example,
+follow [one permission rule from declaration to execution](adding-a-task.md#follow-one-declaration-through-the-task).

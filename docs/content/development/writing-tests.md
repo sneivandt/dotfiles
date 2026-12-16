@@ -10,10 +10,9 @@ verify both the returned result and the state left behind. Checking `is_ok()`
 alone isn't enough: a passing task might still have clobbered unrelated files,
 swallowed a query error, or mutated disk state during a preview.
 
-This guide covers test placement, isolated fixtures, subprocess mocks, and
-state-transition assertions. See [Testing](testing.md) for running existing
-suites and choosing pre-push coverage, and [Adding a task](adding-a-task.md)
-when wiring new config or catalog entries.
+For a file-writing task, start with [a complete isolated regression](#a-complete-isolated-task-regression).
+For a tool failure, [model the subprocess](#model-subprocesses-precisely).
+If the test already exists, use [Testing](testing.md) to choose the command.
 
 ## Choose the smallest useful layer
 

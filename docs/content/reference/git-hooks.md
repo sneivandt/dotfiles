@@ -20,10 +20,13 @@ see [Git templates](../guides/application-settings.md#git-templates).
 
 ## What it does
 
-Copies extensionless files from `hooks/` after repository synchronization, honoring
-`core.hooksPath` and the common hooks directory of linked worktrees. When the
-destination is the tracked source itself, Git runs that file directly and removal
-leaves it untouched. On Linux, update flags any hook Git cannot execute: restore
+Copies extensionless entrypoints from [hooks/](https://github.com/sneivandt/dotfiles/tree/main/hooks/).
+The shell helpers and pattern files run directly from the checkout. After
+editing a copied entrypoint such as `pre-commit`, reinstall it. Helper edits
+take effect immediately. If the destination is the tracked source itself,
+Git runs it directly and removal leaves it untouched.
+
+On Linux, update flags any hook Git cannot execute: restore
 execute permission with `chmod +x hooks/pre-commit`, or point a repository-local
 `core.hooksPath` at a separate copy directory.
 
@@ -34,16 +37,12 @@ describes what each installed hook checks.
 
 ## Configuration
 
-The sources are the extensionless files under
-[hooks/](https://github.com/sneivandt/dotfiles/tree/main/hooks/), with no TOML
-declaration. Git chooses the destination through its hooks configuration.
-
-Inspect the hook destination before installing:
+Git chooses the destination, not a TOML declaration. From the dotfiles
+checkout, inspect the override and common Git directory:
 
 ```sh
 git config --show-origin --get core.hooksPath
 git rev-parse --git-common-dir
-dotfiles update --only git-hooks --dry-run
 ```
 
 No output with exit status 1 from the first command means no override is set. Dotfiles
@@ -52,19 +51,8 @@ repository root) and otherwise uses the common Git directory's `hooks/`, includi
 linked worktrees. An inherited shared override blocks installation until you set a
 repository-local destination.
 
-Installation preserves foreign or locally modified hooks and reports a conflict; back
-them up and move them aside before retrying. Matching legacy copies can be adopted, and
-subsequent updates verify ownership with a sibling `.dotfiles-owned` hash record, so
-keep that record alongside the installed hook. Only extensionless entrypoints are copied,
-while `.sh` helpers and pattern files run directly from the checkout. Reinstall after
-editing the copied `pre-commit`; helper edits take effect right away.
-
-Copying the entrypoint does not install its toolchain. A hook can run even when an
-optional analyzer is missing, so watch for reported skips and use the documented
-pre-push checks for full coverage. If a changed entrypoint does not seem to run,
-compare the installed copy and its ownership record against the tracked source, and
-verify that your user can execute files in the hooks directory before altering Git's
-hook configuration.
+Dotfiles can adopt matching legacy copies. Keep the `.dotfiles-owned` hash
+record beside each installed hook so later runs can verify ownership.
 
 ## Preview and apply
 
@@ -79,6 +67,8 @@ If ownership or an inherited hooks path blocks installation, resolve that
 conflict before [applying the change](task-reference.md#preview-and-apply).
 Compare the installed entrypoints with their tracked sources afterward; a
 successful copy does not guarantee that every optional analyzer is installed.
+Check for [skipped analyzers](../guides/troubleshooting.md#analyzers-are-skipped)
+when committing.
 
 ## Removal
 

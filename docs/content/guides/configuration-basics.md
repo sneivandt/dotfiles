@@ -5,15 +5,18 @@ description: Find configuration files and understand categories, paths, loading,
 
 # Configuration basics
 
-To change **what dotfiles manages**, edit a declaration in
-[conf/](https://github.com/sneivandt/dotfiles/tree/main/conf/) and preview
-the corresponding task. To change **what an application reads through an
-existing link**, edit the source in
-[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/).
+Start with what you want to change:
 
-For example, change a Git preference in the source file at the bottom of
-this diagram. Git will read the edit through the existing link. To add a
-new link, change the declaration at the top and preview the next update.
+- **A preference in an already linked file:** find the source in
+  [Application settings](application-settings.md), edit it, and reload the
+  app. There's nothing to install again.
+- **Which files, packages, or services dotfiles manages:** edit the
+  [declaration](#files) and [preview the task](#making-a-configuration-change).
+- **Only this machine:** keep the difference in a
+  [private overlay](private-overlays.md) rather than changing a shared default.
+
+For example, the declaration at the top tells dotfiles **where to create
+the link**. The file at the bottom tells Git **which settings to use**.
 
 ```mermaid
 flowchart TB
@@ -29,22 +32,23 @@ under `/etc` instead of creating links. Choose which files to manage in
 [conf/system-files.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/system-files.toml)
 and which services to enable in
 [conf/systemd-units.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml).
-To find a particular application's settings, use [Application settings](application-settings.md).
 
 ## Files
 
-Every main configuration file below must exist in the checkout, even on
-platforms where its task does not run (unused files can be empty):
+Open a file to see the current choices, or follow the task link for its
+format and a worked example. All nine files under
+[conf/](https://github.com/sneivandt/dotfiles/tree/main/conf/) must exist
+in the main checkout, even if unused on this platform. They can be empty.
 
 | File | Purpose |
 |---|---|
 | [symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml) | [Symlinks](../reference/symlinks.md) |
 | [packages.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml) | [Packages](../reference/packages.md) and [AUR packages](../reference/aur-packages.md) |
-| [git-config.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/git-config.toml) | [Git config](../reference/git-config.md) |
+| [git-config.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/git-config.toml) | [Individual global Git keys](../reference/git-config.md), not the linked Git file |
 | [agent-settings.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/agent-settings.toml) | [Agent settings](../reference/agent-settings.md) |
 | [chmod.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/chmod.toml) | [File permissions](../reference/file-permissions.md) |
 | [registry.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/registry.toml) | [Registry](../reference/registry.md) |
-| [systemd-units.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml) | [Systemd units](../reference/systemd-units.md) |
+| [systemd-units.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml) | [Enable or stop services and timers](../reference/systemd-units.md) |
 | [system-files.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/system-files.toml) | [System files](../reference/system-files.md) |
 | [vscode-extensions.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/vscode-extensions.toml) | [VS Code extensions](../reference/vs-code-extensions.md) |
 
@@ -54,8 +58,7 @@ scripts. Dotfiles ignores that file in the main checkout.
 
 ## Making a configuration change
 
-Find the file in the table above and open its task page for the keys and
-values it accepts. Choose a [category section](#category-sections) that
+Choose a [category section](#category-sections) that
 matches the machines you want to change. When following a TOML example, add
 entries to the existing section rather than repeating its header.
 
@@ -164,15 +167,10 @@ also catches typos in the Windows section.
 
 ## Validation
 
-Run `dotfiles check` to catch configuration problems, missing files, broken
-link sources, and invalid local APM packages. Even a configuration warning
-fails the diagnostics check.
+Use `dotfiles check` to catch configuration problems, missing files, broken
+link sources, and invalid local APM packages. Configuration warnings fail
+the diagnostics check. Without APM, the plugin check skips.
 
-The repository's Rust `config_drift` test suite verifies relationships between
-real declarations and tracked files across category combinations. See
-[Choosing coverage](../development/testing.md#choosing-coverage) for what to
-run after editing configuration or schemas.
-
-Next, read
-[Profiles and categories](profiles-and-categories.md) to see how profiles and
-platform tags select matching sections across machines.
+A passing check doesn't mean a destination is free or the app is installed.
+Use [explain](commands-and-usage.md#inspect-a-managed-path) for one path or
+[preview the task](commands-and-usage.md#select-tasks) for the whole machine.

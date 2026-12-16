@@ -1,72 +1,50 @@
 ---
 title: Application settings
-description: Borrow a Git alias without installing dotfiles, or customize your shell prompt, completion, Vim, Neovim, and VS Code through linked files.
+description: Find the files behind shell prompts, terminal shortcuts, Git defaults, and editor settings. See which apps share a file and how to check your changes.
 ---
 
 # Application settings
 
-You can borrow a single setting without adopting my whole setup. If you already
-use dotfiles, [find the file](#find-a-common-change) and edit the linked
-source directly.
-
-## Try a Git alias without installing dotfiles
-
-I use `git st` to see the current branch and a short list of changes. This
-[alias](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/aliases)
-only needs Git. In any existing repository, try it for one command:
-
-```sh
-git -c "alias.st=status --short --branch" st
-```
-
-Look for a line starting with `##` followed by the branch name. On a clean
-branch that may be the only line. Git forgets the temporary alias when the
-command finishes.
-
-To keep it, check whether you already have a shortcut with that name:
-
-```sh
-git config --show-origin --get-all alias.st
-```
-
-If Git prints a definition, keep it or choose a different name. If it finds
-no definition (no output and exit code 1), save the alias **only in this
-repository** and compare the result with the first command:
-
-```sh
-git config --local alias.st "status --short --branch"
-git st
-```
-
-To undo just that addition, run `git config --local --unset alias.st`.
-None of these steps changes your global Git settings or imports my identity
-or [hook templates](#git-templates).
+Most of my applications read their settings through links into this checkout.
+Bash and Zsh share aliases but have separate prompts. Vim and Neovim share
+key mappings, and both editions of VS Code use the same preferences.
 
 ## Find a common change
 
-- **Git and SSH:** [Git identity, defaults, aliases, and templates](#git);
-  [SSH client defaults](https://github.com/sneivandt/dotfiles/blob/main/symlinks/ssh/config).
-- **Shells:** [Bash and Zsh startup and completion](#shell-configuration),
-  [command directories on PATH](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/path.sh),
-  [Bash prompt](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/bash/prompt.bash),
-  [Zsh prompt](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/prompt.zsh),
-  or the [PowerShell profile](windows-and-wsl.md#powershell-configuration).
-- **Terminal and desktop:** [Alacritty](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/alacritty/alacritty.toml),
-  [Windows Terminal](windows-and-wsl.md#windows-terminal), [tmux](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/tmux/tmux.conf),
-  or [Arch desktop shortcuts, monitors, and bar](arch-desktop.md#where-to-customize).
-- **Editors and coding agents:** [Visual Studio Code](#visual-studio-code),
-  [Vim and Neovim](#vim-and-neovim), or [Agent configuration](agent-configuration.md).
+| What do you want to change? | Where to look |
+|---|---|
+| Shell prompt | [Bash](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/bash/prompt.bash), [Zsh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/prompt.zsh), [PowerShell](windows-and-wsl.md#powershell-configuration) |
+| Aliases, PATH, history, or Tab completion | [Shell configuration](#shell-configuration) |
+| Terminal colors, fonts, or pane shortcuts | [Alacritty and tmux](#alacritty-and-tmux), [Windows Terminal](windows-and-wsl.md#windows-terminal) |
+| Editor preferences, shortcuts, or plugins | [Visual Studio Code](#visual-studio-code), [Vim and Neovim](#vim-and-neovim) |
+| Commit identity, Git shortcuts, or hooks | [Git](#git), [Git templates](#git-templates) |
+| SSH host defaults | [SSH client settings](https://github.com/sneivandt/dotfiles/blob/main/symlinks/ssh/config) |
+| Copilot or Codex preferences and skills | [Agent configuration](agent-configuration.md) |
+| Window shortcuts, monitors, or the bar | [Arch desktop](arch-desktop.md#where-to-customize) |
 
 ## Make the change
 
-On a managed machine, edit the source under
-[symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/)
-and reload the application. An existing link already points at your edits.
-To install the application itself, see [Package management](package-management.md).
+**Borrowing a setting?** Copy just the part you want into your own config.
+For example, you can use the Alacritty color palette without changing your
+font or keyboard shortcuts. You don't need the dotfiles CLI.
+
+**Already using dotfiles?** Check which file the application reads before
+editing. For example, to change the `ll` shortcut in Bash and Zsh, run
+this on Linux with a saved profile:
+
+```sh
+dotfiles explain .config/shell/aliases.sh
+```
+
+If the result says `Update: already linked`, edit the file on the Source
+line. It may be in a private overlay. Open a new Bash or Zsh session and
+run `type ll` to check which listing command the alias uses. No update is
+needed. Editing through a home link changes the source too, so review
+`git diff` there before committing.
 
 To link a **new file or destination**, declare it in
 [conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml)
-and preview the link task:
+and preview **all active links**:
 
 ```sh
 dotfiles update --only symlinks --dry-run
@@ -79,84 +57,20 @@ once the plan shows the link you intended. For a private identity or a
 different source on one machine, see
 [Replace an application file](private-overlays.md#replace-an-application-file).
 An overlay selects a whole source, not individual lines, and changing the
-declaration alone does not retarget an installed link.
-
-## Git
-
-Shared Git identity and defaults live in
-[config/git/config](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config),
-and aliases live in
-[config/git/aliases](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/aliases).
-Review the configured identity before applying. Note that the shared config
-rewrites GitHub HTTPS push URLs to SSH, so pushing requires your own SSH
-authentication. Because these settings apply across all repositories on the
-machine, follow the
-[overlay file example](private-overlays.md#replace-an-application-file) if you
-need a separate work identity or custom defaults.
-
-If you want dotfiles to set individual global Git keys directly, declare them
-in [conf/git-config.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/git-config.toml)
-(see [Git config](../reference/git-config.md#configuration)
-for platform rules). Avoid setting
-conflicting values in the linked config and the global settings file.
-
-| Shortcut | Purpose |
-|---|---|
-| `git st` | Show concise status and branch information |
-| `git dis` | Review staged changes |
-| `git lo` | Show a compact commit graph |
-| `git gr <pattern>` | Search tracked content |
-
-Run `git alias` to see the complete list. If a setting behaves unexpectedly,
-run `git config --show-origin --get <key>` inside the affected repository to
-see whether an included file or repository-local value is overriding the shared
-default.
-
-To clean up local branches merged into the current commit, run
-`git delete-merged`. It uses Git's safe branch deletion, leaves tags alone,
-and protects the default branch of origin (if known), main, master, dev,
-develop, and any branch checked out in a worktree.
-
-On Windows, the base profile leaves Git's editor choice to your environment.
-The desktop profile links `config/git/windows-desktop` to select VS Code
-Insiders. Switching back to base leaves that link in place. Remove it
-separately if you no longer want it.
-
-### Git templates
-
-The shared Git config points `init.templateDir` at
-[symlinks/config/git/templates/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/git/templates/).
-Whenever you initialize or clone a repository, Git copies those hook
-entrypoints while their helper scripts resolve from the managed directory at
-runtime. These personal templates are separate from this repository's
-[repository hooks](../development/contributing.md#git-hooks). Existing clones
-only pick up new template entrypoints if you install them explicitly without
-overwriting repository-specific hooks.
-
-**The templates can automatically delete local branches.** After a merge or
-rebase, [branch cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/clean-merged-branches)
-uses `git branch -d` on branches merged into the default branch of origin,
-not necessarily your current branch. It protects the same names and worktrees
-as manual cleanup, including the current branch. It never changes remote
-branches and silently skips cleanup after an amend or if `origin/HEAD` is absent.
-
-Both cleanup methods stop before deleting anything if Git reports an error
-reading the default branch or listing branches or worktrees.
-
-The [push-protection hook](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/pre-push)
-guards main, master, develop, and the push remote's default branch. You
-can protect extra branch names with repository-local `dotfiles.protectedBranch`
-entries. GitHub remotes whose URL owner matches `github.user` (or fallback
-`github.username`) are exempt based on that local name check rather than a live
-GitHub permission lookup. When fetch and push URLs differ, the hook inspects
-the push remote directly instead of trusting the fetch remote's cached default
-branch, and it blocks the push if Git cannot read the destination or protection
-settings.
+declaration alone does not retarget an installed link. Installing the app
+itself is a separate step in [Package management](package-management.md).
 
 ## Shell configuration
 
+On Linux, both profiles load the same interactive helpers in Bash and Zsh.
+For example, `ll` uses eza when available, then exa, then ls. The `path`
+alias prints one command directory per line. Start a fresh shell after
+edits: both startup files guard against being loaded twice.
+
 | Setting | Source |
 |---|---|
+| Shell prompt | [Bash](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/bash/prompt.bash), [Zsh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/prompt.zsh) |
+| Command directories on PATH | [config/shell/path.sh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/path.sh) |
 | Bash and Zsh interactive startup | [bashrc](https://github.com/sneivandt/dotfiles/blob/main/symlinks/bashrc), [zshrc](https://github.com/sneivandt/dotfiles/blob/main/symlinks/zshrc) |
 | Bash and Zsh login profiles | [bash_profile](https://github.com/sneivandt/dotfiles/blob/main/symlinks/bash_profile), [zprofile](https://github.com/sneivandt/dotfiles/blob/main/symlinks/zprofile) |
 | Shared shell environment and pager defaults | [config/shell/profile.sh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/profile.sh) |
@@ -165,22 +79,18 @@ settings.
 | Bash and Zsh completion | [config/bash/completion.bash](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/bash/completion.bash), [config/zsh/completion.zsh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/completion.zsh) |
 | Zsh command helpers | [config/zsh/functions/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/zsh/functions/) |
 
-### Prompts and tmux
-
 Login shells load the shared environment setup, and interactive shells load the
 shared aliases. Keep cross-shell behavior in `config/shell/` and shell-specific
 tweaks in the corresponding Bash or Zsh startup file. PowerShell has its own
 profile under [PowerShell configuration](windows-and-wsl.md#powershell-configuration).
+
+### Prompts
 
 Bash, Zsh, and PowerShell show the Git branch even before the first commit.
 For a detached HEAD, they show an exact tag or `@<short-sha>`. Neither lookup
 requires `git status`. The prompts show host and nested shell context only
 when needed and turn the prompt sigil red after a failed command. Zsh and
 PowerShell also show execution time for commands taking 5 seconds or longer.
-
-In tmux, press the prefix key, then f to switch sessions or windows. The
-switcher uses fzf if installed and the built-in tree otherwise. The session
-badge lights up while tmux waits for the next key. Zoomed windows show `[Z]`.
 
 ### Environment and paging
 
@@ -244,18 +154,43 @@ the result in place after decompression succeeds. Archives follow the
 extraction tool's own overwrite rules. A destination directory isn't a
 sandbox for untrusted archives.
 
+## Alacritty and tmux
+
+On the Arch desktop, [Alacritty](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/alacritty/alacritty.toml)
+controls the font, colors, and scrollback. Change `size` under `[font]` to
+resize the text. Shift+Home and Shift+End jump to the top and bottom of the
+scrollback. Ctrl+Backspace deletes a word at the shell prompt instead of
+moving to the pane on the left in tmux.
+
+Both Linux profiles share the [tmux configuration](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/tmux/tmux.conf).
+Press Ctrl+B, release it, then press one of these keys. The session name
+turns yellow while tmux waits for the second key.
+
+| Key | Action |
+|---|---|
+| `n` | Open a window in the current directory |
+| `s` / `v` | Split into rows / columns in the current directory |
+| `f` | Switch sessions or windows with fzf, or the built-in tree if fzf is missing |
+| `z` | Toggle pane zoom. A zoomed window shows `[Z]`. |
+
+To move between panes, use Ctrl+H/J/K/L without the prefix. In Vim or
+Neovim, tmux passes those keys to the editor.
+
 ## Visual Studio Code
 
 The desktop profile installs VS Code Insiders on Arch and Windows and links
-shared settings into both stable and Insiders user directories (even if only
-one edition is installed). Edit
-[settings.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/Code/User/settings.json)
-and
-[keybindings.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/Code/User/keybindings.json)
-to adjust the Tokyo Night theme, Source Code Pro font, word wrapping, save on
-focus change, and default terminal (Zsh on Linux, PowerShell on Windows).
-Editor and extension updates stay manual, and changing settings inside the VS
-Code UI writes back through the symlink, so review `git diff` afterward.
+shared settings into both stable and Insiders user directories. Changing a
+preference in one edition can affect the other. Extensions, by contrast,
+[install into one edition](#extensions).
+
+- [settings.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/Code/User/settings.json)
+  sets the Tokyo Night theme, Source Code Pro font, word wrap, save on focus
+  change, and default terminal (Zsh on Linux, PowerShell on Windows).
+- [keybindings.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/Code/User/keybindings.json)
+  removes several default Ctrl+R bindings, including Open Recent.
+
+Editor and extension updates are manual. Changes in the settings UI can
+write through the link, so review `git diff` afterward.
 
 These paths are relative to your home directory. The base profile omits them:
 
@@ -270,11 +205,14 @@ a remote Linux box, and workspace settings can still override user settings.
 
 ### Extensions
 
-Declare Marketplace extension IDs in `conf/vscode-extensions.toml` using the
-[VS Code extensions task](../reference/vs-code-extensions.md), which covers the
-declaration format, editor CLI preference, previews, and first-login behavior.
-For a fresh setup, run a normal update so package prerequisites are already in
-place.
+Add Marketplace IDs to [conf/vscode-extensions.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/vscode-extensions.toml).
+The [VS Code extensions task](../reference/vs-code-extensions.md) prefers
+Insiders when both command-line tools are available. If an extension seems
+to be missing, check the selected edition before reinstalling:
+
+```sh
+dotfiles update --only vscode --dry-run --verbose
+```
 
 The list installs missing extensions without pinning versions or uninstalling
 removed IDs; use VS Code's Extensions view for upgrades and removals, or add
@@ -286,11 +224,8 @@ GNOME libsecret (see
 sign-in fails). During chroot provisioning, extension installation is deferred
 to the first graphical login when the first-login user service is enabled.
 
-If extension installation fails, inspect
-`dotfiles log --id <run-id> --task vscode --verbose` and check the
-selected CLI, profile, home path, symlink targets, and workspace overrides
-before reinstalling anything. Coding-agent preferences and skills are managed
-separately in [Agent configuration](agent-configuration.md).
+If installation fails, use the [failed run ID](troubleshooting.md#read-the-failed-run)
+with `dotfiles log --id <run-id> --task vscode --verbose`.
 
 ## Vim and Neovim
 
@@ -392,5 +327,86 @@ When updating lazy.nvim, set `lazy_commit` in `lua/lazy-bootstrap.lua` and the
 unintended changes to other plugins. Verify both Vim and Neovim startup with
 the [isolated application tests](../development/testing.md#application-configuration).
 
-To configure AI coding agents next, continue to
-[Agent configuration](agent-configuration.md).
+## Git
+
+The [shared Git config](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config)
+contains my name and email, rebases on pull, and rewrites GitHub HTTPS push
+URLs to SSH. A clone over HTTPS can therefore succeed even if you haven't
+set up SSH for pushing. Review the [hook templates](#git-templates) and
+[replace the identity](private-overlays.md#replace-an-application-file)
+before adopting the file.
+
+To check your configured identity, run these in the repository where
+you intend to commit:
+
+```sh
+git config --show-origin --get user.name
+git config --show-origin --get user.email
+```
+
+Check both the values and their source. A repository-local setting can
+override a shared default. The [Git config task](../reference/git-config.md)
+writes individual global keys separately from the linked file. On Windows,
+the desktop profile also [sets the editor](windows-and-wsl.md#git-editor).
+
+### Try a Git alias without installing dotfiles
+
+To borrow a Git alias from the
+[shortcuts file](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/aliases),
+try it for one command in any repository:
+
+```sh
+git -c "alias.st=status --short --branch" st
+```
+
+The first line shows the branch, followed by any changes. Git forgets the
+alias when the command finishes. To keep it, add `st = status --short --branch`
+under `[alias]` in your own Git config after checking for an existing `st`.
+
+| Shortcut | Purpose |
+|---|---|
+| `git st` | Show concise status and branch information |
+| `git dis` | Review staged changes |
+| `git lo` | Show a compact commit graph |
+| `git gr <pattern>` | Search tracked content |
+
+With the full aliases file loaded, run `git alias` to see the complete list.
+If you copy `git lo`, take the `compact` format from the `[pretty]` section too.
+
+### Branch cleanup
+
+To clean up local branches merged into the current commit, run
+`git delete-merged`. It uses Git's safe branch deletion, leaves tags alone,
+and protects the default branch of origin (if known), main, master, dev,
+develop, and any branch checked out in a worktree.
+
+### Git templates
+
+The shared Git config points `init.templateDir` at
+[symlinks/config/git/templates/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/git/templates/).
+Whenever you initialize or clone a repository, Git copies those hook
+entrypoints while their helper scripts resolve from the managed directory at
+runtime. These personal templates are separate from this repository's
+[repository hooks](../development/contributing.md#git-hooks). Existing clones
+only pick up new template entrypoints if you install them explicitly without
+overwriting repository-specific hooks.
+
+**The templates can automatically delete local branches.** After a merge or
+rebase, [branch cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/clean-merged-branches)
+uses `git branch -d` on branches merged into the default branch of origin,
+not necessarily your current branch. It protects the same names and worktrees
+as manual cleanup, including the current branch. It never changes remote
+branches and silently skips cleanup after an amend or if `origin/HEAD` is absent.
+
+Both cleanup methods stop before deleting anything if Git reports an error
+reading the default branch or listing branches or worktrees.
+
+The [push-protection hook](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/pre-push)
+guards main, master, develop, and the push remote's default branch. You
+can protect extra branch names with repository-local `dotfiles.protectedBranch`
+entries. GitHub remotes whose URL owner matches `github.user` (or fallback
+`github.username`) are exempt based on that local name check rather than a live
+GitHub permission lookup. When fetch and push URLs differ, the hook inspects
+the push remote directly instead of trusting the fetch remote's cached default
+branch, and it blocks the push if Git cannot read the destination or protection
+settings.

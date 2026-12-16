@@ -19,8 +19,8 @@ error instead.
 | Configuration | [Wrong or missing profile](#no-profile-selected), [overlay ignored](#overlay-is-ignored), [configuration won't load](#configuration-does-not-parse) |
 | Update | [Missing, skipped, or blocked task](#task-is-missing-or-skipped), [elevation unavailable](#elevation-is-unavailable), [partial update](#recover-from-a-partial-update) |
 | Repository | [Checkout locked](#repository-is-locked), [sync failed](#repository-update-fails) |
-| Home files | [Link conflict](../reference/symlinks.md#preview-and-apply), [Windows symlink fails](#windows-symlink-fails) |
-| Packages and tools | [Package missing](#packages-do-not-install), [Paru won't build or start](#paru-cannot-build-or-start), [agent deployment fails](#agent-deployment-fails), [analyzer skipped](#analyzers-are-skipped) |
+| Home files | [Link conflict or edits have no effect](#link-conflict-or-edits-have-no-effect), [Windows symlink fails](#windows-symlink-fails) |
+| Packages and tools | [Package missing](#packages-do-not-install), [Paru won't build or start](#paru-cannot-build-or-start), [VS Code extension missing](application-settings.md#extensions), [agent deployment fails](#agent-deployment-fails), [analyzer skipped](#analyzers-are-skipped) |
 | Windows and WSL | [PowerShell profile won't load](#powershell-profile-does-not-load), [WSL settings unchanged](#wsl-settings-are-unchanged) |
 | Linux session | [Service inactive](#service-changes-are-not-visible), [GNOME Keyring stays locked](#gnome-keyring-stays-locked) |
 | Removal | [Settings remain after removal](#removal-leaves-settings-behind) |
@@ -208,6 +208,28 @@ An existing directory without overlay declarations can look like an empty
 overlay; a missing path or non-directory produces an error. See
 [Selection and persistence](private-overlays.md#selection-and-persistence) for
 resolution order and linked-worktree rules.
+
+### Link conflict or edits have no effect
+
+Ask which source owns the home path. For example, with your usual profile
+and overlay selected:
+
+```sh
+dotfiles explain .config/git/config
+```
+
+Read the **Source** and **Update** lines, not just the exit code.
+
+- **Already linked:** edit the reported source, which may be in an overlay.
+  Reload the app and check for overrides. For Git, [check the effective
+  identity](application-settings.md#git) in the affected repository.
+- **Conflict:** inspect the existing file, directory, or link. It might be
+  a copy left by removal or a link to a previous checkout. [Back it up](getting-started.md#back-up-and-restore-a-file)
+  before moving only that entry aside. [Preview the links](../reference/symlinks.md#preview-and-apply)
+  again and confirm the intended source before applying.
+- **Inactive or no declaration:** check the [profile and platform](profiles-and-categories.md).
+  For a linked directory, look up the directory, not a file inside it.
+  For example, on Linux ask about `.config/nvim` rather than `.config/nvim/init.vim`.
 
 ## Tasks and repository updates
 

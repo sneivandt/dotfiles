@@ -45,8 +45,15 @@ dotfiles update --only login-shell --dry-run
 ```
 
 Resolve any missing executable, registration, or account-query error before
-[applying](task-reference.md#preview-and-apply). Confirm the new shell in
-a fresh login session. The current terminal won't switch shells.
+[applying](task-reference.md#preview-and-apply). Check the last field of
+your account record for `/usr/bin/zsh` or `/bin/zsh`:
+
+```sh
+getent passwd "$(id -un)"
+```
+
+Log in again to use the new shell. If the record says Zsh but a new
+terminal still starts Bash, check the terminal's startup command.
 
 ## Removal
 

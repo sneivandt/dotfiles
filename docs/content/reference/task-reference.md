@@ -5,26 +5,31 @@ description: Find a task by selector, then review its behavior, configuration, p
 
 # Task reference
 
-Find a task by goal below, or look up a selector for
-[update](#catalog-overview), [remove](#remove-tasks), or [check](#validation-tasks).
-For names from older commands, see [Selector aliases](#selector-aliases).
+A task is the smallest group of changes you can select with `--only` or
+exclude with `--skip`. For example, `--only symlinks` selects **all** active
+home links. To inspect just one, use [dotfiles explain](cli-reference.md#explain).
 
-`--only symlinks` selects **all** active home links. To inspect just one,
-use [dotfiles explain](cli-reference.md#explain).
+Look up selectors by command: [update](#catalog-overview),
+[remove](#remove-tasks), or [check](#validation-tasks).
+For names from older commands, see [Selector aliases](#selector-aliases).
 
 ## Find the right task
 
 | What do you want to do? | Task pages |
 |---|---|
 | Link application settings or inspect their permissions | [Symlinks](symlinks.md), [File permissions](file-permissions.md) |
-| Install applications, AUR helpers, or editor extensions | [Packages](packages.md), [Paru](paru.md), [AUR packages](aur-packages.md), [VS Code extensions](vs-code-extensions.md) |
+| Install official Arch packages or Windows apps | [Packages](packages.md) |
+| Build community packages or install the AUR helper | [AUR packages](aur-packages.md), [Paru](paru.md) |
+| Install editor extensions | [VS Code extensions](vs-code-extensions.md) |
 | Refresh or prepare custom Arch package recipes | [Recipe versions](recipe-versions.md), [Package recipes](package-recipes.md) |
 | Configure services or administrator-owned files | [Systemd units](systemd-units.md), [System files](system-files.md) |
 | Change Windows preferences or allow file links | [Registry](registry.md), [Developer Mode](developer-mode.md) |
 | Change Git defaults or install repository hooks | [Git config](git-config.md), [Git hooks](git-hooks.md) |
 | Set agent preferences or deploy reusable content | [Agent settings](agent-settings.md), [APM packages](apm-packages.md) |
-| Make dotfiles available in a shell or set the Linux login shell | [Launcher](launcher.md), [PATH](path.md), [Completions](completions.md), [Login shell](login-shell.md) |
-| Sync the dotfiles checkout or run private setup scripts | [Repository](repository.md), [Overlay scripts](overlay-scripts.md) |
+| Fix a missing dotfiles command | [Launcher](launcher.md), [PATH](path.md) |
+| Enable Tab completion or change the Linux login shell | [Completions](completions.md), [Login shell](login-shell.md) |
+| Sync the checkout and Git overlay | [Repository](repository.md) |
+| Run private setup or cleanup code | [Overlay scripts](overlay-scripts.md) |
 | Diagnose configuration or source problems | [Validation tasks](#validation-tasks) |
 
 ## Catalog overview
@@ -71,10 +76,10 @@ keep the original profile, overlay, and source files available until it finishes
 
 | Selector | What removal does |
 |---|---|
-| `symlinks` | Replaces managed links with source copies, preserving ordinary files and missing targets (`--restore-missing` also populates absent targets) |
-| `git-hooks` | Deletes matching managed hooks while preserving modified hooks and unrelated names |
-| `launcher` | Deletes a matching managed launcher while preserving modified copies and leaving PATH intact |
-| `script-<name>` | Runs the active script's removal protocol (safety and completeness depend on the script) |
+| `symlinks` | [Copies current sources](symlinks.md#removal) over managed links. Preserves ordinary files. Only `--restore-missing` populates absent targets. |
+| `git-hooks` | [Deletes managed hooks](git-hooks.md#removal) but preserves modified hooks and unrelated names |
+| `launcher` | [Deletes a matching launcher](launcher.md#removal) but preserves modified copies and leaves PATH intact |
+| `script-<name>` | Runs the active script's [removal protocol](overlay-scripts.md#script-protocol). Even a preview executes the script. |
 
 Removal doesn't restore earlier settings or uninstall software. Packages,
 services, registry values, Git and agent preferences, the login shell,
@@ -85,7 +90,8 @@ place.
 
 ## Validation tasks
 
-Configuration checks use a separate set of tasks:
+Checks inspect the checkout and active overlay, not installed state. Use
+`dotfiles check --only <selector>` to run one of these checks:
 
 | Selector | What it checks |
 |---|---|
@@ -131,10 +137,12 @@ Commands on task pages assume an installed launcher and saved profile (before
 installation, use the checkout wrapper shown in
 [Getting started](../guides/getting-started.md)).
 
-Start with `--dry-run` and check both the planned changes and any unmet
-prerequisites. A preview can still write logs, save selections, contact the
-network, and execute overlay scripts; see [Dry-run scope](../guides/commands-and-usage.md#dry-run-scope).
-Rerun without `--dry-run` to apply. The task inspects current state again.
+For an update or removal, start with `--dry-run`. A preview can still
+write logs, save selections, contact the network, and execute overlay
+scripts; see [Dry-run scope](../guides/commands-and-usage.md#dry-run-scope).
+Check the planned changes and unmet prerequisites before repeating without
+`--dry-run`. The task inspects current state again. Checks have no apply step
+and don't accept `--dry-run`.
 
 ## Scheduling model
 

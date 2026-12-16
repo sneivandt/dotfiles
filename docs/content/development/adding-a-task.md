@@ -5,15 +5,16 @@ description: Take a desired-state feature from domain ownership and configuratio
 
 # Adding a task
 
-A task is a selectable unit of work (not necessarily a single command or file).
-Introduce a new task when a distinct area of machine setup needs its own
-selector, schedule, or inspection boundary; adding another package, preference,
-or service to an existing TOML file rarely needs a new task.
+Add a task when users need to select work independently or the engine
+needs to schedule or inspect it separately. For another package, preference,
+or service, extend the [existing declaration](../guides/configuration-basics.md#files)
+instead.
 
-This walkthrough traces the existing File permissions task end to end as a
-concrete template. Keep [Architecture](architecture.md) open for engine
-contracts, [Writing tests](writing-tests.md) for fixture design, and
-[Development setup](contributing.md#development-setup) for building locally.
+For example, File permissions needs its own task because a link can point
+to the right file but that file can still have the wrong mode. Follow
+[one permission rule](#follow-one-declaration-through-the-task) through
+the CLI, then use [Writing tests](writing-tests.md) to build a fixture
+and [Development setup](contributing.md#development-setup) to run it.
 
 ## Choose the boundary
 
@@ -245,5 +246,4 @@ Select targeted and cross-platform checks from
 [focused mutation testing](testing.md#focused-mutation-testing) before pushing
 when safety or failure-propagation assertions need extra confidence. If
 something behaves unexpectedly while wiring your task, see
-[Debugging](debugging.md); if you are maintaining custom Arch PKGBUILD recipes,
-continue to [Custom package recipes](custom-package-recipes.md).
+[Debugging](debugging.md#locate-the-failing-boundary).

@@ -150,18 +150,20 @@ explicit targets do not receive an extra leading dot.
 
 ## Preview and apply
 
-Preview the selected source-to-home links:
+To inspect **one** destination, use `dotfiles explain .config/git/config`
+with the home-relative path you want to check. For a linked directory,
+use the directory itself. To preview **all** active links:
 
 ```sh
 dotfiles update --only symlinks --dry-run
 ```
 
-Review each source and home destination, especially explicit targets and paths
-redirected by existing parent links. Back up and move conflicting ordinary content
-aside before [applying the reviewed change](task-reference.md#preview-and-apply),
-and use [Inspect a managed path](../guides/commands-and-usage.md#inspect-a-managed-path)
-whenever a mapping looks surprising. Application behavior can change as soon as
-the link is created.
+Review each source and home destination, especially explicit targets and
+paths redirected by parent links. If the destination is occupied,
+[back it up](../guides/getting-started.md#back-up-and-restore-a-file), move
+only the conflicting entry aside, and preview again. Changing a declaration
+doesn't retarget an existing link. After [applying](task-reference.md#preview-and-apply),
+repeat the lookup and confirm the intended source and `Update: already linked`.
 
 ## Removal
 

@@ -145,21 +145,20 @@ files and restart rules, see [Windows and WSL](../guides/windows-and-wsl.md).
 
 ## Preview and apply
 
-Preview which administrator-owned destinations need merging:
+Preview every selected destination. Include `--verbose` for a bounded
+diff of files readable without elevation. Omit it to see just the paths.
 
 ```sh
-dotfiles update --only system-files --dry-run
 dotfiles update --only system-files --dry-run --verbose
 ```
 
-The default preview reports which destinations need work; add `--verbose` to
-print a bounded unified diff for destinations that can be read without
-elevation. Review the destination paths along with each fragment and current
-file, fix any malformed content or unsafe destination path before retrying,
-back up affected files, and keep a separate recovery path for authentication
-changes before [applying the privileged
-merge](task-reference.md#preview-and-apply). Inspect the merged files afterward, since
-removal will not restore your backup.
+1. Compare each destination with its fragment and current contents. A
+   missing diff doesn't mean a file is unchanged. Resolve malformed files
+   and unsafe paths before retrying.
+2. Back up affected files. For authentication changes, keep an independent
+   way to restore access before [applying the merge](task-reference.md#preview-and-apply).
+3. Inspect the merged files and confirm the application has reloaded them.
+   For WSL, follow the [restart procedure](../guides/windows-and-wsl.md#restart-and-verify-wsl).
 
 ## Removal
 

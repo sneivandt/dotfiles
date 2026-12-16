@@ -25,19 +25,19 @@ hero:
 
 ## About this project
 
-Hi, I'm Stuart Neivandt. I've kept my dotfiles here since 2014. I use a
-Rust CLI to set up my terminal and editors on Arch Linux and Windows, and
-Hyprland on my Arch workstation. This is also where I experiment with coding
-agents, sometimes building more than I strictly need.
+I'm Stuart Neivandt. I've kept my dotfiles here since 2014. I use the same
+Git shortcuts and editor settings on Arch Linux and Windows, with a Hyprland
+desktop on my Arch workstation.
 
 Most of the settings are plain files. The CLI links them into my home
 directory, so changing a file in this checkout changes what the application
 reads. Profiles let me choose between terminal basics and the full desktop.
 I keep work and machine-specific settings in a separate private overlay.
 
-You can borrow a config from the guides below without installing anything.
-If you want to try the whole setup, start with a preview and back up your
-files first. The defaults are mine, right down to the Git identity.
+To borrow a prompt, shortcut, or theme, follow the links below to the source
+files. You don't need to install dotfiles. To try the whole setup, review
+the defaults, preview the changes, and back up your files before applying.
+The defaults are mine, right down to the Git identity.
 
 </section>
 
@@ -46,7 +46,7 @@ files first. The defaults are mine, right down to the Git identity.
 ## What's inside
 
 - [Application settings](guides/application-settings.md)
-  Find the files behind my shell prompts, Git aliases, and editor shortcuts.
+  Find the files behind shell prompts, tmux shortcuts, Git aliases, and editor preferences.
 - [Arch desktop](guides/arch-desktop.md)
   Tour the Hyprland desktop, customize the Quickshell bar, or change how the screen locks.
 - [Windows and WSL](guides/windows-and-wsl.md)

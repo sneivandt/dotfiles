@@ -5,20 +5,14 @@ description: Select and run existing checks for a patch, from focused commands t
 
 # Testing
 
-Pick and run the smallest checks that cover what you changed, then verify the
-committed patch using [Pre-push verification](pre-push-verification.md) before
-pushing. To write a new regression or fixture, see
-[Writing tests](writing-tests.md); to see what runs remotely after a push, read
-[CI and releases](ci-and-releases.md).
+Choose checks by what the patch can break. Run commands from the repository
+root unless noted otherwise. For a new regression or fixture, see
+[Writing tests](writing-tests.md).
 
-Focused local checks can be your final local gate before pushing: there is no
-mandatory full-suite run or second coordinator pass, and commit hooks stay
-lightweight. Reuse passing results while their inputs, platform, command, and
-toolchain are unchanged, and rerun when any of those change. A local pass never
-proves a full host install, and a skipped check never counts as a pass.
-
-Unless noted otherwise (or preceded by a `cd`), run every command below from
-the repository root.
+Focused checks are enough before pushing if they cover the
+[committed patch](pre-push-verification.md). Reuse a pass only while its
+inputs, platform, command, and toolchain stay the same. A skipped check
+doesn't count as a pass.
 
 ## Choosing coverage
 
@@ -411,6 +405,3 @@ the full matrix.
 
 Executor tests spawn their ignored child-process fixture internally, so do not
 invoke it directly with `--ignored`.
-
-Next, see [Writing tests](writing-tests.md) when adding new regressions, or
-[Pre-push verification](pre-push-verification.md) before pushing a commit.

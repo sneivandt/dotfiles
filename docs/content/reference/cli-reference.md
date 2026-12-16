@@ -7,25 +7,24 @@ description: Look up dotfiles command flags, wrapper bootstrap, configuration pa
 
 Usage: `dotfiles [OPTIONS] [COMMAND]`. **Omitting the command applies an
 update.** Use `dotfiles --help` for the command list or
-`dotfiles <command> --help` for accepted options. For task names and dependencies, see
-[Task reference](task-reference.md).
-
-Examples use the installed launcher and assume a configured
-checkout and saved profile. Before installing the launcher, substitute
-`./dotfiles.sh` on Linux or `.\dotfiles.ps1` on Windows from the checkout root
-(see [Wrapper bootstrap](#wrapper-bootstrap)).
+`dotfiles <command> --help` for accepted options.
 
 ## Command summary
 
 | Command | Purpose |
 |---|---|
 | `update` (default) | Sync the repository and apply configuration. Installing a missing Arch package can also [upgrade the system](packages.md#what-it-does). |
-| `remove` | Detach a limited set of integrations (not a full restore to machine defaults) |
-| `check` | Validate configuration and repository files |
-| `list` | Discover task selectors or inspect a dependency graph |
+| `remove` | [Detach managed integrations](task-reference.md#remove-tasks) without restoring previous settings |
+| `check` | [Validate declarations and sources](task-reference.md#validation-tasks), not installed state |
+| `list` | Find [task selectors](task-reference.md) or inspect a [dependency graph](#dependency-graphs) |
 | `explain` | Inspect the declaration and planned actions for a [managed home path or system configuration file](#explain) |
-| `log` | Read saved run logs |
+| `log` | [Read saved runs](#logs) by ID or filter by task |
 | `help` | Show general usage, or pass a command name for its flags |
+
+Examples assume an installed launcher and a saved profile. From a fresh
+checkout, substitute `./dotfiles.sh` on Linux or `.\dotfiles.ps1` on Windows
+and [select a profile](#configuration-selection) for commands that need one.
+The [wrapper](#wrapper-bootstrap) can download the CLI even for help.
 
 ## Command options
 
@@ -88,7 +87,7 @@ Available for updates, removals, and checks:
 |---|---|
 | `-v`, `--verbose` | Show unchanged tasks, decisions, timings, and unified diffs for readable merged files in previews. Also available when reading logs. |
 | `-q`, `--quiet` | Send only warnings, incomplete outcomes, failure details, and recovery hints to stderr |
-| `--format human\|jsonl` | Choose human-readable or JSON Lines output |
+| `--format human\|jsonl` | Choose human-readable or [JSON Lines output for scripts](#execution-output-for-scripts) |
 | `--no-parallel` | Run selected work sequentially |
 | `--non-interactive` | Disable CLI prompts; does not by itself make skipped work fail |
 | `--fail-on-skip` | Fail if applicable tasks cannot complete |
@@ -416,6 +415,7 @@ but managed work continues to completion.
 | `2` | Invalid command-line usage |
 | `130` | Interrupted; a genuine task failure takes precedence during graceful shutdown |
 
-To look up individual task selectors and behaviors, continue to
-[Task reference](task-reference.md), or see
-[Troubleshooting](../guides/troubleshooting.md) for failure recovery.
+Exit code 0 can include skipped tasks. For automation that requires every
+applicable task to finish, use `--fail-on-skip`. After a failure, [inspect
+the run](../guides/troubleshooting.md#read-the-failed-run) before retrying:
+completed changes remain in place.

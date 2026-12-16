@@ -5,19 +5,19 @@ description: Intentional trade-offs, scope boundaries, and maintenance guardrail
 
 # Design decisions
 
-This page records the deliberate choices that shape this repository. Its job is
-to steer future development by making the intended direction explicit before
-someone (human or coding agent) proposes a new feature, refactor, or policy
-change.
+This is a personal Arch Linux and Windows setup. Preferences belong in
+tracked files, the Rust CLI decides how to apply them, and the wrappers
+only get the CLI running. Before changing an established decision, explain
+the concrete problem it causes and what the change would cost.
 
-**Before proposing a change that runs against one of these decisions, state
-what concrete problem the current choice causes and what would be lost by
-changing it.** Treat an established trade-off as a boundary to respect rather
-than a defect to smooth away.
+| Proposed change | Decisions to check |
+|---|---|
+| Add a platform, profile, or configuration layer | [Scope and ownership](#scope-and-ownership) |
+| Change what a preview, update, or removal does | [Update workflow and state semantics](#update-workflow-and-state-semantics) |
+| Replace files or request privileges | [Safety and system boundaries](#safety-and-system-boundaries) |
+| Add a dependency, build step, or required check | [Codebase, tooling, and maintenance](#codebase-tooling-and-maintenance) |
 
-For how the Rust CLI enforces these boundaries in code, see
-[Architecture](architecture.md). For day-to-day workflow and checks, see
-[Contributing](contributing.md).
+For where the CLI enforces these choices, see [Architecture](architecture.md).
 
 ## Scope and ownership
 
@@ -443,6 +443,3 @@ gate ordinary pushes on
 [on-demand mutation testing](ci-and-releases.md#on-demand-mutation-testing),
 and keep path filtering inside the CI classifier rather than workflow-level
 filters that leave required checks stuck pending.
-
-Continue to [Architecture](architecture.md) to see how the Rust CLI layers,
-task graph, resources, and operations put these decisions into practice.

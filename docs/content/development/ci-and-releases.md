@@ -11,12 +11,15 @@ current. The release workflow checks for binary or publishing changes since
 the last release. A docs-only push can therefore finish a previously missed
 release without the documentation itself triggering a new version.
 
-For local validation commands, see [Testing](testing.md). When modifying
-automation, treat the workflow files and
-[path classifier](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/scripts/classify-ci-changes.py)
-as the source of truth.
-
 ## Reading a run
+
+1. Find the [CI run](https://github.com/sneivandt/dotfiles/actions/workflows/ci.yml)
+   for the exact pushed SHA. Confirm the event and branch, not just the commit title.
+2. Check `ci-success`. If it fails, compare the first failed or unexpectedly
+   skipped job with the [path classifier](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/scripts/classify-ci-changes.py).
+3. For a successful push to `main`, check [documentation publishing](#documentation-publishing)
+   and [release selection](#release-selection) separately. A green CI run
+   doesn't tell you whether either artifact went live.
 
 [ci.yml](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/ci.yml)
 triggers on pushes to `main`, pull requests targeting `main`, and manual
@@ -32,10 +35,8 @@ flowchart TB
     Gate --> Publish["Publish eligible outputs:<br/>site, CLI release, or both"]
 ```
 
-Only successful, same-repository **push** runs on `main` can publish. The
-two outputs are independent: Pages needs a built site from the current commit;
-a CLI release needs pending binary or publishing changes. Pull request runs
-never publish either output.
+Only successful, same-repository **push** runs on `main` can publish.
+Pull request runs never publish either output.
 
 Every run executes always-on checks (Markdown links, skill metadata,
 commit-range sensitive-data scan, actionlint with ShellCheck, workflow
@@ -45,10 +46,9 @@ builds, and integration jobs run only when their inputs change. The
 gating job succeeded and every unselected job was skipped, failing on missing
 outputs, cancellations, unexpected skips, or classifier errors.
 
-Always inspect the run for the **exact pushed SHA** before treating a push as
-complete (coverage uploads are informational, and mutation testing runs in a
-separate workflow). Include both the commit SHA and run URL when sharing a
-result so it can't be confused with a later push.
+Coverage uploads are informational. Mutation testing runs in a separate
+workflow. Share the SHA and run URL together so readers can distinguish
+the result from a later push.
 
 ## Change-aware scheduling
 

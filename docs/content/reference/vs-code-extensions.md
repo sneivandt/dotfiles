@@ -5,9 +5,9 @@ description: Declare Visual Studio Code (VS Code) extension IDs, install missing
 
 # VS Code extensions
 
-This task uses the VS Code command line to install missing extensions.
-It doesn't pin versions or set preferences. Installing the editor and
-linking its settings are separate tasks.
+Dotfiles installs missing extensions into **one edition** of VS Code,
+preferring Insiders over stable. It doesn't pin or upgrade extensions.
+Both editions can still share [editor settings](../guides/application-settings.md#visual-studio-code).
 
 | Task detail | Value |
 |---|---|
@@ -20,21 +20,23 @@ linking its settings are separate tasks.
 
 ## What it does
 
-Reads the selected editor's installed extension list and installs only missing IDs.
-Afterward, it re-reads the list even if an install command failed, reporting an
-extension as applied only when its install command succeeded and the editor lists its
-ID. Missing IDs and command failures are still reported even if the extension appears
-in the list. If no editor CLI is found, the task skips.
-
-If the final verification query fails, no new installs are reported as applied (which
-does not necessarily mean they failed to install). Cancelling stops remaining installs
-and leaves unverified work unconfirmed. After any failure or cancellation, rerun the
-same task so it queries a fresh list and installs only what is still missing.
-
 CLI discovery prefers `code-insiders` over `code` on Linux, and `code-insiders.cmd`
 over `code.cmd` on Windows. On Linux, a dotfiles Insiders shim whose underlying editor
 was removed is skipped. All configured extensions install into the chosen CLI even if
-stable VS Code is currently open; there is no editor-selection setting in this file.
+stable VS Code is currently open. There is no editor-selection setting.
+If neither CLI is available, the task skips.
+
+### Partial installs and retries
+
+Dotfiles lists installed IDs before and after installation. It reports an
+extension as applied only if its install command succeeded **and** the ID
+appears in the final list. A failed command still counts as a failure even
+if the extension appears afterward.
+
+If the final query fails or you cancel the run, some extensions may already
+be present. Retry the task to get a fresh list and install only missing IDs.
+
+### First graphical login on Arch
 
 Because an Arch chroot has no graphical user session, deferring installs requires the
 selected configuration to both symlink `dotfiles-first-login.service` and declare that
@@ -54,14 +56,10 @@ extensions = ["rust-lang.rust-analyzer", "tamasfe.even-better-toml"]
 
 Use full `<publisher>.<extension>` Marketplace IDs rather than display names shown in
 the editor. Duplicate IDs (including case-only differences) install once using the
-first spelling. See [What it does](#what-it-does) for CLI selection and Arch chroot
-deferral.
+first spelling.
 
 The [VS Code command-line reference](https://code.visualstudio.com/docs/configure/command-line)
-documents listing, installing, and uninstalling extensions. If extensions appear to
-install into the wrong edition, check which editor CLI was picked and inspect that
-edition's Extensions view. Editor settings themselves belong in
-[Application settings](../guides/application-settings.md#visual-studio-code).
+documents listing, installing, and uninstalling extensions.
 
 ## Preview and apply
 

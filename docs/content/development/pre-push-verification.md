@@ -10,9 +10,11 @@ previous push failed CI, compare against the last successful ancestor so
 you include the changes that still need verification. Run checks against
 the committed files, not a working tree with uncommitted fixes.
 
-For choosing and running targeted local checks during development, see
-[Testing](testing.md). To follow remote jobs after pushing, see
-[CI and releases](ci-and-releases.md).
+If [focused checks](testing.md#choosing-coverage) already cover that exact
+patch, reuse them. Otherwise choose [documentation checks](#documentation-and-skills)
+or the [implementation and mixed patch workflow](#implementation-and-mixed-patches).
+[Staged hook checks](#staged-hook-checks) cover the index, not the outgoing
+commit range.
 
 ## Committed verification
 
@@ -203,5 +205,5 @@ The script initializes a disposable temporary Git repository, copies `hooks/`
 into it, and creates its test commits there so the caller's checkout is never
 modified.
 
-Next, see [CI and releases](ci-and-releases.md) for what runs remotely after
-you push.
+After pushing, [check CI and publication](ci-and-releases.md#reading-a-run)
+for the exact commit you sent.

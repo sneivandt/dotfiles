@@ -20,11 +20,9 @@ descriptors and refreshes those values. It doesn't install or upgrade software.
 
 ## What it does
 
-Finds stable upstream releases and refreshes the version pins for dotfiles-managed Arch
-recipes. On platforms with Arch/AUR support, it discovers every managed recipe
-under the main checkout's `packages/` directory, not just packages selected by
-the current profile, because package declarations control installation rather than
-discovery or preparation.
+Dotfiles looks up the stable upstream release for **every managed recipe**
+in the main checkout, including software your profile doesn't install.
+It stores the selected version and checksums in a generated `version.sh`.
 
 A failed refresh is still a task failure. Existing pins may still produce a usable
 snapshot, but they do not make the refresh itself successful. [Package
@@ -33,28 +31,17 @@ packages](aur-packages.md) installs any selected packages.
 
 ## Configuration
 
-Each managed recipe has a `PKGBUILD` and release descriptor under
-[packages/](https://github.com/sneivandt/dotfiles/tree/main/packages/). The descriptor
-defines how to discover a stable upstream version, and any
-[existing recipe](https://github.com/sneivandt/dotfiles/tree/main/packages/)
-serves as a format reference. Adding a recipe includes it in discovery and preparation;
-add an `aur = true` entry in `conf/packages.toml` separately to request installation.
-
-The [PKGBUILD manual](https://man.archlinux.org/man/PKGBUILD.5.en) defines
-Arch's package version, release, source, and checksum fields, and dotfiles layers
-its own release descriptor and generated pin file on top.
-Edit the tracked descriptor or recipe to change discovery or packaging;
-avoid maintaining generated pins by hand.
-
-Preview can query GitHub release metadata, but it never writes pins or release
-caches or executes recipes. Refreshing pins and preparing a snapshot still leave
-installation to [AUR packages](aur-packages.md). Keeping those three steps separate
-helps you tell whether a failure came from release discovery, recipe preparation,
-or package installation.
+Each directory under [packages/](https://github.com/sneivandt/dotfiles/tree/main/packages/)
+needs a `PKGBUILD` and a `release.json` to participate. For example, the
+[Codex descriptor](https://github.com/sneivandt/dotfiles/blob/main/packages/openai-codex/release.json)
+identifies the upstream repository, tag prefix, and download for each
+architecture. Edit the [descriptor](../development/custom-package-recipes.md#release-descriptor-schema)
+to change release discovery, not the generated pins. To request installation,
+add an [AUR package entry](aur-packages.md#configuration) separately.
 
 ## Preview and apply
 
-Preview release discovery with your configured launcher:
+Preview can query GitHub but doesn't write pins or release caches or run recipes:
 
 ```sh
 dotfiles update --only recipe-versions --dry-run

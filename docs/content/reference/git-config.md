@@ -5,9 +5,10 @@ description: Manage global Git configuration values in .gitconfig from conf/git-
 
 # Git config
 
-This task sets individual Git defaults for your account. They can affect
-every repository you work in. Linking a shared Git configuration file and
-installing hooks in the dotfiles checkout are separate tasks.
+This task writes individual Git defaults to `~/.gitconfig` for your account.
+For the shared identity and aliases in `~/.config/git/config`, see
+[Application settings](../guides/application-settings.md#git). For checks
+that run when you commit in this checkout, see [Git hooks](git-hooks.md).
 
 | Task detail | Value |
 |---|---|
@@ -42,8 +43,9 @@ leaves the selected file untouched.
 
 ## Configuration
 
-Edit
-[conf/git-config.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/git-config.toml).
+The tracked [conf/git-config.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/git-config.toml)
+sets Windows defaults for long paths, symlinks, and the credential helper.
+For example, this is the long-path entry:
 
 ```toml
 [windows]
@@ -59,8 +61,7 @@ Included files stay untouched. Managed values are written to the global file aft
 includes so scalar settings win, though this does not clear inherited entries for
 multivalue settings such as `credential.helper`.
 
-For Git aliases such as `git gr` and `git contributors`, see [Application
-settings](../guides/application-settings.md#git).
+### Check which value wins
 
 To see why a setting is not taking effect, run this inside the affected repository:
 

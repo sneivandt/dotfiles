@@ -5,15 +5,14 @@ description: Find the right place for a change, set up the pinned toolchain, and
 
 # Contributing
 
-This section is the maintainer runbook for changing the repository, whether by
-hand or with a coding agent. For routine package or application preference
-edits, jump straight to the [owning files](#2-find-the-owning-files); you
-usually do not need to touch or compile the Rust CLI. When changing what the
-CLI itself does, pick the guide that matches your next step:
+For a package, service, or application preference, edit the
+[owning files](#2-find-the-owning-files). You usually don't need Rust.
+For a change to how dotfiles interprets or applies those files, start
+with the CLI's [development setup](#development-setup).
 
 | What do you need to do? | Guide |
 |---|---|
-| Build and run the CLI from source | [Development setup](#development-setup) |
+| Check the working tree and prepare a patch | [Contribution workflow](#contribution-workflow) |
 | Check project direction and trade-offs | [Design decisions](design-decisions.md) |
 | Understand execution boundaries | [Architecture](architecture.md) |
 | Implement a new kind of managed state | [Adding a task](adding-a-task.md) |
@@ -304,8 +303,3 @@ Read [Writing documentation](writing-documentation.md) for style, examples,
 verification, and task-page structure, and the
 [site maintenance README](https://github.com/sneivandt/dotfiles/blob/main/docs/README.md)
 for local preview, build checks, and publishing.
-
-Next, read [Design decisions](design-decisions.md) to understand the project's
-deliberate trade-offs and guardrails, then continue to
-[Architecture](architecture.md) to see how the CLI layers, task graph,
-resources, and operations fit together.

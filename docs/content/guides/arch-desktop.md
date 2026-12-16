@@ -15,10 +15,9 @@ and the calendar, with controls for networking, media, volume, and power.
 Tokyo Night colors carry through to GTK apps, notifications, the launcher,
 and the lock screen.
 
-Choose the desktop profile in [Getting started](getting-started.md) to install it, or
-browse the [everyday shortcuts](#everyday-shortcuts),
-[customization files](#where-to-customize), and
-[session layout](#session-and-services) directly.
+To install it, choose the desktop profile in [Getting started](getting-started.md).
+To borrow just the [key bindings](#everyday-shortcuts), [bar](#bar-and-menus),
+or [monitor layout](#where-to-customize), start with the linked files.
 
 <figure>
   <a :href="workspaceScreenshot" aria-label="Open the full-size Hyprland workspace screenshot">
@@ -38,6 +37,10 @@ managed login profile asks UWSM (Universal Wayland Session Manager) whether
 it can start Hyprland. Opening a terminal inside the desktop does not launch
 a second session.
 
+Once the bar appears, press Super + Return to open a terminal, Super + P
+to launch an app, or Super + 2 to switch to workspace 2. Super + 1
+returns to workspace 1.
+
 If you stay at a prompt, check that the login is interactive, UWSM is
 installed, and both `~/.zprofile` and `~/.config/shell/profile-arch-desktop.sh`
 are readable. If a previous session is still stopping, the profile waits
@@ -49,7 +52,7 @@ than adding another autostart command.
 
 ## Everyday shortcuts
 
-Super is the Windows logo key. See
+Use the Windows logo key for Super. See
 [binds.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/conf/binds.lua)
 for the complete mapping.
 
@@ -230,7 +233,7 @@ Replace the whole directory in an overlay, not a single file beneath it.
 
 | Change | Start here |
 |---|---|
-| Monitor arrangement | [monitors.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/conf/monitors.lua) |
+| Monitor resolution, position, and scale | [monitors.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/conf/monitors.lua) |
 | Keyboard, mouse, and touchpad | [input.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/conf/input.lua) |
 | Window and application shortcuts | [binds.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/conf/binds.lua) |
 | Window appearance | [appearance.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/conf/appearance.lua) |
@@ -239,6 +242,10 @@ Replace the whole directory in an overlay, not a single file beneath it.
 | Popup placement, focus, dismissal, and scrolling | [ShellPopup.qml](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/quickshell/components/ShellPopup.qml) |
 | Notification spacing | [mako/config](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/mako/config) |
 | Qt 5 and Qt 6 widget theme | [Kvantum settings](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/Kvantum/kvantum.kvconfig) |
+
+The default monitor rule picks each display's preferred resolution, places
+it automatically, and uses 100% scaling. Run `hyprctl monitors` in the
+session to see your output names and current layout before editing the rule.
 
 Qt Widgets applications use Kvantum's KvArcDark theme unless you already set a
 different `QT_STYLE_OVERRIDE`. After updating an existing machine, log out and
@@ -321,11 +328,12 @@ systemctl --user status quickshell.service
 journalctl --user -u quickshell.service -b
 ```
 
-Swap `quickshell.service` for whichever unit is misbehaving, and review
-journal logs for private paths or details before sharing them.
+The first command reports Hyprland configuration errors. For a missing
+bar, check whether Quickshell is running, then read its messages from this
+boot. If the bar is visible but an edit didn't take effect, look for a
+reload error: Quickshell can still be showing the previous version.
 
-See [Service changes are not visible](troubleshooting.md#service-changes-are-not-visible)
-for inactive units and keyring issues, or read
-[Windows and WSL](windows-and-wsl.md) if you also run dotfiles on Windows.
-To exercise desktop helpers and UI logic in isolation without restarting a
-session, see the [desktop shell tests](../development/testing.md#desktop-shell).
+For another component, substitute its unit name. Review journal entries for
+private details before sharing them. See [Service changes are not visible](troubleshooting.md#service-changes-are-not-visible)
+for inactive units or [GNOME Keyring stays locked](troubleshooting.md#gnome-keyring-stays-locked)
+for sign-in problems.

@@ -9,15 +9,17 @@ description: Preview changes with dry-run, apply configuration, select tasks, ex
 to see what would change. Even a preview can [run overlay scripts](#dry-run-scope).
 If the last update failed, [read that run](#logs) before trying again.
 
-These examples use the installed launcher. For the Linux and Windows
-wrappers, see [Getting started](getting-started.md).
+These examples use the installed launcher. Before installation, use the
+[Linux or Windows wrapper](getting-started.md#3-preview-the-selected-work).
+For exact flags, environment variables, and exit codes, see the
+[CLI reference](../reference/cli-reference.md).
 
 ## Everyday commands
 
 | Goal | What to run |
 |---|---|
 | [Find tasks for this machine](#discover-tasks) | `dotfiles list` |
-| [Inspect one home link or system file](#inspect-a-managed-path) | `dotfiles explain <path>` |
+| [Inspect one home link or system file](#inspect-a-managed-path) | `dotfiles explain .config/git/config` |
 | [Validate declarations and sources](#check-configuration) | `dotfiles check` |
 | [Preview just the home links](#select-tasks) | `dotfiles update --only symlinks --dry-run` |
 | [Preview an update](#dry-run-scope) | `dotfiles update --dry-run` |
@@ -71,9 +73,9 @@ for graph markers and structured output formats.
 
 ## Update
 
-For routine maintenance, sync the checkout and apply your profile's packages,
-links, and settings. If you only want to change one area,
-[select just that task](#select-tasks).
+If you edited a file an application already reads through a link, reload
+the application instead. Run an update to pull new configuration, install
+missing software, or apply changes to [declarations](configuration-basics.md).
 
 1. Preview the update. Read the planned actions and check any skips or failures.
    If a file blocks a home link, [inspect the path](#inspect-a-managed-path)
@@ -86,8 +88,7 @@ links, and settings. If you only want to change one area,
 
 ### Update lifecycle
 
-Updating the CLI binary, syncing configuration, and upgrading installed
-applications happen at different stages:
+An update can change both the CLI and the configuration it runs:
 
 | Stage | What happens |
 |---|---|
@@ -272,8 +273,12 @@ dotfiles explain /etc/pacman.conf
 dotfiles explain .bashrc --format json
 ```
 
-Use the same profile and overlay as your updates. If only another profile
-selects the path, you'll see an inactive declaration. With an existing CLI
+Read **Source** to find the file to edit and **Update** to see whether the
+link already exists or something blocks it. An inactive declaration means
+the path belongs to a different profile or platform. For a linked directory,
+ask about the directory itself: use `.config/nvim`, not `.config/nvim/init.vim`.
+
+Use the same profile and overlay as your updates. With an existing CLI
 binary, this lookup starts no tasks and writes no log. See
 [Explain](../reference/cli-reference.md#explain) for path resolution, collision
 checks, and output fields.
@@ -307,14 +312,17 @@ If you're only changing the checkout's location, [move it](#move-a-checkout)
 without removing integrations first.
 
 Always preview removal using the same profile and overlay that originally
-managed the integrations, while the source checkout is still available:
+managed the integrations, while the source checkout is still available.
+Review any [overlay scripts](private-overlays.md#overlay-scripts) first:
+even a removal preview can execute them.
 
 ```bash
 dotfiles remove --dry-run
 ```
 
 If your saved choices have changed, specify the original profile and overlay
-on the command line. Drop `--dry-run` only after checking the plan.
+on the command line. An explicit overlay path becomes the saved choice even
+in a preview. Drop `--dry-run` only after checking the plan.
 
 | Removed integration | Result |
 |---|---|
@@ -382,8 +390,3 @@ Keep the old sources and backups until the relocated links, launcher, and
 affected applications are all working cleanly. Custom scripts and application
 settings may still contain hardcoded absolute paths that this scoped update
 does not rewrite.
-
-Next, see [Configuration basics](configuration-basics.md) to learn how `conf/`
-declarations map to tracked files, or consult the
-[CLI reference](../reference/cli-reference.md) for the complete list of flags,
-environment variables, and exit codes.

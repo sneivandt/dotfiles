@@ -5,14 +5,22 @@ description: Choose base or desktop profiles, resolve platform categories and sa
 
 # Profiles and categories
 
-You choose what the machine is for. Dotfiles detects where it's running.
-Together, your profile and the platform determine which settings apply, so
-a server and a workstation can share one checkout's configuration.
+The desktop profile adds to base. It doesn't replace it. Dotfiles detects
+your operating system, so the same profile can select different software
+on Arch Linux and Windows.
 
 ## Built-in profiles
 
-- Choose base for shell tools and terminal settings, for example on a server or in WSL.
-- Choose desktop to add workstation applications and graphical settings.
+| Machine | Base includes | Desktop adds |
+|---|---|---|
+| Arch Linux | Zsh, tmux, Vim, Neovim | Hyprland, Quickshell, Alacritty, VS Code Insiders |
+| Windows | Git, PowerShell, WSL host settings | Windows Terminal, Teams, VS Code Insiders |
+| Other Linux distributions | Shell and editor configuration | VS Code settings and desktop shell helpers |
+
+These are examples from the [package list](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml)
+and [home links](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml).
+On Linux outside Arch, install the applications yourself. In WSL, choose
+a profile separately for [Windows and each distribution](windows-and-wsl.md#wsl).
 
 Compare the tasks available for each profile without changing your saved choice:
 
@@ -94,10 +102,6 @@ uses named settings groups that apply on every Windows run regardless of
 profile. See [Category sections](configuration-basics.md#category-sections) for
 file-specific rules and overlay merging.
 
-Choosing desktop on Ubuntu selects shared Linux application settings, but
-doesn't install the applications. Install them with
-Ubuntu's package manager.
-
 ### Distinguish profiles from task filters
 
 In `dotfiles update --profile base --only symlinks`, the profile decides
@@ -117,16 +121,16 @@ Dotfiles resolves the active profile in this order:
 A command-line choice lasts one run. Answering the prompt saves your choice
 once configuration loads, even during a check or preview.
 
-To inspect or change the saved default directly from your checkout:
+To inspect the saved default from your checkout:
 
 ```bash
 git config --local --get dotfiles.profile
-git config --local dotfiles.profile base
 ```
 
-The first command exits nonzero with no output if no default is saved yet. The
-second changes the default for every linked worktree, not a tracked file.
-Use the command-line flag to try a different profile in just one worktree.
+No output with exit code 1 means there's no saved default. To make base
+the default, run `git config --local dotfiles.profile base`. This changes
+the choice for every linked worktree, not a tracked file. Use the command-line
+flag to try a different profile in just one worktree.
 
 ### When there is no prompt
 
@@ -147,12 +151,17 @@ changes what dotfiles manages from now on (see
 
 ### Preview a different profile
 
-You can test another profile without changing your saved default:
+To try desktop, inspect the full preview, including services, packages,
+and home links. [Review any overlay scripts](commands-and-usage.md#dry-run-scope)
+first. The flag won't change your saved profile.
 
 ```bash
-dotfiles list --profile desktop
 dotfiles update --profile desktop --dry-run
 ```
+
+If you want to switch, repeat the command without `--dry-run`. To keep
+using desktop on later runs, set `git config --local dotfiles.profile desktop`
+in the checkout and confirm the next preview selects it without the flag.
 
 ### Retire desktop configuration
 
@@ -191,6 +200,3 @@ Custom profiles and category tags cannot be invented in TOML: an unrecognized
 section header fails validation. Use the built-in categories together with a
 [private overlay](private-overlays.md) for machine-specific additions; adding a
 new built-in profile requires changing the CLI itself.
-
-Next, read [Private overlays](private-overlays.md) to keep personal, work, or
-machine-specific configuration outside the public repository.

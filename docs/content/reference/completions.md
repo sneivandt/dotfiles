@@ -20,21 +20,18 @@ so there's no separate list of task names to maintain.
 
 ## What it does
 
-Writes the shell completion registration after repository synchronization:
+Writes the registration for your platform. When you also select repository
+sync, generation waits for it to finish.
 
 - Linux: `symlinks/config/zsh/completions/_dotfiles` **inside the checkout**.
 - Windows: `~/.config/powershell/profile.d/dotfiles-completions.ps1`.
 
 This task does not install the shell itself or manage its profile symlinks.
 
-Writing the file is only half of the setup: your shell still has to load it.
-There is no TOML declaration because the running CLI generates its own
-registration. If completion does not appear after an update, open a new shell
-and check the managed profile's
-[completion setup](../guides/application-settings.md#completion), or consult
-the [completion system manual](https://man.archlinux.org/man/zshcompsys.1.en)
-for zsh's function-search rules. Avoid editing the generated file directly;
-update the CLI metadata or selected configuration instead.
+The running CLI generates these files, so don't edit them directly. On Linux,
+Zsh finds the file through the linked [completion directory](../guides/application-settings.md#completion).
+On Windows, the [PowerShell profile](../guides/windows-and-wsl.md#powershell-configuration)
+loads the registration. Bash doesn't receive dotfiles completion from this task.
 
 ## Preview and apply
 
@@ -48,8 +45,14 @@ Expect the zsh path inside the checkout on Linux or the PowerShell profile
 fragment in your home directory on Windows. Resolve any destination read error
 or unexpected symlink before applying. If the update warns that the file changed
 while it was being generated, save any local edits elsewhere before retrying
-since the next update regenerates it. Afterward, open a new shell and press Tab
-after `dotfiles update --only `.
+since the next update regenerates it.
+
+### Check missing suggestions
+
+In a new shell, type `dotfiles update --only` followed by a space and
+press Tab. If no commands complete, check the registration and the startup
+file your shell loads. If only task names are missing, run `dotfiles list`
+with the same profile and overlay. Completion won't prompt for a profile.
 
 ## Removal
 

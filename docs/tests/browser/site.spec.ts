@@ -222,6 +222,8 @@ test('the terminal illustration preserves the completed transcript with reduced 
 
 test('consolidated topics link to their sections after everyday guidance', async ({ page }) => {
   for (const [guide, anchor, title] of [
+    ['application-settings', 'shell-configuration', 'Shell configuration'],
+    ['application-settings', 'alacritty-and-tmux', 'Alacritty and tmux'],
     ['application-settings', 'visual-studio-code', 'Visual Studio Code'],
     ['application-settings', 'vim-and-neovim', 'Vim and Neovim'],
     ['contributing', 'git-hooks', 'Git hooks'],
@@ -363,6 +365,7 @@ test('topic discovery uses reader terminology, page descriptions, and section fi
     ['Copilot JSON', 'agent-settings', 'Agent settings'],
     ['HKEY_CURRENT_USER', 'registry', 'Registry'],
     ['retire desktop', 'profiles-and-categories', 'Profiles and categories'],
+    ['shell prompt', 'application-settings', 'Application settings'],
     ['borrow a Git alias', 'application-settings', 'Application settings'],
     ['dry-run', 'commands-and-usage', 'Commands and usage'],
     ['private overlay', 'private-overlays', 'Private overlays'],

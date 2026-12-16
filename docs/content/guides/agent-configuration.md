@@ -5,10 +5,9 @@ description: Separate Copilot and Codex preferences, reusable skills and plugins
 
 # Agent configuration
 
-To change how GitHub Copilot or OpenAI Codex behaves, first decide where
-the change belongs. A model preference applies to a tool on this machine,
-a shared skill can follow you across projects, and instructions for one
-repository stay in that checkout.
+GitHub Copilot and OpenAI Codex read preferences from their own settings
+files. You can change a model without reinstalling skills, or give an agent
+instructions for one repository without changing anything in your home directory.
 
 ## Choose what to change
 
@@ -17,12 +16,53 @@ repository stay in that checkout.
   and [preview the preference change](#agent-preferences).
 - **A skill to use across projects:** [Add it to a local plugin](#add-a-skill-to-a-local-plugin)
   under [symlinks/apm/plugins/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/apm/plugins/).
-- **External package or MCP server:** [Declare the dependency](#add-a-package-or-configuration-fragment)
+- **External package or Model Context Protocol (MCP) server:** [Declare the dependency](#add-a-package-or-configuration-fragment)
   in a [configuration fragment](https://github.com/sneivandt/dotfiles/tree/main/symlinks/apm/config/).
   For private or employer-specific content, use the same layout in a
   [private overlay](private-overlays.md). Keep credentials out of both checkouts.
 - **Instructions for one repository:** Edit its `AGENTS.md` or `.agents/skills/`.
   The agent reads them there; skip the deployment steps.
+
+## Agent preferences
+
+Edit [conf/agent-settings.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/agent-settings.toml)
+to change the defaults for both profiles. For example, both tools use
+`model` for model selection but have different keys for reasoning effort:
+
+| Application | Reasoning effort | File dotfiles updates |
+|---|---|---|
+| Copilot | `effortLevel` | `~/.copilot/settings.json` |
+| Codex | `model_reasoning_effort` | `$CODEX_HOME/config.toml`, normally `~/.codex/config.toml` |
+
+Use the same `CODEX_HOME` when running dotfiles and Codex. A nonempty
+override must be an absolute path and doesn't move the old file.
+The desktop profile also connects Copilot CLI to the editor. Copilot
+updates automatically on Windows but not on Linux.
+
+Preview just the preferences. The verbose diff can include private values,
+so review it locally:
+
+```sh
+dotfiles update --only agent-settings --dry-run --verbose
+```
+
+Check the destination and changed keys, then repeat without `--dry-run`
+to apply. Dotfiles preserves undeclared keys and TOML comments. Removing
+a declaration leaves the stored value in place. See [Agent settings](../reference/agent-settings.md)
+for the format and how to override a single key on one machine.
+
+### Copilot commit attribution
+
+Both profiles turn off co-author attribution in Copilot CLI
+(`includeCoAuthoredBy = false`). A separate [instruction file](https://github.com/sneivandt/dotfiles/blob/main/symlinks/copilot/copilot-instructions.md)
+asks hosted sessions to omit it too. The preference task alone won't
+install that file.
+
+To preview both, run `dotfiles update --only agent-settings,symlinks --dry-run`.
+This includes **all active links**. If `~/.copilot/copilot-instructions.md`
+already exists, compare and back it up before moving it aside. Repeat the
+preview before applying. Keep private guidance out of the linked file:
+edits go directly into the public checkout.
 
 ## How the setup fits together
 
@@ -78,43 +118,6 @@ when their host applications are detected:
 These are not ordinary entries in the base target list. Removing a manifest
 target does not disable them. See [Detected integrations](#detected-integrations)
 for their selection and cleanup rules.
-
-## Agent preferences
-
-The Agent settings task edits only declared keys in these documents, leaving
-unmanaged keys and TOML comments intact:
-
-| Application | User settings |
-|---|---|
-| Copilot | `~/.copilot/settings.json` |
-| Codex | `$CODEX_HOME/config.toml`, defaulting to `~/.codex/config.toml` |
-
-Use the same `CODEX_HOME` when running dotfiles and Codex; a nonempty override
-must be an absolute path and does not move the old default file. Removing a
-declaration stops managing the key without deleting the stored value.
-
-Both profiles set the model and reasoning effort for each tool. The desktop
-profile also connects Copilot CLI to the editor. Copilot updates automatically
-on Windows but not on Linux. After editing the relevant section in
-`conf/agent-settings.toml`, preview just the preferences:
-
-```sh
-dotfiles update --only agent-settings --dry-run
-```
-
-Review the changed documents, then remove `--dry-run` to apply. See
-[Agent settings](../reference/agent-settings.md) for the schema, conflict and
-malformed-file safeguards, and overlay override rules.
-
-The base profile turns off co-author attribution in Copilot CLI
-(`includeCoAuthoredBy = false`) and
-links `~/.copilot/copilot-instructions.md` for hosted sessions that may still
-add attribution. Run `dotfiles update --only agent-settings,symlinks` to apply
-both. If you already have a personal instructions file, the
-[symlinks task](../reference/symlinks.md) fails without replacing it. Compare
-it with the [tracked instruction](https://github.com/sneivandt/dotfiles/blob/main/symlinks/copilot/copilot-instructions.md),
-back it up, and move it aside before installing the link. Keep private guidance
-out of the linked file: edits go directly into the public checkout.
 
 ## Add a skill or package
 
@@ -361,6 +364,3 @@ errors fail the task. Keep tokens out of fragments and diagnostic excerpts.
 A failed run can already have changed the manifest or some targets without
 rolling back. Fix the reported cause and rerun rather than deleting lockfiles,
 whole deployment trees, or App data.
-
-Next, explore the platform-specific guides starting with
-[Arch desktop](arch-desktop.md) (or jump to [Windows and WSL](windows-and-wsl.md)).

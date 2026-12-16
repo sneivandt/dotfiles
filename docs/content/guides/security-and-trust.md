@@ -5,10 +5,14 @@ description: Understand trust boundaries, verified downloads, elevation, private
 
 # Security and trust
 
-Decide whether you trust the checkout and any private overlay **before
-running their code**, including a wrapper or a preview. Dotfiles can change
-your home and request system privileges. A verified CLI can still apply
-configuration you didn't intend.
+If you only want to inspect the setup, read the
+[declarations](configuration-basics.md#files) and the files they point to.
+You don't have to run anything. The wrapper can download a binary even for
+help, and a preview can execute private overlay scripts with your permissions.
+
+Before running setup, review both the code and the
+[defaults that affect your machine](getting-started.md#2-review-the-configuration).
+Verifying a CLI download doesn't tell you whether you want its configuration.
 
 ## Trust boundaries
 
@@ -125,18 +129,18 @@ looks harmless. By default, command diagnostics keep stdout and stderr for
 failed commands plus stderr for successful ones (and callers can opt in to full
 stdout), and domain or overlay messages can include private paths and output.
 
-Because there is no universal secret scrubber, changes to logged output follow
-the
-[logging and redaction contracts](../development/architecture.md#error-handling-and-observability).
+For a support request, start with the command name, platform, task, and
+error message. Omit private paths, account names, and configuration values.
+If you need more context, [read the failed run](troubleshooting.md#read-the-failed-run)
+locally rather than uploading the whole log.
 
 On Unix, new log directories are created with mode `0700`, and new log files
 and lock sidecars with `0600` (further narrowed by your umask); permissions on
 existing files are not retroactively changed. On Windows, logs inherit normal
 filesystem ACLs.
 
-Inspect logs locally and share only the minimal sanitized excerpt needed. If a
-real secret ever reaches a commit or shared log, **revoke or rotate it
-immediately**: removing the latest copy does not erase git history, artifacts,
+If a real secret ever reaches a commit or shared log, **revoke or rotate it
+immediately**: removing the latest copy does not erase Git history, artifacts,
 or downstream copies. Coordinate any history cleanup afterward.
 
 ## Dependency and CI controls
@@ -167,6 +171,3 @@ public issue. Check the repository's
 [Security page](https://github.com/sneivandt/dotfiles/security) for a private
 reporting channel first; if none is listed, ask how to reach the maintainer
 privately without including sensitive details.
-
-If you're diagnosing a verification, elevation, or runtime error, continue to
-[Troubleshooting](troubleshooting.md).

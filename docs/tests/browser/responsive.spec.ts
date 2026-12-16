@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import {
   assertNoPageOverflow,
@@ -92,14 +91,20 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await page.goto('/');
   await expect(page).toHaveTitle('Dotfiles by Stuart Neivandt | Arch Linux & Windows');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dotfiles');
-  const aliases = page.getByRole('link', { name: 'View the full Git aliases file on GitHub' });
-  await expect(aliases).toHaveAttribute('href', 'https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/aliases');
-  await expect(aliases).toBeInViewport({ ratio: 1 });
-  const source = readFileSync(new URL('../../../symlinks/config/git/aliases', import.meta.url), 'utf8').split(/\r?\n/);
-  const excerpt = await aliases.locator('code').innerText();
-  expect(excerpt).toContain('[alias]');
-  expect(excerpt).toContain('=');
-  for (const line of excerpt.split('\n')) expect(source).toContain(line);
+  const heroImage = page.locator('.VPHome .VPHero .image-src');
+  await expect(heroImage).toHaveAttribute('src', '/assets/logo-hero.png');
+  await expect(heroImage).toHaveAttribute('alt', 'Dotfiles by Stuart Neivandt logo');
+  await expect(heroImage).toBeInViewport({ ratio: 1 });
+  expect(await heroImage.evaluate((element: HTMLImageElement) => {
+    const style = getComputedStyle(element);
+    return {
+      complete: element.complete,
+      width: element.naturalWidth,
+      height: element.naturalHeight,
+      borderStyle: style.borderStyle,
+      boxShadow: style.boxShadow,
+    };
+  })).toEqual({ complete: true, width: 512, height: 512, borderStyle: 'none', boxShadow: 'none' });
   const heroWordmark = await page.locator('.VPHome .VPHero .heading .name.clip').evaluate((element) => {
     const style = getComputedStyle(element);
     const rect = element.getBoundingClientRect();
@@ -132,7 +137,6 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const homeExplore = page.locator('.home-explore');
   await expect(homeExplore.getByRole('heading', { name: "What's inside" })).toBeVisible();
   await expect(homeExplore.locator('li > a')).toHaveCount(6);
-  await expect(homeExplore.getByRole('link', { name: 'Application settings' })).toBeInViewport({ ratio: 1 });
   await expect(homeExplore.getByRole('link', { name: 'Task reference', exact: true })).toHaveAttribute('href', '/task-reference');
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
   const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
@@ -141,6 +145,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
     homeExplore.boundingBox(),
     page.locator('.site-footer--home').boundingBox(),
   ]);
+  expect(aboutBox!.y + aboutBox!.height).toBeLessThanOrEqual(exploreBox!.y);
   expect(Math.abs(heroBox!.x - aboutBox!.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.width - aboutBox!.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.x - exploreBox!.x)).toBeLessThanOrEqual(1);
@@ -170,9 +175,9 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(page.locator('.VPNavBarTitle img.logo.dark')).toBeVisible();
   await expect(page.locator('.VPNavBarTitle img.logo.light')).toBeHidden();
   const hero = page.locator('.VPHero');
-  await expect(hero.getByRole('link', { name: 'Browse configs' })).toHaveAttribute('href', '/application-settings');
   await expect(hero.getByRole('link', { name: 'Commands' })).toHaveAttribute('href', '/commands-and-usage');
-  const setup = hero.getByRole('link', { name: 'Get started', exact: true });
+  await expect(hero.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', '/task-reference');
+  const setup = hero.getByRole('link', { name: 'Getting started', exact: true });
   await expect(setup).toBeInViewport();
   await expect(setup).toHaveAttribute('href', '/getting-started');
   const actionTops = await page.locator('.VPHero .actions .VPButton').evaluateAll(

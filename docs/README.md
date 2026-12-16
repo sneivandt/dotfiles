@@ -213,7 +213,6 @@ change.
 | Theme registration | [.vitepress/theme/index.ts](.vitepress/theme/index.ts) |
 | Diagram rendering | [.vitepress/theme/MermaidDiagram.vue](.vitepress/theme/MermaidDiagram.vue) |
 | Brand accent, wordmarks, wrapping page outlines, and diagram containment | [.vitepress/theme/style.css](.vitepress/theme/style.css) |
-| Homepage Git alias excerpt | [.vitepress/theme/HeroAliases.vue](.vitepress/theme/HeroAliases.vue) |
 | Linked Linux and Windows command tabs | [.vitepress/theme/PlatformCommands.vue](.vitepress/theme/PlatformCommands.vue) |
 | Hero heading wordmark mask | [.vitepress/theme/wordmark.svg](.vitepress/theme/wordmark.svg) |
 | Domain and static assets | [public/](public/) |
@@ -263,9 +262,8 @@ and test representative reader queries rather than adding keyword meta tags.
 
 The site title returns to the landing page at `/`, which is omitted from the
 Guides sidebar. The landing page uses VitePress's native `home` layout with a
-linked Git alias excerpt, guide list, personal introduction, and footer aligned
-to a shared column width. Keep the three actions on one row at 375px and the
-excerpt consistent with [the Git aliases file](../symlinks/config/git/aliases).
+hero logo, personal introduction, guide list, and footer aligned to a shared
+column width. Keep the three actions on one row at 375px.
 The Guides header link opens Getting started, which owns
 the setup walkthrough. Its tabbed examples share a platform choice for the
 current page. Keep warnings outside the tabs and commands in Markdown fences

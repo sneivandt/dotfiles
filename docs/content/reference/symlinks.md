@@ -202,3 +202,10 @@ dotfiles remove --only symlinks --dry-run
 Review the preview before re-running without `--dry-run`. Add `--restore-missing`
 to both preview and apply only if you also want source copies created at absent
 targets. Remember that removal detaches live sources rather than restoring a backup.
+
+If a removal or link replacement was interrupted, dotfiles blocks changes to
+that target and reports a recovery directory. Once no run is active, inspect
+the target and the saved `original` entry. If the target is absent, move
+`original` back to the target path. If both exist, keep the target and move
+`original` somewhere safe. Remove the recovery directory only when it is
+empty, then retry.

@@ -344,6 +344,40 @@ fn interrupted_publication_identifies_the_original_link_for_recovery() {
 }
 
 #[test]
+fn unwinding_during_publication_preserves_the_original_and_blocks_retry() {
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let root = fixture.path();
+    let source = root.join("source");
+    let target = root.join("target");
+    let staged = root.join("stage");
+    std::fs::write(&source, "source").unwrap();
+    std::fs::write(&staged, "replacement").unwrap();
+    let referent = Path::new("source");
+    crate::infra::fs::create_native_symlink(referent, &target, false).unwrap();
+
+    let interrupted = std::panic::catch_unwind(|| {
+        publish(&source, &staged, &target, false, |_, _| {
+            panic!("interrupted while placing the staged copy")
+        })
+    });
+    assert!(interrupted.is_err());
+    let recovery = recovery_directory(&target);
+    let original = recovery.join("original");
+    assert_eq!(std::fs::read_link(&original).unwrap(), referent);
+    let retry = publish(&source, &staged, &target, true, rename_noreplace).unwrap_err();
+    assert!(retry.to_string().contains(&recovery.display().to_string()));
+    assert_eq!(
+        target.symlink_metadata().unwrap_err().kind(),
+        std::io::ErrorKind::NotFound
+    );
+
+    rename_noreplace(&original, &target).unwrap();
+    std::fs::remove_dir(recovery).unwrap();
+    publish(&source, &staged, &target, false, rename_noreplace).unwrap();
+    assert_eq!(std::fs::read_to_string(target).unwrap(), "replacement");
+}
+
+#[test]
 fn update_preserves_interrupted_removal_before_and_after_publication() {
     use crate::engine::{IntrinsicState, Resource, ResourceState};
     use crate::infra::exec::MockExecutor;

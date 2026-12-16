@@ -106,26 +106,28 @@ fn publish(
     builder
         .create(&recovery)
         .with_context(|| format!("reserve recovery directory beside {}", target.display()))?;
-    let mut backup = TempGuard::dir(recovery);
-    let saved = backup.path().join("original");
-    rename_noreplace(target, &saved)
-        .with_context(|| format!("save original link at {}", target.display()))?;
-
-    // Another writer could have replaced the link between inspection and the
-    // move. Recheck the saved entry before letting the guard dispose of it.
-    let result = require_managed_link(source, target, &saved).and_then(|()| place_staged());
-    if let Err(error) = result {
-        if let Err(restore) = rename_noreplace(&saved, target) {
-            backup.persist();
-            return Err(error.context(format!(
-                "could not restore {} ({restore}). Original entry saved at {}",
-                target.display(),
-                saved.display()
-            )));
+    let saved = recovery.join("original");
+    let result = if let Err(error) = rename_noreplace(target, &saved) {
+        Err(error).with_context(|| format!("save original link at {}", target.display()))
+    } else {
+        // Another writer could have replaced the link between inspection and the move.
+        let result = require_managed_link(source, target, &saved).and_then(|()| place_staged());
+        if result.is_err()
+            && let Err(restore) = rename_noreplace(&saved, target)
+        {
+            return result.with_context(|| {
+                format!(
+                    "could not restore {} ({restore}). Original entry saved at {}",
+                    target.display(),
+                    saved.display()
+                )
+            });
         }
-        return Err(error);
-    }
-    Ok(())
+        result
+    };
+    // An unwind during publication must leave the original available for recovery.
+    drop(TempGuard::dir(recovery));
+    result
 }
 
 fn require_managed_link(source: &Path, target: &Path, entry: &Path) -> Result<()> {

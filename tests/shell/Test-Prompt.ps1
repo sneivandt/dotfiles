@@ -597,7 +597,8 @@ foreach ($case in $cases)
             {
                 throw 'A legacy PSReadLine must still receive its supported history settings.'
             }
-            if ($warnings.Count -ne 1 -or $warnings[0] -isnot [Management.Automation.WarningRecord] -or
+            if ((Get-Alias dotfiles -ErrorAction SilentlyContinue) -or
+                $warnings.Count -ne 1 -or $warnings[0] -isnot [Management.Automation.WarningRecord] -or
                 $warnings[0].Message -notlike '*15-completion.ps1*dot*')
             {
                 throw 'An unavailable completion launcher must identify its fragment without stopping profile startup.'
@@ -653,6 +654,8 @@ foreach ($case in $cases)
                 @{ Cargo = $customCargo; GoPath = $customGoPath; GoBin = $customGoBin; ExpectedGoBin = $customGoBin }
             ))
         {
+            # Each reload creates a launcher in the shared fixture home.
+            [IO.File]::Delete((Join-Path $localBin 'dot.cmd'))
             $start = [Diagnostics.ProcessStartInfo]::new()
             $start.FileName = (Get-Process -Id $PID).Path
             $start.WorkingDirectory = $repositoryRoot

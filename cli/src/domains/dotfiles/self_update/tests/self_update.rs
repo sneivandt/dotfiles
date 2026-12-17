@@ -62,7 +62,7 @@ fn github_token_uses_saved_login_and_handles_unavailable_credentials() {
         (
             Err(ExecError::TimedOut {
                 command: "gh auth token".into(),
-                timeout: std::time::Duration::from_secs(10),
+                timeout: Duration::from_secs(10),
                 result: ExecResult::failure("secret", "secret", None),
             }),
             None,
@@ -84,7 +84,7 @@ fn github_token_uses_saved_login_and_handles_unavailable_credentials() {
                         .args(&["auth", "token", "--hostname", "github.com"])
                         .unchecked()
                         .output_log(OutputLog::Omit)
-                        .timeout(std::time::Duration::from_secs(10))
+                        .timeout(Duration::from_secs(10))
             })
             .once()
             .return_once(|_| result);
@@ -583,6 +583,54 @@ fn apply_pre_update_transitions_in_place_on_network_update_and_clears_otherwise(
             "clear",
         ]
     );
+}
+
+#[test]
+fn discovery_shares_the_login_budget_and_stops_retries_on_cancellation() {
+    #[derive(Debug)]
+    struct CancellingClient(CancellationToken);
+    impl github::HttpClient for CancellingClient {
+        fn get(
+            &self,
+            _: &str,
+            _: &[(&str, &str)],
+            timeout: Option<Duration>,
+        ) -> Result<github::Response> {
+            assert!(!self.0.is_cancelled(), "cancelled discovery retried");
+            let remaining = timeout.expect("discovery must have a deadline");
+            assert!(remaining > Duration::ZERO && remaining <= Duration::from_millis(9_990));
+            self.0.cancel();
+            anyhow::bail!("connection reset")
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = UpdateTarget {
+        root: dir.path(),
+        raw_version: "v2026.07.25-1",
+        repository: "example/dotfiles",
+        dry_run: false,
+    };
+    let client = CancellingClient(CancellationToken::new());
+    let output = RecordingOutput::new();
+    let error = apply_pre_update(
+        &target,
+        &client,
+        &output,
+        &client.0,
+        || {
+            std::thread::sleep(Duration::from_millis(20));
+            None
+        },
+        |_| panic!("cancelled discovery must not install"),
+    )
+    .unwrap_err();
+    assert!(error.is::<SelfUpdateCancelled>(), "{error:#}");
+    assert_eq!(
+        output.events(),
+        ["status:Checking for CLI updates", "clear"]
+    );
+    assert!(!dir.path().join("bin").exists());
 }
 
 #[test]

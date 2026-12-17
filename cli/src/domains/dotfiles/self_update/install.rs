@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, bail};
 
 use super::SelfUpdateCancelled;
-use super::attestation::{GhCli, Policy, SystemGh, policy, verify_provenance};
+use super::attestation::{GhCli, Policy, SystemGh, check_prerequisite, policy, verify_provenance};
 use super::cache::write_cache_best_effort;
 use super::http::{HttpClient, download_to_file, expected_checksum};
 use super::paths::{asset_name, binary_path, old_binary_name, old_binary_path};
@@ -336,6 +336,7 @@ fn install_release(
         return Err(SelfUpdateCancelled.into());
     }
     let asset = asset_name();
+    check_prerequisite(gh, policy, asset)?;
     let url = format!(
         "https://github.com/{repo}/releases/download/{tag}/{asset}",
         repo = super::REPO

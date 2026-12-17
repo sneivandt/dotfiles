@@ -179,9 +179,13 @@ release caches.
 Neither filtering tasks nor skipping Git sync disables the release check.
 To keep the current CLI, set `DOTFILES_SKIP_SELF_UPDATE=1`.
 
-A failed release lookup leaves the current CLI running. Once a newer release
-is found, a failed download or verification stops the run. After [release
-verification](../guides/security-and-trust.md#release-downloads), the CLI
+The CLI allows ten seconds for release discovery, including GitHub login
+lookup and retries. If discovery fails or times out, the current CLI continues.
+Downloads have a separate timeout. When provenance verification is required,
+the CLI checks for `gh` before downloading the checksum or binary.
+
+A missing prerequisite, failed download, or failed verification stops the run.
+After [release verification](../guides/security-and-trust.md#release-downloads), the CLI
 checks the exact `--version` output both before and after replacement. If the
 installed copy fails that check, it attempts to restore the backup. For an
 interrupted replacement, see [CLI does not self-update](../guides/troubleshooting.md#cli-does-not-self-update).

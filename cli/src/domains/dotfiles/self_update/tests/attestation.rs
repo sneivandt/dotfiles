@@ -78,13 +78,14 @@ fn skip_policy_does_not_invoke_gh() {
             panic!("skip policy must not invoke gh");
         }
     }
+    check_prerequisite(&ForbiddenGh, Policy::Skip, "dotfiles-linux-x86_64").unwrap();
     verify_provenance(&ForbiddenGh, Policy::Skip, "dotfiles-linux-x86_64", b"data").unwrap();
 }
 
 #[test]
 fn required_policy_fails_when_gh_missing() {
     let gh = stub(false, false);
-    let error = verify_provenance(&gh, Policy::Required, "dotfiles-linux-x86_64", b"data")
+    let error = check_prerequisite(&gh, Policy::Required, "dotfiles-linux-x86_64")
         .unwrap_err()
         .to_string();
     assert!(

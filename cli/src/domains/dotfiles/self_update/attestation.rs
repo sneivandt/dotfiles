@@ -192,6 +192,13 @@ const fn retry_delay(_attempt: u32) -> std::time::Duration {
     std::time::Duration::ZERO
 }
 
+pub(super) fn check_prerequisite(gh: &dyn GhCli, policy: Policy, asset: &str) -> Result<()> {
+    if policy == Policy::Required && !gh.available() {
+        return unverified(asset, "gh CLI not found; cannot verify build provenance");
+    }
+    Ok(())
+}
+
 /// Verify the provenance of the caller-owned staged release file.
 ///
 /// # Errors
@@ -211,10 +218,6 @@ pub(super) fn verify_provenance(
     if policy == Policy::Skip {
         tracing::debug!("provenance verification skipped by --skip-attestation or {SKIP_ENV}");
         return Ok(());
-    }
-
-    if !gh.available() {
-        return unverified(asset, "gh CLI not found; cannot verify build provenance");
     }
 
     let verification = match verify_with_retry(gh, staged, REPO, token) {

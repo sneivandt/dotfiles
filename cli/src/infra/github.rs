@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result, bail, ensure};
 use base64::Engine as _;
@@ -63,7 +63,12 @@ pub(crate) struct Response {
 
 /// Injectable, bounded release-metadata transport.
 pub(crate) trait HttpClient: std::fmt::Debug + Send + Sync {
-    fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Response>;
+    fn get(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        timeout: Option<Duration>,
+    ) -> Result<Response>;
 }
 
 /// Native HTTP transport; authorization never passes through a subprocess.
@@ -96,13 +101,13 @@ impl UreqClient {
         &self,
         url: &str,
         headers: &[(&str, &str)],
+        timeout: Option<Duration>,
     ) -> Result<ureq::http::Response<ureq::Body>> {
-        let mut request = self
-            .agent
-            .get(url)
-            .config()
-            .http_status_as_error(false)
-            .build();
+        let mut config = self.agent.get(url).config().http_status_as_error(false);
+        if let Some(timeout) = timeout {
+            config = config.timeout_global(Some(timeout));
+        }
+        let mut request = config.build();
         for &(name, value) in headers {
             request = request.header(name, value);
         }
@@ -115,7 +120,7 @@ impl UreqClient {
         url: &str,
         headers: &[(&str, &str)],
     ) -> Result<Box<dyn std::io::Read>> {
-        let response = self.request(url, headers)?;
+        let response = self.request(url, headers, None)?;
         if response.status() != 200 {
             return Err(ureq::Error::StatusCode(response.status().as_u16()).into());
         }
@@ -124,8 +129,13 @@ impl UreqClient {
 }
 
 impl HttpClient for UreqClient {
-    fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Response> {
-        let response = self.request(url, headers)?;
+    fn get(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        timeout: Option<Duration>,
+    ) -> Result<Response> {
+        let response = self.request(url, headers, timeout)?;
         let status = response.status().as_u16();
         let response_headers = [
             "etag",
@@ -229,7 +239,8 @@ pub(crate) struct Releases<'a> {
     pending: CacheWrites,
     boot: Option<String>,
     clock: &'a dyn Fn() -> Result<u64>,
-    cancelled: Option<super::cancellation::CancellationToken>,
+    cancelled: super::cancellation::CancellationToken,
+    deadline: Option<Instant>,
 }
 
 impl std::fmt::Debug for Releases<'_> {
@@ -250,7 +261,8 @@ impl<'a> Releases<'a> {
             pending: CacheWrites::default(),
             boot: boot_id(),
             clock: &unix_timestamp,
-            cancelled: None,
+            cancelled: super::cancellation::CancellationToken::new(),
+            deadline: None,
         }
     }
 
@@ -258,16 +270,17 @@ impl<'a> Releases<'a> {
         mut self,
         token: super::cancellation::CancellationToken,
     ) -> Self {
-        self.cancelled = Some(token);
+        self.cancelled = token;
+        self
+    }
+
+    pub(crate) const fn with_deadline(mut self, deadline: Instant) -> Self {
+        self.deadline = Some(deadline);
         self
     }
 
     fn check_cancelled(&self) -> Result<()> {
-        if self
-            .cancelled
-            .as_ref()
-            .is_some_and(super::cancellation::CancellationToken::is_cancelled)
-        {
+        if self.cancelled.is_cancelled() {
             return Err(super::exec::ExecError::Cancelled {
                 command: "GitHub release discovery".into(),
                 result: super::exec::ExecResult {
@@ -452,7 +465,14 @@ impl<'a> Releases<'a> {
     fn request(&self, url: &str, headers: &[(&str, &str)]) -> Result<Response> {
         for attempt in 1..=3 {
             self.check_cancelled()?;
-            let result = self.http.get(url, headers);
+            let timeout = self
+                .deadline
+                .map(|end| end.saturating_duration_since(Instant::now()));
+            ensure!(
+                timeout != Some(Duration::ZERO),
+                "GitHub release lookup timed out"
+            );
+            let result = self.http.get(url, headers, timeout);
             self.check_cancelled()?;
             let transient = match &result {
                 Ok(response) => {
@@ -483,14 +503,22 @@ impl<'a> Releases<'a> {
                     .any(|marker| message.contains(marker))
                 }
             };
-            if !transient || attempt == 3 {
+            let delay = Duration::from_secs(attempt);
+            if !transient
+                || attempt == 3
+                || self
+                    .deadline
+                    .is_some_and(|end| end <= Instant::now() + delay)
+            {
                 return result;
             }
             tracing::warn!(
                 "transient GitHub release lookup failure; retrying (attempt {attempt}/3)"
             );
             #[cfg(not(test))]
-            std::thread::sleep(Duration::from_secs(attempt));
+            if !self.cancelled.sleep(delay) {
+                self.check_cancelled()?;
+            }
         }
         bail!("GitHub release lookup attempts exhausted")
     }

@@ -237,12 +237,14 @@ fn cache_write_failure_does_not_hide_a_successful_binary_update() {
 }
 
 #[test]
-fn checksum_failure_does_not_attempt_provenance_or_replace_existing_state() {
+fn missing_gh_stops_required_downloads_and_bad_checksums_always_stop_verification() {
     #[derive(Debug)]
-    struct ForbiddenGh;
+    struct ForbiddenGh {
+        available: bool,
+    }
     impl GhCli for ForbiddenGh {
         fn available(&self) -> bool {
-            panic!("checksum must be verified before probing provenance");
+            self.available
         }
         fn verify(
             &self,
@@ -259,28 +261,29 @@ fn checksum_failure_does_not_attempt_provenance_or_replace_existing_state() {
     fs::write(&bin, b"existing binary").unwrap();
     let cache = cache_path(root.path());
     fs::write(&cache, "existing cache").unwrap();
-    let client = MockHttpClient::new(vec![
-        Ok(format!("{}  {}\n", "0".repeat(64), asset_name()).into_bytes()),
-        Ok(b"untrusted binary".to_vec()),
-    ]);
-
-    let error = download_and_install_with_gh(
-        root.path(),
-        "v2026.09.28.1",
-        &client,
-        &ForbiddenGh,
-        Policy::Required,
-    )
-    .unwrap_err();
-
-    assert!(
-        format!("{error:#}").contains("checksum mismatch"),
-        "{error:#}"
-    );
+    for (available, policy, expected, requests) in [
+        (false, Policy::Required, "gh CLI not found", 0),
+        (true, Policy::Required, "checksum mismatch", 2),
+        (false, Policy::Skip, "checksum mismatch", 2),
+    ] {
+        let client = MockHttpClient::new(vec![
+            Ok(format!("{}  {}\n", "0".repeat(64), asset_name()).into_bytes()),
+            Ok(b"untrusted binary".to_vec()),
+        ]);
+        let error = download_and_install_with_gh(
+            root.path(),
+            "v2026.09.28.1",
+            &client,
+            &ForbiddenGh { available },
+            policy,
+        )
+        .unwrap_err();
+        assert!(format!("{error:#}").contains(expected), "{error:#}");
+        assert_eq!(client.request_urls().len(), requests);
+    }
     assert_eq!(fs::read(&bin).unwrap(), b"existing binary");
     assert_eq!(fs::read_to_string(&cache).unwrap(), "existing cache");
     assert!(!old_binary_path(root.path()).exists());
-    assert_eq!(client.request_urls().len(), 2);
     assert_eq!(
         fs::read_dir(bin.parent().unwrap()).unwrap().count(),
         2,

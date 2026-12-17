@@ -59,6 +59,8 @@ fn nibble_to_upper(n: u8) -> char {
     }
 }
 
+use std::time::{Duration, Instant};
+
 use anyhow::Result;
 
 use crate::infra::cancellation::CancellationToken;
@@ -71,6 +73,7 @@ use crate::infra::logging::OutputExt as _;
 pub(super) const REPO: &str = env!("DOTFILES_RELEASE_REPO");
 /// Environment variable that disables the self-update preflight.
 const SKIP_SELF_UPDATE_ENV: &str = "DOTFILES_SKIP_SELF_UPDATE";
+const DISCOVERY_BUDGET: Duration = Duration::from_secs(10);
 
 /// Marker error returned when binary self-update is interrupted by cancellation.
 #[derive(Debug, thiserror::Error)]
@@ -167,11 +170,14 @@ fn check_for_update_with_status(
     if let Some(log) = log {
         log.status_line("Checking for CLI updates");
     }
+    let deadline = Instant::now() + DISCOVERY_BUDGET;
     let auth_token = github_token();
     if token.is_cancelled() {
         return (UpdateCheck::Cancelled, log.is_some());
     }
-    let mut releases = Releases::new(target.root, client, auth_token);
+    let mut releases = Releases::new(target.root, client, auth_token)
+        .with_cancellation(token.clone())
+        .with_deadline(deadline);
     let fetched = releases.latest(target.repository, |body| {
         let parsed: serde_json::Value = serde_json::from_str(body)?;
         let tag = parsed

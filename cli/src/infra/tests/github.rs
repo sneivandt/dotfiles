@@ -53,7 +53,7 @@ impl MockHttpClient {
 }
 
 impl HttpClient for MockHttpClient {
-    fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Response> {
+    fn get(&self, url: &str, headers: &[(&str, &str)], _: Option<Duration>) -> Result<Response> {
         self.requests.lock().unwrap().push((
             url.to_owned(),
             headers
@@ -509,6 +509,43 @@ fn transient_failures_retry_with_a_bound_but_cancellation_does_not() {
     assert!(no_requests.request_urls().is_empty());
 }
 
+#[test]
+fn discovery_deadline_limits_requests_and_retry_backoff() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = MockHttpClient::responses(vec![Ok(response(503, &[], ""))]);
+    let mut expired = Releases::new(dir.path(), &http, None).with_deadline(Instant::now());
+    let error = expired.latest("example/tool", tag).unwrap_err();
+    assert!(error.to_string().contains("timed out"), "{error:#}");
+    assert!(http.request_urls().is_empty());
+
+    let mut short = Releases::new(dir.path(), &http, None)
+        .with_deadline(Instant::now() + Duration::from_millis(900));
+    let unavailable = short.latest("example/tool", tag).unwrap_err();
+    assert!(unavailable.to_string().contains("503"), "{unavailable:#}");
+    assert_eq!(http.request_urls().len(), 1);
+    assert!(short.into_cache_writes().is_empty());
+}
+
+#[test]
+fn native_metadata_request_uses_remaining_budget_instead_of_download_timeout() {
+    // Leave the connection queued without sending a response.
+    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let url = format!("http://{}/slow", listener.local_addr().unwrap());
+    let http = UreqClient::new_allow_http(Duration::from_secs(5));
+    let started = Instant::now();
+    let error = http
+        .get(&url, &[], Some(Duration::from_millis(100)))
+        .unwrap_err();
+    assert!(
+        error.chain().any(|cause| matches!(
+            cause.downcast_ref::<ureq::Error>(),
+            Some(ureq::Error::Timeout(_))
+        )),
+        "{error:#}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(3));
+}
+
 fn serve_once(wire: String) -> (String, std::thread::JoinHandle<String>) {
     use std::io::{BufRead as _, Write as _};
     let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
@@ -544,7 +581,7 @@ fn native_transport_enforces_https_only_by_default() {
     let http = UreqClient::new(Duration::from_secs(5));
     let url = "http://example.invalid/release";
     for result in [
-        http.get(url, &[]).map(|_| ()),
+        http.get(url, &[], None).map(|_| ()),
         http.reader(url, &[]).map(|_| ()),
     ] {
         let error = result.unwrap_err();
@@ -596,7 +633,7 @@ fn native_transport_preserves_status_and_headers_and_bounds_metadata() {
         BODY.len()
     ));
     let reply = http
-        .get(&url, &[("Authorization", "Bearer fixture-token")])
+        .get(&url, &[("Authorization", "Bearer fixture-token")], None)
         .unwrap();
     assert_eq!(reply.status, 403);
     assert_eq!(reply.headers["retry-after"], "120");
@@ -616,7 +653,7 @@ fn native_transport_preserves_status_and_headers_and_bounds_metadata() {
         let (bounded_url, bounded_server) = serve_once(format!(
             "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n{body}"
         ));
-        let result = http.get(&bounded_url, &[]);
+        let result = http.get(&bounded_url, &[], None);
         if size == MAX_METADATA_BYTES {
             assert_eq!(result.unwrap().body.len(), size);
         } else {
@@ -637,7 +674,7 @@ fn native_transport_accepts_bodyless_gzip_not_modified_response() {
     let (url, server) = serve_once(
         "HTTP/1.1 304 Not Modified\r\nContent-Type: application/json; charset=utf-8\r\nContent-Encoding: gzip\r\nETag: \"cached-tag\"\r\nConnection: close\r\n\r\n".to_owned(),
     );
-    let result = http.get(&url, &[("If-None-Match", "\"cached-tag\"")]);
+    let result = http.get(&url, &[("If-None-Match", "\"cached-tag\"")], None);
     let reply = result.expect("304 has no body to decompress");
     assert_eq!(reply.status, 304);
     assert_eq!(reply.headers["etag"], "\"cached-tag\"");
@@ -698,7 +735,7 @@ fn native_transport_reports_size_limit_when_utf8_character_crosses_boundary() {
             "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         ));
-        let error = format!("{:#}", http.get(&url, &[]).unwrap_err());
+        let error = format!("{:#}", http.get(&url, &[], None).unwrap_err());
         assert!(
             error.contains("1048576-byte limit"),
             "oversized valid UTF-8 response must report size limit, got: {error}"
@@ -727,7 +764,7 @@ fn native_transport_reports_size_limit_when_utf8_character_crosses_boundary() {
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n\xff\xfe")
             .unwrap();
     });
-    let error = format!("{:#}", http.get(&url, &[]).unwrap_err());
+    let error = format!("{:#}", http.get(&url, &[], None).unwrap_err());
     assert!(
         error.contains("UTF-8"),
         "invalid UTF-8 within the limit must still report a UTF-8 error: {error}"

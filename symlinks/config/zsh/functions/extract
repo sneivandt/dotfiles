@@ -2,7 +2,8 @@
 
 # Extract archives
 
-local archive="" destination="" keep=false argument
+local -a archives
+local destination="" keep=false
 while (( $# > 0 )); do
   case "$1" in
     --keep) keep=true ;;
@@ -23,34 +24,23 @@ while (( $# > 0 )); do
       ;;
     --)
       shift
+      archives+=("$@")
       break
       ;;
     --*)
       printf 'extract: unknown option: %s\n' "$1" >&2
       return 1
       ;;
-    *)
-      if [[ -n "$archive" ]]; then
-        echo "Usage: extract [--keep] [--destination DIR] [--] <file>" >&2
-        return 1
-      fi
-      archive="$1"
-      ;;
+    *) archives+=("$1") ;;
   esac
   shift
 done
-for argument in "$@"; do
-  if [[ -n "$archive" ]]; then
-    echo "Usage: extract [--keep] [--destination DIR] [--] <file>" >&2
-    return 1
-  fi
-  archive="$argument"
-done
 
-if [[ -z "$archive" ]]; then
+if (( $#archives != 1 )) || [[ -z "$archives[1]" ]]; then
   echo "Usage: extract [--keep] [--destination DIR] [--] <file>" >&2
   return 1
 fi
+local archive="$archives[1]"
 
 if [[ ! -f "$archive" ]]; then
   printf "'%s' is not a valid file\n" "$archive" >&2

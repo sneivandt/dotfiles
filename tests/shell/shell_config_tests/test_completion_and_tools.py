@@ -243,8 +243,6 @@ class CompletionAndToolsTests(ShellConfigTestCase):
         self.assertFalse((self.fixture / "injected").exists())
 
     def test_ff_prefixes_option_like_filenames_before_editing(self):
-        self.write(self.fixture / "-selected", "fixture\n")
-        self.env.update(SELECTED="-selected", EDITOR="fixture-editor")
         helpers = (
             'fd() { printf "%s\\0" "$SELECTED"; }\n'
             "fzf() { cat; }\n"
@@ -252,10 +250,14 @@ class CompletionAndToolsTests(ShellConfigTestCase):
             'fpath=("$ROOT/symlinks/config/zsh/functions" $fpath)\n'
             "autoload -Uz ff\n"
         )
-        result = self.run_shell(helpers + "ff -e selected\n")
-        self.assertEqual(result.stdout, "./-selected\n")
-        result = self.run_shell(helpers + "ff selected\n")
-        self.assertEqual(result.stdout, "-selected\n")
+        for name in ("-selected", "+42"):
+            with self.subTest(name=name):
+                self.write(self.fixture / name, "fixture\n")
+                self.env.update(SELECTED=name, EDITOR="fixture-editor")
+                result = self.run_shell(helpers + "ff -e selected\n")
+                self.assertEqual(result.stdout, f"./{name}\n")
+                result = self.run_shell(helpers + "ff selected\n")
+                self.assertEqual(result.stdout, f"{name}\n")
 
     def test_fzf_file_preview_delimits_option_like_filenames(self):
         bat = shutil.which("bat") or shutil.which("batcat")

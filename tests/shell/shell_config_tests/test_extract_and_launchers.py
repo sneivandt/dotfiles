@@ -312,19 +312,13 @@ class ExtractAndLaunchersTests(ShellConfigTestCase):
         payload = gzip.compress(b"fixture\n")
         for archive in archives:
             archive.write_bytes(payload)
-        result = self.run_shell(
-            'cd "$HOME"\n'
-            'fpath=("$ROOT/symlinks/config/zsh/functions" $fpath)\n'
-            "autoload -Uz extract\n"
-            "extract first.gz second.gz\n",
-            expected=1,
-        )
-        self.assertIn("Usage: extract", result.stderr)
-        self.assertEqual(
-            sorted(path.name for path in self.home.iterdir()), ["first.gz", "second.gz"]
-        )
-        for archive in archives:
-            self.assertEqual(archive.read_bytes(), payload)
+        for options in (("first.gz",), ("",), ("--", "")):
+            with self.subTest(options=options):
+                result = self.run_extract("second.gz", expected=1, options=options)
+                self.assertIn("Usage: extract", result.stderr)
+                self.assertEqual(set(self.home.iterdir()), set(archives))
+                for archive in archives:
+                    self.assertEqual(archive.read_bytes(), payload)
 
     def test_extract_rpm_confines_member_paths(self):
         target = self.write(self.fixture / "outside", "original\n")

@@ -85,8 +85,8 @@ then
   print -r -- "$file"
 elif [ -f "$file" ]
 then
-  # Keep filenames from being interpreted as editor or sudo options.
-  [[ "$file" == -* ]] && file="./$file"
+  # Editors such as Vim also interpret +command arguments.
+  [[ "$file" == [-+]* ]] && file="./$file"
   if [ -w "$file" ]
   then
     # Split command arguments and remove quoting without evaluating shell code.

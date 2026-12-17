@@ -89,7 +89,7 @@ fn shell_path_recovers_from_a_fresh_shell_without_doubling_the_guard_or_entry() 
     let error = output(&mut update("path"), false);
     assert_eq!(std::fs::read_to_string(&profile).unwrap(), conflict);
     let retry =
-        r#"PATH=/usr/bin:/bin "$HOME/.local/bin/dotfiles" update --only path --no-repo-update"#;
+        r#"PATH=/usr/bin:/bin "$HOME/.local/bin/dotfiles" update --only path --no-git-sync"#;
     assert!(error.contains(retry), "{error}");
     // Both the inherited PATH and the freshly sourced profile hide dotfiles.
     // The conflict still produces the right diagnostic via the printed route.

@@ -46,11 +46,13 @@ fn runtime_formats_and_flag_constraints_match_the_parser() {
         };
         assert_eq!(
             candidates(&repo, home.path(), shell, &words, index),
-            ["table", "plain", "json"],
+            ["table", "tsv", "json"],
             "{shell}"
         );
     }
     for (words, forbidden, allowed) in [
+        (vec!["update", "--"], "--no-repo-update", "--no-git-sync"),
+        (vec!["remove", "--"], "--restore-missing", "--copy-missing"),
         (vec!["update", "--quiet", "--"], "--format", "--dry-run"),
         (vec!["log", "--list", "--"], "--raw", "--format"),
         (vec!["log", "--"], "--format", "--list"),

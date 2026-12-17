@@ -14,7 +14,7 @@ pub(super) fn write_run_list(
 ) -> Result<()> {
     match format {
         DiscoveryFormat::Table => write_run_table(runs, style, out),
-        DiscoveryFormat::Plain => write_run_plain(runs, out),
+        DiscoveryFormat::Tsv => write_run_tsv(runs, out),
         DiscoveryFormat::Json => write_run_json(runs, out),
     }
 }
@@ -104,7 +104,7 @@ fn pad_right(text: &str, width: usize, style: StyleChoice, tone: Option<TextStyl
     format!("{:pad$}{rendered}", "")
 }
 
-fn write_run_plain(runs: &[RunEntry], out: &mut dyn std::io::Write) -> Result<()> {
+fn write_run_tsv(runs: &[RunEntry], out: &mut dyn std::io::Write) -> Result<()> {
     for (index, run) in runs.iter().enumerate() {
         writeln!(
             out,

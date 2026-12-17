@@ -95,7 +95,7 @@ fn run_in_dir(
     }
     if runs.is_empty() && opts.run.is_none() && opts.id.is_none() {
         if opts.list
-            && let Some(format @ (DiscoveryFormat::Json | DiscoveryFormat::Plain)) = opts.format
+            && let Some(format @ (DiscoveryFormat::Json | DiscoveryFormat::Tsv)) = opts.format
         {
             return write_run_list(&runs, format, style, out);
         }

@@ -40,7 +40,7 @@ Sources live in [symlinks.rs](../../../cli/src/domains/files/config/symlinks.rs)
 - Uninstall materializes managed links into real files/directories rather than
   deleting content (stage copy before unlink, handle cross-filesystem errors
   without assuming atomicity). Missing targets stay absent unless
-  `--restore-missing` is passed; never overwrite an existing non-link target.
+  `--copy-missing` is passed; never overwrite an existing non-link target.
 
 Use `windows-specific-patterns` for Windows symlink capability and junction
 fallback.

@@ -284,7 +284,7 @@ fn output_formats_are_stable() {
     let mut plain = Vec::new();
     write_listings(
         &listings,
-        DiscoveryFormat::Plain,
+        DiscoveryFormat::Tsv,
         StyleChoice::plain(),
         &mut plain,
     )
@@ -404,7 +404,7 @@ fn graph_table_explains_edges_and_keeps_selection_and_internal_nodes_visible() {
     let mut plain = Vec::new();
     write_graph(
         &graph,
-        DiscoveryFormat::Plain,
+        DiscoveryFormat::Tsv,
         StyleChoice::plain(),
         &mut plain,
     )

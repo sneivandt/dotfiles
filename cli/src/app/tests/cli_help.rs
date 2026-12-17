@@ -124,7 +124,7 @@ fn update_help_documents_equivalence_and_shared_options() {
         "--dry-run",
         "--only",
         "--with-deps",
-        "--no-repo-update",
+        "--no-git-sync",
     ] {
         assert!(help.contains(text), "update help should contain {text:?}");
     }
@@ -201,8 +201,16 @@ fn remove_help_states_what_remains() {
     assert!(help.contains("Preserves packages, services, registry values"));
     assert!(help.contains("-n, --dry-run"));
     assert!(help.contains("--only <SELECTOR>"));
+    assert!(help.contains("--copy-missing"));
     assert!(!help.contains("--with-deps"));
-    assert!(!help.contains("--no-repo-update"));
+    assert!(!help.contains("--no-git-sync"));
+}
+
+#[test]
+fn log_help_distinguishes_history_index_from_run_id() {
+    let help = display_output(&["dotfiles", "log", "--help"], ErrorKind::DisplayHelp);
+    assert!(help.contains("log [OPTIONS] [INDEX]"), "{help}");
+    assert!(help.contains("--id <ID>"), "{help}");
 }
 
 #[test]

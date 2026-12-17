@@ -21,7 +21,7 @@ Verifying a CLI download doesn't tell you whether you want its configuration.
 | Run a wrapper | Check the wrapper and its release publisher. Verification authenticates the download, not every dependency. |
 | Preview an overlay | Read its script declarations and the scripts they invoke. Even the probes run with your account access. |
 | Apply an update | Confirm the profile, overlay, destinations, package sources, and tools on PATH. Back up important files. Removal won't restore them. |
-| Sync a checkout | Shell settings, editor configuration, and hooks can become live as soon as their sources change. To stay on reviewed sources, use `--no-repo-update` for both preview and apply. |
+| Sync a checkout | Shell settings, editor configuration, and hooks can become live as soon as their sources change. To stay on reviewed sources, use `--no-git-sync` for both preview and apply. |
 | Approve elevation | Check which task needs privileges. Task selection limits what is scheduled, not what an external installer can do. |
 | Enable a service or timer | Check what it will do after dotfiles exits, including [automatic file cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-home-tmp.service). |
 | Share diagnostics | Read the excerpt for private paths, arguments, or tool output before posting it. |

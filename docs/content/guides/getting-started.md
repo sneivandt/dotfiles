@@ -110,14 +110,14 @@ On Windows, run PowerShell as your normal user rather than as Administrator.
 <template #linux>
 
 ```sh
-./dotfiles.sh update --no-repo-update --dry-run
+./dotfiles.sh update --no-git-sync --dry-run
 ```
 
 </template>
 <template #windows>
 
 ```powershell
-.\dotfiles.ps1 update --no-repo-update --dry-run
+.\dotfiles.ps1 update --no-git-sync --dry-run
 ```
 
 </template>
@@ -167,14 +167,14 @@ before approving a prompt.
 <template #linux>
 
 ```sh
-./dotfiles.sh update --no-repo-update
+./dotfiles.sh update --no-git-sync
 ```
 
 </template>
 <template #windows>
 
 ```powershell
-.\dotfiles.ps1 update --no-repo-update
+.\dotfiles.ps1 update --no-git-sync
 ```
 
 </template>
@@ -286,7 +286,7 @@ Build mode isn't saved: include `--build` on each wrapper or launcher command.
 ## Where to go next
 
 For routine maintenance, `dotfiles update` syncs the checkout and applies the
-selected configuration. Commit local edits first, or keep `--no-repo-update`
+selected configuration. Commit local edits first, or keep `--no-git-sync`
 while testing them. See [Commands and usage](commands-and-usage.md) for task
 selection and logs, or [Configuration basics](configuration-basics.md) to
 change what your next update will manage.

@@ -71,13 +71,14 @@ for the exact rules.
 | `--skip <selectors>` | Exclude tasks from those selections |
 | `--with-deps` | With `--only`, include required and ordering dependencies in updates or update graphs |
 | `-n`, `--dry-run` | Preview an update or removal |
-| `--no-repo-update` | Skip Git sync during an update |
-| `--restore-missing` | During removal, also copy sources to missing home destinations |
+| `--no-git-sync` | Skip Git sync for the checkout and overlay without disabling CLI self-update |
+| `--copy-missing` | During removal, also copy sources to missing home destinations |
 
 Separate selectors with commas or repeat the flag. By default, selecting a
 task doesn't include its prerequisites. Exclusions apply last, even after
 dependency expansion. Combining `--only repo` with
-`--no-repo-update` is an error.
+`--no-git-sync` is an error. Existing scripts can still use `--no-repo-update`
+for `--no-git-sync` and `--restore-missing` for `--copy-missing`.
 
 ### Execution and output
 
@@ -102,11 +103,13 @@ unexplained verification failure rather than bypassing it.
 
 | Option | Where it applies |
 |---|---|
-| `--format table\|plain\|json` | Task listing, graphs, or `log --list` |
+| `--format table\|tsv\|json` | Task listing, graphs, or `log --list` |
 | `--format human\|json` | Choose text or JSON for a path lookup |
 | `--graph update\|remove\|check` | Show a command's dependencies in the task list |
 | `--all` | Include inapplicable tasks in the list (not available for graphs) |
 
+`--format tsv` writes tab-separated rows without a header. The older
+`--format plain` spelling produces the same output.
 See [Task discovery output](#task-discovery-output) for graph notation and
 [Logs](#logs) for log filtering.
 
@@ -209,7 +212,7 @@ graph too:
 
 ```sh
 dotfiles list --graph update --only git-hooks --with-deps --skip repo
-dotfiles update --only git-hooks --with-deps --no-repo-update --dry-run
+dotfiles update --only git-hooks --with-deps --no-git-sync --dry-run
 ```
 
 The graph prints one block per task in dependency order, including
@@ -286,6 +289,7 @@ still ask for confirmation of an explicit linked-worktree overlay.
 
 ## Logs
 
+`dotfiles log [INDEX]` counts back from the newest run (index 0).
 After a failure, run the exact `dotfiles log --id ...` command printed by the
 CLI. Run IDs stay stable across later runs, unlike numeric history indexes.
 In the history list, copy the ID beside a timestamp. The PARENT column
@@ -303,7 +307,7 @@ dotfiles log --raw                    # original stored records
 
 | Option | Scope and restrictions |
 |---|---|
-| `-l`, `--list` | Show history. Only this view accepts `--format table\|plain\|json`. |
+| `-l`, `--list` | Show history. Only this view accepts `--format table\|tsv\|json`. |
 | `-c`, `--command <name>` | Filter history before indexing. Accepts `update`, `remove`, `check` (includes old `test` runs), `install`, or `uninstall`. |
 | `--id <run-id>` | Select a run by exact ID. Cannot combine with an index, `--list`, or `--command`. |
 | `--tree` | With `--id`, show the selected run and its retained descendants. Accepts `--verbose`, but not `--raw` or `--task`. |

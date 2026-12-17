@@ -28,7 +28,7 @@ For exact flags, environment variables, and exit codes, see the
 | [Preview removal](#remove-integrations) | `dotfiles remove --dry-run` |
 
 **Before applying**, check the profile and overlay in the preview header.
-To stay on the checkout you reviewed, add `--no-repo-update` to **both**
+To stay on the checkout you reviewed, add `--no-git-sync` to **both**
 preview and apply. Otherwise, the update can fetch newer configuration.
 On Arch, installing a missing package can also upgrade the system.
 
@@ -47,7 +47,7 @@ machine and **can run code from your overlay**. Review the scripts first.
 |---|---|
 | Wrapper bootstrap | Can download a CLI binary, or build one with `--build`, before the CLI starts |
 | CLI release check | Can read local caches and query GitHub; does not replace the binary or write release caches |
-| Repository task | Can query remote refs without fetching or merging; omit it with `--no-repo-update` |
+| Repository task | Can query remote refs without fetching or merging; omit it with `--no-git-sync` |
 | Bookkeeping | Writes a run log and locks the checkout, home, and any active Git overlay |
 | Selection | Can save an interactive profile choice or an explicit `--overlay` |
 | Inspection | Reads host state and invokes external inspection tools outside a sandbox |
@@ -117,7 +117,7 @@ needed:
 | Control | Effect and limit |
 |---|---|
 | `DOTFILES_SKIP_SELF_UPDATE=1` | Keeps the current CLI version; wrapper bootstrap can still download a missing binary |
-| `--no-repo-update` | Skips Git sync for the checkout and overlay; the CLI release check still runs |
+| `--no-git-sync` | Skips Git sync for the checkout and overlay; the CLI release check still runs |
 | `--only <selectors>` | Runs only the named tasks without disabling startup checks; add `--with-deps` for prerequisites |
 | `--skip apm` | Leaves agent deployments alone; settings fragments and the APM binary are separate |
 | `--skip recipe-versions` | Keeps existing custom package pins; recipe preparation can still use them |
@@ -333,7 +333,7 @@ in a preview. Drop `--dry-run` only after checking the plan.
 Home-link removals print as `copy <home path> from <source>`. **Remove is not
 a rollback:** the copies contain the checkout's current contents, not whatever
 existed before you installed dotfiles. Ordinary files, unrelated links, and
-missing targets are untouched (pass `--restore-missing` to also create copies
+missing targets are untouched (pass `--copy-missing` to also create copies
 at missing symlink targets). Keep the checkout intact until removal succeeds; see
 [Symlinks removal](../reference/symlinks.md#removal) for metadata,
 permission, and nested-link rules.
@@ -364,13 +364,13 @@ already-configured machine with its tools, profile, and overlay still intact:
    previously. On Linux:
 
    ```sh
-   ./dotfiles.sh update --no-repo-update --only launcher,symlinks,git-hooks,completions --dry-run
+   ./dotfiles.sh update --no-git-sync --only launcher,symlinks,git-hooks,completions --dry-run
    ```
 
    On Windows:
 
    ```powershell
-   .\dotfiles.ps1 update --no-repo-update --only launcher,symlinks,git-hooks,completions --dry-run
+   .\dotfiles.ps1 update --no-git-sync --only launcher,symlinks,git-hooks,completions --dry-run
    ```
 
 4. Review each reported conflict before touching it. The symlinks task leaves

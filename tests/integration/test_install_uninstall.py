@@ -173,7 +173,7 @@ def test_posix_round_trip(binary: Path) -> None:
     install_cmd = [
         str(binary),
         "update",
-        "--no-repo-update",
+        "--no-git-sync",
         "--root",
         str(REPO_ROOT),
         "-p",
@@ -261,7 +261,7 @@ def test_windows_round_trip(binary: Path) -> None:
     install_cmd = [
         str(binary),
         "update",
-        "--no-repo-update",
+        "--no-git-sync",
         "--root",
         str(REPO_ROOT),
         "-p",
@@ -333,7 +333,7 @@ def test_windows_round_trip(binary: Path) -> None:
         [
             str(binary),
             "update",
-            "--no-repo-update",
+            "--no-git-sync",
             "--root",
             str(REPO_ROOT),
             "-p",

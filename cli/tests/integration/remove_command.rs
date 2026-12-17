@@ -308,7 +308,7 @@ fn missing_symlink_targets_are_only_materialized_on_request() {
                 common::cli_command(repo.root_path(), home.path(), None, "remove", "symlinks");
             command.arg("--no-symbols");
             if restore {
-                command.arg("--restore-missing");
+                command.arg("--copy-missing");
             }
             if preview {
                 command.arg("--dry-run");

@@ -166,7 +166,7 @@ fn engine_option_conversion_preserves_command_and_output_flags() {
             args.extend(["--dry-run", "--skip-attestation", "--elevated-child"]);
         }
         if matches!(name, "update") {
-            args.push("--no-repo-update");
+            args.push("--no-git-sync");
         }
         let parsed = Cli::parse_from(args);
         let color = parsed.color.into_color_mode();

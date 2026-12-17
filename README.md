@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/public/assets/terminal-screenshot.svg" width="760" alt="Animated terminal session: one dotfiles update groups CLI upgrade and repository sync notices beneath its header, then links configuration, refreshes shell completions, and installs missing packages">
+  <img src="docs/public/assets/terminal-screenshot.svg" width="760" alt="Animated terminal session: dotfiles update --no-git-sync upgrades the CLI, links configuration, refreshes shell completions, and installs missing packages without syncing the checkout">
 </p>
 
 This is a personal setup built around the tools I actually use, not a

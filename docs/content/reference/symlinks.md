@@ -170,7 +170,7 @@ repeat the lookup and confirm the intended source and `Update: already linked`.
 Removal replaces matching managed links with local copies of their current source
 contents (`copy <home path> from <source>`). Existing ordinary files and
 directories stay untouched, and missing targets stay missing unless you pass
-`--restore-missing`. Keep the original profile, overlay, sources, and declarations
+`--copy-missing`. Keep the original profile, overlay, sources, and declarations
 available until removal completes.
 
 Copy and safety behavior:
@@ -192,14 +192,14 @@ Copy and safety behavior:
   copied; it never requests elevated privileges to change ownership.
 - On Windows, removal leaves the managed link in place if it cannot verify that
   the copy matches the source's access policy, or if the source is encrypted
-  (including entries inside a linked directory). With `--restore-missing`, the
+  (including entries inside a linked directory). With `--copy-missing`, the
   target stays absent on refusal. Do not loosen source permissions to force removal.
 
 ```sh
 dotfiles remove --only symlinks --dry-run
 ```
 
-Review the preview before re-running without `--dry-run`. Add `--restore-missing`
+Review the preview before re-running without `--dry-run`. Add `--copy-missing`
 to both preview and apply only if you also want source copies created at absent
 targets. Remember that removal detaches live sources rather than restoring a backup.
 

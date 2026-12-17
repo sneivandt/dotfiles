@@ -229,19 +229,19 @@ test('setup platform tabs switch together without hiding safety guidance', async
   const groups = page.getByRole('group', { name: 'Command platform' });
   const commands = groups.locator('pre:visible');
   await expect(commands).toHaveText([
-    './dotfiles.sh update --no-repo-update --dry-run', './dotfiles.sh update --no-repo-update',
+    './dotfiles.sh update --no-git-sync --dry-run', './dotfiles.sh update --no-git-sync',
     /^command -v dotfiles/, /^export DOTFILES_RELEASE_REPO=/,
   ]);
   await groups.first().getByText('Windows', { exact: true }).click();
   await expect(commands).toHaveText([
-    '.\\dotfiles.ps1 update --no-repo-update --dry-run', '.\\dotfiles.ps1 update --no-repo-update',
+    '.\\dotfiles.ps1 update --no-git-sync --dry-run', '.\\dotfiles.ps1 update --no-git-sync',
     /^Get-Command dotfiles/, /^\$env:DOTFILES_RELEASE_REPO =/,
   ]);
   await expect(page.getByText('A preview is not a sandbox', { exact: true })).toBeVisible();
   await expect(page.getByText('Back up existing configuration first', { exact: true })).toBeVisible();
   expect(await commands.evaluateAll((blocks) => blocks.every((block) => block.scrollWidth <= block.clientWidth))).toBe(true);
   await groups.last().getByRole('radio', { name: 'Windows' }).press('ArrowLeft');
-  await expect(commands.first()).toHaveText('./dotfiles.sh update --no-repo-update --dry-run');
+  await expect(commands.first()).toHaveText('./dotfiles.sh update --no-git-sync --dry-run');
   await expect(groups.getByRole('radio', { name: 'Linux', checked: true })).toHaveCount(4);
   await assertNoPageOverflow(page);
 });

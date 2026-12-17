@@ -76,7 +76,7 @@ keep the original profile, overlay, and source files available until it finishes
 
 | Selector | What removal does |
 |---|---|
-| `symlinks` | [Copies current sources](symlinks.md#removal) over managed links. Preserves ordinary files. Only `--restore-missing` populates absent targets. |
+| `symlinks` | [Copies current sources](symlinks.md#removal) over managed links. Preserves ordinary files. Only `--copy-missing` populates absent targets. |
 | `git-hooks` | [Deletes managed hooks](git-hooks.md#removal) but preserves modified hooks and unrelated names |
 | `launcher` | [Deletes a matching launcher](launcher.md#removal) but preserves modified copies and leaves PATH intact |
 | `script-<name>` | Runs the active script's [removal protocol](overlay-scripts.md#script-protocol). Even a preview executes the script. |

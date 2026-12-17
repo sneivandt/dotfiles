@@ -1,47 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="548" viewBox="0 0 760 548" role="img" aria-labelledby="title desc">
-  <title id="title">One dotfiles update with CLI and repository updates on an Arch Linux desktop</title>
-  <desc id="desc">An illustrative update on an Arch desktop shows the update header, checks for CLI updates, upgrades the CLI in place from v2026.01.01-1 to v2026.01.01-2, syncs the repository on the row beneath the upgrade notice, and reloads configuration. Both notices have bold labels; the new version appears in normal foreground. Three tasks do work: Symlinks restores Git and Zsh configuration, Completions writes the _dotfiles completion file, and Packages installs fd and ripgrep. The transient spinner gives way to the summary: 3 tasks changed, 14 unchanged, 8.3 seconds. Reduced motion shows the completed transcript.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="524" viewBox="0 0 760 524" role="img" aria-labelledby="title desc">
+  <title id="title">Updating an Arch Linux desktop without syncing Git</title>
+  <desc id="desc">The command dotfiles update --no-git-sync uses the current checkout but still upgrades the CLI from v2026.01.01-1 to v2026.01.01-2. It links Git and Zsh configuration, writes shell completions, and installs fd and ripgrep. The summary shows 3 tasks changed and 14 unchanged in 8.3 seconds. Reduced motion shows the completed transcript.</desc>
   <style>
     /* Alacritty colors, Source Code Pro, a 10px cell and 24px terminal rows.
        Default dim foreground: #c0caf5 * 0.66 = #7e85a1.
        One invocation: header at 2.2s, CLI upgraded at 4.2s, summary at 10.5s.
        Packages completes at 8.6s; hold the completed output to 20s.
        Step timing replaces terminal rows atomically, without crossfades. */
-    @keyframes char-0 { 0% { opacity: 0; } 3.425%, 100% { opacity: 1; }  }
-    .char-0 { animation: char-0 20s step-end infinite; }
-    @keyframes char-1 { 0% { opacity: 0; } 3.85%, 100% { opacity: 1; }  }
-    .char-1 { animation: char-1 20s step-end infinite; }
-    @keyframes char-2 { 0% { opacity: 0; } 4.275%, 100% { opacity: 1; }  }
-    .char-2 { animation: char-2 20s step-end infinite; }
-    @keyframes char-3 { 0% { opacity: 0; } 4.7%, 100% { opacity: 1; }  }
-    .char-3 { animation: char-3 20s step-end infinite; }
-    @keyframes char-4 { 0% { opacity: 0; } 5.125%, 100% { opacity: 1; }  }
-    .char-4 { animation: char-4 20s step-end infinite; }
-    @keyframes char-5 { 0% { opacity: 0; } 5.55%, 100% { opacity: 1; }  }
-    .char-5 { animation: char-5 20s step-end infinite; }
-    @keyframes char-6 { 0% { opacity: 0; } 5.975%, 100% { opacity: 1; }  }
-    .char-6 { animation: char-6 20s step-end infinite; }
-    @keyframes char-7 { 0% { opacity: 0; } 6.4%, 100% { opacity: 1; }  }
-    .char-7 { animation: char-7 20s step-end infinite; }
-    @keyframes char-8 { 0% { opacity: 0; } 6.825%, 100% { opacity: 1; }  }
-    .char-8 { animation: char-8 20s step-end infinite; }
-    @keyframes char-9 { 0% { opacity: 0; } 7.25%, 100% { opacity: 1; }  }
-    .char-9 { animation: char-9 20s step-end infinite; }
-    @keyframes char-10 { 0% { opacity: 0; } 7.675%, 100% { opacity: 1; }  }
-    .char-10 { animation: char-10 20s step-end infinite; }
-    @keyframes char-11 { 0% { opacity: 0; } 8.1%, 100% { opacity: 1; }  }
-    .char-11 { animation: char-11 20s step-end infinite; }
-    @keyframes char-12 { 0% { opacity: 0; } 8.525%, 100% { opacity: 1; }  }
-    .char-12 { animation: char-12 20s step-end infinite; }
-    @keyframes char-13 { 0% { opacity: 0; } 8.95%, 100% { opacity: 1; }  }
-    .char-13 { animation: char-13 20s step-end infinite; }
-    @keyframes char-14 { 0% { opacity: 0; } 9.375%, 100% { opacity: 1; }  }
-    .char-14 { animation: char-14 20s step-end infinite; }
-    @keyframes typing { 0% { opacity: 0; } 0.05% { opacity: 1; } 11%, 100% { opacity: 0; } }
-    .typing { animation: typing 20s step-end infinite; }
-    @keyframes caret { 0% { transform: translateX(0px); } 3.425% { transform: translateX(10px); } 3.85% { transform: translateX(20px); } 4.275% { transform: translateX(30px); } 4.7% { transform: translateX(40px); } 5.125% { transform: translateX(50px); } 5.55% { transform: translateX(60px); } 5.975% { transform: translateX(70px); } 6.4% { transform: translateX(80px); } 6.825% { transform: translateX(90px); } 7.25% { transform: translateX(100px); } 7.675% { transform: translateX(110px); } 8.1% { transform: translateX(120px); } 8.525% { transform: translateX(130px); } 8.95% { transform: translateX(140px); } 9.375% { transform: translateX(150px); } 9.8% { transform: translateX(150px); } }
-    .caret { animation: caret 20s step-end infinite; }
+    /* Reveal one terminal cell per step, then hide the typing cursor. */
+    @keyframes typing {
+      0%, 1.3% { transform: translateX(0); opacity: 1; }
+      10% { transform: translateX(290px); opacity: 1; animation-timing-function: step-end; }
+      11%, 100% { transform: translateX(290px); opacity: 0; }
+    }
+    .typing { animation: typing 20s steps(29) infinite; }
     @keyframes startup { 0% { opacity: 0; } 11% { opacity: 1; }  }
     .startup { animation: startup 20s step-end infinite; }
     @keyframes checking { 0% { opacity: 0; } 12% { opacity: 1; } 15%, 100% { opacity: 0; } }
@@ -50,10 +23,6 @@
     .updating { animation: updating 20s step-end infinite; }
     @keyframes upgraded { 0% { opacity: 0; } 21% { opacity: 1; } }
     .upgraded { animation: upgraded 20s step-end infinite; }
-    @keyframes live-sync { 0% { opacity: 0; } 22% { opacity: 1; } 25%, 100% { opacity: 0; } }
-    .live-sync { animation: live-sync 20s step-end infinite; }
-    @keyframes synced { 0% { opacity: 0; } 25% { opacity: 1; } }
-    .synced { animation: synced 20s step-end infinite; }
     @keyframes links { 0% { opacity: 0; } 28% { opacity: 1; }  }
     .links { animation: links 20s step-end infinite; }
     @keyframes completions { 0% { opacity: 0; } 31.5% { opacity: 1; }  }
@@ -103,28 +72,23 @@
     .spin-8 { animation: spin-8 1s step-end infinite; }
     @keyframes spin-9 { 0% { opacity: 0; } 90% { opacity: 1; } 100% { opacity: 0; } }
     .spin-9 { animation: spin-9 1s step-end infinite; }
-    /* Separate text elements avoid tspan opacity leaking across the text run. */
-    [class^="char-"], .transient, [class^="live-"] { opacity: 0; }
+    .transient, [class^="live-"] { opacity: 0; }
     [class^="live-"] { fill: #7e85a1; }
     @media (prefers-reduced-motion: reduce) {
       * { animation: none !important; }
-      [class^="char-"] { opacity: 1; }
       .transient, [class^="live-"] { display: none; }
     }
   </style>
-  <rect x="0.5" y="0.5" width="759" height="547" rx="8" fill="#1a1b26" stroke="#414868"/>
+  <rect x="0.5" y="0.5" width="759" height="523" rx="8" fill="#1a1b26" stroke="#414868"/>
   <g font-family="Source Code Pro, DejaVu Sans Mono, Consolas, monospace" font-size="16.6667" fill="#c0caf5" xml:space="preserve">
 <text x="26" y="41"><tspan fill="#e0af68">~</tspan></text>
 <text x="26" y="65">$</text>
-<text class="char-0" x="46" y="65" fill="#9ece6a">d</text><text class="char-1" x="56" y="65" fill="#9ece6a">o</text><text class="char-2" x="66" y="65" fill="#9ece6a">t</text><text class="char-3" x="76" y="65" fill="#9ece6a">f</text><text class="char-4" x="86" y="65" fill="#9ece6a">i</text><text class="char-5" x="96" y="65" fill="#9ece6a">l</text><text class="char-6" x="106" y="65" fill="#9ece6a">e</text><text class="char-7" x="116" y="65" fill="#9ece6a">s</text><text class="char-8" x="126" y="65" fill="#c0caf5"> </text><text class="char-9" x="136" y="65" fill="#c0caf5">u</text><text class="char-10" x="146" y="65" fill="#c0caf5">p</text><text class="char-11" x="156" y="65" fill="#c0caf5">d</text><text class="char-12" x="166" y="65" fill="#c0caf5">a</text><text class="char-13" x="176" y="65" fill="#c0caf5">t</text><text class="char-14" x="186" y="65" fill="#c0caf5">e</text>
-    <g class="typing transient"><g class="caret"><path class="blink" d="M46 49v20" stroke="#c0caf5" stroke-width="2"/></g></g>
+    <text class="command" x="46" y="65" textLength="290" lengthAdjust="spacingAndGlyphs"><tspan fill="#9ece6a">dotfiles</tspan> update --no-git-sync</text>
+    <g class="typing transient"><rect x="46" y="46" width="290" height="24" fill="#1a1b26"/><path class="blink" d="M46 49v20" stroke="#c0caf5" stroke-width="2"/></g>
     <g class="startup"><text x="26" y="89"><tspan font-weight="700">Update</tspan><tspan fill="#7e85a1"> · desktop profile · Arch Linux</tspan></text></g>
     <g class="checking transient"><text x="26" y="137" fill="#7dcfff"><tspan class="spin-0" x="26">⠋</tspan><tspan class="spin-1" x="26">⠙</tspan><tspan class="spin-2" x="26">⠹</tspan><tspan class="spin-3" x="26">⠸</tspan><tspan class="spin-4" x="26">⠼</tspan><tspan class="spin-5" x="26">⠴</tspan><tspan class="spin-6" x="26">⠦</tspan><tspan class="spin-7" x="26">⠧</tspan><tspan class="spin-8" x="26">⠇</tspan><tspan class="spin-9" x="26">⠏</tspan></text><text x="46" y="137" fill="#7e85a1">Checking for CLI updates</text></g>
     <g class="updating transient"><text x="26" y="137" fill="#7dcfff"><tspan class="spin-0" x="26">⠋</tspan><tspan class="spin-1" x="26">⠙</tspan><tspan class="spin-2" x="26">⠹</tspan><tspan class="spin-3" x="26">⠸</tspan><tspan class="spin-4" x="26">⠼</tspan><tspan class="spin-5" x="26">⠴</tspan><tspan class="spin-6" x="26">⠦</tspan><tspan class="spin-7" x="26">⠧</tspan><tspan class="spin-8" x="26">⠇</tspan><tspan class="spin-9" x="26">⠏</tspan></text><text x="46" y="137" fill="#7e85a1">Updating CLI to v2026.01.01-2</text></g>
     <g class="upgraded"><text x="26" y="137"><tspan font-weight="700">CLI upgraded</tspan><tspan fill="#7e85a1"> · v2026.01.01-1 → </tspan><tspan>v2026.01.01-2</tspan></text></g>
-    <g class="live-sync"><text x="26" y="161" fill="#7dcfff"><tspan class="spin-0" x="26">⠋</tspan><tspan class="spin-1" x="26">⠙</tspan><tspan class="spin-2" x="26">⠹</tspan><tspan class="spin-3" x="26">⠸</tspan><tspan class="spin-4" x="26">⠼</tspan><tspan class="spin-5" x="26">⠴</tspan><tspan class="spin-6" x="26">⠦</tspan><tspan class="spin-7" x="26">⠧</tspan><tspan class="spin-8" x="26">⠇</tspan><tspan class="spin-9" x="26">⠏</tspan></text><text x="46" y="161">18 left · Repository</text></g>
-    <g class="synced"><text x="26" y="161"><tspan font-weight="700">Repository synced</tspan><tspan fill="#7e85a1"> · reloading configuration</tspan></text></g>
-    <g transform="translate(0 24)">
     <g class="links"><text x="26" y="185"><tspan fill="#9ece6a">✓</tspan> <tspan font-weight="700">Symlinks</tspan><tspan fill="#7e85a1"> · 2 actions applied</tspan></text><text x="46" xml:space="preserve" y="209"><tspan fill="#7dcfff">link</tspan> ~/.config/git/config<tspan fill="#7e85a1"> → </tspan>symlinks/config/git/config</text><text x="46" xml:space="preserve" y="233"><tspan fill="#7dcfff">link</tspan> ~/.zshrc<tspan fill="#7e85a1"> → </tspan>symlinks/zshrc</text></g>
     <g class="completions"><text x="26" y="281"><tspan fill="#9ece6a">✓</tspan> <tspan font-weight="700">Completions</tspan></text><text x="46" xml:space="preserve" y="305"><tspan fill="#7dcfff">write</tspan> symlinks/config/zsh/completions/_dotfiles</text></g>
     <g class="packages"><text x="26" y="353"><tspan fill="#9ece6a">✓</tspan> <tspan font-weight="700">Packages</tspan><tspan fill="#7e85a1"> · 2 actions applied · 3.4s</tspan></text><text x="46" xml:space="preserve" y="377"><tspan fill="#7dcfff">install</tspan> fd</text><text x="46" xml:space="preserve" y="401"><tspan fill="#7dcfff">install</tspan> ripgrep</text></g>
@@ -138,6 +102,5 @@
     <g class="live-7"><text x="26" y="449" fill="#7dcfff"><tspan class="spin-0" x="26">⠋</tspan><tspan class="spin-1" x="26">⠙</tspan><tspan class="spin-2" x="26">⠹</tspan><tspan class="spin-3" x="26">⠸</tspan><tspan class="spin-4" x="26">⠼</tspan><tspan class="spin-5" x="26">⠴</tspan><tspan class="spin-6" x="26">⠦</tspan><tspan class="spin-7" x="26">⠧</tspan><tspan class="spin-8" x="26">⠇</tspan><tspan class="spin-9" x="26">⠏</tspan></text><text x="46" y="449"> 1 left · APM packages</text></g>
     <g class="summary"><text x="26" y="449"><tspan fill="#7e85a1">Tasks · </tspan><tspan fill="#9ece6a" font-weight="700">3 changed</tspan><tspan fill="#7e85a1"> · 14 unchanged · 8.3s</tspan></text></g>
     <g class="prompt"><text x="26" y="473"><tspan fill="#e0af68">~</tspan></text><text x="26" y="497">$</text><path class="blink" d="M46 481v20" stroke="#c0caf5" stroke-width="2"/></g>
-    </g>
   </g>
 </svg>

@@ -176,7 +176,7 @@ a path, or choosing an overlay through the environment never saves the path.
   overlays.
 - **Locking and read-only overlays:** Updates, removals, and checks
   coordinate Git overlays with account-local locks. You can inspect or apply a
-  read-only overlay with `update --no-repo-update`, though syncing it with Git
+  read-only overlay with `update --no-git-sync`, though syncing it with Git
   requires write access to its Git metadata.
 
 </details>

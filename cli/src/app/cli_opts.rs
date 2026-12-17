@@ -124,8 +124,12 @@ pub(crate) struct UpdateCommandOpts {
     #[arg(short = 'n', long, help_heading = "Changes and safety")]
     pub dry_run: bool,
 
-    /// Use the current checkout without syncing
-    #[arg(long, help_heading = "Changes and safety")]
+    /// Skip Git sync for the checkout and overlay
+    #[arg(
+        long = "no-git-sync",
+        alias = "no-repo-update",
+        help_heading = "Changes and safety"
+    )]
     pub no_repo_update: bool,
 
     /// Skip CLI update provenance verification
@@ -190,7 +194,8 @@ pub(crate) enum DiscoveryFormat {
     #[default]
     Table,
     /// Tab-separated rows without headings.
-    Plain,
+    #[value(alias = "plain")]
+    Tsv,
     /// A JSON array of objects.
     Json,
 }
@@ -249,7 +254,7 @@ pub(crate) struct ListOpts {
     #[command(flatten, next_help_heading = "Repository")]
     pub repository: RepositoryOpts,
 
-    /// Choose table, plain, or json output
+    /// Choose table, tsv, or json output
     #[arg(long, value_enum, default_value_t)]
     pub format: DiscoveryFormat,
 
@@ -445,7 +450,7 @@ pub(crate) struct RemoveOpts {
     pub filters: TaskFilters,
 
     /// Also copy configuration to missing home paths
-    #[arg(long)]
+    #[arg(long = "copy-missing", alias = "restore-missing")]
     pub restore_missing: bool,
 }
 
@@ -482,7 +487,7 @@ impl LogCommand {
 #[derive(Args, Debug, Clone)]
 pub(crate) struct LogOpts {
     /// Select a run by index (0 is the latest)
-    #[arg(value_name = "RUN", conflicts_with = "list")]
+    #[arg(value_name = "INDEX", conflicts_with = "list")]
     pub run: Option<usize>,
 
     /// Select a run by its exact identifier
@@ -509,7 +514,7 @@ pub(crate) struct LogOpts {
     #[arg(short, long)]
     pub list: bool,
 
-    /// Choose table, plain, or json list output
+    /// Choose table, tsv, or json list output
     #[arg(long, value_enum, requires = "list")]
     pub format: Option<DiscoveryFormat>,
 

@@ -584,7 +584,7 @@ jobs:
         run: chmod +x bin/dotfiles
       - name: Dry-run update
         # Test the triggering checkout with no repository sync or external APM installer.
-        run: ./bin/dotfiles update --root . -p ${{ matrix.profile }} -n --no-repo-update --skip apm,vscode
+        run: ./bin/dotfiles update --root . -p ${{ matrix.profile }} -n --no-git-sync --skip apm,vscode
       - name: Run validation
         # APM is not provisioned in this matrix.
         run: ./bin/dotfiles check --root . -p ${{ matrix.profile }} --skip apm-plugins
@@ -613,7 +613,7 @@ jobs:
       - name: Dry-run update
         # Test the triggering checkout with no repository sync or external APM installer.
         shell: pwsh
-        run: .\bin\dotfiles.exe update --root . -p ${{ matrix.profile }} -n --no-repo-update --skip apm,vscode
+        run: .\bin\dotfiles.exe update --root . -p ${{ matrix.profile }} -n --no-git-sync --skip apm,vscode
       - name: Run validation
         shell: pwsh
         # APM is not provisioned in this matrix.
@@ -720,7 +720,7 @@ jobs:
       - name: Make binary executable
         run: chmod +x bin/dotfiles
       - name: Install dotfiles with base profile
-        run: ./bin/dotfiles update --root . -p base -v --no-repo-update --skip apm
+        run: ./bin/dotfiles update --root . -p base -v --no-git-sync --skip apm
       - name: Test ${{ matrix.application }} isolated configuration
         if: matrix.config_script != ''
         env:
@@ -761,7 +761,7 @@ jobs:
         # Skip unavailable external installers: winget installs fail inside CI
         # and windows-latest does not provide a VS Code CLI launcher. This job
         # validates the git symlink and config chain instead.
-        run: .\bin\dotfiles.exe update --root . -p base -v --no-repo-update --skip apm,packages,vscode
+        run: .\bin\dotfiles.exe update --root . -p base -v --no-git-sync --skip apm,packages,vscode
       - name: Test ${{ matrix.application }}
         shell: pwsh
         env:

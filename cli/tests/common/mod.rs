@@ -103,7 +103,7 @@ pub(crate) fn isolated_cli_command(
         }
     }
     if verb == "update" && !sync_repositories {
-        command.arg("--no-repo-update");
+        command.arg("--no-git-sync");
     }
     command
 }

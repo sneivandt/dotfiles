@@ -62,7 +62,7 @@ fn update_accepts_scoped_options_and_new_names() {
         "-p",
         "desktop",
         "-n",
-        "--no-repo-update",
+        "--no-git-sync",
         "--fail-on-skip",
         "--only",
         "symlinks,git-hooks",
@@ -77,6 +77,31 @@ fn update_accepts_scoped_options_and_new_names() {
     assert!(opts.execution.require_complete);
     assert_eq!(opts.tasks.filters.only, ["symlinks", "git-hooks"]);
     assert!(opts.tasks.with_deps);
+}
+
+#[test]
+fn legacy_flags_and_format_select_the_same_options() {
+    let Command::Update(update) = Cli::parse_from(["dotfiles", "--no-repo-update"]).command else {
+        panic!("expected default update");
+    };
+    assert!(update.no_repo_update);
+    let Command::Remove(remove) =
+        Cli::parse_from(["dotfiles", "--restore-missing", "remove"]).command
+    else {
+        panic!("expected remove");
+    };
+    assert!(remove.tasks.restore_missing);
+    let Command::List(list) = Cli::parse_from(["dotfiles", "list", "--format=plain"]).command
+    else {
+        panic!("expected list");
+    };
+    assert_eq!(list.format, DiscoveryFormat::Tsv);
+    let Command::Log(log) =
+        Cli::parse_from(["dotfiles", "log", "--list", "--format", "plain"]).command
+    else {
+        panic!("expected log");
+    };
+    assert_eq!(log.format, Some(DiscoveryFormat::Tsv));
 }
 
 #[test]

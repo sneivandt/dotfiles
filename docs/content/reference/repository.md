@@ -46,7 +46,7 @@ If the upstream commit is not present locally, preview cannot verify a
 fast-forward. Normal [preview side effects](../guides/commands-and-usage.md#dry-run-scope)
 still apply, including saving an explicit `--overlay`.
 
-Use `--no-repo-update` to skip this task even during dependency expansion. It does
+Use `--no-git-sync` to skip this task even during dependency expansion. It does
 **not** disable binary self-update or all network access.
 
 ## Configuration

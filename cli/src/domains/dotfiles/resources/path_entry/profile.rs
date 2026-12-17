@@ -11,7 +11,8 @@ case ":$PATH:" in
     *) export PATH="$HOME/.local/bin:$PATH" ;;
 esac
 "#;
-const RETRY: &str = r#"then run: PATH=/usr/bin:/bin "$HOME/.local/bin/dotfiles" update --only path --no-repo-update"#;
+const RETRY: &str =
+    r#"then run: PATH=/usr/bin:/bin "$HOME/.local/bin/dotfiles" update --only path --no-git-sync"#;
 
 fn only_comments(text: &str) -> bool {
     text.split('\n').all(|row| {

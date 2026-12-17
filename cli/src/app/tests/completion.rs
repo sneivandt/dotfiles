@@ -17,7 +17,7 @@ fn format_candidates_follow_the_command_before_and_after_options() {
         ("update", vec!["human", "jsonl"]),
         ("remove", vec!["human", "jsonl"]),
         ("check", vec!["human", "jsonl"]),
-        ("list", vec!["table", "plain", "json"]),
+        ("list", vec!["table", "tsv", "json"]),
     ] {
         for (words, index) in [
             (vec!["dotfiles", command, "--format", ""], 3),
@@ -36,11 +36,11 @@ fn format_candidates_follow_the_command_before_and_after_options() {
     );
     assert_eq!(
         complete(&["dotfiles", "--format=", "list"], 1),
-        ["--format=table", "--format=plain", "--format=json"]
+        ["--format=table", "--format=tsv", "--format=json"]
     );
     assert_eq!(
         complete(&["dotfiles", "--list", "--format", "", "log"], 3),
-        ["table", "plain", "json"]
+        ["table", "tsv", "json"]
     );
 }
 
@@ -208,7 +208,7 @@ fn graph_dependency_completion_requires_an_update_graph() {
             ],
             8
         ),
-        ["table", "plain", "json"]
+        ["table", "tsv", "json"]
     );
     assert_eq!(
         complete(
@@ -267,7 +267,7 @@ fn command_names_used_as_values_do_not_change_completion_context() {
     );
     assert_eq!(
         complete(&["dotfiles", "--root", "log", "list", "--format", ""], 5),
-        ["table", "plain", "json"]
+        ["table", "tsv", "json"]
     );
     let candidates = complete(&["dotfiles", "log", "--command", "check", "--"], 4);
     assert!(candidates.contains(&"--list".to_owned()));

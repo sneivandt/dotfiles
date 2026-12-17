@@ -230,7 +230,7 @@ fn is_repository_only_selected(opts: &UpdateOpts, repository_only: &RegisteredTa
 
 fn reject_disabled_repository_selection(selected: bool) -> Result<()> {
     if selected {
-        anyhow::bail!("--only cannot select 'repo' when --no-repo-update is set");
+        anyhow::bail!("--only cannot select 'repo' when --no-git-sync is set");
     }
     Ok(())
 }
@@ -258,7 +258,7 @@ mod tests {
             .expect_err("disabled repository task should not look like an unknown selector");
         assert_eq!(
             error.to_string(),
-            "--only cannot select 'repo' when --no-repo-update is set"
+            "--only cannot select 'repo' when --no-git-sync is set"
         );
     }
 

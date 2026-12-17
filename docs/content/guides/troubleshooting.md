@@ -80,7 +80,7 @@ preview it without syncing the checkout:
 
 ```sh
 dotfiles list --graph update --only systemd --with-deps --skip repo
-dotfiles update --no-repo-update --only systemd --with-deps --dry-run
+dotfiles update --no-git-sync --only systemd --with-deps --dry-run
 ```
 
 Review the entire preview before applying. It can include package installs
@@ -323,7 +323,7 @@ or a verified cached binary instead of bootstrapping from the damaged checkout.
 If Git reports `index.lock`, leave it alone unless you've confirmed it is
 orphaned; it is Git's own lock, not the dotfiles recovery marker.
 
-Use `--no-repo-update` when you want to apply an unmarked checkout without
+Use `--no-git-sync` when you want to apply an unmarked checkout without
 syncing (it doesn't discard edits or disable other network tasks). Seeing
 "Repository synced · reloading configuration" is normal: dotfiles reloads the
 updated configuration and rebuilds the remaining task graph in the same run.

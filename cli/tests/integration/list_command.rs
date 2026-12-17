@@ -7,7 +7,7 @@ fn list_displays_apm_packages_with_canonical_selector_and_legacy_alias() {
     let repo = common::IntegrationTestContext::new();
     let home = tempfile::tempdir().unwrap();
     for selector in ["", "apm", "agent-packages", "APM packages"] {
-        for format in ["json", "plain", "table"] {
+        for format in ["json", "tsv", "table"] {
             let mut command =
                 common::cli_command(repo.root_path(), home.path(), None, "list", selector);
             if !selector.is_empty() {
@@ -44,7 +44,7 @@ fn list_displays_apm_packages_with_canonical_selector_and_legacy_alias() {
 fn list_hides_empty_configuration_and_all_restores_the_catalog() {
     let repo = common::IntegrationTestContext::new();
     let home = tempfile::tempdir().unwrap();
-    for format in ["json", "plain", "table"] {
+    for format in ["json", "tsv", "table"] {
         for all in [false, true] {
             let mut command = common::cli_command(repo.root_path(), home.path(), None, "list", "");
             command.args(["--format", format]);

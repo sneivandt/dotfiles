@@ -88,7 +88,7 @@ class ApmDeploymentTests(unittest.TestCase):
         run("git", "init", "-q", repo)
         common = ["--root", repo, "--profile", "base", "--non-interactive", "--fail-on-skip"]
         run(binary, "check", *common, "--only", "apm-plugins")
-        update = [binary, "update", *common, "--no-repo-update", "--only"]
+        update = [binary, "update", *common, "--no-git-sync", "--only"]
         run(*update, "symlinks,apm")
         skills = home / ".agents/skills"
         for name in ("agent-customization", "audit", "ship"):

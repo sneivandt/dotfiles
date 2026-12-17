@@ -441,7 +441,7 @@ fn write_listings(
 ) -> Result<()> {
     match format {
         DiscoveryFormat::Table => write_table(listings, style, out),
-        DiscoveryFormat::Plain => {
+        DiscoveryFormat::Tsv => {
             for listing in listings {
                 writeln!(
                     out,

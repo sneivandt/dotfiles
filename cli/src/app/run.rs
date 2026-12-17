@@ -292,13 +292,7 @@ mod tests {
     fn default_and_explicit_update_select_the_same_pipeline() {
         for args in [vec!["dotfiles"], vec!["dotfiles", "update"]] {
             let mut invocation = args.clone();
-            invocation.extend([
-                "--only",
-                "apm",
-                "--with-deps",
-                "--dry-run",
-                "--no-repo-update",
-            ]);
+            invocation.extend(["--only", "apm", "--with-deps", "--dry-run", "--no-git-sync"]);
             let command = match cli::Cli::parse_from(invocation).command {
                 cli::Command::Update(opts) => update_command(opts, logging::ColorMode::Auto),
                 cli::Command::Remove(_)

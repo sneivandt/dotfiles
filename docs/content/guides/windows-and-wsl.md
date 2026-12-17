@@ -37,7 +37,7 @@ Open PowerShell in the checkout. If you use a private overlay,
 previewing: they can run even in a dry run.
 
 ```powershell
-.\dotfiles.ps1 update --no-repo-update --dry-run
+.\dotfiles.ps1 update --no-git-sync --dry-run
 ```
 
 This preview skips Git sync. The wrapper still downloads and verifies a

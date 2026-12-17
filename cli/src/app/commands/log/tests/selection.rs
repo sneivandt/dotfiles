@@ -159,7 +159,7 @@ fn empty_history_preserves_machine_readable_formats() {
         } else if case == "unmatched command" {
             write_run(&logs, "20260731T154210Z-install-1.log", "fixture\n");
         }
-        for format in [DiscoveryFormat::Json, DiscoveryFormat::Plain] {
+        for format in [DiscoveryFormat::Json, DiscoveryFormat::Tsv] {
             let output = capture(
                 &logs,
                 &LogOpts {
@@ -477,7 +477,7 @@ fn lists_runs_as_plain_text_and_json() {
         dir,
         &LogOpts {
             list: true,
-            format: Some(DiscoveryFormat::Plain),
+            format: Some(DiscoveryFormat::Tsv),
             ..opts()
         },
         false,

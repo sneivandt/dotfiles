@@ -135,7 +135,7 @@ const fn classify_install(code: Option<i32>) -> InstallVerdict {
         ) => InstallVerdict::AlreadyInstalled,
         Some(exit_code::INSTALL_REBOOT_REQUIRED_TO_FINISH) => InstallVerdict::PendingReboot,
         Some(exit_code::COMMAND_REQUIRES_ADMIN) => InstallVerdict::Refused(
-            "requires administrator; re-run `dotfiles update --only packages` from an elevated shell",
+            "requires administrator; re-run `dot -o packages` from an elevated shell",
         ),
         Some(exit_code::INSTALL_CANCELLED_BY_USER) => {
             InstallVerdict::Refused("installer elevation was declined")

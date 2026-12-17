@@ -1,6 +1,6 @@
 ---
 title: Config diagnostics
-description: Report semantic conf/ TOML configuration diagnostics during dotfiles check, failing on both error- and warning-severity findings.
+description: Use dot check to report semantic TOML configuration problems in conf/ and fail on warnings as well as errors.
 ---
 
 # Config diagnostics
@@ -37,7 +37,7 @@ on disk rather than declaration conflicts, run
 ## Run the check
 
 ```sh
-dotfiles check --only diagnostics
+dot check -o diagnostics
 ```
 
 Resolve each reported finding in its source file and rerun. For combined source

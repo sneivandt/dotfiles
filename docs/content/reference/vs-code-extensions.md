@@ -66,7 +66,7 @@ documents listing, installing, and uninstalling extensions.
 Preview missing extensions with your configured launcher:
 
 ```sh
-dotfiles update --only vscode --dry-run
+dot -n -o vscode
 ```
 
 Review the missing IDs and pass `--verbose` to confirm which editor CLI was selected.
@@ -77,6 +77,6 @@ after first graphical login when provisioning inside a chroot).
 
 ## Removal
 
-Installed extensions stay put when you remove declarations or run `dotfiles remove`.
+Installed extensions stay put when you remove declarations or run `dot remove`.
 Use the editor's Extensions view to uninstall or update extensions; this file declares
 extensions to ensure are installed, not an uninstall list.

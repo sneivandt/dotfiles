@@ -43,10 +43,10 @@ Preview just the preferences. The verbose diff can include private values,
 so review it locally:
 
 ```sh
-dotfiles update --only agent-settings --dry-run --verbose
+dot -n -o agent-settings -v
 ```
 
-Check the destination and changed keys, then repeat without `--dry-run`
+Check the destination and changed keys, then repeat without `-n`
 to apply. Dotfiles preserves undeclared keys and TOML comments. Removing
 a declaration leaves the stored value in place. See [Agent settings](../reference/agent-settings.md)
 for the format and how to override a single key on one machine.
@@ -58,7 +58,7 @@ Both profiles turn off co-author attribution in Copilot CLI
 asks hosted sessions to omit it too. The preference task alone won't
 install that file.
 
-To preview both, run `dotfiles update --only agent-settings,symlinks --dry-run`.
+To preview both, run `dot -n -o agent-settings,symlinks`.
 This includes **all active links**. If `~/.copilot/copilot-instructions.md`
 already exists, compare and back it up before moving it aside. Repeat the
 preview before applying. Keep private guidance out of the linked file:
@@ -204,7 +204,7 @@ destinations.
 With a profile selected and APM available in your shell, check the local sources first:
 
 ```sh
-dotfiles check --only diagnostics,symlink-sources,apm-plugins --fail-on-skip
+dot check -s config-files --fail-on-skip
 ```
 
 The [APM plugins check](../reference/apm-plugins.md) packs local plugins
@@ -220,7 +220,7 @@ doesn't install packages or create missing links.
 Now preview the deployment:
 
 ```sh
-dotfiles update --only apm --dry-run
+dot -n -o apm
 ```
 
 ### What a preview can show
@@ -248,7 +248,7 @@ is detected, dotfiles enables its managed workflows in **autopilot** mode.
 When you intend to deploy to your home, apply the reviewed changes:
 
 ```sh
-dotfiles update --only apm
+dot -o apm
 ```
 
 Dotfiles writes the merged manifest if needed, updates dependencies within
@@ -267,7 +267,7 @@ its symlink category does. Dotfiles reads selected sources directly, even
 before you install their links.
 
 Check the home directory too. Other YAML files there can add dependencies
-and targets, including ordinary copies left by `dotfiles remove`. To take
+and targets, including ordinary copies left by `dot remove`. To take
 a backup out of the merge, keep it **outside** `~/.apm/config/`.
 
 Fragments merge in filename order rather than giving private overlays special
@@ -339,8 +339,8 @@ too, including `mcp`, `lsp`, and `devDependencies` groups. Lists combine, so an
 empty list cannot clear another fragment's entries. Keep the retained fragment's
 symlink declaration active.
 
-Preview with `dotfiles update --only apm --dry-run`,
-then remove `--dry-run` after reviewing the source changes and destinations.
+Preview with `dot -n -o apm`,
+then remove `-n` after reviewing the source changes and destinations.
 When the manifest needs changing, preview describes delegated commands rather
 than enumerating removals. Check the run log and affected targets before deleting
 the retained fragment. See [preview behavior](#what-a-preview-can-show).
@@ -356,7 +356,7 @@ the retained fragment. See [preview behavior](#what-a-preview-can-show).
 | Cowork path/copy failure | Check destination precedence, directory/link conflicts, and the ownership inventory |
 | Package edits did not deploy | Confirm source links and inspect verbose native install output |
 
-Inspect failures with `dotfiles log --id <run-id> --task apm --verbose`.
+Inspect failures with `dot log --id <run-id> --task apm -v`.
 APM subprocesses cannot open interactive Git credential prompts: recognized
 authentication errors are reported as unmet prerequisites, while other native
 errors fail the task. Keep tokens out of fragments and diagnostic excerpts.

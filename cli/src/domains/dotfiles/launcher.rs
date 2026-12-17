@@ -2,7 +2,7 @@
 //!
 //! Creates a small script in `~/.local/bin/` that delegates to the
 //! repository's wrapper (`dotfiles.sh` or `dotfiles.ps1`), allowing the
-//! user to run `dotfiles` from any directory.
+//! user to run `dot` or its `dotfiles` alias from any directory.
 //!
 //! The installed launcher format follows the target OS.
 
@@ -22,10 +22,9 @@ impl Task for InstallLauncher {
 
     fn run(&self, ctx: &Context) -> anyhow::Result<TaskResult> {
         let launcher_type = LauncherType::detect(ctx.platform());
-        let resource = LauncherResource::new(launcher_type, ctx.root(), ctx.home());
         process_resources(
             ctx,
-            std::iter::once(resource),
+            LauncherResource::pair(launcher_type, ctx.root(), ctx.home()),
             &ProcessOpts::strict("install"),
         )
     }
@@ -42,10 +41,13 @@ impl Task for UninstallLauncher {
 
     fn run(&self, ctx: &Context) -> anyhow::Result<TaskResult> {
         let launcher_type = LauncherType::detect(ctx.platform());
-        let resource = LauncherResource::new(launcher_type, ctx.root(), ctx.home());
-        let mut resources = vec![resource];
+        let mut resources = Vec::from(LauncherResource::pair(
+            launcher_type,
+            ctx.root(),
+            ctx.home(),
+        ));
         if launcher_type == LauncherType::Sh {
-            resources.push(LauncherResource::new(
+            resources.extend(LauncherResource::pair(
                 LauncherType::Pwsh,
                 ctx.root(),
                 ctx.home(),
@@ -77,17 +79,16 @@ mod tests {
             home.path().to_path_buf(),
             crate::engine::ContextOpts::default(),
         );
-        let sh = LauncherResource::new(LauncherType::Sh, ctx.root(), ctx.home());
-        let pwsh = LauncherResource::new(LauncherType::Pwsh, ctx.root(), ctx.home());
-        crate::engine::Resource::apply(&sh).unwrap();
-        crate::engine::Resource::apply(&pwsh).unwrap();
-        let sh_path = home.path().join(".local/bin/dotfiles");
-        let pwsh_path = home.path().join(".local/bin/dotfiles.cmd");
-        assert!(sh_path.exists() && pwsh_path.exists());
+        for resource in LauncherResource::pair(LauncherType::Pwsh, ctx.root(), ctx.home()) {
+            crate::engine::Resource::apply(&resource).unwrap();
+        }
+        assert_task_changed(&InstallLauncher.run(&ctx).unwrap());
+        let paths = ["dot", "dotfiles", "dot.cmd", "dotfiles.cmd"]
+            .map(|name| home.path().join(".local/bin").join(name));
+        assert!(paths.iter().all(|path| path.is_file()));
 
         let result = UninstallLauncher.run(&ctx).unwrap();
         assert_task_changed(&result);
-        assert!(!sh_path.exists());
-        assert!(!pwsh_path.exists());
+        assert!(paths.iter().all(|path| !path.exists()));
     }
 }

@@ -79,14 +79,14 @@ overridden.
 ## Preview and apply
 
 Preview the destination files and a bounded diff of the changes. Omit
-`--verbose` to list the files without displaying their contents.
+`-v` to list the files without displaying their contents.
 
 ```sh
-dotfiles update --only agent-settings --dry-run --verbose
+dot -n -o agent-settings -v
 ```
 
 Review the diff locally because unchanged lines can contain private values.
-The dry-run log can retain this diff even without `--verbose`.
+The dry-run log can retain this diff even without `-v`.
 If an existing file is malformed, fix it
 without discarding unrelated keys before
 [applying](task-reference.md#preview-and-apply), then inspect the saved file
@@ -95,7 +95,7 @@ without discarding unrelated keys before
 ## See what changed
 
 The managed key count covers the whole document, not just the keys that
-changed. Run `dotfiles log --task agent-settings --verbose` after an update
+changed. Run `dot log --task agent-settings -v` after an update
 to see each key written successfully. Add `--id <run-id>` for an older run.
 For example, `configured codex:features.memories: false -> true` shows a
 preference that dotfiles restored. `<missing>` marks a new key. The log

@@ -34,7 +34,7 @@ preview [Symlinks](symlinks.md) or [File permissions](file-permissions.md).
 ## Run the check
 
 ```sh
-dotfiles check --only symlink-sources
+dot check -o symlink-sources
 ```
 
 Fix any missing paths in the declaration or source tree and rerun, or run

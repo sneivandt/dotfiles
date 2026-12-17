@@ -59,7 +59,7 @@ record beside each installed hook so later runs can verify ownership.
 Preview the hook copies after checking the destination above:
 
 ```sh
-dotfiles update --only git-hooks --dry-run
+dot -n -o git-hooks
 ```
 
 Confirm that the hook names and destination belong to this checkout.
@@ -74,7 +74,7 @@ when committing.
 
 Removal deletes only hooks whose ownership can be verified, leaving modified hooks,
 unrelated filenames, and a destination pointing at the tracked source itself intact.
-Preview with `dotfiles remove --only git-hooks --dry-run` before applying.
+Preview with `dot remove -n -o git-hooks` before applying.
 
 A missing `hooks/` directory does not block removal of recorded copies, whereas a
 broken link or unreadable directory stops removal until you fix the directory error.

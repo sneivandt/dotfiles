@@ -219,7 +219,7 @@ fn startup_failure_writes_finished_history_and_an_exact_diagnostic_hint() {
     assert!(!output.status.success());
     let text = common::combined_output(&output);
     let id = text
-        .split_once("Run 'dotfiles log --id ")
+        .split_once("Run 'dot log --id ")
         .unwrap()
         .1
         .split_once(" -v'")

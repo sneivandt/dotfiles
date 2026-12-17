@@ -41,7 +41,7 @@ can affect running applications right away. Always edit tracked sources rather
 than installed copies.
 
 Verify changes with isolated test fixtures rather than running a real
-`dotfiles update` or `dotfiles remove` against your development machine, since
+`dot update` or `dot remove` against your development machine, since
 those commands modify real home files, packages, Git config, registry values,
 and system files.
 

@@ -180,7 +180,7 @@ impl RunLog {
         })
     }
 
-    /// Stable filename stem, also accepted by `dotfiles log --id`.
+    /// Stable filename stem, also accepted by `dot log --id`.
     pub(crate) fn id(&self) -> String {
         self.path
             .file_stem()

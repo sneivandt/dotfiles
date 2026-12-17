@@ -44,7 +44,7 @@ add an [AUR package entry](aur-packages.md#configuration) separately.
 Preview can query GitHub but doesn't write pins or release caches or run recipes:
 
 ```sh
-dotfiles update --only recipe-versions --dry-run
+dot -n -o recipe-versions
 ```
 
 Each `update <recipe>` line identifies changed `version.sh` pins by recipe

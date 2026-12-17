@@ -231,7 +231,7 @@ fn report_failure(error: &anyhow::Error, log: &dyn logging::Output) {
 
 pub(crate) fn recovery_hint(log: &dyn logging::Output) {
     if let Some(run) = log.run_log().filter(|run| run.is_healthy()) {
-        log.recovery_hint(format!("dotfiles log --id {} -v", run.id()));
+        log.recovery_hint(format!("dot log --id {} -v", run.id()));
     }
 }
 
@@ -351,7 +351,7 @@ mod tests {
         );
         assert_eq!(
             log.messages_of(MsgKind::RecoveryHint),
-            [format!("Run 'dotfiles log --id {id} -v' for details.")],
+            [format!("Run 'dot log --id {id} -v' for details.")],
             "log hint should use the dedicated always-visible recovery intent"
         );
     }
@@ -373,7 +373,7 @@ mod tests {
         );
         assert_eq!(
             log.messages_of(MsgKind::RecoveryHint),
-            [format!("Run 'dotfiles log --id {id} -v' for details.")],
+            [format!("Run 'dot log --id {id} -v' for details.")],
             "log hint should use the dedicated always-visible recovery intent"
         );
     }

@@ -40,11 +40,7 @@ pub(crate) fn generate_zsh_completions() -> String {
     crate::app::completion::registration(clap_complete::Shell::Zsh)
 }
 
-/// Generate the PowerShell completion script for the CLI and its `dot` function.
-///
-/// Native completers are not invoked through PowerShell aliases or functions,
-/// so `dot` uses a parameter completer that expands the command name and
-/// delegates to the generated `dotfiles` native completer.
+/// Generate the PowerShell completion script for `dot` and its `dotfiles` alias.
 #[must_use]
 pub(crate) fn generate_powershell_completions() -> String {
     crate::app::completion::registration(clap_complete::Shell::PowerShell)

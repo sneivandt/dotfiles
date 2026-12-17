@@ -25,7 +25,7 @@ use crate::infra::logging::{
 
 const NO_LOG_FOUND: &str = "No dotfiles log found yet.";
 const NO_MATCHING_LOG: &str = "No retained runs match the requested filters.";
-const LIST_HINT: &str = "Run 'dotfiles log --list' to see retained runs.";
+const LIST_HINT: &str = "Run 'dot log --list' to see retained runs.";
 
 /// A retained run log discovered in the log directory.
 #[derive(Debug, PartialEq, Eq)]

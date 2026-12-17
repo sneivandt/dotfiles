@@ -149,7 +149,7 @@ fn recovery_hint_disappears_when_persistent_storage_degrades() {
         log.captured_lines()
             .last()
             .unwrap()
-            .starts_with("  Run 'dotfiles log --id ")
+            .starts_with("  Run 'dot log --id ")
     );
     let run = log.run_log().unwrap();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

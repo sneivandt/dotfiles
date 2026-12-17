@@ -127,6 +127,7 @@ class ProfileAndEnvTests(ShellConfigTestCase):
         for directory in ("bash", "zsh"):
             (self.home / ".config" / directory).symlink_to(managed / "config" / directory)
         # A retained Bash .profile and a Zsh user's .zshenv run before the managed rc.
+        self.write(self.home / ".local/bin/dot", "#!/bin/sh\nexit 0\n", executable=True)
         self.write(self.home / ".profile", "set -u\n")
         self.write(
             self.home / ".zshenv",
@@ -158,7 +159,7 @@ class ProfileAndEnvTests(ShellConfigTestCase):
                     else ["zsh", "-dlic"]
                 )
                 ready = (
-                    f"[[ -o nounset && $EDITOR == vim ]] && alias dot >/dev/null && "
+                    f"[[ -o nounset && $EDITOR == vim ]] && alias dotfiles >/dev/null && "
                     f"typeset -f {helper} >/dev/null"
                 )
                 script = (". ~/.bash_profile\n" if shell == "bash" else "") + (

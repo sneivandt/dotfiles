@@ -5,11 +5,12 @@ description: Preview changes with dry-run, apply configuration, select tasks, ex
 
 # Commands and usage
 
-**Running `dotfiles` on its own applies an update.** Start with a preview
+**Running `dot` on its own applies an update.** Start with a preview
 to see what would change. Even a preview can [run overlay scripts](#dry-run-scope).
 If the last update failed, [read that run](#logs) before trying again.
 
-These examples use the installed launcher. Before installation, use the
+These examples use the installed [launcher](../reference/launcher.md).
+The old name, `dotfiles`, works as an alias. Before installation, use the
 [Linux or Windows wrapper](getting-started.md#3-preview-the-selected-work).
 For exact flags, environment variables, and exit codes, see the
 [CLI reference](../reference/cli-reference.md).
@@ -18,17 +19,18 @@ For exact flags, environment variables, and exit codes, see the
 
 | Goal | What to run |
 |---|---|
-| [Find tasks for this machine](#discover-tasks) | `dotfiles list` |
-| [Inspect one home link or system file](#inspect-a-managed-path) | `dotfiles explain .config/git/config` |
-| [Validate declarations and sources](#check-configuration) | `dotfiles check` |
-| [Preview just the home links](#select-tasks) | `dotfiles -n -o symlinks` |
-| [Preview an update](#dry-run-scope) | `dotfiles -n` |
-| [Sync and apply](#update) | `dotfiles update` |
-| [Read the latest run](#logs) | `dotfiles log` |
-| [Preview removal](#remove-integrations) | `dotfiles remove -n` |
+| [Find tasks for this machine](#discover-tasks) | `dot list` |
+| [Inspect one home link or system file](#inspect-a-managed-path) | `dot explain .config/git/config` |
+| [Validate declarations and sources](#check-configuration) | `dot check` |
+| [Preview just the home links](#select-tasks) | `dot -n -o symlinks` |
+| [Preview an update](#dry-run-scope) | `dot -n` |
+| [Sync and apply](#update) | `dot` |
+| [Read the latest run](#logs) | `dot log` |
+| [Preview removal](#remove-integrations) | `dot remove -n` |
 
-`-n` means `--dry-run`, `-o` means `--only`, and `-s` means `--skip`.
-For example, `dotfiles -n -s packages` previews an update without the
+`dot` is short for `dot update`. `-n` means `--dry-run`, `-o` means
+`--only`, and `-s` means `--skip`.
+For example, `dot -n -s packages` previews an update without the
 native packages task.
 
 **Before applying**, check the profile and overlay in the preview header.
@@ -60,13 +62,13 @@ machine and **can run code from your overlay**. Review the scripts first.
 ## Discover tasks
 
 A task groups related changes. One Symlinks task can create dozens of home
-links. With an existing binary, `dotfiles list` shows which tasks apply to
+links. With an existing binary, `dot list` shows which tasks apply to
 your profile and platform without probing the machine for changes, executing
 overlay scripts, locking the checkout, writing a log, or saving selections.
 
 ```sh
-dotfiles list --all    # include inactive tasks
-dotfiles graph update  # see which tasks wait for others
+dot list --all    # include inactive tasks
+dot graph update  # see which tasks wait for others
 ```
 
 A listed task can still skip if a tool is missing. The graph shows ordering,
@@ -134,8 +136,8 @@ Find the task names in the list, then use them to narrow the preview. Here
 we've chosen home links and Git hooks:
 
 ```bash
-dotfiles list
-dotfiles -n -o symlinks,git-hooks
+dot list
+dot -n -o symlinks,git-hooks
 ```
 
 Separate names with commas or repeat `-o`. A task excluded with
@@ -154,8 +156,8 @@ you and assumes it succeeded. To include prerequisites and tasks that normally
 run first, inspect the expanded graph before previewing:
 
 ```bash
-dotfiles graph update -o systemd --with-deps
-dotfiles -n -o systemd --with-deps
+dot graph update -o systemd --with-deps
+dot -n -o systemd --with-deps
 ```
 
 For systemd, this can add package installation, AUR setup, custom recipe
@@ -169,10 +171,10 @@ In scripts or CI, specify the profile explicitly, disable interactive prompts,
 and fail on skipped work if a complete run is required:
 
 ```bash
-dotfiles update --profile base --non-interactive --fail-on-skip --dry-run
+dot -n -p base --non-interactive --fail-on-skip
 ```
 
-Remove `--dry-run` only when you're ready to apply the full base profile.
+Remove `-n` only when you're ready to apply the full base profile.
 Redirecting input or requesting JSON Lines output also disables prompts.
 Setting the `CI` environment variable to any value, even false, disables
 prompts **and** makes skipped work fail. Tasks that don't apply to this
@@ -230,7 +232,7 @@ retrying. Earlier changes stay in place.
 
 ## Check configuration
 
-Run `dotfiles check` to validate declarations, source paths, and local APM
+Run `dot check` to validate declarations, source paths, and local APM
 plugins in the checkout and active overlay. To find out whether packages,
 links, or services are installed, preview the relevant update task instead.
 
@@ -251,11 +253,11 @@ When something goes wrong, run the log command printed at the end of the failed
 run, or browse recent history directly:
 
 ```sh
-dotfiles log                          # newest run
-dotfiles log --list                   # history and stable run IDs
+dot log     # newest run
+dot log -l  # history and stable run IDs
 ```
 
-Copy the ID from the list into `dotfiles log --id <run-id>`. That ID still
+Copy the ID from the list into `dot log --id <run-id>`. That ID still
 points to the same run after a retry. If the CLI restarted or delegated
 work to an elevated process, add `--tree` to the parent lookup. For one
 task instead, follow [Read the failed run](troubleshooting.md#read-the-failed-run).
@@ -272,9 +274,9 @@ directory or an absolute path. These Linux examples inspect a home link,
 a system file, and the same home link in JSON:
 
 ```bash
-dotfiles explain .bashrc
-dotfiles explain /etc/pacman.conf
-dotfiles explain .bashrc --format json
+dot explain .bashrc
+dot explain /etc/pacman.conf
+dot explain .bashrc --format json
 ```
 
 Read **Source** to find the file to edit and **Update** to see whether the
@@ -321,12 +323,12 @@ Review any [overlay scripts](private-overlays.md#overlay-scripts) first:
 even a removal preview can execute them.
 
 ```bash
-dotfiles remove --dry-run
+dot remove -n
 ```
 
 If your saved choices have changed, specify the original profile and overlay
 on the command line. An explicit overlay path becomes the saved choice even
-in a preview. Drop `--dry-run` only after checking the plan.
+in a preview. Drop `-n` only after checking the plan.
 
 | Removed integration | Result |
 |---|---|
@@ -352,7 +354,7 @@ broader cleanup.
 
 Keep your checkout in a permanent directory whenever possible. Moving the
 folder does not automatically retarget existing home symlinks or the launcher,
-and `dotfiles remove` is not a relocation tool. The steps below assume an
+and `dot remove` is not a relocation tool. The steps below assume an
 already-configured machine with its tools, profile, and overlay still intact:
 
 1. Stop any running dotfiles commands and save work in applications that read
@@ -368,13 +370,13 @@ already-configured machine with its tools, profile, and overlay still intact:
    previously. On Linux:
 
    ```sh
-   ./dotfiles.sh update --no-git-sync --only launcher,symlinks,git-hooks,completions --dry-run
+   ./dotfiles.sh -n --no-git-sync -o launcher,symlinks,git-hooks,completions
    ```
 
    On Windows:
 
    ```powershell
-   .\dotfiles.ps1 update --no-git-sync --only launcher,symlinks,git-hooks,completions --dry-run
+   .\dotfiles.ps1 -n --no-git-sync -o launcher,symlinks,git-hooks,completions
    ```
 
 4. Review each reported conflict before touching it. The symlinks task leaves
@@ -385,7 +387,7 @@ already-configured machine with its tools, profile, and overlay still intact:
    link or junction, and preserve unrelated files or modified hooks and
    launchers.
 5. Re-run the preview until it proposes the new paths cleanly with no
-   unresolved conflicts, then run the same command without `--dry-run` (keep
+   unresolved conflicts, then run the same command without `-n` (keep
    `--build` right after the wrapper name if you build from source). Open a new
    shell and repeat the
    [verification checks](getting-started.md#5-verify-the-installation).

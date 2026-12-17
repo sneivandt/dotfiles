@@ -24,18 +24,14 @@ fn shell_path_migrates_the_legacy_export_before_an_early_return() {
         .env("PATH", "/usr/bin:/bin")
         .args([
             "-c",
-            ". \"$HOME/.profile\"; test \"$FIXTURE_SETTING\" = kept && command -v dotfiles",
+            ". \"$HOME/.profile\"; test \"$FIXTURE_SETTING\" = kept && command -v dot",
         ])
         .output()
         .unwrap();
     assert!(shell.status.success(), "{shell:?}");
     assert_eq!(
         String::from_utf8(shell.stdout).unwrap().trim(),
-        cli.home
-            .path()
-            .join(".local/bin/dotfiles")
-            .to_str()
-            .unwrap()
+        cli.home.path().join(".local/bin/dot").to_str().unwrap()
     );
     output(&mut update(), true);
     assert_eq!(std::fs::read_to_string(profile).unwrap(), configured);
@@ -73,6 +69,12 @@ fn shell_path_recovers_from_a_fresh_shell_without_doubling_the_guard_or_entry() 
     };
 
     output(&mut update("launcher,path"), true);
+    let help = fresh_shell(r#"PATH=/usr/bin:/bin; . "$HOME/.profile"; dot -h; dotfiles -h"#);
+    assert_eq!(
+        help.matches("Usage: dot [OPTIONS] [COMMAND]").count(),
+        2,
+        "{help}"
+    );
     let guard = std::fs::read_to_string(&profile).unwrap();
     assert_eq!(guard.matches("# Added by dotfiles").count(), 1);
     let edited = format!("# personal comment\r\n{guard}export PATH=/no-tools\n");
@@ -88,13 +90,12 @@ fn shell_path_recovers_from_a_fresh_shell_without_doubling_the_guard_or_entry() 
     std::fs::write(&profile, &conflict).unwrap();
     let error = output(&mut update("path"), false);
     assert_eq!(std::fs::read_to_string(&profile).unwrap(), conflict);
-    let retry =
-        r#"PATH=/usr/bin:/bin "$HOME/.local/bin/dotfiles" update --only path --no-git-sync"#;
+    let retry = r#"PATH=/usr/bin:/bin "$HOME/.local/bin/dot" -o path --no-git-sync"#;
     assert!(error.contains(retry), "{error}");
-    // Both the inherited PATH and the freshly sourced profile hide dotfiles.
+    // Both the inherited PATH and the freshly sourced profile hide dot.
     // The conflict still produces the right diagnostic via the printed route.
     let still_blocked = fresh_shell(&format!(
-        r#". "$HOME/.profile"; if command -v dotfiles || {retry}; then exit 1; fi"#
+        r#". "$HOME/.profile"; if command -v dot || {retry}; then exit 1; fi"#
     ));
     assert!(
         still_blocked.contains("between the leading and trailing"),
@@ -107,19 +108,19 @@ fn shell_path_recovers_from_a_fresh_shell_without_doubling_the_guard_or_entry() 
     );
     std::fs::write(&profile, &repaired).unwrap();
     let result = fresh_shell(&format!(
-        r#"{retry}; . "$HOME/.profile"; . "$HOME/.profile"; test "$FIRST" = yes; test "$PATH" = "$HOME/.local/bin:/no-tools"; command -v dotfiles"#
+        r#"{retry}; . "$HOME/.profile"; . "$HOME/.profile"; test "$FIRST" = yes; test "$PATH" = "$HOME/.local/bin:/no-tools"; command -v dot"#
     ));
     assert!(result.contains("unchanged"), "{result}");
     assert_eq!(std::fs::read_to_string(&profile).unwrap(), repaired);
     let run_id = error
-        .split_once("dotfiles log --id ")
+        .split_once("dot log --id ")
         .unwrap()
         .1
         .split_whitespace()
         .next()
         .unwrap();
     let log = fresh_shell(&format!(
-        r#"PATH=/usr/bin:/bin "$HOME/.local/bin/dotfiles" log --id {run_id} -v"#
+        r#"PATH=/usr/bin:/bin "$HOME/.local/bin/dot" log --id {run_id} -v"#
     ));
     assert!(log.contains("between the leading and trailing"), "{log}");
 }
@@ -313,11 +314,7 @@ fn non_interactive_login_shell_never_calls_an_authentication_prompt() {
 fn launcher_preserves_user_files_and_modified_installations() {
     let repo = common::IntegrationTestContext::new();
     let cli = LifecycleCli::new(repo.root_path());
-    let name = if cfg!(windows) {
-        "dotfiles.cmd"
-    } else {
-        "dotfiles"
-    };
+    let name = if cfg!(windows) { "dot.cmd" } else { "dot" };
     let target = cli.home.path().join(".local/bin").join(name);
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
     std::fs::write(&target, "user launcher").unwrap();

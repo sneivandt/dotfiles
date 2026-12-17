@@ -67,13 +67,13 @@ For example, after editing `conf/symlinks.toml`, validate the declarations
 and preview the installed paths:
 
 ```sh
-dotfiles check --only diagnostics,symlink-sources,config-files
-dotfiles update --only symlinks --dry-run
+dot check -s apm-plugins
+dot -n -o symlinks
 ```
 
 Look under Symlinks for the destination you intended, including the
 [leading dot](#path-conventions). If the preview doesn't mention it, inspect
-the home path with `dotfiles explain .config/git/config` (substitute your
+the home path with `dot explain .config/git/config` (substitute your
 destination). It may already be linked or belong to another profile.
 Back up and move aside any conflicting file
 you want to replace, then preview again. Resolve failed checks and understand
@@ -150,7 +150,7 @@ Updates, removals, and checks normally load every required TOML file before
 selecting tasks. Narrowing the task list won't get you past a syntax error
 or conflicting declarations in another file.
 
-The one recovery exception is `dotfiles update --only repo` (with no
+The one recovery exception is `dot -o repo` (with no
 other selectors or skips), which can sync the checkout without a profile or
 a successful configuration load. Use it to pull down an upstream fix for broken
 configuration while still preserving Git's readiness and safety checks (see
@@ -168,7 +168,7 @@ also catches typos in the Windows section.
 
 ## Validation
 
-Use `dotfiles check` to catch configuration problems, missing files, broken
+Use `dot check` to catch configuration problems, missing files, broken
 link sources, and invalid local APM packages. Configuration warnings fail
 the diagnostics check. Without APM, the plugin check skips.
 

@@ -69,11 +69,10 @@ fn selected_overlay_marker_precedes_config_and_blocks_managed_removal() {
     let run = |verb, only| common::cli_command(root, home.path(), None, verb, only);
     let install = run("update", "launcher").output().unwrap();
     assert!(install.status.success(), "unselected marker: {install:?}");
-    let launcher = home.path().join(".local/bin").join(if cfg!(windows) {
-        "dotfiles.cmd"
-    } else {
-        "dotfiles"
-    });
+    let launcher =
+        home.path()
+            .join(".local/bin")
+            .join(if cfg!(windows) { "dot.cmd" } else { "dot" });
     let original = std::fs::read(&launcher).unwrap();
     let repo = git2::Repository::open(root).unwrap();
     let repo_config = repo.path().join("config");
@@ -132,11 +131,10 @@ fn shared_home_lock_blocks_other_checkouts_before_configuration_mutations() {
     let first = common::IntegrationTestContext::new();
     let second = common::IntegrationTestContext::new();
     let home = tempfile::tempdir().unwrap();
-    let launcher = home.path().join(".local/bin").join(if cfg!(windows) {
-        "dotfiles.cmd"
-    } else {
-        "dotfiles"
-    });
+    let launcher =
+        home.path()
+            .join(".local/bin")
+            .join(if cfg!(windows) { "dot.cmd" } else { "dot" });
     let lock_path = if cfg!(windows) {
         home.path().join("AppData/Local/dotfiles/home-run.lock")
     } else {

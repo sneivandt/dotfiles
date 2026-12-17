@@ -721,25 +721,26 @@ fn task_candidates_follow_command_membership() {
 }
 
 #[test]
-fn registration_uses_runtime_completion_and_keeps_the_dot_completer() {
+fn registration_uses_dot_and_completes_the_dotfiles_alias() {
     let zsh = crate::app::catalog::generate_zsh_completions();
-    assert_eq!(zsh, "source <(DOTFILES_COMPLETE=zsh dotfiles)\n");
+    assert_eq!(zsh, "source <(DOTFILES_COMPLETE=zsh dot)\n");
     assert_eq!(
         registration(clap_complete::Shell::Bash),
-        "source <(DOTFILES_COMPLETE=bash dotfiles)\n"
+        "source <(DOTFILES_COMPLETE=bash dot)\n"
     );
     assert_eq!(
         registration(clap_complete::Shell::Elvish),
-        "eval (E:DOTFILES_COMPLETE=elvish dotfiles | slurp)\n"
+        "eval (E:DOTFILES_COMPLETE=elvish dot | slurp)\n"
     );
     assert_eq!(
         registration(clap_complete::Shell::Fish),
-        "DOTFILES_COMPLETE=fish dotfiles | source\n"
+        "DOTFILES_COMPLETE=fish dot | source\n"
     );
 
     let powershell = crate::app::catalog::generate_powershell_completions();
     assert!(powershell.contains("DOTFILES_COMPLETE = 'powershell'"));
-    assert!(powershell.contains("-Native -CommandName 'dot'"));
+    assert!(powershell.contains(r".local\bin\dot.cmd"));
+    assert!(powershell.contains("-Native -CommandName 'dotfiles'"));
     assert!(!powershell.contains("-ParameterName 'Arguments'"));
     assert!(powershell.contains("$cursorPosition - $commandAst.Extent.StartOffset"));
 }

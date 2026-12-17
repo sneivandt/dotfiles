@@ -55,7 +55,7 @@ existing AUR installs.
 Preview missing AUR packages selected for Paru:
 
 ```sh
-dotfiles update --only aur --dry-run
+dot -n -o aur
 ```
 
 Verify the package names and fix any failed custom-recipe preparations rather

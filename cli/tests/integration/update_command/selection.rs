@@ -210,7 +210,7 @@ fn update_run_unknown_filters_return_actionable_errors() {
             message.contains(&format!("{flag} did not match a task selector")),
             "{message}"
         );
-        assert!(message.contains("dotfiles list"), "{message}");
+        assert!(message.contains("dot list"), "{message}");
     }
 }
 

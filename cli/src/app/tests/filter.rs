@@ -428,7 +428,7 @@ fn selector_validation_rejects_unknown_skip_and_internal_selectors() {
             )),
             "{message}"
         );
-        assert!(message.ends_with("Run 'dotfiles list' to list selectors"));
+        assert!(message.ends_with("Run 'dot list' to list selectors"));
     }
 }
 

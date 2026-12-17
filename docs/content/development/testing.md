@@ -202,8 +202,7 @@ bootstrap:
 
 ```sh
 cd cli
-cargo run --locked --profile ci -- check --root .. --profile desktop \
-  --only diagnostics,symlink-sources,config-files
+cargo run --locked --profile ci -- check --root .. -p desktop -s apm-plugins
 ```
 
 This fails on configuration diagnostics, checks symlink and permission sources
@@ -214,14 +213,14 @@ Include local APM package validation with:
 
 ```sh
 cd cli
-cargo run --locked --profile ci -- check --root .. --profile desktop --verbose
+cargo run --locked --profile ci -- check --root .. -p desktop -v
 ```
 
 Pass `--overlay /path/to/private-dotfiles` to validate an overlay alongside the
 main repo (keeping its output private until sanitized). Script and config
 linters (ShellCheck, PSScriptAnalyzer, Ruff, Luacheck, Qt 6 `qmllint`, and
 structured-file checks) run through `tests/check.py --lint`, the pre-commit
-hook, and CI rather than `dotfiles check`.
+hook, and CI rather than `dot check`.
 
 To reproduce Linux CI's APM deployment check with APM 0.37.0 on PATH:
 
@@ -238,7 +237,7 @@ overwriting it.
 
 | Check | Required tools |
 |---|---|
-| Local APM package validation (`dotfiles check`) | `apm` |
+| Local APM package validation (`dot check`) | `apm` |
 | ShellCheck (`shell` stage) | `shellcheck` and POSIX `sh` |
 | PSScriptAnalyzer (`powershell` stage) | PowerShell 7 (`pwsh`) and the PSScriptAnalyzer module |
 | Python (`python` stage) | `ruff` |

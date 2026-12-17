@@ -85,8 +85,8 @@ With an [active overlay](../guides/private-overlays.md#select-and-preview), targ
 selector produced by the declaration above:
 
 ```sh
-dotfiles update --only script-configure-private-workstation --dry-run
-dotfiles remove --only script-configure-private-workstation --dry-run
+dot -n -o script-configure-private-workstation
+dot remove -n -o script-configure-private-workstation
 ```
 
 Check that the reported work matches the intended scope. After you

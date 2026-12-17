@@ -37,7 +37,7 @@ Open PowerShell in the checkout. If you use a private overlay,
 previewing: they can run even in a dry run.
 
 ```powershell
-.\dotfiles.ps1 update --no-git-sync --dry-run
+.\dotfiles.ps1 -n --no-git-sync
 ```
 
 This preview skips Git sync. The wrapper still downloads and verifies a
@@ -126,7 +126,7 @@ If you prefer to enable Developer Mode yourself from an Administrator terminal,
 scope the command to that single task:
 
 ```powershell
-.\dotfiles.ps1 update --only developer-mode
+.\dotfiles.ps1 -o developer-mode
 ```
 
 Then switch back to your normal terminal for everything else, since running a
@@ -138,7 +138,7 @@ account's home directory and registry hive.
 From your normal terminal, preview the active WinGet package IDs:
 
 ```powershell
-.\dotfiles.ps1 update --only packages --dry-run
+.\dotfiles.ps1 -n -o packages
 ```
 
 WinGet tries user scope first. See [Package management](package-management.md#windows)
@@ -154,7 +154,7 @@ settings by purpose, not by profile. The [Registry task](../reference/registry.m
 changes only the listed values for the current user.
 
 ```powershell
-.\dotfiles.ps1 update --only registry --dry-run
+.\dotfiles.ps1 -n -o registry
 ```
 
 Before applying, record or export the current values you may want back.
@@ -164,15 +164,15 @@ Some take effect only after an application restart or a new login.
 
 ## PATH and wrapper
 
-Dotfiles installs the launcher at `%USERPROFILE%\.local\bin\dotfiles.cmd`
+Dotfiles installs the launcher at `%USERPROFILE%\.local\bin\dot.cmd`
 and adds its directory to your user PATH. The launcher runs the checkout's
 PowerShell wrapper, preferring PowerShell 7 over Windows PowerShell.
 
 Open a new terminal to verify it:
 
 ```powershell
-Get-Command dotfiles -All
-Test-Path "$env:USERPROFILE\.local\bin\dotfiles.cmd"
+Get-Command dot -All
+Test-Path "$env:USERPROFILE\.local\bin\dot.cmd"
 ```
 
 If PATH hasn't refreshed yet, keep calling `.\dotfiles.ps1` directly. If you
@@ -210,12 +210,12 @@ not the installed copy. It configures a path- and Git-aware prompt (highlighting
 failed commands, detached refs, and commands lasting 5 seconds or longer),
 command history, and predictive suggestions when PSReadLine supports them. If any
 startup fragment errors, the profile warns and keeps loading the rest so you
-can fix the named fragment and reload. `dot` forwards its arguments to
-`dotfiles`. The profile sets `code` for VS Code Insiders and `ai` for Codex
+can fix the named fragment and reload. `dotfiles` is an alias for `dot`.
+The profile sets `code` for VS Code Insiders and `ai` for Codex
 when those commands are available; it preserves read-only and constant aliases.
 
-Open a new PowerShell window to pick up edits. Tab completion for dotfiles
-itself is installed separately by the
+Open a new PowerShell window to pick up edits. Tab completion for `dot`
+is installed separately by the
 [Completions task](../reference/completions.md).
 
 ## Git editor
@@ -261,10 +261,10 @@ existing file. Preserve any settings you need before moving it aside.
 From the checkout inside the distribution you want to change:
 
 ```sh
-./dotfiles.sh update --only system-files --dry-run
+./dotfiles.sh -n -o system-files
 ```
 
-Review **all** selected system files before applying without `--dry-run`.
+Review **all** selected system files before applying without `-n`.
 The task may prompt for sudo authorization to merge the
 [wsl.conf fragment](https://github.com/sneivandt/dotfiles/blob/main/system/wsl.conf)
 into `/etc/wsl.conf`. It preserves unrelated INI keys, enables systemd, and
@@ -311,7 +311,7 @@ source files are still intact. Review [overlay scripts](security-and-trust.md#pr
 first, just as for an update.
 
 ```powershell
-.\dotfiles.ps1 remove --dry-run
+.\dotfiles.ps1 remove -n
 ```
 
 If your saved choices have changed, specify the original profile and overlay

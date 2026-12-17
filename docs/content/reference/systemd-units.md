@@ -29,7 +29,7 @@ while its one-shot service sits idle. That's normal. The
 explains unit states, enablement, and masking.
 
 Dotfiles checks the actual unit state even if an earlier package or link
-task failed. The first-login service calls the dotfiles launcher, so enabling
+task failed. The first-login service calls the `dot` launcher, so enabling
 it waits for launcher installation when both tasks are selected.
 
 This task requires systemctl and doesn't run in CI. In WSL, systemd must be running
@@ -164,7 +164,7 @@ inside them.
 Preview the desired enablement and running state for your selected units:
 
 ```sh
-dotfiles update --only systemd --dry-run
+dot -n -o systemd
 ```
 
 Verify unit names, user/system scope, and any `enabled = false` entries, and resolve
@@ -177,4 +177,4 @@ above (and check offline user enablement again after a real login).
 
 To stop a managed unit, set `enabled = false` and apply the reviewed change while the
 declaration is still active. Deleting the entry alone does not disable or stop the
-unit, and `dotfiles remove` never changes service state.
+unit, and `dot remove` never changes service state.

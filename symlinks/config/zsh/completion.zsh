@@ -28,21 +28,21 @@ _dotfiles_complete() {
     _files
     return
   fi
-  if (( ! $+functions[_clap_dynamic_completer_dotfiles] )); then
+  if (( ! $+functions[_clap_dynamic_completer_dot] )); then
     [[ -r ~/.config/zsh/completions/_dotfiles ]] || return 1
     source ~/.config/zsh/completions/_dotfiles
-    if [[ ${_comps[dotfiles]:-} == _clap_dynamic_completer_dotfiles ]]; then
-      compdef _dotfiles_complete dotfiles
+    if [[ ${_comps[dot]:-} == _clap_dynamic_completer_dot ]]; then
+      compdef _dotfiles_complete dot dotfiles
     fi
   fi
-  if (( $+functions[_clap_dynamic_completer_dotfiles] )); then
-    _clap_dynamic_completer_dotfiles "$@"
+  if (( $+functions[_clap_dynamic_completer_dot] )); then
+    _clap_dynamic_completer_dot "$@"
   fi
 }
 
-# Register the lazy wrapper without forking dotfiles during shell startup.
-if [[ -r ~/.config/zsh/completions/_dotfiles ]] && command -v dotfiles >/dev/null 2>&1; then
-  compdef _dotfiles_complete dotfiles
+# Don't source output from an unrelated dot (for example, Graphviz).
+if [[ -r ~/.config/zsh/completions/_dotfiles && ${commands[dot]:-} == "$HOME/.local/bin/dot" ]]; then
+  compdef _dotfiles_complete dot dotfiles
 fi
 
 _pwsh_complete() {

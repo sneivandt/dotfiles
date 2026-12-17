@@ -73,14 +73,14 @@ class ShellConfigTestCase(unittest.TestCase):
             directory.mkdir(mode=0o700, exist_ok=True)
         self.write(
             completion_dir / "_dotfiles",
-            "source <(DOTFILES_COMPLETE=zsh dotfiles)\n",
+            "source <(DOTFILES_COMPLETE=zsh dot)\n",
         )
         binary = self.write(
-            self.fixture / "bin/dotfiles",
+            self.home / ".local/bin/dot",
             "#!/bin/sh\n"
             '[ "$DOTFILES_COMPLETE" = zsh ] || exit 1\n'
-            "printf '%s\\n' '_clap_dynamic_completer_dotfiles() { return 0; }' "
-            "'compdef _clap_dynamic_completer_dotfiles dotfiles'\n",
+            "printf '%s\\n' '_clap_dynamic_completer_dot() { return 0; }' "
+            "'compdef _clap_dynamic_completer_dot dot'\n",
             executable=True,
         )
         self.env["PATH"] = str(binary.parent) + ":/usr/bin:/bin"

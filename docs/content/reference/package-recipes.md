@@ -92,7 +92,7 @@ deleting unfamiliar directories or pointing Paru at your source checkout.
 Preview snapshot and Paru config updates:
 
 ```sh
-dotfiles update --only recipes --dry-run
+dot -n -o recipes
 ```
 
 Changed snapshots appear as `refresh <recipe>` (for example `refresh
@@ -104,7 +104,7 @@ PKGBUILD code for all tracked recipes.
 
 ## Removal
 
-`dotfiles remove` does not touch this task. Retiring a recipe and uninstalling
+`dot remove` does not touch this task. Retiring a recipe and uninstalling
 packages built from it are separate steps; investigate cache ownership conflicts
 before touching cache directories rather than deleting unfamiliar folders or
 falling back to the remote AUR.

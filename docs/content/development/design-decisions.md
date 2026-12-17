@@ -147,7 +147,7 @@ Hyprland, or automatically disable `dhcpcd.service`.
 
 ### One broad update by default
 
-**Decision:** `dotfiles update` syncs the checkout (and active Git overlay) and
+**Decision:** `dot update` syncs the checkout (and active Git overlay) and
 applies the selected profile's full configuration in one command. When sync
 pulls new commits, the CLI reloads the updated configuration before running the
 remaining tasks. See [Update](../guides/commands-and-usage.md#update) and the
@@ -236,7 +236,7 @@ install packages, set up the AUR helper, or sync a repository.
 knowing the host state, so the CLI warns when required predecessors are
 excluded and continues as though they succeeded. Do not make `--only`
 auto-expand dependencies by default, and keep `--with-deps` explicit and
-inspectable with `dotfiles graph update`.
+inspectable with `dot graph update`.
 
 ### Ordering-only cross-domain edges and no transactional rollback
 
@@ -294,7 +294,7 @@ schema validation catches typos before they fail on another machine.
 
 **Trade-offs and guardrails:** Whole-file conflicts require manual inspection
 and backup before retrying, and broken config in an inactive platform section
-blocks loading until fixed (with `dotfiles update --only repo` preserved as the
+blocks loading until fixed (with `dot -o repo` preserved as the
 recovery path). Do not add `--force` overwrite flags that clobber conflicting
 user files, do not treat failed probes as absence, do not silently ignore
 unknown TOML keys or substitute defaults for invalid input, and do not expand
@@ -382,7 +382,7 @@ manifests or scheduled freshness bots:
   [lazy-bootstrap.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lazy-bootstrap.lua)
   are updated manually rather than by scheduled freshness checks.
 - By contrast, dotfiles-managed Arch package recipes under `packages/`
-  intentionally check upstream release pins during `dotfiles update`
+  intentionally check upstream release pins during `dot update`
   (`recipe-versions`) because they maintain installed workstation packages
   rather than CI-only tooling.
 
@@ -426,7 +426,7 @@ selection to diff only against the prior commit.
 ### Isolated fixture testing, lightweight hooks, and change-aware CI
 
 **Decision:** Verify changes against isolated temporary fixtures rather than
-running `dotfiles update` or `dotfiles remove` against the live host. Keep
+running `dot update` or `dot remove` against the live host. Keep
 local [Git hooks](contributing.md#git-hooks) fast and scoped to the staged
 index, and let [change-aware CI](ci-and-releases.md#change-aware-scheduling)
 select heavy builds, browser suites, and container integration jobs behind an

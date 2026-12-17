@@ -79,7 +79,7 @@ want to revert.
 Preview the current-user value changes:
 
 ```sh
-dotfiles update --only registry --dry-run
+dot -n -o registry
 ```
 
 Check each key, value name, and data type against the application's documentation, and
@@ -90,6 +90,6 @@ scope.
 
 ## Removal
 
-Registry values stay in place after their declarations are removed or `dotfiles remove`
+Registry values stay in place after their declarations are removed or `dot remove`
 runs, because dotfiles does not record prior values. Restore settings manually from
 your notes or Windows configuration tools.

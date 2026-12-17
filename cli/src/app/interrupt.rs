@@ -398,7 +398,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             contents
-                .matches(&format!("Run 'dotfiles log --id {run_id} -v' for details."))
+                .matches(&format!("Run 'dot log --id {run_id} -v' for details."))
                 .count(),
             1,
             "force quit must retain a stable recovery command for its own healthy run"

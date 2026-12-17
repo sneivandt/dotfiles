@@ -38,11 +38,11 @@ later runs. To inspect the selection without saving it, use
 profile, run this from the main checkout:
 
 ```sh
-dotfiles update --overlay ../dotfiles-private --only git --dry-run
+dot -n --overlay ../dotfiles-private -o git
 ```
 
 Check the path and proposed global settings before repeating without
-`--dry-run`. In a repository where you want to use Neovim, run
+`-n`. In a repository where you want to use Neovim, run
 `git config --show-origin --get core.editor`. Expect `nvim` unless a
 more specific setting overrides it.
 
@@ -82,7 +82,7 @@ With a saved profile and installed launcher, inspect the source from the main
 checkout before changing your saved overlay:
 
 ```sh
-dotfiles explain .config/git/config --overlay ../dotfiles-private
+dot explain .config/git/config --overlay ../dotfiles-private
 ```
 
 Look for the private copy on the Source line. The update may still be
@@ -90,7 +90,7 @@ blocked: **changing a declaration doesn't retarget an installed link**.
 When you're ready to save this overlay, preview all active links:
 
 ```sh
-dotfiles update --overlay ../dotfiles-private --only symlinks --dry-run
+dot -n --overlay ../dotfiles-private -o symlinks
 ```
 
 This preview saves the overlay path once configuration loads. Check the
@@ -114,10 +114,10 @@ and recorded target using the
 [backup procedure](getting-started.md#back-up-and-restore-a-file), then
 move the symlink itself aside rather than the file it points to (and preserve
 ordinary files or unrelated links instead of assuming they are managed). Re-run
-the preview until it plans the overlay link cleanly, then drop `--dry-run` to
+the preview until it plans the overlay link cleanly, then drop `-n` to
 apply. Verify both parts afterward:
 
-1. Run `dotfiles explain .config/git/config` to confirm the source is in the
+1. Run `dot explain .config/git/config` to confirm the source is in the
    overlay and the result says `Update: already linked`.
 2. In a repository that uses this identity, run
    `git config --show-origin --get user.name` and check both the **value** and
@@ -139,8 +139,8 @@ neither flag restricts what a script can do.
 :::
 
 ```sh
-dotfiles list --overlay ../dotfiles-private
-dotfiles update --overlay ../dotfiles-private --dry-run
+dot list --overlay ../dotfiles-private
+dot -n --overlay ../dotfiles-private
 ```
 
 The first command lists tasks without saving your choice. The second saves
@@ -176,7 +176,7 @@ a path, or choosing an overlay through the environment never saves the path.
   overlays.
 - **Locking and read-only overlays:** Updates, removals, and checks
   coordinate Git overlays with account-local locks. You can inspect or apply a
-  read-only overlay with `update --no-git-sync`, though syncing it with Git
+  read-only overlay with `dot --no-git-sync`, though syncing it with Git
   requires write access to its Git metadata.
 
 </details>
@@ -227,7 +227,7 @@ An overlay cannot hide a conflict within the main checkout:
   have identical literal values.
 - **Windows registry entries (`registry.conflicting-values`):** matching
   case-insensitive key paths and value names must agree in both type and data
-  (stops loading on Windows; reported by `dotfiles check` off Windows).
+  (stops loading on Windows; reported by `dot check` off Windows).
 - **Systemd units (`systemd.conflicting-values`):** matching scope and unit
   names must agree on both `enabled` and `graphical`.
 - **[Login shell](../reference/login-shell.md):** all active sections in one
@@ -269,7 +269,7 @@ git config --local --unset dotfiles.overlay
 Unset `DOTFILES_OVERLAY` as well if it is set, since the environment variable
 overrides the saved Git value.
 
-For the Git example, run `dotfiles explain .config/git/config` without
+For the Git example, run `dot explain .config/git/config` without
 `--overlay` to verify the main source is selected again. Detaching links
 leaves copies that block new links, including any shared links you detached.
 Preserve your edits, move aside only the copies you intend to replace, and

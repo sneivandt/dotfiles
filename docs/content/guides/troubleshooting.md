@@ -7,7 +7,7 @@ description: Diagnose failed or skipped tasks, bootstrap and package problems, c
 
 **Start with the failed run, not another full update.** Earlier changes stay
 applied, and a retry can sync repositories or repeat installs. If the CLI
-printed a `dotfiles log --id` command, [read that run](#read-the-failed-run)
+printed a `dot log --id` command, [read that run](#read-the-failed-run)
 before you retry. If the wrapper never started the CLI, use the terminal
 error instead.
 
@@ -32,13 +32,13 @@ launcher might be the problem, use a trusted cached binary directly:
 `./bin/dotfiles` on Linux or `.\bin\dotfiles.exe` on Windows. The wrapper
 can download or build the CLI before you see any output.
 
-If you didn't save the run ID, use `dotfiles log --list` or narrow the
-history to updates with `dotfiles log --list --command update`. Match the
+If you didn't save the run ID, use `dot log -l` or narrow the
+history to updates with `dot log -l -c update`. Match the
 time and outcome, then replace `<run-id>` below with the value from the
 `ID` column, not the row number. Read the whole run first:
 
 ```text
-dotfiles log --id <run-id>
+dot log --id <run-id>
 ```
 
 Update history includes previews. Look for `dry run` in the log header
@@ -47,12 +47,12 @@ start with the prerequisite named in the reason.
 
 If the CLI restarted or delegated elevation, follow the `Parent` column
 in the history back to the original run. Use that ID with
-`dotfiles log --id <run-id> --tree` to read the retained child logs too.
+`dot log --id <run-id> --tree` to read the retained child logs too.
 Once you know which task failed, narrow the output using the ID of the
 run that executed it, for example:
 
 ```text
-dotfiles log --id <run-id> --task symlinks --verbose
+dot log --id <run-id> --task symlinks -v
 ```
 
 Without an ID, you get the newest run, which may be a later preview. Leave
@@ -79,8 +79,8 @@ On an already-configured machine, inspect the expanded selection, then
 preview it without syncing the checkout:
 
 ```sh
-dotfiles graph update -o systemd --with-deps -s repo
-dotfiles -n -o systemd --with-deps --no-git-sync
+dot graph update -o systemd --with-deps -s repo
+dot -n -o systemd --with-deps --no-git-sync
 ```
 
 Review the entire preview before applying. It can include package installs
@@ -159,7 +159,7 @@ copying an old binary into `bin/` to mask a build error.
 ### No profile selected
 
 ```bash
-dotfiles list --profile base
+dot list -p base
 git config --local --get dotfiles.profile
 ```
 
@@ -179,11 +179,11 @@ conflicting target declarations, unsafe path, or missing source file.
 Configuration normally loads before task filtering. `--only symlinks` cannot
 skip broken package TOML, even in an inactive category. If a **trusted
 upstream already contains the fix**, a repository-only update is the
-exception: preview `dotfiles update --only repo --dry-run` with no
+exception: preview `dot -n -o repo` with no
 `--skip` filters. Apply only if you're ready for the checkout and its live
 linked files to advance. This won't bypass an interrupted-merge marker.
 
-Otherwise repair the reported file and retest with `dotfiles check`. It does
+Otherwise repair the reported file and retest with `dot check`. It does
 not apply configuration, but writes a log and can save selections.
 Configuration warnings also fail the check. See
 [Configuration validation](configuration-basics.md#validation) and
@@ -195,7 +195,7 @@ To check a sibling overlay named `dotfiles-private` from your main checkout:
 
 ```bash
 git config --local --get dotfiles.overlay
-dotfiles list --overlay ../dotfiles-private
+dot list --overlay ../dotfiles-private
 ```
 
 Then verify:
@@ -221,7 +221,7 @@ Ask which source owns the home path. For example, with your usual profile
 and overlay selected:
 
 ```sh
-dotfiles explain .config/git/config
+dot explain .config/git/config
 ```
 
 Read the **Source** and **Update** lines, not just the exit code.
@@ -245,14 +245,14 @@ Check selection and dependencies before running more work (substituting your
 task's selector for `systemd`):
 
 ```bash
-dotfiles list
-dotfiles graph update -o systemd
+dot list
+dot graph update -o systemd
 ```
 
 | What you see | What to check |
 |---|---|
-| Unknown selector | Use an exact selector or full label from `dotfiles list`, not a substring or package ID |
-| Missing from the command | Look in the update, removal, or check group of `dotfiles list --all` |
+| Unknown selector | Use an exact selector or full label from `dot list`, not a substring or package ID |
+| Missing from the command | Look in the update, removal, or check group of `dot list --all` |
 | `filtered` or `skipped` in the graph | Check both `--only` and `--skip` flags |
 | Omitted prerequisite warning | Decide whether to include `--with-deps` |
 | No normal result row | The task may already be current or inapplicable (`--verbose` shows unchanged tasks; logs also show inapplicable ones) |
@@ -263,7 +263,7 @@ dotfiles graph update -o systemd
 For a focused preview:
 
 ```bash
-dotfiles update --only systemd --dry-run --verbose
+dot -n -o systemd -v
 ```
 
 Always inspect the graph before adding `--with-deps`: it can bring in package
@@ -359,7 +359,7 @@ Other Linux distributions need manual installation. AUR packages require
 a working Paru installation on Arch.
 
 ```bash
-dotfiles update --only packages --dry-run --verbose
+dot -n -o packages -v
 ```
 
 If querying installed packages fails, fix the package-manager error before
@@ -403,7 +403,7 @@ target root rather than the live ISO environment.
 ### Agent deployment fails
 
 ```bash
-dotfiles update --only apm --dry-run --verbose
+dot -n -o apm -v
 ```
 
 Verify that your selected fragments exist, APM is on PATH, and any reported
@@ -415,7 +415,7 @@ merge, preview, and integration checks.
 
 ### Analyzers are skipped
 
-`dotfiles check` runs [four validation tasks](../reference/task-reference.md#validation-tasks),
+`dot check` runs [four validation tasks](../reference/task-reference.md#validation-tasks),
 not the repository's script linters. If plugin validation skips, check that
 APM is on PATH. Use `--fail-on-skip` to require that check to run.
 
@@ -501,7 +501,7 @@ The PAM fragments that unlock GNOME Keyring belong to `arch-desktop`. Preview
 them with:
 
 ```bash
-dotfiles update --only system-files --dry-run --verbose
+dot -n -o system-files -v
 ```
 
 Because `system-files` can cover other `/etc` files as well, review the full

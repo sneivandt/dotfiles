@@ -191,11 +191,7 @@ fn check_reloaded_exclusion(also_include_retired: bool) {
             "personal\n",
         );
     }
-    let launcher = if cfg!(windows) {
-        "dotfiles.cmd"
-    } else {
-        "dotfiles"
-    };
+    let launcher = if cfg!(windows) { "dot.cmd" } else { "dot" };
     assert!(home.join(".local/bin").join(launcher).is_file());
 }
 
@@ -458,11 +454,7 @@ fn repository_reload_stops_cleanly_when_synced_configuration_is_invalid() {
         "{combined}"
     );
     assert!(combined.contains("symlinks.toml"), "{combined}");
-    let launcher = if cfg!(windows) {
-        "dotfiles.cmd"
-    } else {
-        "dotfiles"
-    };
+    let launcher = if cfg!(windows) { "dot.cmd" } else { "dot" };
     assert!(
         !home.join(".local/bin").join(launcher).exists(),
         "phase two must not run when reloaded configuration fails to parse"

@@ -176,7 +176,7 @@ invocations.
 Preview deployment from the active APM fragments:
 
 ```sh
-dotfiles update --only apm --dry-run
+dot -n -o apm
 ```
 
 Check the target harnesses and reported dependency additions, updates, or
@@ -188,7 +188,7 @@ in your target harnesses.
 
 ## Removal
 
-`dotfiles remove` doesn't uninstall APM deployments. Removing symlinks can
+`dot remove` doesn't uninstall APM deployments. Removing symlinks can
 leave ordinary YAML copies in `~/.apm/config/` that still contribute to the
 next deployment. Removing the last fragment, on the other hand, can prevent
 APM's stale-file cleanup from running. Follow

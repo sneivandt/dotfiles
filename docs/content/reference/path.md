@@ -45,18 +45,18 @@ this task. Put application-specific PATH additions in your
 
 ## Preview and apply
 
-Use the wrapper from the checkout root if your shell can't find `dotfiles`.
+Use the wrapper from the checkout root if your shell can't find `dot`.
 If the launcher itself is missing, [install it alongside PATH](launcher.md#preview-and-apply).
 To preview just the PATH change on Linux:
 
 ```sh
-./dotfiles.sh update --only path --dry-run
+./dotfiles.sh -n -o path
 ```
 
 On Windows:
 
 ```powershell
-.\dotfiles.ps1 update --only path --dry-run
+.\dotfiles.ps1 -n -o path
 ```
 
 Confirm that the directory is `~/.local/bin`, not the checkout or its
@@ -75,7 +75,7 @@ If a fresh Linux shell still can't find the command, try the launcher
 directly. This checks whether it starts without relying on shell lookup:
 
 ```sh
-"$HOME/.local/bin/dotfiles" --version
+~/.local/bin/dot -V
 ```
 
 If that works, check whether your shell reads `~/.profile` or replaces

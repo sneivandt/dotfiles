@@ -81,7 +81,7 @@ mod tests {
         let opts = CheckOpts::default();
 
         let error = run(&runtime, &opts, &log, &token, &mut interrupts)
-            .expect_err("pending merge recovery must fail dotfiles check");
+            .expect_err("pending merge recovery must fail dot check");
         assert!(
             error
                 .to_string()

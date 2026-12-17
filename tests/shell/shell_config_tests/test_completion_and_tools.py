@@ -12,13 +12,38 @@ from shell_config_tests.base import ROOT, ShellConfigTestCase
 
 
 class CompletionAndToolsTests(ShellConfigTestCase):
+    def test_dotfiles_alias_forwards_to_dot(self):
+        self.write(
+            self.home / ".local/bin/dot", '#!/bin/sh\nprintf "%s\\n" "$@"\n', executable=True
+        )
+        self.env["PATH"] = str(self.home / ".local/bin") + ":/usr/bin:/bin"
+        self.write(self.home / "invoke", 'dotfiles -n -o "two words"\n')
+        for shell in ("bash", "zsh"):
+            result = self.run_shell(
+                'source "$ROOT/symlinks/config/shell/aliases.sh"\nsource "$HOME/invoke"\n',
+                shell=shell,
+                interactive=True,
+            )
+            self.assertEqual(result.stdout, "-n\n-o\ntwo words\n")
+
+    def test_system_dot_does_not_shadow_an_existing_dotfiles_launcher(self):
+        self.write(self.home / ".local/bin/dotfiles", "#!/bin/sh\necho legacy\n", executable=True)
+        self.write(self.fixture / "bin/dot", "#!/bin/sh\nexit 42\n", executable=True)
+        self.env["PATH"] = f"{self.home}/.local/bin:{self.fixture}/bin:/usr/bin:/bin"
+        for shell in ("bash", "zsh"):
+            self.run_shell(
+                'source "$ROOT/symlinks/config/shell/aliases.sh"\n! alias dotfiles',
+                shell=shell,
+                interactive=True,
+            )
+
     def test_completion_registers_on_cold_and_warm_start(self):
         self.prepare_completion()
         for _ in range(2):
             self.run_shell(
                 "setopt extendedglob\n"
                 'source "$ROOT/symlinks/config/zsh/completion.zsh" || exit $?\n'
-                "[[ ${_comps[dotfiles]} == _dotfiles_complete ]]\n"
+                "[[ ${_comps[dot]} == _dotfiles_complete && ${_comps[dotfiles]} == _dotfiles_complete ]]\n"
             )
 
     def test_dot_explain_completes_home_path_without_escaping_tilde(self):
@@ -31,7 +56,6 @@ class CompletionAndToolsTests(ShellConfigTestCase):
             "completion_dirs=(${^fpath}/compinit(N:h))\n"
             'fpath=("$completion_dirs[1]" "$completion_dirs[1]"/*(/N))\n'
             'source "$ROOT/symlinks/config/zsh/completion.zsh" || exit $?\n'
-            "alias dot=dotfiles\n"
             'PS1="READY>"\n'
             'capture-buffer() { print -r -- "$BUFFER" > "$HOME/completed"; exit; }\n'
             "zle -N capture-buffer\n"
@@ -52,7 +76,7 @@ class CompletionAndToolsTests(ShellConfigTestCase):
         self.run_shell(
             "setopt extendedglob\n"
             'source "$ROOT/symlinks/config/zsh/completion.zsh" || exit $?\n'
-            "(( ! ${+_comps[dotfiles]} ))\n"
+            "[[ ${_comps[dot]:-} != _dotfiles_complete ]]\n"
         )
 
     def test_completion_fixture_ignores_unrelated_insecure_vendor_tree(self):

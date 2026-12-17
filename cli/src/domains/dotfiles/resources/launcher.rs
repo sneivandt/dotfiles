@@ -1,8 +1,7 @@
 //! CLI launcher installation resource.
 //!
-//! Installs a small script on the user's `PATH` (`~/.local/bin/dotfiles` on
-//! Unix and `~/.local/bin/dotfiles.cmd` on Windows) that delegates to the
-//! repository's wrapper script so `dotfiles` can be invoked from anywhere.
+//! Installs `dot` on the user's `PATH` and keeps `dotfiles` as a compatibility
+//! alias. Both names delegate to the checkout's wrapper.
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
@@ -43,6 +42,21 @@ pub(crate) struct LauncherResource {
 }
 
 impl LauncherResource {
+    /// Use the same wrapper for the PATH alias so existing scripts keep working
+    /// without a shell profile. Each name retains its own ownership record.
+    pub(crate) fn pair(launcher_type: LauncherType, root: &Path, home: &Path) -> [Self; 2] {
+        let primary = Self::new(launcher_type, root, home);
+        let alias = Self {
+            target: primary.target.with_file_name(match launcher_type {
+                LauncherType::Sh => "dotfiles",
+                LauncherType::Pwsh => "dotfiles.cmd",
+            }),
+            display_home: home.to_path_buf(),
+            content: primary.content.clone(),
+        };
+        [primary, alias]
+    }
+
     /// Create a new launcher resource.
     ///
     /// `launcher_type` selects the shell flavour, `dotfiles_root` is the
@@ -54,12 +68,12 @@ impl LauncherResource {
     /// it produces a `.cmd` shim that directly invokes the repository's
     /// `dotfiles.ps1`.
     #[must_use]
-    pub(crate) fn new(launcher_type: LauncherType, dotfiles_root: &Path, home: &Path) -> Self {
+    fn new(launcher_type: LauncherType, dotfiles_root: &Path, home: &Path) -> Self {
         let bin_dir = home.join(".local").join("bin");
 
         let (target, content) = match launcher_type {
             LauncherType::Sh => {
-                let target = bin_dir.join("dotfiles");
+                let target = bin_dir.join("dot");
                 let root = sh_single_quote(&dotfiles_root.display().to_string());
                 let content = format!(
                     "#!/bin/sh\n\
@@ -73,7 +87,7 @@ impl LauncherResource {
                 (target, content)
             }
             LauncherType::Pwsh => {
-                let target = bin_dir.join("dotfiles.cmd");
+                let target = bin_dir.join("dot.cmd");
                 let root = cmd_set_value_escape(&dotfiles_root.display().to_string());
                 let sep = std::path::MAIN_SEPARATOR;
                 // Probe for pwsh (PowerShell 7+) at runtime, falling back to

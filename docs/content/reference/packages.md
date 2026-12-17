@@ -73,7 +73,7 @@ uninstalls packages that it previously selected.
 Preview the missing packages for your platform and profile:
 
 ```sh
-dotfiles update --only packages --dry-run
+dot -n -o packages
 ```
 
 Verify the provider-specific names and missing-package list, and resolve any

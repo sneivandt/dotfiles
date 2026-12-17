@@ -5,9 +5,9 @@ description: Look up dotfiles command flags, wrapper bootstrap, configuration pa
 
 # CLI reference
 
-Usage: `dotfiles [OPTIONS] [COMMAND]`. **Omitting the command applies an
-update.** Use `dotfiles --help` for the command list or
-`dotfiles <command> --help` for accepted options.
+Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command applies an
+update.** Use `dot --help` for the command list or
+`dot <command> --help` for accepted options.
 
 ## Command summary
 
@@ -22,15 +22,17 @@ update.** Use `dotfiles --help` for the command list or
 | `log` | [Read saved runs](#logs) by ID or filter by task |
 | `help` | Show general usage, or pass a command name for its flags |
 
-Examples assume an installed launcher and a saved profile. From a fresh
+Examples assume an installed [launcher](launcher.md) and a saved profile.
+`dotfiles` is an alias for `dot`. From a fresh
 checkout, substitute `./dotfiles.sh` on Linux or `.\dotfiles.ps1` on Windows
 and [select a profile](#configuration-selection) for commands that need one.
 The [wrapper](#wrapper-bootstrap) can download the CLI even for help.
 
 ## Command options
 
-Flags can appear before or after the command name. Use `dotfiles --version`
-or `dotfiles -V` for the CLI version.
+Flags can appear before or after the command name. Use `dot --version`
+or `dot -V` for the CLI version. The version line keeps the `dotfiles` prefix
+so existing wrappers can verify releases.
 
 All commands accept `--color auto|always|never`. Forcing color on or off
 overrides the environment. In automatic mode (the default), the first
@@ -194,10 +196,10 @@ interrupted replacement, see [CLI does not self-update](../guides/troubleshootin
 ## Task discovery output
 
 ```bash
-dotfiles list
-dotfiles list --all
-dotfiles graph update
-dotfiles list --format json
+dot list
+dot list --all
+dot graph update
+dot list --format json
 ```
 
 The default list groups tasks by command and hides those ruled out by
@@ -216,8 +218,8 @@ with an update that skips Git sync, exclude the repository task from the
 graph too:
 
 ```sh
-dotfiles graph update -o git-hooks --with-deps -s repo
-dotfiles -n -o git-hooks --with-deps --no-git-sync
+dot graph update -o git-hooks --with-deps -s repo
+dot -n -o git-hooks --with-deps --no-git-sync
 ```
 
 The graph prints one block per task in dependency order, including
@@ -240,10 +242,10 @@ interactive terminal.
 ## Explain
 
 ```bash
-dotfiles explain .bashrc
-dotfiles explain ~/.config/git/config
-dotfiles explain /etc/pacman.conf
-dotfiles explain .bashrc --format json
+dot explain .bashrc
+dot explain ~/.config/git/config
+dot explain /etc/pacman.conf
+dot explain .bashrc --format json
 ```
 
 The lookup shows which declaration owns a home link or system file and
@@ -294,20 +296,20 @@ still ask for confirmation of an explicit linked-worktree overlay.
 
 ## Logs
 
-`dotfiles log [INDEX]` counts back from the newest run (index 0).
-After a failure, run the exact `dotfiles log --id ...` command printed by the
+`dot log [INDEX]` counts back from the newest run (index 0).
+After a failure, run the exact `dot log --id ...` command printed by the
 CLI. Run IDs stay stable across later runs, unlike numeric history indexes.
 In the history list, copy the ID beside a timestamp. The PARENT column
 identifies runs started by a restart or elevation.
 
 ```bash
-dotfiles log                          # newest run
-dotfiles log --verbose                # newest run, with diagnostics
-dotfiles log --list                   # history and stable run IDs
-dotfiles log --list --format json
-dotfiles log 2                        # third-newest run
-dotfiles log --task symlinks --verbose # one task in the newest run
-dotfiles log --raw                    # original stored records
+dot log                    # newest run
+dot log -v                 # newest run, with diagnostics
+dot log -l                 # history and stable run IDs
+dot log -l --format json
+dot log 2                  # third-newest run
+dot log --task symlinks -v # one task in the newest run
+dot log --raw              # original stored records
 ```
 
 | Option | Scope and restrictions |
@@ -330,7 +332,7 @@ Routine successful stdout isn't saved in the first place, and oversized
 command output is marked truncated rather than treated as a complete inventory.
 
 Restarted or elevated child processes write their own logs linked to the parent.
-`dotfiles log --id <run-id> --tree` prints an indented outline of IDs and
+`dot log --id <run-id> --tree` prints an indented outline of IDs and
 outcomes, then the logs in the same order: parent first, each child's branch
 before the next sibling, oldest sibling first. It follows only links through
 logs retained in the same directory. Selecting a child doesn't include its
@@ -365,7 +367,7 @@ recovery hint to stderr (conflicts with `--verbose` and `--format`).
 For scripted automation, use JSON Lines (`--format jsonl`):
 
 ```bash
-dotfiles check --profile base --only diagnostics --format jsonl
+dot check -p base -o diagnostics --format jsonl
 ```
 
 Wrapper bootstrap logs go to stderr. Each stdout line is one JSON object.

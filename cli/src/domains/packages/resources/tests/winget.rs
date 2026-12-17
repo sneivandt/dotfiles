@@ -173,7 +173,7 @@ fn winget_exit_code_constants_are_negative_hresults() {
     assert_eq!(
         classify_install(Some(-1_978_335_207)),
         InstallVerdict::Refused(
-            "requires administrator; re-run `dotfiles update --only packages` from an elevated shell"
+            "requires administrator; re-run `dot -o packages` from an elevated shell"
         )
     );
     assert_eq!(
@@ -256,7 +256,7 @@ fn winget_scope_retry_fails_with_elevation_diagnostic() {
     .expect_err("elevation requirement must fail the package item");
     let reason = error.to_string();
     assert!(reason.starts_with("requires administrator"), "{reason}");
-    assert!(reason.contains("--only packages"), "{reason}");
+    assert!(reason.contains("dot -o packages"), "{reason}");
 }
 
 #[test]

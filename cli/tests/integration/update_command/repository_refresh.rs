@@ -123,14 +123,14 @@ exec "$FIXTURE_GIT" "$@"
         text.contains("git status --short") && text.contains("git diff"),
         "{text}"
     );
-    assert!(!home.join(".local/bin/dotfiles").exists(), "{text}");
+    assert!(!home.join(".local/bin/dot").exists(), "{text}");
     assert!(!text.contains("Symlinks"), "{text}");
     assert_eq!(git(&repo, &["rev-parse", "HEAD"]), initial);
     assert_eq!(std::fs::read_link(&link).unwrap(), repo.join(source));
     assert_eq!(std::fs::read(&link).unwrap(), upstream.as_bytes()[..4096]);
 
     assert_partial_checkout_not_applied(&repo, &home);
-    assert!(!home.join(".local/bin/dotfiles").exists());
+    assert!(!home.join(".local/bin/dot").exists());
     assert_eq!(std::fs::read(&link).unwrap(), upstream.as_bytes()[..4096]);
 
     let saved = home.join("saved-partial-settings");
@@ -150,7 +150,7 @@ exec "$FIXTURE_GIT" "$@"
         upstream.as_bytes()
     );
     assert_eq!(std::fs::read(saved).unwrap(), upstream.as_bytes()[..4096]);
-    assert!(home.join(".local/bin/dotfiles").is_file());
+    assert!(home.join(".local/bin/dot").is_file());
 }
 
 #[cfg(unix)]
@@ -209,11 +209,11 @@ fi
     git(&root, &["commit", "--allow-empty", "-m", "ahead"]);
     let ahead = run().envs(wrapper).output().unwrap();
     assert!(!ahead.status.success(), "{ahead:?}");
-    assert!(!home.join(".local/bin/dotfiles").exists(), "{ahead:?}");
+    assert!(!home.join(".local/bin/dot").exists(), "{ahead:?}");
     // A new run starts with this user's dirty checkout, not a half-written merge.
     let dirty = run().output().unwrap();
     assert!(dirty.status.success(), "{dirty:?}");
-    assert!(home.join(".local/bin/dotfiles").is_file(), "{dirty:?}");
+    assert!(home.join(".local/bin/dot").is_file(), "{dirty:?}");
 }
 
 #[cfg(target_os = "linux")]
@@ -412,14 +412,14 @@ exec "$FIXTURE_GIT" "$@"
         retry.args(extra);
         let retry = retry.output().unwrap();
         assert!(!retry.status.success() && marker.is_file(), "{retry:?}");
-        assert!(!home.join(".local/bin/dotfiles").exists());
+        assert!(!home.join(".local/bin/dot").exists());
     }
     let sibling = run(&root, "repository").output().unwrap();
     assert!(sibling.status.success() && marker.is_file(), "{sibling:?}");
     std::fs::remove_file(marker).unwrap();
     let repaired = run(&linked, "repository,launcher").output().unwrap();
     assert!(repaired.status.success(), "{repaired:?}");
-    assert!(home.join(".local/bin/dotfiles").is_file());
+    assert!(home.join(".local/bin/dot").is_file());
 }
 
 #[expect(

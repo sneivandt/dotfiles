@@ -455,9 +455,9 @@ fn dry_run_header_highlights_mode_and_recovery_command_keeps_contrast() {
         ),
         (
             MsgKind::RecoveryHint,
-            "Run 'dotfiles log --id fixture -v' for details.",
-            "  Run 'dotfiles log --id fixture -v' for details.",
-            "  \x1b[2mRun \x1b[0m\x1b[36m'dotfiles log --id fixture -v'\x1b[0m\x1b[2m for details.\x1b[0m",
+            "Run 'dot log --id fixture -v' for details.",
+            "  Run 'dot log --id fixture -v' for details.",
+            "  \x1b[2mRun \x1b[0m\x1b[36m'dot log --id fixture -v'\x1b[0m\x1b[2m for details.\x1b[0m",
         ),
     ] {
         for (terminal, no_color, expected) in [

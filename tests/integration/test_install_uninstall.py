@@ -215,7 +215,7 @@ def assert_windows_profile_startup(
         "$ErrorActionPreference = 'Stop'; "
         "Set-Variable -Name HOME -Value $env:USERPROFILE -Force; "
         ". $env:DOTFILES_TEST_PROFILE; "
-        "if ((Get-Command dotfiles.cmd).Source -ne $env:DOTFILES_TEST_LAUNCHER) { "
+        "if ((Get-Command dot).Source -ne $env:DOTFILES_TEST_LAUNCHER) { "
         "throw 'The installed profile did not add the fixture launcher to PATH' }; "
         "dot --version; "
         "exit $LASTEXITCODE"
@@ -256,7 +256,7 @@ def test_windows_round_trip(binary: Path) -> None:
     )
     terminal = home / terminal_rel
     terminal_source = REPO_ROOT / "symlinks" / terminal_rel
-    launcher = home / ".local" / "bin" / "dotfiles.cmd"
+    launcher = home / ".local" / "bin" / "dot.cmd"
 
     install_cmd = [
         str(binary),

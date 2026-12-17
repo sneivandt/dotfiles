@@ -64,20 +64,20 @@ For a first installation, use [Getting started](getting-started.md). On an
 existing setup, preview missing official Arch packages or WinGet apps:
 
 ```sh
-dotfiles update --only packages --dry-run
+dot -n -o packages
 ```
 
 This covers **all active native packages**, not one ID. Check the profile
 and package names. A failed inventory query stops planning. Before applying,
 review the [Arch upgrade risk](#arch-linux) or [Windows installer behavior](#windows).
-Repeat without `--dry-run` to install.
+Repeat without `-n` to install.
 
 For AUR or custom packages, selecting `aur` alone assumes Paru and local
 recipes are ready. To include their preparation, inspect the graph first:
 
 ```sh
-dotfiles graph update -o aur --with-deps
-dotfiles -n -o aur --with-deps
+dot graph update -o aur --with-deps
+dot -n -o aur --with-deps
 ```
 
 This selection also includes native package installation, Paru setup,
@@ -118,7 +118,7 @@ replaces the entire Paru configuration without merging or backing up your
 preferences. Review the recipes and preserve settings you need before applying.
 :::
 
-1. Run `dotfiles update`. Check that recipe preparation succeeded, not just
+1. Run `dot`. Check that recipe preparation succeeded, not just
    that the command exited successfully. Resolve any skips or failures first.
 2. Run `paru -Syu` and review its transaction before confirming. The upgrade
    covers official, AUR, and custom packages, not just your declarations.
@@ -132,7 +132,7 @@ empty or contains a non-HTTPS mirror, `update-mirrors` leaves your current
 mirrorlist untouched even if those same filters work for the timer.
 
 The default `paccache.timer` policy keeps two cached versions of each package.
-On an existing machine, review `dotfiles update --only system-files --dry-run`
+On an existing machine, review `dot -n -o system-files`
 before applying: this scope includes **all selected system files**, not just
 the retention drop-in. Its two retention files are create-only; a differing
 file is a conflict to review, not something dotfiles overwrites. Check the
@@ -168,7 +168,7 @@ install Linux equivalents inside WSL; manage each environment separately.
 ## Remove a package
 
 Removing a line from `conf/packages.toml` tells dotfiles to stop ensuring that
-package is installed; neither deleting the entry nor running `dotfiles remove`
+package is installed; neither deleting the entry nor running `dot remove`
 uninstalls software.
 
 1. Remove the declaration from every contributing source, including any private
@@ -185,11 +185,11 @@ likewise leaves previously installed packages in place.
 ## Logs and troubleshooting
 
 Start by inspecting the failing task's log using the `<run-id>` printed after
-the failure (or listed by `dotfiles log --list`):
+the failure (or listed by `dot log -l`):
 
 ```sh
-dotfiles log --id <run-id> --task packages --verbose
-dotfiles log --id <run-id> --task aur --verbose
+dot log --id <run-id> --task packages -v
+dot log --id <run-id> --task aur -v
 ```
 
 Use `aur` for Arch AUR and custom-recipe installs. Fix the reported

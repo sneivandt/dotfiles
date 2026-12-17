@@ -80,7 +80,7 @@ multivalue settings, and supported keys.
 Preview file creation and the global keys that need changing:
 
 ```sh
-dotfiles update --only git --dry-run
+dot -n -o git
 ```
 
 Review the proposed values and resolve configuration read errors rather than treating

@@ -244,7 +244,7 @@ pub(super) fn write_selected_log(
         && !wrote_line
     {
         anyhow::bail!(
-            "No records match task '{requested}' in this run (omit --task to see all tasks, or run `dotfiles list` to see task names)"
+            "No records match task '{requested}' in this run (omit --task to see all tasks, or run `dot list` to see task names)"
         );
     }
     Ok(())
@@ -366,6 +366,6 @@ mod tests {
         .unwrap_err();
         let message = format!("{err:#}");
         assert!(message.contains("missing-task"), "{message}");
-        assert!(message.contains("dotfiles list"), "{message}");
+        assert!(message.contains("dot list"), "{message}");
     }
 }

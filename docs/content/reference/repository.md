@@ -75,7 +75,7 @@ integration strategies; dotfiles deliberately leaves merge or rebase recovery to
 Preview synchronization of the selected checkout and overlay:
 
 ```sh
-dotfiles update --only repo --dry-run
+dot -n -o repo
 ```
 
 Review the affected branches and any fast-forward limitation. If the task reports unmet,
@@ -85,9 +85,9 @@ changes to live linked configuration as well as tracked files.
 
 ### Sync with broken configuration
 
-`update --only repo` with no other selectors or skips doesn't require a
+`dot -o repo` with no other selectors or skips doesn't require a
 profile or a successful TOML load. Use the preview above when a trusted
-upstream already has a fix. After applying, run `dotfiles check` to validate
+upstream already has a fix. After applying, run `dot check` to validate
 the new checkout before a broader update.
 
 During apply, dotfiles tries to read the old link declarations so it can
@@ -104,9 +104,9 @@ Git directory and clears it only after verifying the new `HEAD` and index.
 If the merge fails or stops early, the marker blocks updates and removals
 until you recover the affected checkout or overlay. Dotfiles checks for
 the marker before updating the binary or loading configuration. Previews,
-task filters, and skipping Git sync can't bypass it. `dotfiles check` still inspects the
+task filters, and skipping Git sync can't bypass it. `dot check` still inspects the
 configuration, reports that recovery is pending, and exits with an error while a
-selected checkout is marked. You can still inspect retained runs with `dotfiles log`.
+selected checkout is marked. You can still inspect retained runs with `dot log`.
 A different linked worktree is unaffected, and an ordinary dirty checkout with no marker
 behaves as usual.
 
@@ -115,7 +115,7 @@ If the installed command no longer starts, its launcher may be calling a missing
 or partially written wrapper inside the checkout. From the intended checkout, use an
 existing `./bin/dotfiles` (`.\bin\dotfiles.exe` on Windows) **only if you can
 verify it is the trusted binary you previously installed** (for example, by matching
-its digest to a known-good copy), and run `./bin/dotfiles log --list` instead of
+its digest to a known-good copy), and run `./bin/dotfiles log -l` instead of
 the wrapper. When in doubt, use Git alone:
 `git rev-parse --git-path dotfiles-merge-in-progress` locates the
 marker in the affected worktree without executing any checkout script.

@@ -38,7 +38,7 @@ enable Developer Mode.
 Preview whether the machine's Developer Mode policy needs enabling:
 
 ```sh
-dotfiles update --only developer-mode --dry-run
+dot -n -o developer-mode
 ```
 
 Confirm that the proposed change is the machine-wide value described above. If

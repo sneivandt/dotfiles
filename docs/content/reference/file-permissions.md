@@ -103,7 +103,7 @@ destination.
 Preview the modes and resolved destinations:
 
 ```sh
-dotfiles update --only permissions --dry-run
+dot -n -o permissions
 ```
 
 Check recursive directory entries and any explicit executable descendants.
@@ -114,6 +114,6 @@ any missing target still needs its content created separately.
 
 ## Removal
 
-Permission changes remain after `dotfiles remove` because dotfiles does not record
+Permission changes remain after `dot remove` because dotfiles does not record
 previous modes. Restore permissions deliberately from your own records rather than
 expecting a declaration removal to undo an earlier change.

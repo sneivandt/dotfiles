@@ -182,14 +182,14 @@ fn transition_and_recovery_intents_respect_output_mode_and_persist_once() {
         log.set_verbose(false);
         log.set_output_mode(mode);
         log.transition("Repository synced · reloading configuration");
-        log.recovery_hint("dotfiles log --id fixture -v");
+        log.recovery_hint("dot log --id fixture -v");
         let expected: Vec<(bool, &str)> = match mode {
             super::super::super::OutputMode::Human => vec![
                 (false, "Repository synced · reloading configuration\n"),
-                (false, "  Run 'dotfiles log --id fixture -v' for details.\n"),
+                (false, "  Run 'dot log --id fixture -v' for details.\n"),
             ],
             super::super::super::OutputMode::Quiet => {
-                vec![(true, "  Run 'dotfiles log --id fixture -v' for details.\n")]
+                vec![(true, "  Run 'dot log --id fixture -v' for details.\n")]
             }
             super::super::super::OutputMode::Jsonl => vec![],
         };
@@ -208,7 +208,7 @@ fn transition_and_recovery_intents_respect_output_mode_and_persist_once() {
         );
         assert_eq!(
             stored
-                .matches("[info] Run 'dotfiles log --id fixture -v' for details.")
+                .matches("[info] Run 'dot log --id fixture -v' for details.")
                 .count(),
             1
         );

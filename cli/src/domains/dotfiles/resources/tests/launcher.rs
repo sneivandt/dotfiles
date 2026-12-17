@@ -15,16 +15,13 @@ fn make_pwsh_resource(root: &Path, home: &Path) -> LauncherResource {
 #[test]
 fn sh_description_includes_target_path() {
     let r = make_sh_resource(Path::new("/repo"), Path::new("/home/user"));
-    assert_eq!(r.description(), "launcher \u{2192} ~/.local/bin/dotfiles");
+    assert_eq!(r.description(), "launcher \u{2192} ~/.local/bin/dot");
 }
 
 #[test]
 fn pwsh_description_includes_target_path() {
     let r = make_pwsh_resource(Path::new("/repo"), Path::new("/home/user"));
-    assert_eq!(
-        r.description(),
-        "launcher \u{2192} ~/.local/bin/dotfiles.cmd"
-    );
+    assert_eq!(r.description(), "launcher \u{2192} ~/.local/bin/dot.cmd");
 }
 
 // ── Content generation ───────────────────────────────────────────
@@ -597,16 +594,13 @@ fn foreign_symlinks_are_preserved_on_apply_and_remove() {
 // ── Target paths ─────────────────────────────────────────────────
 
 #[test]
-fn sh_target_is_local_bin_dotfiles() {
+fn sh_target_is_local_bin_dot() {
     let r = make_sh_resource(Path::new("/repo"), Path::new("/home/user"));
-    assert_eq!(r.target, PathBuf::from("/home/user/.local/bin/dotfiles"));
+    assert_eq!(r.target, PathBuf::from("/home/user/.local/bin/dot"));
 }
 
 #[test]
-fn pwsh_target_is_local_bin_dotfiles_cmd() {
+fn pwsh_target_is_local_bin_dot_cmd() {
     let r = make_pwsh_resource(Path::new("/repo"), Path::new("/home/user"));
-    assert_eq!(
-        r.target,
-        PathBuf::from("/home/user/.local/bin/dotfiles.cmd")
-    );
+    assert_eq!(r.target, PathBuf::from("/home/user/.local/bin/dot.cmd"));
 }

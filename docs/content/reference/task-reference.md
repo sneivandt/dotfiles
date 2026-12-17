@@ -7,7 +7,7 @@ description: Find a task by selector, then review its behavior, configuration, p
 
 A task is the smallest group of changes you can select with `--only` or
 exclude with `--skip`. For example, `--only symlinks` selects **all** active
-home links. To inspect just one, use [dotfiles explain](cli-reference.md#explain).
+home links. To inspect just one, use [dot explain](cli-reference.md#explain).
 
 Look up selectors by command: [update](#catalog-overview),
 [remove](#remove-tasks), or [check](#validation-tasks).
@@ -26,7 +26,7 @@ For names from older commands, see [Selector aliases](#selector-aliases).
 | Change Windows preferences or allow file links | [Registry](registry.md), [Developer Mode](developer-mode.md) |
 | Change Git defaults or install repository hooks | [Git config](git-config.md), [Git hooks](git-hooks.md) |
 | Set agent preferences or deploy reusable content | [Agent settings](agent-settings.md), [APM packages](apm-packages.md) |
-| Fix a missing dotfiles command | [Launcher](launcher.md), [PATH](path.md) |
+| Fix a missing `dot` command | [Launcher](launcher.md), [PATH](path.md) |
 | Enable Tab completion or change the Linux login shell | [Completions](completions.md), [Login shell](login-shell.md) |
 | Sync the checkout and Git overlay | [Repository](repository.md) |
 | Run private setup or cleanup code | [Overlay scripts](overlay-scripts.md) |
@@ -34,8 +34,8 @@ For names from older commands, see [Selector aliases](#selector-aliases).
 
 ## Catalog overview
 
-Run `dotfiles list` to see which tasks apply to your platform and profile, or
-`dotfiles list --all` to include the rest. Listing doesn't test prerequisites:
+Run `dot list` to see which tasks apply to your platform and profile, or
+`dot list --all` to include the rest. Listing doesn't test prerequisites:
 a task can appear here and still skip during an update if a tool is missing.
 These are the built-in update selectors.
 
@@ -91,7 +91,7 @@ place.
 ## Validation tasks
 
 Checks inspect the checkout and active overlay, not installed state. Use
-`dotfiles check --only <selector>` to run one of these checks:
+`dot check -o <selector>` to run one of these checks:
 
 | Selector | What it checks |
 |---|---|
@@ -137,12 +137,13 @@ Commands on task pages assume an installed launcher and saved profile (before
 installation, use the checkout wrapper shown in
 [Getting started](../guides/getting-started.md)).
 
-For an update or removal, start with `--dry-run`. A preview can still
+Use `-o` to select a task and `-v` for details. For an update or removal,
+start with `-n` (dry run). A preview can still
 write logs, save selections, contact the network, and execute overlay
 scripts; see [Dry-run scope](../guides/commands-and-usage.md#dry-run-scope).
 Check the planned changes and unmet prerequisites before repeating without
-`--dry-run`. The task inspects current state again. Checks have no apply step
-and don't accept `--dry-run`.
+`-n`. The task inspects current state again. Checks have no apply step
+and don't accept `-n`.
 
 ## Scheduling model
 
@@ -164,9 +165,9 @@ that the configured packages are installed, Paru works, and the task's own
 inputs are ready. Inspect each command's dependencies with:
 
 ```sh
-dotfiles graph update
-dotfiles graph remove
-dotfiles graph check
+dot graph update
+dot graph remove
+dot graph check
 ```
 
 Add `--with-deps` to a scoped update to include predecessors. Inspect the

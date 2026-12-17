@@ -10,7 +10,10 @@ alias cls="clear"
 
 alias df="df -h -T"
 
-alias dot="dotfiles"
+# Keep an older launcher usable until dot is installed, even with Graphviz on PATH.
+if [ "$(command -v dot)" = "$HOME/.local/bin/dot" ]; then
+  alias dotfiles="dot"
+fi
 
 alias du1="du -h --max-depth=1"
 

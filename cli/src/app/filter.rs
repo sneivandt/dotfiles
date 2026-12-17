@@ -223,7 +223,7 @@ fn reject_unmatched_filters(tasks: &[&RegisteredTask], filters: &[&str], flag: &
         })
         .collect::<Vec<_>>();
     bail!(
-        "{flag} did not match a task selector: {}. Run 'dotfiles list' to list selectors",
+        "{flag} did not match a task selector: {}. Run 'dot list' to list selectors",
         messages.join(", ")
     )
 }

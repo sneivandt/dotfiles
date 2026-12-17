@@ -30,7 +30,7 @@ loader. Don't copy a private overlay file into the public checkout.
 ## Run the check
 
 ```sh
-dotfiles check --only config-files
+dot check -o config-files
 ```
 
 For conflicting declarations, use [Config diagnostics](config-diagnostics.md).

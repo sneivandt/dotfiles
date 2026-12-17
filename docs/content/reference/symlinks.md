@@ -150,12 +150,12 @@ explicit targets do not receive an extra leading dot.
 
 ## Preview and apply
 
-To inspect **one** destination, use `dotfiles explain .config/git/config`
+To inspect **one** destination, use `dot explain .config/git/config`
 with the home-relative path you want to check. For a linked directory,
 use the directory itself. To preview **all** active links:
 
 ```sh
-dotfiles update --only symlinks --dry-run
+dot -n -o symlinks
 ```
 
 Review each source and home destination, especially explicit targets and
@@ -196,10 +196,10 @@ Copy and safety behavior:
   target stays absent on refusal. Do not loosen source permissions to force removal.
 
 ```sh
-dotfiles remove --only symlinks --dry-run
+dot remove -n -o symlinks
 ```
 
-Review the preview before re-running without `--dry-run`. Add `--copy-missing`
+Review the preview before re-running without `-n`. Add `--copy-missing`
 to both preview and apply only if you also want source copies created at absent
 targets. Remember that removal detaches live sources rather than restoring a backup.
 

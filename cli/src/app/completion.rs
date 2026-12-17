@@ -156,16 +156,16 @@ fn argument_available(
 
 const COMPLETION_ENV: &str = "DOTFILES_COMPLETE";
 
-const POWERSHELL_DOT_COMPLETER: &str = r"
-Register-ArgumentCompleter -Native -CommandName 'dot' -ScriptBlock {
+const POWERSHELL_ALIAS_COMPLETER: &str = r"
+Register-ArgumentCompleter -Native -CommandName 'dotfiles' -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
 
     $relativeCursor = $cursorPosition - $commandAst.Extent.StartOffset
     $commandLine = $commandAst.ToString().PadRight($relativeCursor).Substring(0, $relativeCursor)
     $expandedLine = [regex]::Replace(
         $commandLine,
-        '^dot(?=\s|$)',
-        'dotfiles',
+        '^dotfiles(?=\s|$)',
+        'dot',
         1
     )
     (TabExpansion2 -InputScript $expandedLine -CursorColumn $expandedLine.Length).CompletionMatches
@@ -177,19 +177,20 @@ pub(crate) const fn environment_variable() -> &'static str {
     COMPLETION_ENV
 }
 
-/// Return the shell code that registers runtime completion for `dotfiles`.
+/// Return the shell code that registers runtime completion for `dot`.
 pub(crate) fn registration(shell: clap_complete::Shell) -> String {
     match shell {
-        clap_complete::Shell::Bash => "source <(DOTFILES_COMPLETE=bash dotfiles)\n".to_string(),
+        clap_complete::Shell::Bash => "source <(DOTFILES_COMPLETE=bash dot)\n".to_string(),
         clap_complete::Shell::Elvish => {
-            "eval (E:DOTFILES_COMPLETE=elvish dotfiles | slurp)\n".to_string()
+            "eval (E:DOTFILES_COMPLETE=elvish dot | slurp)\n".to_string()
         }
-        clap_complete::Shell::Fish => "DOTFILES_COMPLETE=fish dotfiles | source\n".to_string(),
+        clap_complete::Shell::Fish => "DOTFILES_COMPLETE=fish dot | source\n".to_string(),
         clap_complete::Shell::PowerShell => format!(
             r"$dotfilesPreviousComplete = $env:DOTFILES_COMPLETE
 try {{
     $env:DOTFILES_COMPLETE = 'powershell'
-    dotfiles | Out-String | Invoke-Expression
+    $dotfilesLauncher = if ($env:OS -eq 'Windows_NT') {{ Join-Path $HOME '.local\bin\dot.cmd' }} else {{ 'dot' }}
+    & $dotfilesLauncher | Out-String | Invoke-Expression
 }}
 finally {{
     if ($null -eq $dotfilesPreviousComplete) {{
@@ -199,9 +200,9 @@ finally {{
         $env:DOTFILES_COMPLETE = $dotfilesPreviousComplete
     }}
 }}
-{POWERSHELL_DOT_COMPLETER}"
+{POWERSHELL_ALIAS_COMPLETER}"
         ),
-        clap_complete::Shell::Zsh => "source <(DOTFILES_COMPLETE=zsh dotfiles)\n".to_string(),
+        clap_complete::Shell::Zsh => "source <(DOTFILES_COMPLETE=zsh dot)\n".to_string(),
         _ => String::new(),
     }
 }
@@ -216,12 +217,12 @@ pub(crate) fn profile_candidates() -> Vec<CompletionCandidate> {
         .collect()
 }
 
-/// Complete task selectors from the same read-only discovery path as `dotfiles list`.
+/// Complete task selectors from the same read-only discovery path as `dot list`.
 pub(crate) fn task_candidates() -> Vec<CompletionCandidate> {
     let words = completion_words(std::env::args_os().collect());
     let memberships = task_memberships(&words);
     let mut args = vec![
-        OsString::from("dotfiles"),
+        OsString::from("dot"),
         OsString::from("list"),
         OsString::from("--all"),
     ];

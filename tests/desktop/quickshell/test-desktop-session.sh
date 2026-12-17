@@ -17,6 +17,6 @@ done
 useradd -m smoke
 # The workflow verifies the first-login unit without launching Dotfiles.
 install -d -o smoke -g smoke /home/smoke/.local/bin
-ln -s /usr/bin/true /home/smoke/.local/bin/dotfiles
+ln -s /usr/bin/true /home/smoke/.local/bin/dot
 exec runuser -u smoke -- env HOME=/home/smoke \
   dbus-run-session -- python /workspace/tests/desktop/quickshell/test_desktop_session.py "$@"

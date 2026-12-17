@@ -39,7 +39,7 @@ deployment preview).
 ## Run the check
 
 ```sh
-dotfiles check --only apm-plugins --fail-on-skip --verbose
+dot check -o apm-plugins --fail-on-skip -v
 ```
 
 Check the verbose log for the expected plugin paths. `--fail-on-skip`

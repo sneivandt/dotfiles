@@ -28,9 +28,9 @@ class ZshTests(unittest.TestCase):
         completion = REPO_ROOT / "symlinks" / "config" / "zsh" / "completions" / "_dotfiles"
         self.assertTrue(completion.is_file(), f"completion file missing: {completion}")
 
-        # Runtime completion resolves `dotfiles` when the registration script loads.
+        # Exercise the installed launcher rather than Graphviz's system dot.
         env = os.environ.copy()
-        env["PATH"] = f"{REPO_ROOT / 'bin'}{os.pathsep}{env.get('PATH', '')}"
+        env["PATH"] = f"{Path.home() / '.local/bin'}{os.pathsep}{env.get('PATH', '')}"
         env["COMPLETION_FILE"] = str(completion)
 
         load = subprocess.run(
@@ -47,7 +47,7 @@ class ZshTests(unittest.TestCase):
                 "zsh",
                 "-c",
                 'autoload -Uz compinit; compinit -u; source "$COMPLETION_FILE" '
-                "&& typeset -f _clap_dynamic_completer_dotfiles >/dev/null",
+                "&& typeset -f _clap_dynamic_completer_dot >/dev/null",
             ],
             env=env,
             capture_output=True,

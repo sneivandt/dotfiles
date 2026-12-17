@@ -583,7 +583,7 @@ fn quiet_and_structured_modes_preserve_real_task_failures() {
                 "quiet failure row must not double-prefix: {stderr}"
             );
             assert!(
-                stderr.contains("dotfiles log --id "),
+                stderr.contains("dot log --id "),
                 "quiet failure should retain recovery hint: {stderr}"
             );
         } else {

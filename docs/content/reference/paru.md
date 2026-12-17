@@ -39,7 +39,7 @@ copy on PATH. The helper itself needs no TOML declaration.
 Preview whether Paru is healthy, missing, or needs rebuilding:
 
 ```sh
-dotfiles update --only paru --dry-run
+dot -n -o paru
 ```
 
 If installation or a rebuild is proposed, verify the build prerequisites above before

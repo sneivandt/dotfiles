@@ -32,7 +32,7 @@ fn top_level_help_is_small_and_uses_canonical_commands() {
         "explain Explain how a configured symlink or system file is managed",
         "log Inspect previous runs and task diagnostics",
         "help Print this message or the help of the given subcommand(s)",
-        "dotfiles check",
+        "dot check",
         "A task is a named group of work",
     ] {
         assert!(
@@ -57,7 +57,7 @@ fn top_level_help_and_version_preserve_global_color_option() {
     ] {
         let help = display_output(args, ErrorKind::DisplayHelp);
         assert!(
-            help.contains("Usage: dotfiles [OPTIONS] [COMMAND]"),
+            help.contains("Usage: dot [OPTIONS] [COMMAND]"),
             "{args:?} should render top-level help, got:\n{help}"
         );
     }
@@ -82,7 +82,7 @@ fn top_level_help_and_version_preserve_global_color_option() {
     ] {
         let update_help = display_output(args, ErrorKind::DisplayHelp);
         assert!(
-            update_help.contains("Usage: dotfiles update"),
+            update_help.contains("Usage: dot update"),
             "subcommand option {args:?} must still route to update:\n{update_help}"
         );
     }
@@ -121,7 +121,7 @@ fn mutation_help_explains_package_and_file_preservation_scope() {
 fn update_help_documents_equivalence_and_shared_options() {
     let help = display_output(&["dotfiles", "update", "--help"], ErrorKind::DisplayHelp);
     for text in [
-        "Usage: dotfiles update",
+        "Usage: dot update",
         "--dry-run",
         "--only",
         "--with-deps",
@@ -171,7 +171,7 @@ fn execution_help_groups_options_and_explains_side_effects() {
         }
     }
     let help = display_output(&["dotfiles", "--help"], ErrorKind::DisplayHelp);
-    for text in ["dotfiles [OPTIONS] [COMMAND]", "Default command: update"] {
+    for text in ["dot [OPTIONS] [COMMAND]", "Default command: update"] {
         assert!(help.contains(text), "{text}: {help}");
     }
 }
@@ -193,7 +193,7 @@ fn standalone_short_flags_and_scoped_help_keep_the_explicit_command() {
     };
     assert!(remove_opts.dry_run);
     let help = display_output(&["dotfiles", "--dry-run", "--help"], ErrorKind::DisplayHelp);
-    assert!(help.contains("Usage: dotfiles update [OPTIONS]"), "{help}");
+    assert!(help.contains("Usage: dot update [OPTIONS]"), "{help}");
     assert!(help.contains("--dry-run"), "{help}");
 }
 
@@ -218,7 +218,7 @@ fn log_help_distinguishes_history_index_from_run_id() {
 #[test]
 fn help_subcommand_uses_conventional_clap_behavior() {
     let help = display_output(&["dotfiles", "help", "update"], ErrorKind::DisplayHelp);
-    assert!(help.contains("Usage: dotfiles update [OPTIONS]"));
+    assert!(help.contains("Usage: dot update [OPTIONS]"));
 }
 
 #[test]

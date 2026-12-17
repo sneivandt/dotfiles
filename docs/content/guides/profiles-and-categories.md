@@ -25,8 +25,8 @@ a profile separately for [Windows and each distribution](windows-and-wsl.md#wsl)
 Compare the tasks available for each profile without changing your saved choice:
 
 ```bash
-dotfiles list --profile base
-dotfiles list --profile desktop
+dot list -p base
+dot list -p desktop
 ```
 
 The lists show **tasks, not their contents**. Both profiles list Symlinks
@@ -34,8 +34,8 @@ on Arch, but only the desktop profile links the Hyprland configuration.
 To compare one path without applying changes, run:
 
 ```sh
-dotfiles explain .config/hypr/hyprland.lua --profile base
-dotfiles explain .config/hypr/hyprland.lua --profile desktop
+dot explain .config/hypr/hyprland.lua -p base
+dot explain .config/hypr/hyprland.lua -p desktop
 ```
 
 On Arch with the tracked defaults, the first reports an inactive declaration.
@@ -104,7 +104,7 @@ file-specific rules and overlay merging.
 
 ### Distinguish profiles from task filters
 
-In `dotfiles update --profile base --only symlinks`, the profile decides
+In `dot -p base -o symlinks`, the profile decides
 **which links** belong on this machine. The task filter says **only manage
 links** this time. It doesn't change which TOML sections match. If something
 you expected is missing, check the [task's availability and prerequisites](troubleshooting.md#task-is-missing-or-skipped).
@@ -156,10 +156,10 @@ and home links. [Review any overlay scripts](commands-and-usage.md#dry-run-scope
 first. The flag won't change your saved profile.
 
 ```bash
-dotfiles update --profile desktop --dry-run
+dot -n -p desktop
 ```
 
-If you want to switch, repeat the command without `--dry-run`. To keep
+If you want to switch, repeat the command without `-n`. To keep
 using desktop on later runs, set `git config --local dotfiles.profile desktop`
 in the checkout and confirm the next preview selects it without the flag.
 
@@ -173,12 +173,12 @@ before changing the saved profile:
    declarations. Save open work before stopping services tied to your live
    session.
 2. If you want to detach the links, run
-   `dotfiles remove --profile desktop --only symlinks --dry-run`. This selects
+   `dot remove -n -p desktop -o symlinks`. This selects
    **shared links as well as desktop-only links**. Review which links would
    become standalone copies of their current sources. If that's what you
-   want, repeat without `--dry-run`. Keep the sources in place.
+   want, repeat without `-n`. Keep the sources in place.
 3. Restore the shared links you want to keep live. Start with
-   `dotfiles update --profile base --only symlinks --dry-run`. Ordinary files
+   `dot -n -p base -o symlinks`. Ordinary files
    left by removal block new links. Inspect each conflict, preserve any edits,
    and move only the copies you want re-linked to a backup directory. Preview
    again, then apply when the planned links point to the intended sources.
@@ -187,7 +187,7 @@ before changing the saved profile:
    to start Hyprland automatically.
 4. Save the new default in your checkout with
    `git config --local dotfiles.profile base`, make sure `DOTFILES_PROFILE` is
-   not overriding it, and preview `dotfiles update --dry-run`. Confirm
+   not overriding it, and preview `dot -n`. Confirm
    the base profile appears in the header without forcing it with a flag.
 5. Leave desktop-only package entries in place for other machines. Uninstall
    unwanted packages with your package manager after checking that the base profile

@@ -58,7 +58,7 @@ runs report unmet work.
 Preview whether the account needs switching:
 
 ```sh
-dotfiles update --only login-shell --dry-run
+dot -n -o login-shell
 ```
 
 Resolve any missing executable, registration, or account-query error before

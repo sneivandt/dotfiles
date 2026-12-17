@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/public/assets/terminal-screenshot.svg" width="760" alt="Animated terminal session: dotfiles update upgrades the CLI, syncs the Git checkout, reloads configuration, links files, refreshes shell completions, and installs missing packages">
+  <img src="docs/public/assets/terminal-screenshot.svg" width="760" alt="Animated terminal session: running dot upgrades the CLI, syncs the Git checkout, reloads configuration, links files, refreshes shell completions, and installs missing packages">
 </p>
 
 This is a personal setup built around the tools I actually use, not a

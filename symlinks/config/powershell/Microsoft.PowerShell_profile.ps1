@@ -1,10 +1,5 @@
 # Global variables justified: profile file maintains session state
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute("PSAvoidGlobalVars", "")]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-    "PSUseApprovedVerbs",
-    "dot",
-    Justification = "dot is the established short form of the dotfiles command"
-)]
 param()
 
 function Add-PathEntry
@@ -256,9 +251,9 @@ if ((Test-CodeInsidersAvailable) -and (Test-DotfilesAliasWritable 'code'))
     Set-Alias -Name code -Value code-insiders
 }
 
-function dot
+if ((Test-Path -LiteralPath (Join-Path $localBinDir 'dot.cmd') -PathType Leaf) -and (Test-DotfilesAliasWritable 'dotfiles'))
 {
-    dotfiles @args
+    Set-Alias -Name dotfiles -Value dot
 }
 
 function Format-PromptPath

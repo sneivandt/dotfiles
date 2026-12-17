@@ -110,19 +110,20 @@ On Windows, run PowerShell as your normal user rather than as Administrator.
 <template #linux>
 
 ```sh
-./dotfiles.sh update --no-git-sync --dry-run
+./dotfiles.sh -n --no-git-sync
 ```
 
 </template>
 <template #windows>
 
 ```powershell
-.\dotfiles.ps1 update --no-git-sync --dry-run
+.\dotfiles.ps1 -n --no-git-sync
 ```
 
 </template>
 </PlatformCommands>
 
+The wrapper defaults to an update. `-n` previews it without applying changes.
 Check the header for the profile, platform, and overlay. The output groups
 related work into tasks. Here's part of a Windows desktop preview with
 text labels instead of symbols (`--no-symbols`):
@@ -153,7 +154,7 @@ the planned destination and source before applying.
 ### 4. Apply what you reviewed
 
 These commands **modify your machine**. Repeat your preview command without
-`--dry-run`. Keep any filters and any profile you supplied on the command
+`-n`. Keep any filters and any profile you supplied on the command
 line. Unlike a prompted choice, that profile isn't saved. The CLI inspects the machine
 again; it doesn't replay a cached plan.
 
@@ -167,14 +168,14 @@ before approving a prompt.
 <template #linux>
 
 ```sh
-./dotfiles.sh update --no-git-sync
+./dotfiles.sh --no-git-sync
 ```
 
 </template>
 <template #windows>
 
 ```powershell
-.\dotfiles.ps1 update --no-git-sync
+.\dotfiles.ps1 --no-git-sync
 ```
 
 </template>
@@ -193,18 +194,18 @@ a profile on the command line, include it when listing tasks below or
 <template #linux>
 
 ```sh
-command -v dotfiles
+command -v dot
 readlink "$HOME/.config/git/config"
-dotfiles list
+dot list
 ```
 
 </template>
 <template #windows>
 
 ```powershell
-Get-Command dotfiles -All
+Get-Command dot -All
 Get-Item "$HOME/.config/git/config" | Select-Object FullName, LinkType, Target
-dotfiles list
+dot list
 ```
 
 </template>
@@ -216,7 +217,7 @@ If you skipped a task or edited the link list, verify the integrations
 you enabled instead.
 
 If setup stopped partway through, [recover from the failed run](troubleshooting.md#recover-from-a-partial-update).
-`dotfiles check` validates declarations and tracked sources; it doesn't verify
+`dot check` validates declarations and tracked sources; it doesn't verify
 the installed links, packages, or services.
 
 ## Back up and restore a file
@@ -242,7 +243,7 @@ symlink target.
 To restore the original later:
 
 1. Stop selecting the link in `conf/symlinks.toml` and any contributing
-   overlay. `dotfiles remove` would copy the **current managed contents**, not
+   overlay. `dot remove` would copy the **current managed contents**, not
    recover the original.
 2. Check where the installed link points and move the link itself aside.
    **Do not copy a backup onto an active symlink**: that overwrites the
@@ -285,7 +286,7 @@ Build mode isn't saved: include `--build` on each wrapper or launcher command.
 
 ## Where to go next
 
-For routine maintenance, `dotfiles update` syncs the checkout and applies the
+For routine maintenance, `dot` syncs the checkout and applies the
 selected configuration. Commit local edits first, or keep `--no-git-sync`
 while testing them. See [Commands and usage](commands-and-usage.md) for task
 selection and logs, or [Configuration basics](configuration-basics.md) to

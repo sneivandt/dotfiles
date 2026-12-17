@@ -10,7 +10,7 @@ if ($parseErrors.Count -gt 0)
     throw "Profile parse errors: $parseErrors"
 }
 $definitions = @{}
-foreach ($name in @('Prompt', 'Format-PromptPath', 'Test-PromptRoot', 'Get-PromptHostPrefix', 'dot', 'Add-PathEntry', 'Resolve-ExecutablePath', 'Test-CodeInsidersAvailable'))
+foreach ($name in @('Prompt', 'Format-PromptPath', 'Test-PromptRoot', 'Get-PromptHostPrefix', 'Add-PathEntry', 'Resolve-ExecutablePath', 'Test-CodeInsidersAvailable'))
 {
     $definition = $ast.Find({
             param($node)
@@ -571,7 +571,7 @@ foreach ($case in $cases)
         }
         [IO.File]::WriteAllText((Join-Path $extensions '20-second.ps1'), '$script:ExtensionOrder += "second"')
         [IO.File]::WriteAllText((Join-Path $extensions '10-first.ps1'), '$script:ExtensionOrder += "first"')
-        [IO.File]::WriteAllText((Join-Path $extensions '15-completion.ps1'), 'dotfiles')
+        [IO.File]::WriteAllText((Join-Path $extensions '15-completion.ps1'), 'dot')
         $startupTest = {
             $ErrorActionPreference = 'Stop'
             Set-Variable -Name HOME -Value $env:PROFILE_TEST_HOME -Force
@@ -598,7 +598,7 @@ foreach ($case in $cases)
                 throw 'A legacy PSReadLine must still receive its supported history settings.'
             }
             if ($warnings.Count -ne 1 -or $warnings[0] -isnot [Management.Automation.WarningRecord] -or
-                $warnings[0].Message -notlike '*15-completion.ps1*dotfiles*')
+                $warnings[0].Message -notlike '*15-completion.ps1*dot*')
             {
                 throw 'An unavailable completion launcher must identify its fragment without stopping profile startup.'
             }
@@ -624,10 +624,12 @@ foreach ($case in $cases)
             }
             $initialPath = $env:PATH
             # Simulate the launcher returning before the profile is reloaded.
-            function dotfiles { $script:ExtensionOrder += 'completion' }
+            [IO.File]::WriteAllText((Join-Path $HOME '.local\bin\dot.cmd'), '@exit /b 0')
+            function dot { $script:ExtensionOrder += 'completion' }
             $script:ExtensionOrder = @()
             . $env:PROFILE_TEST_SOURCE
-            if ($env:PATH -cne $initialPath -or ($script:ExtensionOrder -join ',') -ne 'first,completion,second')
+            if ($env:PATH -cne $initialPath -or ($script:ExtensionOrder -join ',') -ne 'first,completion,second' -or
+                (Get-Alias dotfiles).Definition -ne 'dot')
             {
                 throw 'Reload must retry the repaired fragment in order and leave PATH unchanged.'
             }
@@ -702,11 +704,12 @@ foreach ($case in $cases)
         }
     }
 
-    Set-Item Function:dotfiles -Value { , $args }
-    $actual = dot update -v
+    Set-Item Function:dot -Value { , $args }
+    Set-Alias -Name dotfiles -Value dot
+    $actual = dotfiles update -v
     if (($actual | ConvertTo-Json -Compress) -cne '["update","-v"]')
     {
-        throw 'dot must not consume -v as a PowerShell common parameter.'
+        throw 'dotfiles must not consume -v as a PowerShell common parameter.'
     }
     foreach ($arguments in @(
             @('update', '-v'),
@@ -714,19 +717,19 @@ foreach ($case in $cases)
             @('-d', '--', '--help', 'two words', '"quoted"', '', [string][char]0x03BB)
         ))
     {
-        $actual = dot @arguments
+        $actual = dotfiles @arguments
         if (($actual | ConvertTo-Json -Compress) -cne ($arguments | ConvertTo-Json -Compress))
         {
-            throw "dot changed the native arguments: $($actual | ConvertTo-Json -Compress)"
+            throw "dotfiles changed the native arguments: $($actual | ConvertTo-Json -Compress)"
         }
     }
-    Write-Output 'PASS: transparent dot forwarding, including -v, option terminator and empty arguments'
+    Write-Output 'PASS: transparent dotfiles forwarding, including -v, option terminator and empty arguments'
 
     # Exercise the production registration without building or invoking the CLI.
     $completionSource = Get-Content -Raw (Join-Path $repositoryRoot 'cli/src/app/completion.rs')
     $registration = [regex]::Match(
         $completionSource,
-        '(?s)const POWERSHELL_DOT_COMPLETER: &str = r"(?<script>.*?)";'
+        '(?s)const POWERSHELL_ALIAS_COMPLETER: &str = r"(?<script>.*?)";'
     )
     if (-not $registration.Success)
     {
@@ -741,8 +744,8 @@ foreach ($case in $cases)
         throw "Completion registration parse errors: $completionErrors"
     }
     . ($completionAst.GetScriptBlock())
-    Set-Item Function:dotfiles -Value { throw 'Completion must not invoke dotfiles.' }
-    Register-ArgumentCompleter -Native -CommandName dotfiles -ScriptBlock {
+    Set-Item Function:dot -Value { throw 'Completion must not invoke dot.' }
+    Register-ArgumentCompleter -Native -CommandName dot -ScriptBlock {
         param($wordToComplete)
 
         if ($wordToComplete -eq '' -or $wordToComplete -like 'upd*')
@@ -760,11 +763,11 @@ foreach ($case in $cases)
     }
     foreach ($case in @(
             @{ Text = 'dot upd'; Expected = 'update' }
-            @{ Text = 'dot update --on'; Expected = '--only' }
-            @{ Text = 'dot update --ver'; Expected = '--verbose' }
-            @{ Text = 'Write-Output ignored; dot upd'; Expected = 'update' }
-            @{ Text = 'dot upd trailing'; Cursor = 'dot upd'.Length; Expected = 'update' }
-            @{ Text = 'dot '; Expected = 'update' }
+            @{ Text = 'dotfiles update --on'; Expected = '--only' }
+            @{ Text = 'dotfiles update --ver'; Expected = '--verbose' }
+            @{ Text = 'Write-Output ignored; dotfiles upd'; Expected = 'update' }
+            @{ Text = 'dotfiles upd trailing'; Cursor = 'dotfiles upd'.Length; Expected = 'update' }
+            @{ Text = 'dotfiles '; Expected = 'update' }
         ))
     {
         $cursorColumn = if ($case.ContainsKey('Cursor')) { $case.Cursor } else { $case.Text.Length }

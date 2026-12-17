@@ -64,11 +64,11 @@ exit-code conventions belong in that tool's domain resource.
 ## Read an existing run without repeating it
 
 Use the log command printed by the failed run instead of repeating the update.
-If you lost the ID, find it with `dotfiles log --list` and use it below:
+If you lost the ID, find it with `dot log -l` and use it below:
 
 ```text
-dotfiles log --id <run-id> --tree
-dotfiles log --id <run-id> --task symlinks --verbose
+dot log --id <run-id> --tree
+dot log --id <run-id> --task symlinks -v
 ```
 
 Start the tree at the parent run to include CLI restarts and Windows elevation.

@@ -33,7 +33,7 @@ editing. For example, to change the `ll` shortcut in Bash and Zsh, run
 this on Linux with a saved profile:
 
 ```sh
-dotfiles explain .config/shell/aliases.sh
+dot explain .config/shell/aliases.sh
 ```
 
 If the result says `Update: already linked`, edit the file on the Source
@@ -47,12 +47,12 @@ To link a **new file or destination**, declare it in
 and preview **all active links**:
 
 ```sh
-dotfiles update --only symlinks --dry-run
+dot -n -o symlinks
 ```
 
 If the destination holds a file, directory, or unrelated link, dotfiles
 reports a conflict. [Back it up](getting-started.md#back-up-and-restore-a-file),
-move only that destination aside, and preview again. Apply without `--dry-run`
+move only that destination aside, and preview again. Apply without `-n`
 once the plan shows the link you intended. For a private identity or a
 different source on one machine, see
 [Replace an application file](private-overlays.md#replace-an-application-file).
@@ -120,7 +120,7 @@ The shared path script puts user command directories first on PATH without
 duplicating entries. It respects CARGO_HOME, GOBIN, and GOPATH. This shell
 startup ordering is separate from the CLI's
 [PATH task](../reference/path.md), which persists `~/.local/bin`
-for the dotfiles launcher.
+for the `dot` launcher. Bash and Zsh also accept `dotfiles` as an alias.
 
 ### Completion
 
@@ -128,7 +128,7 @@ In Zsh, pressing Tab once uses normal completion; pressing Tab again tries
 approximate matching.
 
 The [Completions task](../reference/completions.md) sets up Zsh and
-PowerShell to ask the running CLI for dotfiles commands and task names.
+PowerShell to ask the running CLI for commands and task names.
 
 If PowerShell is installed, Bash and Zsh also offer completion for its
 scripts. The [shell helper](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/pwsh-completion.sh)
@@ -218,7 +218,7 @@ Insiders when both command-line tools are available. If an extension seems
 to be missing, check the selected edition before reinstalling:
 
 ```sh
-dotfiles update --only vscode --dry-run --verbose
+dot -n -o vscode -v
 ```
 
 The list installs missing extensions without pinning versions or uninstalling
@@ -232,7 +232,7 @@ sign-in fails). During chroot provisioning, extension installation is deferred
 to the first graphical login when the first-login user service is enabled.
 
 If installation fails, use the [failed run ID](troubleshooting.md#read-the-failed-run)
-with `dotfiles log --id <run-id> --task vscode --verbose`.
+with `dot log --id <run-id> --task vscode -v`.
 
 ## Vim and Neovim
 

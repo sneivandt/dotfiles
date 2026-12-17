@@ -149,7 +149,7 @@ Preview every selected destination. Include `--verbose` for a bounded
 diff of files readable without elevation. Omit it to see just the paths.
 
 ```sh
-dotfiles update --only system-files --dry-run --verbose
+dot -n -o system-files -v
 ```
 
 1. Compare each destination with its fragment and current contents. A

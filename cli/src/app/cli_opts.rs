@@ -254,7 +254,7 @@ pub(crate) struct ListOpts {
     #[arg(long, conflicts_with = "graph")]
     pub all: bool,
 
-    /// Show dependencies for a command (same as dotfiles graph)
+    /// Show dependencies for a command (same as dot graph)
     #[arg(long, value_enum, value_name = "COMMAND")]
     pub graph: Option<TaskGraphCommand>,
 

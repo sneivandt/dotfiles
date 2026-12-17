@@ -48,26 +48,29 @@ impl ColorChoice {
 /// Top-level CLI entry point for the dotfiles management engine.
 #[derive(Parser, Debug)]
 #[command(
-    name = "dotfiles",
+    name = "dot",
+    bin_name = "dot",
+    // Existing wrappers and self-updaters verify the exact `dotfiles <tag>` output.
+    display_name = "dotfiles",
     about = "Manage dotfiles and system configuration",
     version = option_env!("DOTFILES_VERSION").unwrap_or(concat!("dev-", env!("CARGO_PKG_VERSION"))),
     disable_version_flag = true,
     propagate_version = true,
     styles = cli_styles(),
-    override_usage = "dotfiles [OPTIONS] [COMMAND]",
+    override_usage = "dot [OPTIONS] [COMMAND]",
     after_help = "\
 Default command: update
 
 A task is a named group of work, such as installing packages or creating home symlinks.
-Use 'dotfiles list' to find task selectors for --only and --skip.
+Use 'dot list' to find task selectors for --only and --skip.
 
 Examples:
-  dotfiles update
-  dotfiles update --dry-run
-  dotfiles -n -o symlinks
-  dotfiles graph update
-  dotfiles check
-  dotfiles list
+  dot
+  dot -n
+  dot -n -o symlinks
+  dot graph update
+  dot check
+  dot list
 
 Documentation: https://dotfiles.stuartneivandt.com/",
     help_template = "\

@@ -38,7 +38,7 @@ loads the registration. Bash doesn't receive dotfiles completion from this task.
 Preview where the generated registration will be written:
 
 ```sh
-dotfiles update --only completions --dry-run
+dot -n -o completions
 ```
 
 Expect the zsh path inside the checkout on Linux or the PowerShell profile
@@ -49,9 +49,9 @@ since the next update regenerates it.
 
 ### Check missing suggestions
 
-In a new shell, type `dotfiles update --only` followed by a space and
+In a new shell, type `dot -o` followed by a space and
 press Tab. If no commands complete, check the registration and the startup
-file your shell loads. If only task names are missing, run `dotfiles list`
+file your shell loads. If only task names are missing, run `dot list`
 with the same profile and overlay. Completion won't prompt for a profile.
 
 ## Removal

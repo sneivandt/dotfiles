@@ -6,8 +6,9 @@ description: Look up dotfiles command flags, wrapper bootstrap, configuration pa
 # CLI reference
 
 Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command applies an
-update.** Use `dot --help` for the command list or
-`dot <command> --help` for accepted options.
+update.** Use `dot help` or `dot --help` for the command list and preview
+examples. For command-specific options, use `dot help update` or
+`dot update --help`, replacing `update` with the command you want.
 
 ## Command summary
 

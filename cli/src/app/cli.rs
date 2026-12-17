@@ -59,23 +59,15 @@ impl ColorChoice {
     styles = cli_styles(),
     override_usage = "dot [OPTIONS] [COMMAND]",
     after_help = "\
-Default command: update
-
-A task is a named group of work, such as installing packages or creating home symlinks.
-Use 'dot list' to find task selectors for --only and --skip.
-
 Examples:
-  dot
-  dot -n
-  dot -n -o symlinks
-  dot graph update
-  dot check
-  dot list
+  dot -n                  Preview an update
+  dot -n --only symlinks  Preview changes to home symlinks only
+  dot help update         Show all update options
 
 Documentation: https://dotfiles.stuartneivandt.com/",
     help_template = "\
-{about-with-newline}
-{usage-heading} {usage}
+{about}
+{usage-heading} {usage}    Default command: update
 
 {all-args}{after-help}
 "
@@ -85,8 +77,15 @@ pub(crate) struct Cli {
     #[arg(long, hide = true, global = true)]
     pub parent_run_id: Option<String>,
 
-    /// Control colored console output
-    #[arg(long, global = true, value_enum, default_value_t, value_name = "WHEN")]
+    /// Color output: auto, always, never
+    #[arg(
+        long,
+        global = true,
+        value_enum,
+        default_value_t,
+        value_name = "WHEN",
+        hide_possible_values = true
+    )]
     pub color: ColorChoice,
 
     /// Subcommand to execute.
@@ -193,10 +192,11 @@ fn is_top_level_display(args: &[std::ffi::OsString], command: &clap::Command) ->
 pub(crate) enum Command {
     /// Sync the repository and apply configuration
     #[command(
-        after_help = "Installs missing system packages. On Arch, installing one can also upgrade the system.
+        after_help = "Installs missing packages. On Arch, installing one can also upgrade the system.
 Startup may check for CLI updates before running tasks.
-Dry runs may query tools and save logs, caches, or selections.
-Use list with an existing binary for read-only discovery.
+Dry runs may execute overlay scripts and query tools.
+They can also save logs, caches, or selections.
+Use 'dot list' to find tasks without running them.
 JSON Lines output disables prompts."
     )]
     Update(UpdateCommandOpts),
@@ -208,7 +208,8 @@ Removes Git hooks, the launcher, and overlay script state.
 Preserves packages, services, registry values, and shell selection.
 
 Startup may check for CLI updates before running tasks.
-Dry runs may query tools and save logs, caches, or selections.
+Dry runs may execute overlay scripts and query tools.
+They can also save logs, caches, or selections.
 JSON Lines output disables prompts.")]
     Remove(RemoveCommandOpts),
 
@@ -220,13 +221,13 @@ JSON Lines output disables prompts."
     )]
     Check(CheckCommandOpts),
 
-    /// List task selectors by command
+    /// Find task selectors for --only and --skip
     List(ListOpts),
 
-    /// Show task dependencies for a command
+    /// Show task dependencies for update, remove, or check
     Graph(GraphOpts),
 
-    /// Explain how a configured symlink or system file is managed
+    /// Show how a home symlink or system file is managed
     Explain(ExplainOpts),
 
     /// Inspect previous runs and task diagnostics

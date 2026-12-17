@@ -19,28 +19,42 @@ fn verify_cli() {
 }
 
 #[test]
-fn top_level_help_is_small_and_uses_canonical_commands() {
-    let help = display_output(&["dotfiles", "--help"], ErrorKind::DisplayHelp);
+fn top_level_help_fits_one_screen_and_uses_canonical_commands() {
+    use unicode_width::UnicodeWidthStr as _;
+
+    let help = display_output(&["dot", "help"], ErrorKind::DisplayHelp);
+    for flag in ["-h", "--help"] {
+        assert_eq!(display_output(&["dot", flag], ErrorKind::DisplayHelp), help);
+    }
+    assert!(help.lines().count() <= 24, "{help}");
+    assert!(help.lines().all(|line| line.width() < 80), "{help}");
 
     let normalized = help.split_whitespace().collect::<Vec<_>>().join(" ");
     for text in [
+        "Usage: dot [OPTIONS] [COMMAND] Default command: update",
         "update Sync the repository and apply configuration",
         "remove Remove managed links and integrations",
         "check Validate configuration and repository files",
-        "list List task selectors by command",
-        "graph Show task dependencies for a command",
-        "explain Explain how a configured symlink or system file is managed",
+        "list Find task selectors for --only and --skip",
+        "graph Show task dependencies for update, remove, or check",
+        "explain Show how a home symlink or system file is managed",
         "log Inspect previous runs and task diagnostics",
         "help Print this message or the help of the given subcommand(s)",
-        "dot check",
-        "A task is a named group of work",
+        "dot -n Preview an update",
+        "dot -n --only symlinks Preview changes to home symlinks only",
+        "dot help update Show all update options",
     ] {
         assert!(
             normalized.contains(text),
             "top-level help should contain {text:?}"
         );
     }
-    for hidden in ["test       ", "--profile"] {
+    for hidden in [
+        "test       ",
+        "--profile",
+        "system-file-helper",
+        "completions",
+    ] {
         assert!(
             !help.contains(hidden),
             "top-level help should omit {hidden:?}"
@@ -165,14 +179,10 @@ fn execution_help_groups_options_and_explains_side_effects() {
                 "{name}: {help}"
             );
             assert!(
-                help.contains("Dry runs") || help.contains("dry runs"),
+                help.contains("Dry runs may execute overlay scripts"),
                 "{name}: {help}"
             );
         }
-    }
-    let help = display_output(&["dotfiles", "--help"], ErrorKind::DisplayHelp);
-    for text in ["dot [OPTIONS] [COMMAND]", "Default command: update"] {
-        assert!(help.contains(text), "{text}: {help}");
     }
 }
 

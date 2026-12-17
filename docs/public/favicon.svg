@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
-  <title id="title">Dotfiles: abstract geometric home tilde, slash, and leading dot</title>
+  <title id="title">Dotfiles: Slipstream home tilde, slash, and leading dot</title>
   <defs>
     <linearGradient id="tile-bg" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#23283d"/>
@@ -14,25 +14,27 @@
       <stop offset="0%" stop-color="#7aa2f7" stop-opacity="0.20"/>
       <stop offset="100%" stop-color="#7aa2f7" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="tilde" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#567be0"/>
-      <stop offset="100%" stop-color="#7aa2f7"/>
+    <linearGradient id="slash" gradientUnits="userSpaceOnUse" x1="46" y1="7" x2="24" y2="56">
+      <stop offset="0%" stop-color="#8be1ff"/>
+      <stop offset="55%" stop-color="#668ef9"/>
+      <stop offset="100%" stop-color="#4665d3"/>
     </linearGradient>
-    <linearGradient id="slash" x1="100%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#89ddff"/>
-      <stop offset="55%" stop-color="#7aa2f7"/>
-      <stop offset="100%" stop-color="#5b7ee6"/>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="5" y1="34" x2="44" y2="15">
+      <stop offset="0%" stop-color="#597ff0"/>
+      <stop offset="55%" stop-color="#77a4ff"/>
+      <stop offset="100%" stop-color="#89dcff"/>
     </linearGradient>
     <linearGradient id="dot" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#b4e87c"/>
-      <stop offset="100%" stop-color="#7ec45c"/>
+      <stop offset="0%" stop-color="#b4ec7d"/>
+      <stop offset="55%" stop-color="#9bdb69"/>
+      <stop offset="100%" stop-color="#82c557"/>
     </linearGradient>
   </defs>
   <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#tile-bg)" stroke="url(#tile-rim)" stroke-width="1.5"/>
   <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#tile-glow)"/>
-  <g transform="translate(8.5, 8.5) scale(0.735)">
-    <path d="M 7.2 29.8 C 9.2 21.8, 14.8 21.8, 17.8 26.8 C 20.8 31.8, 26.4 31.8, 28.4 23.8" fill="none" stroke="url(#tilde)" stroke-width="7.8" stroke-linecap="round"/>
-    <line x1="46.5" y1="11.5" x2="30" y2="52.5" stroke="url(#slash)" stroke-width="8.2" stroke-linecap="round"/>
-    <circle cx="51" cy="46.5" r="7.5" fill="url(#dot)"/>
+  <g transform="translate(9.5 8) scale(0.75)">
+    <path fill="none" stroke="url(#slash)" stroke-width="10" stroke-linecap="round" d="M46 10 26 54"/>
+    <path fill="none" stroke="url(#wave)" stroke-width="10" stroke-linecap="round" d="M7 32 C18 7 25 56.2 40 23.2 L46 10"/>
+    <circle fill="url(#dot)" cx="50" cy="47" r="8"/>
   </g>
 </svg>

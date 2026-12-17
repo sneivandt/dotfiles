@@ -15,6 +15,7 @@ use test_api::tasks;
 fn read_retained_log(log_dir: &std::path::Path, args: &[&str]) -> String {
     let home = log_dir.parent().unwrap();
     let result = common::cli_command(home, home, None, "log", "")
+        .env("DOTFILES_LOG_DIR", log_dir)
         .args(args)
         .output()
         .unwrap();

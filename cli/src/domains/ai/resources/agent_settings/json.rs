@@ -93,17 +93,23 @@ fn edit(contents: &str, setting: &AgentSettingResource) -> Result<Option<String>
     Ok(Some(updated))
 }
 
-pub(super) fn plan(contents: &str, settings: &[AgentSettingResource]) -> Result<Option<String>> {
+pub(super) fn plan(
+    contents: &str,
+    settings: &[AgentSettingResource],
+    changes: &mut Vec<String>,
+) -> Result<Option<String>> {
     let contents = if contents.trim().is_empty() {
         "{}"
     } else {
-        // Keep the existing whole-document validation, including the root type.
-        serde_json::from_str::<Map<String, Value>>(contents)?;
-        contents.trim()
+        contents
     };
+    let current = Value::Object(serde_json::from_str::<Map<String, Value>>(contents)?);
+    let contents = contents.trim();
     let mut updated = None;
     for setting in settings {
         if let Some(change) = edit(updated.as_deref().unwrap_or(contents), setting)? {
+            changes
+                .push(setting.change_summary(setting.current_json_value(&current), Value::as_bool));
             updated = Some(change);
         }
     }

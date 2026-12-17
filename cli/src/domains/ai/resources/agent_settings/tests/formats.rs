@@ -30,7 +30,9 @@ fn json_state_reads_nested_path() {
 fn json_set_preserves_nested_siblings() {
     let resource = json_resource("footer.showBranch", toml::Value::Boolean(true));
     let before = r#"{"f\u006foter":{"showQuota":false,"extra":[{"$serde_json::private::Number":"},\""},1.2300e+02]}}"#;
-    let updated = json::plan(before, &[resource]).unwrap().unwrap();
+    let updated = json::plan(before, &[resource], &mut Vec::new())
+        .unwrap()
+        .unwrap();
     let document: Value = serde_json::from_str(&updated).unwrap();
     assert_eq!(document["footer"]["showQuota"], serde_json::json!(false));
     assert_eq!(document["footer"]["showBranch"], serde_json::json!(true));

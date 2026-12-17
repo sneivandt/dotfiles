@@ -64,6 +64,23 @@ impl AgentSettingResource {
         format_key_path(&self.segments)
     }
 
+    fn change_summary<T>(&self, current: Option<&T>, as_bool: fn(&T) -> Option<bool>) -> String {
+        // Both the existing document and overlay can contain arbitrary private values.
+        let describe = |value| match value {
+            Some(true) => "true",
+            Some(false) => "false",
+            None => "[redacted]",
+        };
+        let before = current.map_or("<missing>", |value| describe(as_bool(value)));
+        let after = describe(self.desired_value.as_bool());
+        let key = self.display_key();
+        if before == after {
+            format!("{}:{key}: updated (values redacted)", self.target)
+        } else {
+            format!("{}:{key}: {before} -> {after}", self.target)
+        }
+    }
+
     fn read_document_contents(&self) -> Result<String> {
         match std::fs::read_to_string(&self.path) {
             Ok(contents) => Ok(contents),
@@ -214,6 +231,7 @@ fn read_baseline(path: &Path) -> Result<Option<Vec<u8>>> {
 pub(crate) struct AgentSettingsPlan {
     before: Option<String>,
     serialized: String,
+    changes: Vec<String>,
 }
 
 fn apply_document(settings: &[AgentSettingResource], path: &Path) -> Result<ResourceChange> {
@@ -252,41 +270,33 @@ fn plan_document(
                 .with_context(|| format!("decoding {} as UTF-8", path.display()))
         })
         .transpose()?;
-    let Some(serialized) = planned_document(first.format, settings, path, before.as_deref())?
-    else {
-        return Ok(None);
-    };
-    Ok(Some(AgentSettingsPlan { before, serialized }))
-}
-
-fn planned_document(
-    format: SettingsFormat,
-    settings: &[AgentSettingResource],
-    path: &Path,
-    before: Option<&str>,
-) -> Result<Option<String>> {
-    let contents = before.unwrap_or_default();
-    let mut serialized = match format {
+    let contents = before.as_deref().unwrap_or_default();
+    let mut changes = Vec::new();
+    let mut serialized = match first.format {
         SettingsFormat::Json => {
-            let Some(serialized) = json::plan(contents, settings)? else {
+            let Some(serialized) = json::plan(contents, settings, &mut changes)? else {
                 return Ok(None);
             };
             serialized
         }
         SettingsFormat::Toml => {
             let current: toml::Table = toml::from_str(contents)?;
-            let mut changed = settings
+            let mut edits = settings
                 .iter()
                 .filter(|setting| {
                     setting.current_toml_value(&current) != Some(&setting.desired_value)
                 })
                 .peekable();
-            if changed.peek().is_none() {
+            if edits.peek().is_none() {
                 return Ok(None);
             }
             let mut document = contents.parse::<toml_edit::DocumentMut>()?;
-            for setting in changed {
+            for setting in edits {
                 set_editable_toml(&mut document, setting)?;
+                changes.push(
+                    setting
+                        .change_summary(setting.current_toml_value(&current), toml::Value::as_bool),
+                );
             }
             let serialized = document.to_string();
             let updated: toml::Table = toml::from_str(&serialized)
@@ -305,7 +315,11 @@ fn planned_document(
     if !serialized.ends_with('\n') {
         serialized.push('\n');
     }
-    Ok(Some(serialized))
+    Ok(Some(AgentSettingsPlan {
+        before,
+        serialized,
+        changes,
+    }))
 }
 
 fn publish_document(
@@ -454,6 +468,9 @@ impl PlannedResource for AgentSettingsDocument {
             plan.before.as_deref().map(str::as_bytes),
             plan.serialized,
         )?;
+        for change in plan.changes {
+            tracing::debug!("configured {change}");
+        }
         Ok(ResourceChange::Applied)
     }
 }

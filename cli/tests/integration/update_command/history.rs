@@ -1,6 +1,68 @@
 use super::*;
 
 #[test]
+fn agent_settings_history_only_reports_published_changes() {
+    let repo = common::TestContextBuilder::new()
+        .with_config_file(
+            "agent-settings.toml",
+            "[base.codex]\nfeatures.memories = true\nmodel = 'private-new'\nunchanged = true\n\
+             [base.copilot]\nfooter.showBranch = false\n",
+        )
+        .build();
+    let home = tempfile::tempdir().unwrap();
+    let codex = home.path().join(".codex");
+    std::fs::create_dir(&codex).unwrap();
+    std::fs::write(
+        codex.join("config.toml"),
+        "features.memories = false\nmodel = 'private-old'\nunchanged = true\nother = 'private-unmanaged'\n",
+    )
+    .unwrap();
+    for phase in ["preview", "apply", "repeat"] {
+        let logs = home.path().join(phase);
+        let mut command = common::cli_command(
+            repo.root_path(),
+            home.path(),
+            None,
+            "update",
+            "agent-settings",
+        );
+        command
+            .env("CODEX_HOME", &codex)
+            .env("DOTFILES_LOG_DIR", &logs);
+        if phase == "preview" {
+            command.arg("--dry-run");
+        }
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(!common::combined_output(&output).contains("configured codex:"));
+        let files = common::retained_logs(&logs);
+        assert_eq!(files.len(), 1);
+        let raw = std::fs::read_to_string(&files[0]).unwrap();
+        if phase != "preview" {
+            assert!(!raw.contains("private-"), "{raw}");
+        }
+        let history = read_retained_log(&logs, &["--task", "agent-settings", "-v"]);
+        if phase == "apply" {
+            assert!(
+                history.contains("configured codex:features.memories: false -> true"),
+                "{history}"
+            );
+            assert!(
+                history.contains("configured codex:model: updated (values redacted)"),
+                "{history}"
+            );
+            assert!(
+                history.contains("configured copilot:footer.showBranch: <missing> -> false"),
+                "{history}"
+            );
+            assert_eq!(history.matches("configured ").count(), 3, "{history}");
+        } else {
+            assert!(!history.contains("configured "), "{history}");
+        }
+    }
+}
+
+#[test]
 fn retained_history_selects_exact_runs_and_preserves_parent_and_actions() {
     let repo = common::TestContextBuilder::new()
         .with_config_file("symlinks.toml", "[base]\nsymlinks = [\"log-example\"]\n")

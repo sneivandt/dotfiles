@@ -145,8 +145,8 @@ test('the terminal illustration matches the CLI progress and action styling', as
   }
   await expect(page.locator('g.checking text').last()).toHaveText('Checking for CLI updates');
   await expect(page.locator('g.updating text').last()).toHaveText('Updating CLI to v2026.01.01-2');
-  await expect(page.locator('.command')).toHaveText('dotfiles update --no-git-sync');
-  await expect(page.locator('svg text').filter({ hasText: 'Repository' })).toHaveCount(0);
+  await expect(page.locator('.command')).toHaveText('dotfiles update');
+  await expect(page.locator('g.live-sync text').last()).toHaveText('18 left · Repository');
   const rowY = async (selector: string) => page.locator(selector).first().evaluate((element) =>
     element.getBoundingClientRect().y);
   const headerY = await rowY('.startup text');
@@ -154,6 +154,7 @@ test('the terminal illustration matches the CLI progress and action styling', as
   expect(upgradedY).toBeGreaterThan(headerY);
   expect(await rowY('.checking text')).toBe(upgradedY);
   expect(await rowY('.updating text')).toBe(upgradedY);
+  expect(await rowY('.live-sync text')).toBe(await rowY('.synced text'));
   const counts = await page.locator('g[class^="live-"] text:last-child').allTextContents();
   for (const count of counts) {
     expect(count).toMatch(/^([1-9]\d| \d) left · \S/);
@@ -184,13 +185,16 @@ test('the terminal illustration preserves the completed transcript with reduced 
     await expect(row).toBeHidden();
   }
   await expect(page.locator('.command')).toBeVisible();
-  for (const name of ['upgraded', 'startup', 'links', 'completions', 'packages', 'summary', 'prompt']) {
+  for (const name of ['upgraded', 'startup', 'synced', 'links', 'completions', 'packages', 'summary', 'prompt']) {
     await expect(page.locator(`g.${name}`)).toBeVisible();
   }
   await expect(page.locator('.upgraded tspan').first()).toHaveCSS('font-weight', '700');
   await expect(page.locator('.upgraded tspan').nth(1)).toHaveCSS('fill', 'rgb(126, 133, 161)');
   await expect(page.locator('.upgraded tspan').last()).toHaveText('v2026.01.01-2');
   await expect(page.locator('.upgraded tspan').last()).toHaveCSS('fill', 'rgb(192, 202, 245)');
+  await expect(page.locator('.synced text')).toHaveText('Repository synced · reloading configuration');
+  await expect(page.locator('.synced tspan').first()).toHaveCSS('font-weight', '700');
+  await expect(page.locator('.synced tspan').last()).toHaveCSS('fill', 'rgb(126, 133, 161)');
   await expect(page.locator('.completions text').last()).toHaveText(/write +symlinks\/config\/zsh\/completions\/_dotfiles$/);
   for (const label of await page.locator('.startup text:first-child tspan:first-child, .links text:first-child tspan:nth-child(2), .completions text:first-child tspan:nth-child(2), .packages text:first-child tspan:nth-child(2)').all()) {
     await expect(label).toHaveCSS('font-weight', '700');
@@ -199,9 +203,11 @@ test('the terminal illustration preserves the completed transcript with reduced 
     element.getBoundingClientRect().y);
   const headerY = await rowY('.startup text');
   const noticeY = await rowY('.upgraded text');
+  const syncY = await rowY('.synced text');
   const taskY = await rowY('.links text');
   expect(noticeY - headerY).toBe(48);
-  expect(taskY - noticeY).toBe(48);
+  expect(syncY - noticeY).toBe(24);
+  expect(taskY - syncY).toBe(48);
   await expect(page.locator('.summary text')).toHaveText('Tasks · 3 changed · 14 unchanged · 8.3s');
   await expect(page.locator('.summary tspan').first()).toHaveCSS('fill', 'rgb(126, 133, 161)');
   await expect(page.locator('.summary tspan').nth(1)).toHaveCSS('fill', 'rgb(158, 206, 106)');

@@ -17,7 +17,8 @@ AbstractButton {
     property color badgeColor: Theme.mutedStrong
     property bool danger: false
     property bool selected: false
-    property bool showSelectionIndicator: selected
+    property bool tab: false
+    property bool showSelectionIndicator: selected && !tab
     property bool clickable: true
     property bool showChevron: true
     property bool centerLabel: false
@@ -29,8 +30,8 @@ AbstractButton {
 
     signal triggered()
 
-    implicitHeight: detail.length > 0 || trailingDetail.length > 0 ? 58 : 48
-    implicitWidth: 180
+    implicitHeight: tab ? 40 : (detail.length > 0 || trailingDetail.length > 0 ? 58 : 48)
+    implicitWidth: tab ? 0 : 180
     padding: 10
     hoverEnabled: clickable
     focusPolicy: clickable || activeFocus ? Qt.StrongFocus : Qt.NoFocus
@@ -72,28 +73,10 @@ AbstractButton {
     }
 
     background: Rectangle {
-        radius: Theme.itemRadius
-        color: root.clickable && root.down ? Theme.pressed : (root.clickable && root.hovered ? Theme.hover : (root.selected ? root.accentBackground : "transparent"))
-        border.width: root.visualFocus ? 1 : 0
-        border.color: root.accentColor
-
-        Rectangle {
-            visible: root.showSelectionIndicator
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            width: root.showSelectionIndicator ? 3 : 0
-            height: root.showSelectionIndicator ? Math.max(16, parent.height - 20) : 0
-            radius: 2
-            color: root.accentColor
-
-            Behavior on width {
-                NumberAnimation {
-                    duration: Theme.animationFast
-                }
-
-            }
-
-        }
+        radius: root.tab ? Theme.controlRadius : Theme.itemRadius
+        color: root.clickable && root.down ? Theme.pressed : (root.tab && root.selected ? Theme.selected : (root.clickable && root.hovered ? Theme.hover : (root.selected ? root.accentBackground : "transparent")))
+        border.width: root.visualFocus || (root.tab && root.selected) ? 1 : 0
+        border.color: root.visualFocus && root.tab && root.selected ? Theme.foreground : root.accentColor
 
         Behavior on color {
             ColorAnimation {
@@ -164,6 +147,16 @@ AbstractButton {
             color: root.badgeColor
             font.family: Theme.iconFont
             font.pixelSize: 11
+        }
+
+        Text {
+            objectName: "menuSelectionIndicator"
+            visible: root.selected && root.showSelectionIndicator
+            text: "\uf00c"
+            color: root.accentColor
+            font.family: Theme.iconFont
+            font.pixelSize: 11
+            Accessible.ignored: true
         }
 
         ColumnLayout {

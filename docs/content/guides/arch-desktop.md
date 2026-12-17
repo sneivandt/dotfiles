@@ -166,7 +166,9 @@ available, and the clock. Click the clock to open the calendar.
 - **Power:** Lock immediately, or confirm logout, restart, or shutdown.
 
 Only one popup opens at a time, even across monitors. The bar reserves space
-for tiled windows and sits behind floating and fullscreen windows.
+for tiled windows and sits behind floating and fullscreen windows. In popups,
+an outline marks the active tab and a checkmark marks the selected row; the
+short blue mark below a bar icon identifies its open menu.
 
 Network status follows live events from `nmcli monitor`, falling back to
 ten-second polling if the monitor or NetworkManager is temporarily unavailable.

@@ -428,5 +428,45 @@ Item {
             compare(ctx.controller.openMenu, null);
             compare(Hyprland.dispatched, ["hl.dsp.focus({ workspace = 3 })"]);
         }
+
+        function test_volume_tabs_outline_the_active_direction_without_changing_the_bar_marker() {
+            const ctx = createBar(1280, 720);
+            const bar = ctx.bar;
+            const volumeButton = findChild(bar.contentItem, "barVolumeButton");
+            const menu = findChild(bar.contentItem, "barVolumeMenu");
+            const output = findChild(menu, "volumeOutputButton");
+            const input = findChild(menu, "volumeInputButton");
+            const deviceToggle = findChild(menu, "volumeDeviceToggle");
+            verify(output !== null && input !== null && deviceToggle !== null);
+            bar.toggleMenu(menu);
+            tryCompare(menu, "reveal", 1);
+
+            compare(output.tab, true);
+            compare(input.tab, true);
+            compare(output.centerLabel, true);
+            compare(input.centerLabel, true);
+            compare(output.background.border.width, 1);
+            compare(input.background.border.width, 0);
+            compare(findChild(output, "menuSelectionIndicator").visible, false);
+            compare(findChild(input, "menuSelectionIndicator").visible, false);
+            const barMarker = volumeButton.background.children[0];
+            compare(barMarker.y + barMarker.height, volumeButton.background.height);
+            compare(barMarker.x + barMarker.width / 2, volumeButton.background.width / 2);
+            compare(barMarker.color, Qt.color(Theme.blue));
+            compare(barMarker.height, 2);
+
+            input.triggered();
+            compare(output.selected, false);
+            compare(input.selected, true);
+            compare(output.background.border.width, 0);
+            compare(input.background.border.width, 1);
+            compare(input.background.border.color, Qt.color(Theme.blue));
+
+            deviceToggle.triggered();
+            compare(deviceToggle.selected, true);
+            compare(findChild(deviceToggle, "menuSelectionIndicator").visible, false);
+            deviceToggle.triggered();
+            compare(deviceToggle.selected, false);
+        }
     }
 }

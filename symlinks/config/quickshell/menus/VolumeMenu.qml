@@ -40,9 +40,12 @@ ShellPopup {
             spacing: Theme.spacing
 
             MenuButton {
+                objectName: "volumeOutputButton"
                 Layout.fillWidth: true
                 label: "Output"
                 selected: !root.showInput
+                tab: true
+                centerLabel: true
                 showChevron: false
                 onTriggered: root.showInput = false
             }
@@ -54,6 +57,8 @@ ShellPopup {
                 badgeGlyph: root.audio.microphone.muted ? "\uf131" : (root.audio.recording ? "\uf130" : "")
                 badgeColor: root.audio.recording ? Theme.red : Theme.yellow
                 selected: root.showInput
+                tab: true
+                centerLabel: true
                 showChevron: false
                 onTriggered: root.showInput = true
             }
@@ -194,6 +199,7 @@ ShellPopup {
 
         MenuButton {
             id: deviceToggle
+            objectName: "volumeDeviceToggle"
 
             Layout.fillWidth: true
             Layout.topMargin: 4
@@ -201,6 +207,7 @@ ShellPopup {
             trailing: root.devicesExpanded ? "Hide" : "Choose"
             glyph: "\uf390"
             selected: root.devicesExpanded
+            showSelectionIndicator: false
             showChevron: false
             Accessible.description: root.devicesExpanded ? "Hide devices" : "Choose the default " + root.direction + " device"
             onTriggered: root.devicesExpanded = !root.devicesExpanded

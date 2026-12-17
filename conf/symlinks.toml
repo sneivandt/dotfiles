@@ -89,6 +89,7 @@ symlinks = [
   "config/hyprland-mimeapps.list",
   "config/Kvantum/kvantum.kvconfig",
   "config/mako/config",
+  "config/mpv/mpv.conf",
   "config/shell/profile-arch-desktop.sh",
   "config/spotify-flags.conf",
   "config/systemd/user/clean-screenshots.service",

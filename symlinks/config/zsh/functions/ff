@@ -9,9 +9,9 @@ command -v fzf >/dev/null 2>&1 || { echo "ERROR: fzf not installed" 1>&2 && retu
 
 local -a search
 if command -v fd >/dev/null 2>&1; then
-  search=(fd -0 --type f)
+  search=(fd -0 --type f --hidden --exclude .git)
 elif command -v fdfind >/dev/null 2>&1; then
-  search=(fdfind -0 --type f)
+  search=(fdfind -0 --type f --hidden --exclude .git)
 elif command -v locate >/dev/null 2>&1; then
   search=(locate -0)
 else

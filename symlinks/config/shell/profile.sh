@@ -173,12 +173,12 @@ if command -v fzf >/dev/null 2>&1; then
 fi
 
 # bat
-export BAT_THEME="ansi"
+export BAT_THEME="${BAT_THEME-ansi}"
 
 # eza/exa colors
 # Configure eza colors (modern ls replacement) to be less extreme
 # Reset most permission bits to plain colors without bold/bright attributes
-export EZA_COLORS="\
+export EZA_COLORS="${EZA_COLORS-\
 ur=0:uw=0:ux=0:ue=0:\
 gr=0:gw=0:gx=0:\
 tr=0:tw=0:tx=0:\
@@ -188,7 +188,7 @@ gu=0:gn=0:\
 da=0:\
 sn=0:sb=0:\
 nb=0:\
-nk=0:nm=0:ng=0:nt=0"
+nk=0:nm=0:ng=0:nt=0}"
 
 # virtualenvwrapper
 # Export WORKON_HOME at session login; interactive shells load the wrapper

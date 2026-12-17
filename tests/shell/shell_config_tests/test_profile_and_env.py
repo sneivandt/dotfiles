@@ -411,6 +411,18 @@ class ProfileAndEnvTests(ShellConfigTestCase):
                 )
                 self.assertEqual(result.stdout, "fixture-pager --raw\n")
 
+    def test_profile_preserves_color_overrides_including_empty_values(self):
+        for shell in ("bash", "zsh"):
+            for theme, colors in (("Monokai Extended", "di=34"), ("", "")):
+                with self.subTest(shell=shell, theme=theme, colors=colors):
+                    self.env.update(BAT_THEME=theme, EZA_COLORS=colors)
+                    result = self.run_shell(
+                        '. "$ROOT/symlinks/config/shell/profile.sh"\n'
+                        'printf "%s\\n" "$BAT_THEME" "$EZA_COLORS"\n',
+                        shell=shell,
+                    )
+                    self.assertEqual(result.stdout.splitlines(), [theme, colors])
+
     def test_profile_preserves_fzf_search_commands_and_widget_options(self):
         preferences = {
             "FZF_DEFAULT_COMMAND": "find . -type f",

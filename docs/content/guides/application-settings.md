@@ -84,6 +84,13 @@ shared aliases. Keep cross-shell behavior in `config/shell/` and shell-specific
 tweaks in the corresponding Bash or Zsh startup file. PowerShell has its own
 profile under [PowerShell configuration](windows-and-wsl.md#powershell-configuration).
 
+Set `BAT_THEME` or `EZA_COLORS` before login to override the shared colors.
+Both shells preserve even an explicitly empty value.
+
+In Zsh, `ff pattern` picks a file and prints its path. Use `ff -e pattern`
+to open it in your editor. With `fd` or `fdfind`, the search includes hidden
+files but skips `.git` directories and still respects ignore files.
+
 ### Prompts
 
 Bash, Zsh, and PowerShell show the Git branch even before the first commit.

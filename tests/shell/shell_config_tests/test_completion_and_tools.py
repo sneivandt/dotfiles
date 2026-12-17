@@ -470,6 +470,8 @@ class CompletionAndToolsTests(ShellConfigTestCase):
             "parser = argparse.ArgumentParser()\n"
             "parser.add_argument('--version', action='version', version='backend version')\n"
             "parser.add_argument('--type')\n"
+            "parser.add_argument('--hidden', action='store_true')\n"
+            "parser.add_argument('--exclude')\n"
             "parser.add_argument('-0', action='store_true')\n"
             "parser.add_argument('query')\n"
             "args = parser.parse_args()\n"

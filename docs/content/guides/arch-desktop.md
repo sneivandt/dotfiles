@@ -117,6 +117,11 @@ if you want different defaults; keeping them in `~/.config/hyprland-mimeapps.lis
 gives them precedence in Hyprland sessions without conflicting with apps that
 rewrite `~/.config/mimeapps.list`.
 
+The [mpv settings](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/mpv/mpv.conf)
+enable hardware decoding when available and save your position when you quit
+mid-video. Press **s** in mpv to save a PNG in `~/screenshots`. The cleanup
+timer leaves mpv's `mpv-shot` files alone.
+
 ### Media keys
 
 Media bindings use standard `XF86` symbols rather than physical F-key

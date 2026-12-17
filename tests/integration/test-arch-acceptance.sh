@@ -9,8 +9,8 @@ pacman -Syu --noconfirm --needed git sudo libgit2 systemd pacman-contrib fakeroo
 useradd -m smoke
 fixture=/home/smoke/fixture
 install -d -o smoke -g smoke "$fixture" "$fixture/conf" "$fixture/system"
-for name in symlinks chmod systemd-units vscode-extensions git-config agent-settings registry; do
-  touch "$fixture/conf/$name.toml"
+for config in /workspace/conf/*.toml; do
+  touch "$fixture/conf/${config##*/}"
 done
 printf '[arch]\npackages = ["tree"]\n' > "$fixture/conf/packages.toml"
 cat > "$fixture/conf/system-files.toml" <<'TOML'

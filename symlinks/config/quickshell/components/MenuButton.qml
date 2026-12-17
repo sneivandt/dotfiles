@@ -149,38 +149,44 @@ AbstractButton {
             font.pixelSize: 11
         }
 
-        Text {
-            objectName: "menuSelectionIndicator"
-            visible: root.selected && root.showSelectionIndicator
-            text: "\uf00c"
-            color: root.accentColor
-            font.family: Theme.iconFont
-            font.pixelSize: 11
-            Accessible.ignored: true
-        }
-
-        ColumnLayout {
-            visible: root.trailing.length > 0 || root.trailingDetail.length > 0
-            spacing: 3
+        RowLayout {
+            visible: (root.selected && root.showSelectionIndicator) || root.trailing.length > 0 || root.trailingDetail.length > 0
+            spacing: 6
 
             Text {
-                visible: root.trailing.length > 0
-                Layout.alignment: Qt.AlignRight
-                text: root.trailing
-                textFormat: Text.PlainText
-                color: root.selected ? root.accentColor : Theme.foreground
-                font.family: Theme.font
-                font.pixelSize: Theme.textBody
+                objectName: "menuSelectionIndicator"
+                visible: root.selected && root.showSelectionIndicator
+                text: "\uf00c"
+                color: root.accentColor
+                font.family: Theme.iconFont
+                font.pixelSize: 11
+                Accessible.ignored: true
             }
 
-            Text {
-                visible: root.trailingDetail.length > 0
-                Layout.alignment: Qt.AlignRight
-                text: root.trailingDetail
-                textFormat: Text.PlainText
-                color: root.trailingDetailColor
-                font.family: Theme.font
-                font.pixelSize: Theme.textSmall
+            ColumnLayout {
+                visible: root.trailing.length > 0 || root.trailingDetail.length > 0
+                spacing: 3
+
+                Text {
+                    visible: root.trailing.length > 0
+                    Layout.alignment: Qt.AlignRight
+                    text: root.trailing
+                    textFormat: Text.PlainText
+                    color: root.selected ? root.accentColor : Theme.foreground
+                    font.family: Theme.font
+                    font.pixelSize: Theme.textBody
+                }
+
+                Text {
+                    visible: root.trailingDetail.length > 0
+                    Layout.alignment: Qt.AlignRight
+                    text: root.trailingDetail
+                    textFormat: Text.PlainText
+                    color: root.trailingDetailColor
+                    font.family: Theme.font
+                    font.pixelSize: Theme.textSmall
+                }
+
             }
 
         }

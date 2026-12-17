@@ -3,6 +3,7 @@ import QtTest
 import Quickshell
 import "../../../../symlinks/config/quickshell/menus" as Menus
 import "../../../../symlinks/config/quickshell/components" as Components
+import "../../../../symlinks/config/quickshell/lib/Theme.js" as Theme
 
 Item {
     width: 500
@@ -85,6 +86,12 @@ Item {
             const indicator = findChild(connected, "menuSelectionIndicator");
             verify(indicator !== null);
             compare(indicator.visible, true);
+            compare(connected.badgeColor, Qt.color(Theme.mutedStrong));
+            const status = findText(connected.contentItem, "Connected");
+            verify(status !== null);
+            const indicatorRight = indicator.mapToItem(connected.contentItem, indicator.width, 0).x;
+            const statusLeft = status.mapToItem(connected.contentItem, 0, 0).x;
+            compare(statusLeft - indicatorRight, 6);
             compare(findChild(guest, "menuSelectionIndicator").visible, false);
             const tip = connected.data.find(item => item instanceof Components.ShellToolTip);
             verify(tip !== undefined);

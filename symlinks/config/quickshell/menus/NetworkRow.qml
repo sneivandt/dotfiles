@@ -32,7 +32,7 @@ MenuButton {
     glyph: "\uf1eb"
     glyphColor: accessPoint.active ? Theme.blue : (!accessPoint.available ? Theme.muted : (accessPoint.signal >= 70 ? Theme.foreground : (accessPoint.signal >= 40 ? Theme.mutedStrong : Theme.yellow)))
     badgeGlyph: accessPoint.protected || accessPoint.advanced ? "\uf023" : ""
-    badgeColor: accessPoint.active ? Theme.blue : Theme.mutedStrong
+    badgeColor: Theme.mutedStrong
     selected: accessPoint.active
     enabled: detailsAvailable && !working
     clickable: !accessPoint.active

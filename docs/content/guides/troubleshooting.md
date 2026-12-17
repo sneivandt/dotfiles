@@ -79,8 +79,8 @@ On an already-configured machine, inspect the expanded selection, then
 preview it without syncing the checkout:
 
 ```sh
-dotfiles list --graph update --only systemd --with-deps --skip repo
-dotfiles update --no-git-sync --only systemd --with-deps --dry-run
+dotfiles graph update -o systemd --with-deps -s repo
+dotfiles -n -o systemd --with-deps --no-git-sync
 ```
 
 Review the entire preview before applying. It can include package installs
@@ -246,7 +246,7 @@ task's selector for `systemd`):
 
 ```bash
 dotfiles list
-dotfiles list --graph update --only systemd
+dotfiles graph update -o systemd
 ```
 
 | What you see | What to check |

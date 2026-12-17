@@ -126,7 +126,7 @@ logs, taking run locks, or saving selections.
 
 | Command | What it inspects |
 |---|---|
-| `list` | Task metadata, platform, and configuration. The graph shows selection, not whether runtime prerequisites are ready. |
+| `list`, `graph` | Task metadata, platform, and configuration. The graph shows selection, not whether runtime prerequisites are ready. |
 | `explain` | The requested destination and its declaration. For home paths it also checks active symlink targets for collisions. |
 
 ## Configuration flow
@@ -271,7 +271,7 @@ task filtering and how the declared graph relates to runtime assessment.
 
 The scheduler dispatches each task as soon as its dependencies finish, running
 ready tasks on a bounded scoped-thread pool. Resource batches run on a separate
-Rayon pool. Passing `--no-parallel` limits task scheduling to one worker and
+Rayon pool. Passing `--serial` limits task scheduling to one worker and
 runs resource batches serially; `.sequential()` serializes a single batch,
 though another task could still touch the same underlying file concurrently.
 

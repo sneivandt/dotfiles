@@ -81,10 +81,13 @@ fn update_accepts_scoped_options_and_new_names() {
 
 #[test]
 fn legacy_flags_and_format_select_the_same_options() {
-    let Command::Update(update) = Cli::parse_from(["dotfiles", "--no-repo-update"]).command else {
+    let Command::Update(update) =
+        Cli::parse_from(["dotfiles", "--no-repo-update", "--no-parallel"]).command
+    else {
         panic!("expected default update");
     };
     assert!(update.no_repo_update);
+    assert!(!update.execution.parallel);
     let Command::Remove(remove) =
         Cli::parse_from(["dotfiles", "--restore-missing", "remove"]).command
     else {
@@ -95,7 +98,7 @@ fn legacy_flags_and_format_select_the_same_options() {
     else {
         panic!("expected list");
     };
-    assert_eq!(list.format, DiscoveryFormat::Tsv);
+    assert_eq!(list.options.format, DiscoveryFormat::Tsv);
     let Command::Log(log) =
         Cli::parse_from(["dotfiles", "log", "--list", "--format", "plain"]).command
     else {
@@ -162,8 +165,8 @@ fn tasks_have_discovery_options() {
     let Command::List(opts) = tasks.command else {
         panic!("expected tasks command");
     };
-    assert_eq!(opts.repository.profile.as_deref(), Some("base"));
-    assert_eq!(opts.format, DiscoveryFormat::Json);
+    assert_eq!(opts.options.repository.profile.as_deref(), Some("base"));
+    assert_eq!(opts.options.format, DiscoveryFormat::Json);
     assert_eq!(opts.graph, None);
     assert!(!opts.all);
     let all = Cli::parse_from(["dotfiles", "list", "--all"]);
@@ -188,15 +191,40 @@ fn tasks_accept_graph_command() {
         panic!("expected tasks command");
     };
     assert_eq!(opts.graph, Some(TaskGraphCommand::Update));
-    assert_eq!(opts.format, DiscoveryFormat::Json);
-    assert_eq!(opts.only, ["symlinks"]);
-    assert!(opts.with_deps);
+    assert_eq!(opts.options.format, DiscoveryFormat::Json);
+    assert_eq!(opts.options.only, ["symlinks"]);
+    assert!(opts.options.with_deps);
+}
+
+#[test]
+fn short_filters_keep_command_names_as_values() {
+    let Command::Update(opts) =
+        Cli::parse_from(["dotfiles", "-n", "-o", "symlinks", "-s", "graph"]).command
+    else {
+        panic!("expected default update");
+    };
+    assert!(opts.dry_run);
+    assert_eq!(opts.tasks.filters.only, ["symlinks"]);
+    assert_eq!(opts.tasks.filters.skip, ["graph"]);
+    let Command::Graph(graph) =
+        Cli::parse_from(["dotfiles", "-o", "check", "graph", "update", "-srepo"]).command
+    else {
+        panic!("expected graph");
+    };
+    assert_eq!(graph.graph, TaskGraphCommand::Update);
+    assert_eq!(graph.options.only, ["check"]);
+    assert_eq!(graph.options.skip, ["repo"]);
+    assert!(Cli::try_parse_from(["dotfiles", "graph"]).is_err());
+    assert!(Cli::try_parse_from(["dotfiles", "graph", "update", "--all"]).is_err());
 }
 
 #[test]
 fn selection_options_enforce_their_required_companions() {
     for (args, required) in [
-        (&["dotfiles", "update", "--with-deps"][..], "--only"),
+        (
+            &["dotfiles", "graph", "update", "--with-deps"][..],
+            "--only",
+        ),
         (&["dotfiles", "update", "--with-deps"][..], "--only"),
         (&["dotfiles", "list", "--only", "symlinks"][..], "--graph"),
         (&["dotfiles", "list", "--skip", "symlinks"][..], "--graph"),
@@ -219,11 +247,11 @@ fn repeated_and_comma_delimited_selectors_are_all_preserved() {
             name,
             "--only",
             "symlinks,git-hooks",
-            "--only",
+            "-o",
             "apm",
             "--skip",
             "packages,repository",
-            "--skip",
+            "-s",
             "chmod",
         ]);
         let (only, skip) = match cli.command {
@@ -231,6 +259,7 @@ fn repeated_and_comma_delimited_selectors_are_all_preserved() {
             Command::Check(opts) => (opts.tasks.only, opts.tasks.skip),
             Command::Remove(opts) => (opts.tasks.filters.only, opts.tasks.filters.skip),
             Command::List(_)
+            | Command::Graph(_)
             | Command::Explain(_)
             | Command::Log(_)
             | Command::SystemFileHelper(_)
@@ -327,8 +356,8 @@ fn options_before_commands_preserve_values_and_command_scope() {
         let Command::List(opts) = Cli::parse_from(args).command else {
             panic!("expected list");
         };
-        assert_eq!(opts.repository.profile.as_deref(), Some("base"));
-        assert_eq!(opts.format, DiscoveryFormat::Json);
+        assert_eq!(opts.options.repository.profile.as_deref(), Some("base"));
+        assert_eq!(opts.options.format, DiscoveryFormat::Json);
     }
     for args in [
         vec!["dotfiles", "--verbose", "check"],
@@ -389,9 +418,9 @@ fn non_unicode_repository_options_preserve_explicit_commands() {
                 panic!("a non-Unicode repository path must never select update");
             };
             let selected = if option == "--root" {
-                opts.repository.root
+                opts.options.repository.root
             } else {
-                opts.repository.overlay
+                opts.options.repository.overlay
             };
             assert_eq!(selected.unwrap().as_os_str(), path);
         }

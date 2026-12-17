@@ -52,6 +52,7 @@ fn runtime_formats_and_flag_constraints_match_the_parser() {
     }
     for (words, forbidden, allowed) in [
         (vec!["update", "--"], "--no-repo-update", "--no-git-sync"),
+        (vec!["update", "--"], "--no-parallel", "--serial"),
         (vec!["remove", "--"], "--restore-missing", "--copy-missing"),
         (vec!["update", "--quiet", "--"], "--format", "--dry-run"),
         (vec!["log", "--list", "--"], "--raw", "--format"),
@@ -76,9 +77,13 @@ fn graph_selectors_use_read_only_discovery_and_graph_membership() {
     let repo = common::IntegrationTestContext::new();
     let home = tempfile::tempdir().unwrap();
     let root = repo.root_path().to_str().unwrap();
-    for flag in ["--only", "--skip"] {
+    for flag in ["--only", "--skip", "-o", "-s"] {
         for graph in ["check", "update", "remove"] {
-            let words = ["list", "--root", root, "-pbase", "--graph", graph, flag, ""];
+            let words = if flag.starts_with("--") {
+                vec!["list", "--root", root, "-pbase", "--graph", graph, flag, ""]
+            } else {
+                vec!["graph", "--root", root, "-pbase", graph, flag, ""]
+            };
             let values = candidates(&repo, home.path(), "zsh", &words, words.len());
             assert!(!values.is_empty(), "{graph} {flag}");
             assert_eq!(values.contains(&"apm-plugins".to_owned()), graph == "check");

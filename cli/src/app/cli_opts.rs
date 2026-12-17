@@ -75,7 +75,7 @@ pub(crate) struct ExecutionOpts {
     pub format: ExecutionFormat,
 
     /// Run selected tasks sequentially
-    #[arg(long = "no-parallel", action = clap::ArgAction::SetFalse)]
+    #[arg(long = "serial", alias = "no-parallel", action = clap::ArgAction::SetFalse)]
     pub parallel: bool,
 
     /// Fail if applicable tasks are skipped
@@ -200,7 +200,7 @@ pub(crate) enum DiscoveryFormat {
     Json,
 }
 
-/// Command whose task dependency graph is shown by `list --graph`.
+/// Command whose task dependency graph is shown by `graph`.
 #[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TaskGraphCommand {
@@ -250,24 +250,39 @@ pub(crate) struct ExplainOpts {
 /// Options for the `list` command.
 #[derive(Args, Debug, Clone)]
 pub(crate) struct ListOpts {
-    /// Repository and profile selection.
-    #[command(flatten, next_help_heading = "Repository")]
-    pub repository: RepositoryOpts,
-
-    /// Choose table, tsv, or json output
-    #[arg(long, value_enum, default_value_t)]
-    pub format: DiscoveryFormat,
-
     /// Include tasks for other platforms or profiles
     #[arg(long, conflicts_with = "graph")]
     pub all: bool,
 
-    /// Show dependencies for a command
+    /// Show dependencies (equivalent to dotfiles graph <COMMAND>)
     #[arg(long, value_enum, value_name = "COMMAND")]
     pub graph: Option<TaskGraphCommand>,
 
+    #[command(flatten)]
+    pub options: DiscoveryOpts,
+}
+
+/// Options for the `graph` command.
+#[derive(Args, Debug, Clone)]
+pub(crate) struct GraphOpts {
+    /// Command whose dependencies to show
+    #[arg(value_enum, value_name = "COMMAND")]
+    pub graph: TaskGraphCommand,
+
+    #[command(flatten)]
+    pub options: DiscoveryOpts,
+}
+
+/// Shared options for task listings and dependency graphs.
+#[derive(Args, Debug, Clone)]
+pub(crate) struct DiscoveryOpts {
+    /// Choose table, tsv, or json output
+    #[arg(long, value_enum, default_value_t)]
+    pub format: DiscoveryFormat,
+
     /// Mark selected tasks in the dependency graph
     #[arg(
+        short,
         long,
         value_delimiter = ',',
         value_name = "SELECTOR",
@@ -278,6 +293,7 @@ pub(crate) struct ListOpts {
 
     /// Mark excluded tasks in the dependency graph
     #[arg(
+        short,
         long,
         value_delimiter = ',',
         value_name = "SELECTOR",
@@ -286,9 +302,13 @@ pub(crate) struct ListOpts {
     )]
     pub skip: Vec<String>,
 
-    /// Include dependencies of selected tasks
+    /// Include dependencies of selected tasks (update graphs only)
     #[arg(long, requires = "only")]
     pub with_deps: bool,
+
+    /// Repository and profile selection.
+    #[command(flatten, next_help_heading = "Repository")]
+    pub repository: RepositoryOpts,
 }
 
 /// Options passed to the task engine after command-specific parsing.
@@ -422,6 +442,7 @@ pub(crate) struct UpdateOpts {
 pub(crate) struct TaskFilters {
     /// Skip selected tasks (repeat or use commas)
     #[arg(
+        short,
         long,
         value_delimiter = ',',
         value_name = "SELECTOR",
@@ -431,6 +452,7 @@ pub(crate) struct TaskFilters {
 
     /// Run selected tasks (repeat or use commas)
     #[arg(
+        short,
         long,
         value_delimiter = ',',
         value_name = "SELECTOR",

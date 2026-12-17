@@ -32,11 +32,12 @@ fn command_for_words(words: &[OsString]) -> clap::Command {
     };
     let raw = RawArgs::new(normalized.iter().skip(2));
     let present = present_arguments(selected, &raw);
+    let is_graph = matches!(selected.get_name(), "list" | "graph");
     let options = selected
         .get_arguments()
         .cloned()
         .map(|arg| {
-            let arg = if selected.get_name() == "list"
+            let arg = if is_graph
                 && arg.get_id() == "graph"
                 && present.iter().any(|id| id == "with_deps")
             {
@@ -46,9 +47,9 @@ fn command_for_words(words: &[OsString]) -> clap::Command {
             } else {
                 arg
             };
-            let graph_expansion_unavailable = selected.get_name() == "list"
+            let graph_expansion_unavailable = is_graph
                 && arg.get_id() == "with_deps"
-                && graph_value(&raw, &canonical) != Some("update");
+                && graph_value(&raw, &canonical, selected.get_name()) != Some("update");
             if !graph_expansion_unavailable && argument_available(selected, &present, &arg) {
                 if present.contains(arg.get_id())
                     && !matches!(arg.get_action(), clap::ArgAction::Append)
@@ -232,7 +233,8 @@ pub(crate) fn task_candidates() -> Vec<CompletionCandidate> {
     else {
         return Vec::new();
     };
-    let Ok(listings) = super::commands::list::discover_all_listings(&opts.repository) else {
+    let Ok(listings) = super::commands::list::discover_all_listings(&opts.options.repository)
+    else {
         return Vec::new();
     };
     task_candidates_from_listings(listings, memberships)
@@ -254,20 +256,24 @@ fn task_memberships(words: &[OsString]) -> &'static [&'static str] {
         Some("update") | None => &["update"],
         Some("remove") => &["remove"],
         Some("check") => &["check"],
-        Some("list") => match graph_value(&RawArgs::new(normalized.iter().skip(2)), &cli) {
-            Some("update") => &["update"],
-            Some("remove") => &["remove"],
-            Some("check") => &["check"],
-            _ => &[],
-        },
+        Some(name @ ("list" | "graph")) => {
+            match graph_value(&RawArgs::new(normalized.iter().skip(2)), &cli, name) {
+                Some("update") => &["update"],
+                Some("remove") => &["remove"],
+                Some("check") => &["check"],
+                _ => &[],
+            }
+        }
         Some(_) => &[],
     }
 }
 
-fn graph_value<'a>(raw: &'a RawArgs, command: &'a clap::Command) -> Option<&'a str> {
-    option_values(raw, command)
-        .find(|(name, _)| *name == "graph")
-        .and_then(|(_, value)| value.to_str())
+fn graph_value<'a>(raw: &'a RawArgs, command: &'a clap::Command, name: &str) -> Option<&'a str> {
+    cli_words::words(raw, cli_words::value_options(command)).find_map(|word| match word {
+        Word::Positional(_, value) if name == "graph" => value.to_str(),
+        Word::Option(arg, Some(value)) if arg.get_id() == "graph" => value.to_str(),
+        Word::Positional(..) | Word::Option(..) => None,
+    })
 }
 
 fn repository_args(words: &[OsString]) -> Vec<OsString> {

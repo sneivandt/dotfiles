@@ -36,6 +36,7 @@ fn output_modes_validate_conflicts_and_convert_to_runtime_policy() {
                 Command::Remove(opts) => opts.into_engine_parts(color).0,
                 Command::Check(opts) => opts.into_engine_parts(color).0,
                 Command::List(_)
+                | Command::Graph(_)
                 | Command::Explain(_)
                 | Command::Log(_)
                 | Command::SystemFileHelper(_)
@@ -156,7 +157,7 @@ fn engine_option_conversion_preserves_command_and_output_flags() {
             "--overlay",
             "/overlay",
             "--verbose",
-            "--no-parallel",
+            "--serial",
             "--fail-on-skip",
             "--non-interactive",
             "--no-symbols",
@@ -187,6 +188,7 @@ fn engine_option_conversion_preserves_command_and_output_flags() {
                 (global, verbose)
             }
             Command::List(_)
+            | Command::Graph(_)
             | Command::Explain(_)
             | Command::Log(_)
             | Command::SystemFileHelper(_)

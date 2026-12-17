@@ -126,6 +126,7 @@ fn elevated_child_scope_result(command_args: &[&str], marker: bool) -> anyhow::R
             }
         }
         Command::List(_)
+        | Command::Graph(_)
         | Command::Explain(_)
         | Command::Log(_)
         | Command::Completions(_)

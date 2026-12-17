@@ -61,7 +61,8 @@ impl TaskListing {
 ///
 /// Returns an error if configuration cannot be loaded, task metadata
 /// conflicts, or output cannot be written.
-pub(crate) fn run(opts: &ListOpts, color: ColorMode) -> Result<()> {
+pub(crate) fn run(list: &ListOpts, color: ColorMode) -> Result<()> {
+    let opts = &list.options;
     let env = crate::infra::env::system();
     let platform = Platform::detect();
     let config = load_discovery_config(&opts.repository, env.as_ref(), platform)?;
@@ -69,7 +70,7 @@ pub(crate) fn run(opts: &ListOpts, color: ColorMode) -> Result<()> {
     let store = ConfigStore::from_config(config);
     let stdout = std::io::stdout();
     let style = stdout_style_for(color);
-    if let Some(command) = opts.graph {
+    if let Some(command) = list.graph {
         if opts.with_deps && !matches!(command, TaskGraphCommand::Update) {
             bail!("--with-deps is only available for update graphs");
         }
@@ -78,7 +79,7 @@ pub(crate) fn run(opts: &ListOpts, color: ColorMode) -> Result<()> {
         write_graph(&listings, opts.format, style, &mut stdout.lock())
     } else {
         let mut listings = collect_listings(&store, overlay.as_deref())?;
-        if !opts.all {
+        if !list.all {
             let is_ci = env.var_os("CI").is_some();
             listings.retain(|listing| {
                 potentially_applicable(&listing.selector, store.aggregate.get(), platform, is_ci)

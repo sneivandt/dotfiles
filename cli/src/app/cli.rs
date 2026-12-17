@@ -7,7 +7,7 @@ use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueEn
 pub(crate) use super::cli_opts::LogCommand;
 pub(crate) use super::cli_opts::{
     CheckCommandOpts, CheckOpts, CompletionsOpts, DiscoveryFormat, ExplainFormat, ExplainOpts,
-    GlobalOpts, ListOpts, LogOpts, RemoveCommandOpts, RemoveOpts, RepositoryOpts,
+    GlobalOpts, GraphOpts, ListOpts, LogOpts, RemoveCommandOpts, RemoveOpts, RepositoryOpts,
     SystemFileHelperOpts, TaskFilters, TaskGraphCommand, UpdateCommandOpts, UpdateOpts,
 };
 
@@ -64,7 +64,8 @@ Use 'dotfiles list' to find task selectors for --only and --skip.
 Examples:
   dotfiles update
   dotfiles update --dry-run
-  dotfiles update --only symlinks
+  dotfiles -n -o symlinks
+  dotfiles graph update
   dotfiles check
   dotfiles list
 
@@ -216,8 +217,11 @@ JSON Lines output disables prompts."
     )]
     Check(CheckCommandOpts),
 
-    /// Inspect task selectors and dependencies
+    /// List task selectors by command
     List(ListOpts),
+
+    /// Show task dependencies for a command
+    Graph(GraphOpts),
 
     /// Explain how a configured symlink or system file is managed
     Explain(ExplainOpts),

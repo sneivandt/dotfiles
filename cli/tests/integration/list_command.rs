@@ -205,13 +205,21 @@ fn graph_dependency_expansion_is_available_only_for_update() {
         ("check", "diagnostics"),
     ] {
         for with_deps in [false, true] {
-            let mut command =
-                common::cli_command(repo.root_path(), home.path(), None, "list", selector);
-            command.args(["--graph", graph, "--format", "json"]);
+            let mut command = common::cli_command(repo.root_path(), home.path(), None, "graph", "");
+            command.args([graph, "-o", selector, "--format", "json"]);
             if with_deps {
                 command.arg("--with-deps");
             }
             let output = command.output().unwrap();
+            let mut legacy =
+                common::cli_command(repo.root_path(), home.path(), None, "list", selector);
+            legacy.args(["--graph", graph, "--format", "json"]);
+            if with_deps {
+                legacy.arg("--with-deps");
+            }
+            let previous = legacy.output().unwrap();
+            assert_eq!(output.status, previous.status);
+            assert_eq!(output.stdout, previous.stdout);
             let stderr = String::from_utf8_lossy(&output.stderr);
             let allowed = graph == "update" || !with_deps;
             assert_eq!(

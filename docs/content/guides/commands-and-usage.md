@@ -21,11 +21,15 @@ For exact flags, environment variables, and exit codes, see the
 | [Find tasks for this machine](#discover-tasks) | `dotfiles list` |
 | [Inspect one home link or system file](#inspect-a-managed-path) | `dotfiles explain .config/git/config` |
 | [Validate declarations and sources](#check-configuration) | `dotfiles check` |
-| [Preview just the home links](#select-tasks) | `dotfiles update --only symlinks --dry-run` |
-| [Preview an update](#dry-run-scope) | `dotfiles update --dry-run` |
+| [Preview just the home links](#select-tasks) | `dotfiles -n -o symlinks` |
+| [Preview an update](#dry-run-scope) | `dotfiles -n` |
 | [Sync and apply](#update) | `dotfiles update` |
 | [Read the latest run](#logs) | `dotfiles log` |
-| [Preview removal](#remove-integrations) | `dotfiles remove --dry-run` |
+| [Preview removal](#remove-integrations) | `dotfiles remove -n` |
+
+`-n` means `--dry-run`, `-o` means `--only`, and `-s` means `--skip`.
+For example, `dotfiles -n -s packages` previews an update without the
+native packages task.
 
 **Before applying**, check the profile and overlay in the preview header.
 To stay on the checkout you reviewed, add `--no-git-sync` to **both**
@@ -61,8 +65,8 @@ your profile and platform without probing the machine for changes, executing
 overlay scripts, locking the checkout, writing a log, or saving selections.
 
 ```sh
-dotfiles list --all           # include inactive tasks
-dotfiles list --graph update  # see which tasks wait for others
+dotfiles list --all    # include inactive tasks
+dotfiles graph update  # see which tasks wait for others
 ```
 
 A listed task can still skip if a tool is missing. The graph shows ordering,
@@ -81,7 +85,7 @@ missing software, or apply changes to [declarations](configuration-basics.md).
    If a file blocks a home link, [inspect the path](#inspect-a-managed-path)
    and [back it up](getting-started.md#back-up-and-restore-a-file) before moving
    it aside. Preview again.
-2. When the plan matches your intent, repeat the command without `--dry-run`.
+2. When the plan matches your intent, repeat the command without `-n` or `--dry-run`.
    Keep the same profile, overlay, and task filters.
 3. Check the [summary](#console-output). If you expected a change but can't
    see it, repeat the preview with `--verbose` to include unchanged tasks.
@@ -131,11 +135,11 @@ we've chosen home links and Git hooks:
 
 ```bash
 dotfiles list
-dotfiles update --only symlinks,git-hooks --dry-run
+dotfiles -n -o symlinks,git-hooks
 ```
 
-Separate names with commas or repeat `--only`. A task excluded with
-`--skip` stays excluded even if you selected it by name. You can also use
+Separate names with commas or repeat `-o`. A task excluded with
+`-s` stays excluded even if you selected it by name. You can also use
 a full task label. Case,
 punctuation, and whitespace don't matter, but partial names, unknown names,
 and selections that leave no tasks are errors.
@@ -150,8 +154,8 @@ you and assumes it succeeded. To include prerequisites and tasks that normally
 run first, inspect the expanded graph before previewing:
 
 ```bash
-dotfiles list --graph update --only systemd --with-deps
-dotfiles update --only systemd --with-deps --dry-run
+dotfiles graph update -o systemd --with-deps
+dotfiles -n -o systemd --with-deps
 ```
 
 For systemd, this can add package installation, AUR setup, custom recipe

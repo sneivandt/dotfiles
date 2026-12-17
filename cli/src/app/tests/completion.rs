@@ -140,6 +140,16 @@ fn completion_handles_repeated_options_short_flags_and_positionals() {
 fn graph_dependency_completion_requires_an_update_graph() {
     for (words, forbidden, allowed) in [
         (
+            vec!["dotfiles", "graph", "check", "-o", "diagnostics", "--"],
+            vec!["--with-deps", "--all"],
+            "--skip",
+        ),
+        (
+            vec!["dotfiles", "graph", "update", "-o", "symlinks", "--"],
+            vec!["--graph"],
+            "--with-deps",
+        ),
+        (
             vec![
                 "dotfiles",
                 "list",
@@ -189,10 +199,18 @@ fn graph_dependency_completion_requires_an_update_graph() {
         ),
         ["update"]
     );
-    assert_eq!(
-        complete(&["dotfiles", "list", "--graph", ""], 3),
-        ["update", "remove", "check"]
-    );
+}
+
+#[test]
+fn graph_commands_and_options_offer_their_own_values() {
+    for words in [
+        vec!["dotfiles", "list", "--graph", ""],
+        vec!["dotfiles", "graph", ""],
+    ] {
+        let mut commands = complete(&words, words.len() - 1);
+        commands.retain(|candidate| !candidate.starts_with('-'));
+        assert_eq!(commands, ["update", "remove", "check"]);
+    }
     assert_eq!(
         complete(
             &[
@@ -234,6 +252,7 @@ fn command_names_used_as_values_do_not_change_completion_context() {
     for name in [
         "log",
         "list",
+        "graph",
         "explain",
         "check",
         "remove",
@@ -477,11 +496,11 @@ fn repository_args_preserve_hyphen_prefixed_paths_when_reparsed() {
         panic!("expected list command");
     };
     assert_eq!(
-        opts.repository.root.as_deref(),
+        opts.options.repository.root.as_deref(),
         Some(std::path::Path::new("-repo"))
     );
     assert_eq!(
-        opts.repository.overlay.as_deref(),
+        opts.options.repository.overlay.as_deref(),
         Some(std::path::Path::new("--private"))
     );
 }
@@ -556,7 +575,7 @@ fn clustered_profile_options_reach_task_discovery() {
             "{flags:?}"
         );
         assert_eq!(
-            discovery.repository.profile, source.repository.profile,
+            discovery.options.repository.profile, source.repository.profile,
             "{flags:?}"
         );
     }
@@ -572,7 +591,7 @@ fn graph_values_respect_other_options_and_the_end_of_options() {
     ] {
         let words = words.into_iter().map(OsString::from).collect::<Vec<_>>();
         assert_eq!(
-            graph_value(&RawArgs::new(&words), &command),
+            graph_value(&RawArgs::new(&words), &command, "list"),
             None,
             "{words:?}"
         );
@@ -660,7 +679,7 @@ fn remove_completes_remove_tasks() {
 
 #[test]
 fn standalone_and_unknown_commands_have_no_execution_task_membership() {
-    for command in ["list", "log", "completions", "help", "unknown"] {
+    for command in ["list", "graph", "log", "completions", "help", "unknown"] {
         let words = ["dotfiles", command].map(OsString::from);
         let expected: &[&str] = &[];
         assert_eq!(task_memberships(&words), expected, "{command}");

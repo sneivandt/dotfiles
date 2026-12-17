@@ -484,7 +484,7 @@ use prepare_elevation_fallback as prepare_elevation;
 /// Rewrite this run's arguments so the elevated child runs only `selectors`.
 ///
 /// Existing `--only` / `--skip` filters and `--with-deps` are dropped because the
-/// parent has already resolved the child's exact scope. `--no-parallel` is
+/// parent has already resolved the child's exact scope. `--serial` is
 /// forced so output stays readable in the separate console `Start-Process`
 /// opens. Repository paths and, when resolved, `--profile` are replaced with
 /// the parent's resolved values.
@@ -499,9 +499,6 @@ pub(super) fn build_elevated_child_args(
     overlay: Option<&std::path::Path>,
     profile: Option<&str>,
 ) -> Vec<String> {
-    /// Filters whose values the child must not inherit.
-    const DROPPED_WITH_VALUE: [&str; 4] = ["--only", "--skip", "--root", "--overlay"];
-
     let mut out: Vec<String> = Vec::with_capacity(args.len().saturating_add(6));
     let mut trailing: Vec<String> = Vec::new();
     let mut args = args.iter();
@@ -511,22 +508,21 @@ pub(super) fn build_elevated_child_args(
             trailing.extend(args.cloned());
             break;
         }
-        if DROPPED_WITH_VALUE.contains(&arg.as_str()) {
-            let _inherited_value = args.next();
-            continue;
-        }
-        if arg
-            .split_once('=')
-            .is_some_and(|(flag, _)| DROPPED_WITH_VALUE.contains(&flag))
+        let flag = arg.split_once('=').map_or(arg.as_str(), |(flag, _)| flag);
+        if matches!(flag, "--only" | "--skip" | "--root" | "--overlay")
+            || (profile.is_some() && flag == "--profile")
         {
+            if flag == arg {
+                let _inherited_value = args.next();
+            }
             continue;
         }
-        if profile.is_some() && strip_profile_arg(arg, &mut args, &mut out) {
+        if strip_short_selection(arg, profile.is_some(), &mut args, &mut out) {
             continue;
         }
         if matches!(
             arg.as_str(),
-            "--no-parallel" | "--elevated-child" | "--with-deps"
+            "--serial" | "--no-parallel" | "--elevated-child" | "--with-deps"
         ) {
             continue;
         }
@@ -539,7 +535,7 @@ pub(super) fn build_elevated_child_args(
     }
     out.push("--only".to_string());
     out.push(selectors.join(","));
-    out.push("--no-parallel".to_string());
+    out.push("--serial".to_string());
     out.push("--elevated-child".to_string());
     out.push("--root".to_string());
     out.push(root.display().to_string());
@@ -555,26 +551,25 @@ pub(super) fn build_elevated_child_args(
     not(any(windows, test)),
     expect(dead_code, reason = "used by the Windows elevation broker")
 )]
-fn strip_profile_arg(
+fn strip_short_selection(
     arg: &str,
+    replace_profile: bool,
     rest: &mut std::slice::Iter<'_, String>,
     out: &mut Vec<String>,
 ) -> bool {
-    if arg == "--profile" || arg == "-p" {
-        let _inherited_value = rest.next();
-        return true;
-    }
-    if arg.starts_with("--profile=") || arg.starts_with("-p=") {
-        return true;
-    }
+    // The first value-taking short option owns the rest of the cluster.
     if let Some(cluster) = arg.strip_prefix('-')
         && !cluster.starts_with('-')
-        && let Some((prefix, rest_after_p)) = cluster.split_once('p')
+        && let Some(index) = cluster.find(['o', 's', 'p'])
     {
+        let (prefix, option) = cluster.split_at(index);
+        if option.starts_with('p') && !replace_profile {
+            return false;
+        }
         if !prefix.is_empty() {
             out.push(format!("-{prefix}"));
         }
-        if rest_after_p.is_empty() {
+        if option.len() == 1 {
             let _inherited_value = rest.next();
         }
         return true;

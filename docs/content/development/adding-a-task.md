@@ -104,7 +104,7 @@ pattern, since it protects linked checkout files and overlapping rules.
 From `cli/`, inspect the task's update graph without changing any permissions:
 
 ```sh
-cargo run --locked --profile ci -- list --root .. --profile desktop --graph update --only permissions --with-deps
+cargo run --locked --profile ci -- graph update --root .. -p desktop -o permissions --with-deps
 ```
 
 You'll see File permissions, Symlinks, and any tasks they depend on.

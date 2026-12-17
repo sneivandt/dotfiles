@@ -61,6 +61,14 @@ pub(crate) fn run() -> ExitCode {
         cli::Command::List(opts) => {
             return standalone(commands::list::run(&opts, color), color);
         }
+        cli::Command::Graph(opts) => {
+            let listing = cli::ListOpts {
+                graph: Some(opts.graph),
+                all: false,
+                options: opts.options,
+            };
+            return standalone(commands::list::run(&listing, color), color);
+        }
         cli::Command::Explain(opts) => {
             return standalone(commands::explain::run(&opts, color), color);
         }
@@ -298,6 +306,7 @@ mod tests {
                 cli::Command::Remove(_)
                 | cli::Command::Check(_)
                 | cli::Command::List(_)
+                | cli::Command::Graph(_)
                 | cli::Command::Explain(_)
                 | cli::Command::Log(_)
                 | cli::Command::SystemFileHelper(_)

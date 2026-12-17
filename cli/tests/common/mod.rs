@@ -88,7 +88,7 @@ pub(crate) fn isolated_cli_command(
         // falling through to that checkout's profile, hooks, or run lock.
         initialize_git_repo(repo);
         command.args(["--profile", "base", "--root"]).arg(repo);
-        if !matches!(verb, "list" | "explain") {
+        if !matches!(verb, "list" | "graph" | "explain") {
             command.arg("--non-interactive");
         }
         if !selector.is_empty() {

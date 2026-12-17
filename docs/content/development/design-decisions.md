@@ -236,7 +236,7 @@ install packages, set up the AUR helper, or sync a repository.
 knowing the host state, so the CLI warns when required predecessors are
 excluded and continues as though they succeeded. Do not make `--only`
 auto-expand dependencies by default, and keep `--with-deps` explicit and
-inspectable with `dotfiles list --graph update`.
+inspectable with `dotfiles graph update`.
 
 ### Ordering-only cross-domain edges and no transactional rollback
 

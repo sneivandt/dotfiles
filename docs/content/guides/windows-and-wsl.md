@@ -70,8 +70,8 @@ save a profile during bootstrap, specify one on both commands, for example
 `--profile base`. Listing tasks won't prompt you.
 
 ```powershell
-.\dotfiles.ps1 list --graph update --only symlinks --with-deps
-.\dotfiles.ps1 update --only symlinks --with-deps --dry-run
+.\dotfiles.ps1 graph update -o symlinks --with-deps
+.\dotfiles.ps1 -n -o symlinks --with-deps
 ```
 
 Omit `--with-deps` to check links without asking dotfiles to enable

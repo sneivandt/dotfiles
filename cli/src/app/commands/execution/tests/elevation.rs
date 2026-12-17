@@ -20,7 +20,7 @@ fn elevated_child_args_scope_the_run_to_the_elevating_selectors() {
             "update",
             "--only",
             "developer-mode",
-            "--no-parallel",
+            "--serial",
             "--elevated-child",
             "--root",
             "fixture-root",
@@ -113,6 +113,8 @@ fn elevated_child_args_inject_and_replace_resolved_profile() {
 #[test]
 fn elevated_child_args_drop_inherited_task_filters() {
     for filters in [
+        args(&["update", "-o", "packages", "-s=registry"]),
+        args(&["update", "-opackages", "-s", "registry"]),
         args(&[
             "update",
             "--only",
@@ -146,6 +148,33 @@ fn elevated_child_args_drop_inherited_task_filters() {
         assert!(!built.iter().any(|arg| arg.contains("relative-")));
         assert!(!built.iter().any(|arg| arg == "--overlay"));
     }
+}
+
+#[test]
+fn elevated_child_preserves_flags_before_short_filters_and_replaces_serial() {
+    let built = build_elevated_child_args(
+        &args(&[
+            "update",
+            "-vopackages",
+            "-ns",
+            "symlinks",
+            "-pdesktop",
+            "--serial",
+        ]),
+        &["developer-mode"],
+        std::path::Path::new("fixture-root"),
+        None,
+        Some("base"),
+    );
+    let parsed =
+        crate::app::cli::Cli::parse_from(std::iter::once("dotfiles".to_string()).chain(built));
+    let crate::app::cli::Command::Update(opts) = parsed.command else {
+        panic!("expected update");
+    };
+    assert!(opts.dry_run && opts.execution.verbose && !opts.execution.parallel);
+    assert_eq!(opts.repository.profile.as_deref(), Some("base"));
+    assert_eq!(opts.tasks.filters.only, ["developer-mode"]);
+    assert!(opts.tasks.filters.skip.is_empty());
 }
 
 #[test]
@@ -210,7 +239,10 @@ fn elevated_child_args_do_not_duplicate_repeated_flags() {
     );
 
     assert_eq!(
-        built.iter().filter(|arg| *arg == "--no-parallel").count(),
+        built
+            .iter()
+            .filter(|arg| matches!(arg.as_str(), "--serial" | "--no-parallel"))
+            .count(),
         1
     );
     assert_eq!(
@@ -982,7 +1014,7 @@ fn elevated_child_args_place_injected_flags_before_double_dash_terminator() {
             .windows(2)
             .any(|pair| pair == ["--only", "developer-mode"])
     );
-    assert!(before.iter().any(|arg| arg == "--no-parallel"));
+    assert!(before.iter().any(|arg| arg == "--serial"));
     assert!(before.iter().any(|arg| arg == "--elevated-child"));
     assert!(
         before

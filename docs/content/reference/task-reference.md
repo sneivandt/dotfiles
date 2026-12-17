@@ -164,9 +164,9 @@ that the configured packages are installed, Paru works, and the task's own
 inputs are ready. Inspect each command's dependencies with:
 
 ```sh
-dotfiles list --graph update
-dotfiles list --graph remove
-dotfiles list --graph check
+dotfiles graph update
+dotfiles graph remove
+dotfiles graph check
 ```
 
 Add `--with-deps` to a scoped update to include predecessors. Inspect the
@@ -175,6 +175,6 @@ package installs or repository sync. Removal and validation don't support
 dependency expansion.
 
 Independent tasks run in parallel by default and print as they finish.
-`--no-parallel` runs them sequentially. Neither mode rolls back completed
+`--serial` runs them sequentially. Neither mode rolls back completed
 work on failure. See [Architecture](../development/architecture.md#requirements)
 for the runtime checks that can shorten a wait.

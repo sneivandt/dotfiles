@@ -32,7 +32,7 @@ For a task-selection bug, inspect the graph. This example uses the base
 profile from the parent checkout:
 
 ```sh
-cargo run --locked --profile ci -- list --root .. --profile base --graph update --only symlinks --with-deps
+cargo run --locked --profile ci -- graph update --root .. -p base -o symlinks --with-deps
 ```
 
 The graph shows selected tasks and declared dependencies.

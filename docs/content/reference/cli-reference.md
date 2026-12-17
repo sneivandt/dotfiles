@@ -16,7 +16,8 @@ update.** Use `dotfiles --help` for the command list or
 | `update` (default) | Sync the repository and apply configuration. Installing a missing Arch package can also [upgrade the system](packages.md#what-it-does). |
 | `remove` | [Detach managed integrations](task-reference.md#remove-tasks) without restoring previous settings |
 | `check` | [Validate declarations and sources](task-reference.md#validation-tasks), not installed state |
-| `list` | Find [task selectors](task-reference.md) or inspect a [dependency graph](#dependency-graphs) |
+| `list` | Find [task selectors](task-reference.md) by command |
+| `graph <command>` | Inspect the [dependency graph](#dependency-graphs) for `update`, `remove`, or `check` |
 | `explain` | Inspect the declaration and planned actions for a [managed home path or system configuration file](#explain) |
 | `log` | [Read saved runs](#logs) by ID or filter by task |
 | `help` | Show general usage, or pass a command name for its flags |
@@ -41,7 +42,7 @@ matching rule wins:
 
 ### Configuration selection
 
-Use these options for updates, removals, checks, task listings, and path lookups:
+Use these options for updates, removals, checks, task listings, graphs, and path lookups:
 
 | Option | Purpose |
 |---|---|
@@ -56,7 +57,7 @@ Profile and overlay selection have different persistence rules:
 | `--profile`, `DOTFILES_PROFILE`, `DOTFILES_OVERLAY` | No |
 | Answer to the profile prompt | Yes, after configuration loads |
 | `--overlay` during an update, removal, or check | Yes, even during a preview |
-| `--overlay` when listing tasks or inspecting a path | No |
+| `--overlay` when listing tasks, viewing a graph, or inspecting a path | No |
 
 Flags take precedence over environment variables, then repository-local Git
 settings. See [profile resolution](../guides/profiles-and-categories.md#resolution-priority)
@@ -67,8 +68,8 @@ for the exact rules.
 
 | Option | Where it applies |
 |---|---|
-| `--only <selectors>` | Select tasks for updates, removals, checks, or dependency graphs |
-| `--skip <selectors>` | Exclude tasks from those selections |
+| `-o`, `--only <selectors>` | Select tasks for updates, removals, checks, or dependency graphs |
+| `-s`, `--skip <selectors>` | Exclude tasks from those selections |
 | `--with-deps` | With `--only`, include required and ordering dependencies in updates or update graphs |
 | `-n`, `--dry-run` | Preview an update or removal |
 | `--no-git-sync` | Skip Git sync for the checkout and overlay without disabling CLI self-update |
@@ -89,7 +90,7 @@ Available for updates, removals, and checks:
 | `-v`, `--verbose` | Show unchanged tasks, decisions, timings, and unified diffs for readable merged files in previews. Also available when reading logs. |
 | `-q`, `--quiet` | Send only warnings, incomplete outcomes, failure details, and recovery hints to stderr |
 | `--format human\|jsonl` | Choose human-readable or [JSON Lines output for scripts](#execution-output-for-scripts) |
-| `--no-parallel` | Run selected work sequentially |
+| `--serial` | Run selected work sequentially. The older `--no-parallel` spelling still works. |
 | `--non-interactive` | Disable CLI prompts; does not by itself make skipped work fail |
 | `--fail-on-skip` | Fail if applicable tasks cannot complete |
 | `--no-symbols` | Use text status labels |
@@ -105,7 +106,7 @@ unexplained verification failure rather than bypassing it.
 |---|---|
 | `--format table\|tsv\|json` | Task listing, graphs, or `log --list` |
 | `--format human\|json` | Choose text or JSON for a path lookup |
-| `--graph update\|remove\|check` | Show a command's dependencies in the task list |
+| `list --graph <command>` | Older spelling of `graph <command>` |
 | `--all` | Include inapplicable tasks in the list (not available for graphs) |
 
 `--format tsv` writes tab-separated rows without a header. The older
@@ -195,7 +196,7 @@ interrupted replacement, see [CLI does not self-update](../guides/troubleshootin
 ```bash
 dotfiles list
 dotfiles list --all
-dotfiles list --graph update
+dotfiles graph update
 dotfiles list --format json
 ```
 
@@ -215,8 +216,8 @@ with an update that skips Git sync, exclude the repository task from the
 graph too:
 
 ```sh
-dotfiles list --graph update --only git-hooks --with-deps --skip repo
-dotfiles update --only git-hooks --with-deps --no-git-sync --dry-run
+dotfiles graph update -o git-hooks --with-deps -s repo
+dotfiles -n -o git-hooks --with-deps --no-git-sync
 ```
 
 The graph prints one block per task in dependency order, including
@@ -230,8 +231,8 @@ Graph JSON replaces `commands` with `internal` (boolean), `blocking` and
 The graph shows declared dependencies, not which waits a readiness check
 can waive at runtime.
 
-Task listings and path lookups need valid configuration and a
-[profile](#configuration-selection). Neither prompts for a profile or saves
+Task listings, graphs, and path lookups need valid configuration and a
+[profile](#configuration-selection). None prompts for a profile or saves
 your choices. Explicitly selecting a linked Git worktree as an overlay still
 requires confirmation. The CLI declines that choice in CI or without an
 interactive terminal.

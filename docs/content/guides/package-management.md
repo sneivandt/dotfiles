@@ -76,8 +76,8 @@ For AUR or custom packages, selecting `aur` alone assumes Paru and local
 recipes are ready. To include their preparation, inspect the graph first:
 
 ```sh
-dotfiles list --graph update --only aur --with-deps
-dotfiles update --only aur --with-deps --dry-run
+dotfiles graph update -o aur --with-deps
+dotfiles -n -o aur --with-deps
 ```
 
 This selection also includes native package installation, Paru setup,

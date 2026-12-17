@@ -8,7 +8,7 @@ import shutil
 import tempfile
 import unittest
 
-from .helpers import REPO_ROOT, init_fixture_repository, run, write_executable
+from .helpers import REPO_ROOT, git_ok, init_fixture_repository, run, write_executable
 
 
 def _copy_sensitive_hooks(dest_repo: Path) -> None:
@@ -39,9 +39,7 @@ class AllowlistTests(unittest.TestCase):
             for remote in remotes:
                 with self.subTest(remote=remote):
                     (fixture / "remote.txt").write_text(f"{remote}\n", encoding="utf-8")
-                    self.assertEqual(
-                        run(["git", "add", "remote.txt"], cwd=fixture, env=env).returncode, 0
-                    )
+                    git_ok(fixture, env, "add", "remote.txt")
                     res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
                     self.assertEqual(
                         res.returncode,
@@ -52,9 +50,7 @@ class AllowlistTests(unittest.TestCase):
                     (fixture / "remote.txt").write_text(
                         f"{remote} token = {token}\n", encoding="utf-8"
                     )
-                    self.assertEqual(
-                        run(["git", "add", "remote.txt"], cwd=fixture, env=env).returncode, 0
-                    )
+                    git_ok(fixture, env, "add", "remote.txt")
                     res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
                     self.assertNotEqual(
                         res.returncode,
@@ -65,9 +61,7 @@ class AllowlistTests(unittest.TestCase):
             for lookalike in ("github.com.example", "ssh.dev.azure.com.example"):
                 with self.subTest(lookalike=lookalike):
                     (fixture / "remote.txt").write_text(f"git@{lookalike}\n", encoding="utf-8")
-                    self.assertEqual(
-                        run(["git", "add", "remote.txt"], cwd=fixture, env=env).returncode, 0
-                    )
+                    git_ok(fixture, env, "add", "remote.txt")
                     res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
                     self.assertNotEqual(
                         res.returncode,
@@ -89,9 +83,7 @@ class AllowlistTests(unittest.TestCase):
             ):
                 with self.subTest(allowed=allowed):
                     (fixture / "emails.txt").write_text(f"{allowed}\n", encoding="utf-8")
-                    self.assertEqual(
-                        run(["git", "add", "emails.txt"], cwd=fixture, env=env).returncode, 0
-                    )
+                    git_ok(fixture, env, "add", "emails.txt")
                     res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
                     self.assertEqual(
                         res.returncode,
@@ -102,7 +94,7 @@ class AllowlistTests(unittest.TestCase):
             (fixture / "emails.txt").write_text(
                 f"alice@test.local token = {token}\n", encoding="utf-8"
             )
-            self.assertEqual(run(["git", "add", "emails.txt"], cwd=fixture, env=env).returncode, 0)
+            git_ok(fixture, env, "add", "emails.txt")
             res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
             self.assertNotEqual(
                 res.returncode, 0, "Test email allowlist hid a token on the same line"
@@ -112,9 +104,7 @@ class AllowlistTests(unittest.TestCase):
                 bypass = "alice@test.local" + suffix
                 with self.subTest(bypass=bypass):
                     (fixture / "emails.txt").write_text(f"{bypass}\n", encoding="utf-8")
-                    self.assertEqual(
-                        run(["git", "add", "emails.txt"], cwd=fixture, env=env).returncode, 0
-                    )
+                    git_ok(fixture, env, "add", "emails.txt")
                     res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
                     self.assertNotEqual(
                         res.returncode,
@@ -133,7 +123,7 @@ class AllowlistTests(unittest.TestCase):
             (fixture / "shim.sh").write_text(
                 f"  {checksum} | \\\n  {checksum})\n", encoding="utf-8"
             )
-            self.assertEqual(run(["git", "add", "shim.sh"], cwd=fixture, env=env).returncode, 0)
+            git_ok(fixture, env, "add", "shim.sh")
             res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
             self.assertEqual(
                 res.returncode,
@@ -142,7 +132,7 @@ class AllowlistTests(unittest.TestCase):
             )
 
             (fixture / "shim.sh").write_text(f"  {checksum}) token = {token}\n", encoding="utf-8")
-            self.assertEqual(run(["git", "add", "shim.sh"], cwd=fixture, env=env).returncode, 0)
+            git_ok(fixture, env, "add", "shim.sh")
             res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
             self.assertNotEqual(
                 res.returncode,
@@ -163,9 +153,7 @@ class AllowlistTests(unittest.TestCase):
                     (fixture / "PKGBUILD").write_text(
                         f"{variable}=('{checksum}' '{checksum}')\n", encoding="utf-8"
                     )
-                    self.assertEqual(
-                        run(["git", "add", "PKGBUILD"], cwd=fixture, env=env).returncode, 0
-                    )
+                    git_ok(fixture, env, "add", "PKGBUILD")
                     res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
                     self.assertEqual(
                         res.returncode,
@@ -176,9 +164,7 @@ class AllowlistTests(unittest.TestCase):
                     (fixture / "PKGBUILD").write_text(
                         f"{variable}=('{checksum}'); token = {token}\n", encoding="utf-8"
                     )
-                    self.assertEqual(
-                        run(["git", "add", "PKGBUILD"], cwd=fixture, env=env).returncode, 0
-                    )
+                    git_ok(fixture, env, "add", "PKGBUILD")
                     res = run(["sh", "hooks/check-sensitive.sh"], cwd=fixture, env=env)
                     self.assertNotEqual(
                         res.returncode,
@@ -221,7 +207,7 @@ class AllowlistTests(unittest.TestCase):
 
             zero_sha = "0" * 40
             (repo / "fixture.txt").write_text(f"uses: OWNER/REPO@{zero_sha}\n", encoding="utf-8")
-            self.assertEqual(run(["git", "add", "fixture.txt"], cwd=repo, env=env).returncode, 0)
+            git_ok(repo, env, "add", "fixture.txt")
             res = run(["sh", "hooks/check-sensitive.sh"], cwd=repo, env=env)
             self.assertEqual(
                 res.returncode,
@@ -236,9 +222,7 @@ class AllowlistTests(unittest.TestCase):
                         f'uses: OWNER/REPO@{zero_sha}; {field} \t= \t"{value}"\n',
                         encoding="utf-8",
                     )
-                    self.assertEqual(
-                        run(["git", "add", "fixture.txt"], cwd=repo, env=env).returncode, 0
-                    )
+                    git_ok(repo, env, "add", "fixture.txt")
                     res = run(["sh", "hooks/check-sensitive.sh"], cwd=repo, env=env)
                     self.assertNotEqual(
                         res.returncode,

@@ -50,12 +50,33 @@ def run(
     )
 
 
+def git_ok(repo: Path, env: dict[str, str], *args: str) -> None:
+    result = run(["git", *args], cwd=repo, env=env)
+    if result.returncode != 0:
+        raise AssertionError(f"git {args!r} failed ({result.returncode}): {result.stderr}")
+
+
+def commit_fixture(
+    repo: Path,
+    env: dict[str, str],
+    message: str,
+    *,
+    skip_hooks: bool,
+    allow_empty: bool = False,
+) -> None:
+    args = ["-c", "user.name=Fixture", "-c", "user.email=fixture@test.local"]
+    if skip_hooks:
+        args.extend(["-c", "core.hooksPath=/dev/null"])
+    args.append("commit")
+    if allow_empty:
+        args.append("--allow-empty")
+    git_ok(repo, env, *args, "-qm", message)
+
+
 def init_fixture_repository(repo: Path, base_env: dict[str, str] | None = None) -> dict[str, str]:
     repo.mkdir(parents=True, exist_ok=True)
     env = isolated_git_env(repo, base_env)
-    init = run(["git", "init", "-q", "--template=", str(repo)], cwd=repo, env=env)
-    if init.returncode != 0:
-        raise AssertionError(f"git init failed: {init.stderr}")
+    git_ok(repo, env, "init", "-q", "--template=", str(repo))
     top = run(["git", "rev-parse", "--show-toplevel"], cwd=repo, env=env)
     if top.returncode != 0:
         raise AssertionError(f"git rev-parse failed: {top.stderr}")
@@ -65,9 +86,7 @@ def init_fixture_repository(repo: Path, base_env: dict[str, str] | None = None) 
         raise AssertionError(
             f"Git escaped the fixture repository: expected '{expected_root}', got '{actual_root}'"
         )
-    cfg = run(["git", "config", "core.autocrlf", "false"], cwd=repo, env=env)
-    if cfg.returncode != 0:
-        raise AssertionError(f"git config core.autocrlf failed: {cfg.stderr}")
+    git_ok(repo, env, "config", "core.autocrlf", "false")
     return env
 
 

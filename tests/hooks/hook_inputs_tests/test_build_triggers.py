@@ -8,7 +8,7 @@ import shutil
 import tempfile
 import unittest
 
-from .helpers import REPO_ROOT, init_fixture_repository, run
+from .helpers import REPO_ROOT, commit_fixture, git_ok, init_fixture_repository, run
 
 
 class BuildTriggerTests(unittest.TestCase):
@@ -43,32 +43,8 @@ class BuildTriggerTests(unittest.TestCase):
 
             repo = fixture / "repo"
             env = init_fixture_repository(repo)
-            self.assertEqual(
-                run(
-                    ["git", "symbolic-ref", "HEAD", "refs/heads/main"], cwd=repo, env=env
-                ).returncode,
-                0,
-            )
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "-c",
-                        "user.name=Fixture",
-                        "-c",
-                        "user.email=fixture@test.local",
-                        "-c",
-                        "core.hooksPath=/dev/null",
-                        "commit",
-                        "--allow-empty",
-                        "-qm",
-                        "baseline",
-                    ],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
+            git_ok(repo, env, "symbolic-ref", "HEAD", "refs/heads/main")
+            commit_fixture(repo, env, "baseline", skip_hooks=True, allow_empty=True)
             main_git_dir = run(
                 ["git", "rev-parse", "--absolute-git-dir"], cwd=repo, env=env
             ).stdout.strip()
@@ -110,14 +86,7 @@ class BuildTriggerTests(unittest.TestCase):
             self.assertNotIn(f"cargo::rerun-if-changed={main_git_dir}/refs/", attached_lines)
 
             worktree = fixture / "worktree"
-            self.assertEqual(
-                run(
-                    ["git", "worktree", "add", "-qb", "fixture-branch", str(worktree)],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
+            git_ok(repo, env, "worktree", "add", "-qb", "fixture-branch", str(worktree))
             wt_env = dict(run_env)
             for key in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
                 wt_env.pop(key, None)
@@ -132,9 +101,7 @@ class BuildTriggerTests(unittest.TestCase):
                 f"cargo::rerun-if-changed={main_git_dir}/refs/heads/fixture-branch", linked_lines
             )
 
-            self.assertEqual(
-                run(["git", "checkout", "--detach", "-q"], cwd=repo, env=env).returncode, 0
-            )
+            git_ok(repo, env, "checkout", "--detach", "-q")
             detached = run([str(build_exe)], cwd=repo, env=run_env)
             self.assertEqual(detached.returncode, 0, detached.stderr)
             detached_lines = detached.stdout.splitlines()

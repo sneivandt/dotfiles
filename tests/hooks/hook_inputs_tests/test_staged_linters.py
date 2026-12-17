@@ -8,7 +8,14 @@ import shutil
 import tempfile
 import unittest
 
-from .helpers import REPO_ROOT, init_fixture_repository, run, write_executable
+from .helpers import (
+    REPO_ROOT,
+    commit_fixture,
+    git_ok,
+    init_fixture_repository,
+    run,
+    write_executable,
+)
 
 
 class StagedLinterTests(unittest.TestCase):
@@ -76,20 +83,14 @@ class StagedLinterTests(unittest.TestCase):
             lua_file = repo / "-leading.lua"
             py_file.write_text("valid-staged\n", encoding="utf-8")
             lua_file.write_text("valid-staged\n", encoding="utf-8")
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "add",
-                        "--",
-                        ".github/linters",
-                        "scripts/check tool.py",
-                        "-leading.lua",
-                    ],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
+            git_ok(
+                repo,
+                env,
+                "add",
+                "--",
+                ".github/linters",
+                "scripts/check tool.py",
+                "-leading.lua",
             )
             py_file.write_text("invalid-unstaged\n", encoding="utf-8")
             lua_file.write_text("invalid-unstaged\n", encoding="utf-8")
@@ -103,56 +104,23 @@ class StagedLinterTests(unittest.TestCase):
             )
 
             py_file.write_text("invalid-staged\n", encoding="utf-8")
-            self.assertEqual(
-                run(["git", "add", "--", "scripts/check tool.py"], cwd=repo, env=env).returncode, 0
-            )
+            git_ok(repo, env, "add", "--", "scripts/check tool.py")
             py_file.write_text("valid-staged\n", encoding="utf-8")
             res = run(["sh", check_guards], cwd=repo, env=env)
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("Ruff reported Python lint issues", res.stdout + res.stderr)
-            self.assertEqual(
-                run(["git", "add", "--", "scripts/check tool.py"], cwd=repo, env=env).returncode, 0
-            )
+            git_ok(repo, env, "add", "--", "scripts/check tool.py")
 
             lua_file.write_text("invalid-staged\n", encoding="utf-8")
-            self.assertEqual(
-                run(["git", "add", "--", "-leading.lua"], cwd=repo, env=env).returncode, 0
-            )
+            git_ok(repo, env, "add", "--", "-leading.lua")
             lua_file.write_text("valid-staged\n", encoding="utf-8")
             res = run(["sh", check_guards], cwd=repo, env=env)
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("Luacheck reported Lua lint issues", res.stdout + res.stderr)
-            self.assertEqual(
-                run(["git", "add", "--", "-leading.lua"], cwd=repo, env=env).returncode, 0
-            )
+            git_ok(repo, env, "add", "--", "-leading.lua")
 
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "-c",
-                        "user.name=Fixture",
-                        "-c",
-                        "user.email=fixture@test.local",
-                        "-c",
-                        "core.hooksPath=/dev/null",
-                        "commit",
-                        "-qm",
-                        "baseline",
-                    ],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
-            self.assertEqual(
-                run(
-                    ["git", "rm", "-q", "--", "scripts/check tool.py", "-leading.lua"],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
+            commit_fixture(repo, env, "baseline", skip_hooks=True)
+            git_ok(repo, env, "rm", "-q", "--", "scripts/check tool.py", "-leading.lua")
             log_file.write_text("", encoding="utf-8")
             res = run(["sh", check_guards], cwd=repo, env=env)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
@@ -205,20 +173,14 @@ class StagedLinterTests(unittest.TestCase):
             test_file = repo / "tests" / "desktop" / "quickshell" / "qml" / "tst_Bar.qml"
             prod_file.write_text("valid-staged\n", encoding="utf-8")
             test_file.write_text("valid-staged\n", encoding="utf-8")
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "add",
-                        "--",
-                        "cli/Cargo.toml",
-                        "symlinks/config/quickshell/bar/Bar.qml",
-                        "tests/desktop/quickshell/qml/tst_Bar.qml",
-                    ],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
+            git_ok(
+                repo,
+                env,
+                "add",
+                "--",
+                "cli/Cargo.toml",
+                "symlinks/config/quickshell/bar/Bar.qml",
+                "tests/desktop/quickshell/qml/tst_Bar.qml",
             )
             prod_file.write_text("invalid-unstaged\n", encoding="utf-8")
             test_file.write_text("invalid-unstaged\n", encoding="utf-8")
@@ -232,14 +194,7 @@ class StagedLinterTests(unittest.TestCase):
             )
 
             prod_file.write_text("invalid-staged\n", encoding="utf-8")
-            self.assertEqual(
-                run(
-                    ["git", "add", "--", "symlinks/config/quickshell/bar/Bar.qml"],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
+            git_ok(repo, env, "add", "--", "symlinks/config/quickshell/bar/Bar.qml")
             prod_file.write_text("valid-staged\n", encoding="utf-8")
             res = run(["sh", check_guards], cwd=repo, env=env)
             self.assertNotEqual(res.returncode, 0)
@@ -264,14 +219,7 @@ class StagedLinterTests(unittest.TestCase):
             env["HOOK_ACTIONLINT_LOG"] = str(log_file)
             workflow = repo / ".github" / "workflows" / "sample.yml"
             workflow.write_text("name: Sample\non: push\njobs: {}\n", encoding="utf-8")
-            self.assertEqual(
-                run(
-                    ["git", "add", "--", ".github/workflows/sample.yml"],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
+            git_ok(repo, env, "add", "--", ".github/workflows/sample.yml")
 
             check_guards = str(REPO_ROOT / "hooks" / "check-ci-guards.sh")
             env_with_sc = dict(env)
@@ -378,23 +326,17 @@ class StagedLinterTests(unittest.TestCase):
             (repo / "sample.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             (repo / "sample.ps1").write_text("Write-Output 'ok'\n", encoding="utf-8")
 
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "add",
-                        "--",
-                        ".github/workflows/scripts/shellcheck.sh",
-                        ".github/workflows/scripts/psscriptanalyzer.ps1",
-                        ".github/workflows/scripts/check-ci-contract.py",
-                        ".github/workflows/release.yml",
-                        "sample.sh",
-                        "sample.ps1",
-                    ],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
+            git_ok(
+                repo,
+                env,
+                "add",
+                "--",
+                ".github/workflows/scripts/shellcheck.sh",
+                ".github/workflows/scripts/psscriptanalyzer.ps1",
+                ".github/workflows/scripts/check-ci-contract.py",
+                ".github/workflows/release.yml",
+                "sample.sh",
+                "sample.ps1",
             )
 
             # Mutate the worktree copies to fail loudly if the hook reads them instead of the staged tree.

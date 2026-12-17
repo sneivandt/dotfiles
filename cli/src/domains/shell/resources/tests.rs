@@ -1,7 +1,93 @@
 use super::*;
 use crate::infra::env::MapEnv;
+use crate::infra::exec::mock::{Expectation, Sequence, StrExpectation, eq};
 use crate::infra::exec::{ExecError, MockExecutor};
 use std::path::PathBuf;
+
+type CommandExpectation = Expectation<CommandSpec, Result<ExecResult, ExecError>>;
+
+fn expect_path<'a>(
+    mock: &'a mut MockExecutor,
+    path: &str,
+) -> &'a mut StrExpectation<anyhow::Result<PathBuf>> {
+    mock.expect_which_path()
+        .once()
+        .with(eq(path))
+        .returning(|program| Ok(PathBuf::from(program)))
+}
+
+fn expect_which<'a>(
+    mock: &'a mut MockExecutor,
+    program: &str,
+    available: bool,
+) -> &'a mut StrExpectation<bool> {
+    mock.expect_which()
+        .once()
+        .with(eq(program))
+        .return_const(available)
+}
+
+fn expect_command(
+    mock: &mut MockExecutor,
+    command: CommandSpec,
+    result: Result<ExecResult, ExecError>,
+) -> &mut CommandExpectation {
+    mock.expect_execute()
+        .once()
+        .with(eq(command))
+        .return_once(|_| result)
+}
+
+fn expect_success(
+    mock: &mut MockExecutor,
+    command: CommandSpec,
+    stdout: impl Into<String>,
+) -> &mut CommandExpectation {
+    expect_command(mock, command, Ok(ExecResult::success(stdout)))
+}
+
+fn env_for(user: &str) -> Arc<dyn Env> {
+    MapEnv::new().with("USER", user).into_handle()
+}
+
+fn passwd(user: &str, shell: &str) -> String {
+    format!("{user}:x:1000:1000::/home/{user}:{shell}\n")
+}
+
+fn passwd_query(user: &str) -> CommandSpec {
+    CommandSpec::new("getent")
+        .args(&["passwd", user])
+        .unchecked()
+}
+
+fn expect_login_shell<'a>(
+    mock: &'a mut MockExecutor,
+    user: &str,
+    shell: &str,
+) -> &'a mut CommandExpectation {
+    expect_success(mock, passwd_query(user), passwd(user, shell))
+}
+
+fn sudo_probe() -> CommandSpec {
+    CommandSpec::new("sudo")
+        .args(&["-n", "-l", "--", "usermod", "-s", "/usr/bin/zsh", "stuart"])
+        .unchecked()
+}
+
+fn sudo_usermod() -> CommandSpec {
+    CommandSpec::new("sudo")
+        .args(&["-n", "usermod", "-s", "/usr/bin/zsh", "stuart"])
+        .env("LC_ALL", "C")
+        .unchecked()
+}
+
+fn usermod(shell: &str, user: &str) -> CommandSpec {
+    CommandSpec::new("usermod").args(&["-s", shell, user])
+}
+
+fn chsh(user: &str) -> CommandSpec {
+    CommandSpec::new("chsh").args(&["-s", "/usr/bin/zsh", user])
+}
 
 #[test]
 fn root_cannot_set_an_unregistered_login_shell() {
@@ -42,11 +128,7 @@ fn dry_run_fails_when_target_shell_is_unregistered_or_registry_is_missing() {
         ),
     ] {
         let mut mock = MockExecutor::new();
-        expect_passwd(
-            &mut mock,
-            "stuart",
-            ExecResult::success(passwd("stuart", current_shell)),
-        );
+        expect_login_shell(&mut mock, "stuart", current_shell);
         let mut resource =
             DefaultShellResource::new("zsh".into(), Arc::new(mock), env_for("stuart"))
                 .with_root(true);
@@ -66,33 +148,13 @@ fn dry_run_fails_when_target_shell_is_unregistered_or_registry_is_missing() {
 #[test]
 fn repair_uses_the_registered_system_alias_and_converges_on_the_next_login() {
     let mut mock = MockExecutor::new();
-    let mut sequence = crate::infra::exec::mock::Sequence::new();
+    let mut sequence = Sequence::new();
     for (installed, mutate) in [(SYSTEM_ZSH, true), ("/bin/zsh", false)] {
-        mock.expect_execute()
-            .once()
-            .in_sequence(&mut sequence)
-            .withf(|spec| spec.program() == "getent" && spec.arguments() == ["passwd", "kiosk"])
-            .returning(move |_| Ok(ExecResult::success(passwd("kiosk", installed))));
-        mock.expect_which()
-            .once()
-            .in_sequence(&mut sequence)
-            .withf(move |program| program == installed)
-            .return_const(true);
+        expect_login_shell(&mut mock, "kiosk", installed).in_sequence(&mut sequence);
+        expect_which(&mut mock, installed, true).in_sequence(&mut sequence);
         if mutate {
-            mock.expect_which_path()
-                .once()
-                .in_sequence(&mut sequence)
-                .withf(|program| program == "/bin/zsh")
-                .returning(|program| Ok(PathBuf::from(program)));
-            mock.expect_execute()
-                .once()
-                .in_sequence(&mut sequence)
-                .withf(|spec| {
-                    spec.program() == "usermod"
-                        && spec.is_checked()
-                        && spec.arguments() == ["-s", "/bin/zsh", "kiosk"]
-                })
-                .returning(|_| Ok(ExecResult::success("")));
+            expect_path(&mut mock, "/bin/zsh").in_sequence(&mut sequence);
+            expect_success(&mut mock, usermod("/bin/zsh", "kiosk"), "").in_sequence(&mut sequence);
         }
     }
     let mut resource =
@@ -114,18 +176,8 @@ fn missing_shell_registry_blocks_an_account_write_until_the_file_is_restored() {
     let fixture = tempfile::tempdir_in(".").unwrap();
     let path = fixture.path().join("shells");
     let mut mock = MockExecutor::new();
-    mock.expect_which_path()
-        .withf(|program| program == "/bin/zsh")
-        .once()
-        .returning(|program| Ok(PathBuf::from(program)));
-    mock.expect_execute()
-        .once()
-        .withf(|spec| {
-            spec.program() == "usermod"
-                && spec.arguments() == ["-s", "/bin/zsh", "kiosk"]
-                && spec.is_checked()
-        })
-        .returning(|_| Ok(ExecResult::success("")));
+    expect_path(&mut mock, "/bin/zsh");
+    expect_success(&mut mock, usermod("/bin/zsh", "kiosk"), "");
     let mut resource =
         DefaultShellResource::new("zsh".into(), Arc::new(mock), env_for("kiosk")).with_root(true);
     resource.allowed_shells = RegisteredShells::File(path.clone());
@@ -146,48 +198,20 @@ fn missing_shell_registry_blocks_an_account_write_until_the_file_is_restored() {
 #[test]
 fn non_interactive_authentication_never_invokes_chsh() {
     for (sudo_present, probe_ok) in [(false, false), (true, false), (true, true)] {
-        let mut seq = crate::infra::exec::mock::Sequence::new();
+        let mut seq = Sequence::new();
         let mut mock = MockExecutor::new();
-        mock.expect_which_path()
-            .once()
-            .returning(|_| Ok(PathBuf::from("/usr/bin/zsh")));
-        mock.expect_which()
-            .once()
-            .withf(|program| program == "sudo")
-            .return_const(sudo_present);
+        expect_path(&mut mock, "/usr/bin/zsh");
+        expect_which(&mut mock, "sudo", sudo_present);
         if sudo_present {
-            mock.expect_execute()
-                .once()
-                .in_sequence(&mut seq)
-                .withf(|spec| {
-                    spec.program() == "sudo"
-                        && spec.arguments()
-                            == ["-n", "-l", "--", "usermod", "-s", "/usr/bin/zsh", "stuart"]
-                        && !spec.is_checked()
-                })
-                .returning(move |_| {
-                    Ok(if probe_ok {
-                        ExecResult::success("/usr/bin/usermod -s /usr/bin/zsh stuart\n")
-                    } else {
-                        ExecResult::failure("", "", Some(1))
-                    })
-                });
+            let probe = if probe_ok {
+                ExecResult::success("/usr/bin/usermod -s /usr/bin/zsh stuart\n")
+            } else {
+                ExecResult::failure("", "", Some(1))
+            };
+            expect_command(&mut mock, sudo_probe(), Ok(probe)).in_sequence(&mut seq);
             if probe_ok {
-                mock.expect_execute()
-                    .once()
-                    .in_sequence(&mut seq)
-                    .withf(|spec| {
-                        spec.program() == "sudo"
-                            && spec.arguments() == ["-n", "usermod", "-s", "/usr/bin/zsh", "stuart"]
-                            && !spec.is_checked()
-                    })
-                    .returning(|_| {
-                        Ok(ExecResult::failure(
-                            "",
-                            "sudo: a password is required\n",
-                            Some(1),
-                        ))
-                    });
+                let denied = ExecResult::failure("", "sudo: a password is required\n", Some(1));
+                expect_command(&mut mock, sudo_usermod(), Ok(denied)).in_sequence(&mut seq);
             }
         }
         let resource = DefaultShellResource::new("zsh".into(), Arc::new(mock), env_for("stuart"))
@@ -197,26 +221,6 @@ fn non_interactive_authentication_never_invokes_chsh() {
             matches!(resource.apply().unwrap(), ResourceChange::Unmet { reason } if reason.contains("authentication"))
         );
     }
-}
-
-fn env_for(user: &str) -> Arc<dyn Env> {
-    MapEnv::new().with("USER", user).into_handle()
-}
-
-fn passwd(user: &str, shell: &str) -> String {
-    format!("{user}:x:1000:1000::/home/{user}:{shell}\n")
-}
-
-fn expect_passwd(mock: &mut MockExecutor, user: &'static str, result: ExecResult) {
-    mock.expect_execute()
-        .once()
-        .withf(move |spec| {
-            spec.program() == "getent"
-                && spec.arguments() == ["passwd", user]
-                && !spec.is_checked()
-                && spec.working_dir().is_none()
-        })
-        .return_once(|_| Ok(result));
 }
 
 #[test]
@@ -229,18 +233,8 @@ fn description_includes_shell_name() {
 #[test]
 fn current_state_reads_passwd_database_instead_of_shell_environment() {
     let mut mock = MockExecutor::new();
-    mock.expect_which()
-        .once()
-        .withf(|program| program == "/usr/bin/zsh")
-        .return_const(true);
-    mock.expect_execute()
-        .once()
-        .withf(|spec| {
-            spec.program() == "getent"
-                && spec.arguments() == ["passwd", "stuart"]
-                && !spec.is_checked()
-        })
-        .returning(|_| Ok(ExecResult::success(passwd("stuart", "/usr/bin/zsh"))));
+    expect_which(&mut mock, "/usr/bin/zsh", true);
+    expect_login_shell(&mut mock, "stuart", "/usr/bin/zsh");
     let env = MapEnv::new()
         .with("USER", "stuart")
         .with("SHELL", "/bin/bash")
@@ -253,14 +247,8 @@ fn current_state_reads_passwd_database_instead_of_shell_environment() {
 #[test]
 fn non_root_runuser_context_ignores_an_inherited_sudo_user() {
     let mut mock = MockExecutor::new();
-    mock.expect_which()
-        .once()
-        .withf(|program| program == "/usr/bin/zsh")
-        .return_const(true);
-    mock.expect_execute()
-        .once()
-        .withf(|spec| spec.arguments() == ["passwd", "new-user"])
-        .returning(|_| Ok(ExecResult::success(passwd("new-user", "/usr/bin/zsh"))));
+    expect_which(&mut mock, "/usr/bin/zsh", true);
+    expect_login_shell(&mut mock, "new-user", "/usr/bin/zsh");
     let env = MapEnv::new()
         .with("USER", "new-user")
         .with("SUDO_USER", "installer-operator")
@@ -274,15 +262,8 @@ fn non_root_runuser_context_ignores_an_inherited_sudo_user() {
 #[test]
 fn current_state_treats_bin_and_usr_bin_shells_as_equivalent() {
     let mut mock = MockExecutor::new();
-    mock.expect_which()
-        .once()
-        .withf(|program| program == "/bin/zsh")
-        .return_const(true);
-    expect_passwd(
-        &mut mock,
-        "stuart",
-        ExecResult::success(passwd("stuart", "/bin/zsh")),
-    );
+    expect_which(&mut mock, "/bin/zsh", true);
+    expect_login_shell(&mut mock, "stuart", "/bin/zsh");
     let resource = DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"));
 
     assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
@@ -291,11 +272,7 @@ fn current_state_treats_bin_and_usr_bin_shells_as_equivalent() {
 #[test]
 fn current_state_reports_different_account_shell() {
     let mut mock = MockExecutor::new();
-    expect_passwd(
-        &mut mock,
-        "stuart",
-        ExecResult::success(passwd("stuart", "/bin/bash")),
-    );
+    expect_login_shell(&mut mock, "stuart", "/bin/bash");
     let resource = DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"));
 
     assert_eq!(
@@ -313,47 +290,14 @@ fn unavailable_account_shell_is_repaired_and_converges() {
 
     for dry_run in [true, false] {
         let mut mock = MockExecutor::new();
-        let mut sequence = crate::infra::exec::mock::Sequence::new();
-        mock.expect_execute()
-            .once()
-            .in_sequence(&mut sequence)
-            .withf(|spec| {
-                spec.program() == "getent"
-                    && spec.arguments() == ["passwd", "stuart"]
-                    && !spec.is_checked()
-            })
-            .returning(|_| Ok(ExecResult::success(passwd("stuart", "/removed/bin/zsh"))));
+        let mut sequence = Sequence::new();
+        expect_login_shell(&mut mock, "stuart", "/removed/bin/zsh").in_sequence(&mut sequence);
         if !dry_run {
-            mock.expect_which_path()
-                .once()
-                .withf(|program| program == SYSTEM_ZSH)
-                .returning(|_| Ok(PathBuf::from("/usr/bin/zsh")));
-            mock.expect_which()
-                .once()
-                .withf(|program| program == "sudo")
-                .return_const(false);
-            mock.expect_execute()
-                .once()
-                .in_sequence(&mut sequence)
-                .withf(|spec| {
-                    spec.program() == "chsh"
-                        && spec.arguments() == ["-s", "/usr/bin/zsh", "stuart"]
-                        && spec.is_checked()
-                })
-                .returning(|_| Ok(ExecResult::success("")));
-            mock.expect_execute()
-                .once()
-                .in_sequence(&mut sequence)
-                .withf(|spec| {
-                    spec.program() == "getent"
-                        && spec.arguments() == ["passwd", "stuart"]
-                        && !spec.is_checked()
-                })
-                .returning(|_| Ok(ExecResult::success(passwd("stuart", "/usr/bin/zsh"))));
-            mock.expect_which()
-                .once()
-                .withf(|program| program == "/usr/bin/zsh")
-                .return_const(true);
+            expect_path(&mut mock, SYSTEM_ZSH);
+            expect_which(&mut mock, "sudo", false);
+            expect_success(&mut mock, chsh("stuart"), "").in_sequence(&mut sequence);
+            expect_login_shell(&mut mock, "stuart", "/usr/bin/zsh").in_sequence(&mut sequence);
+            expect_which(&mut mock, "/usr/bin/zsh", true);
         }
         let executor: Arc<dyn Executor> = Arc::new(mock);
         let ctx = make_linux_context(PathBuf::from("/repo"), None).with_dry_run(dry_run);
@@ -414,7 +358,7 @@ fn account_lookup_rejects_unusable_records_without_claiming_missing_state() {
         ),
     ] {
         let mut mock = MockExecutor::new();
-        expect_passwd(&mut mock, "stuart", result);
+        expect_command(&mut mock, passwd_query("stuart"), Ok(result));
         let resource =
             DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"));
 
@@ -429,18 +373,15 @@ fn account_lookup_rejects_unusable_records_without_claiming_missing_state() {
 #[test]
 fn account_lookup_selects_target_user_after_unrelated_and_malformed_records() {
     let mut mock = MockExecutor::new();
-    mock.expect_which()
-        .once()
-        .withf(|program| program == "/usr/bin/zsh")
-        .return_const(true);
-    expect_passwd(
+    expect_which(&mut mock, "/usr/bin/zsh", true);
+    expect_success(
         &mut mock,
-        "stuart",
-        ExecResult::success(format!(
+        passwd_query("stuart"),
+        format!(
             "malformed\n{}{}",
             passwd("another-user", "/bin/bash"),
             passwd("stuart", "/usr/bin/zsh")
-        )),
+        ),
     );
     let resource = DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"));
 
@@ -503,18 +444,8 @@ fn account_selection_falls_back_without_consulting_the_host_environment() {
 #[test]
 fn root_install_context_uses_usermod_for_target_user() {
     let mut mock = MockExecutor::new();
-    mock.expect_which_path()
-        .once()
-        .withf(|program| program == SYSTEM_ZSH)
-        .returning(|program| Ok(PathBuf::from(program)));
-    mock.expect_execute()
-        .once()
-        .withf(|spec| {
-            spec.program() == "usermod"
-                && spec.arguments() == ["-s", "/usr/bin/zsh", "stuart"]
-                && spec.is_checked()
-        })
-        .returning(|_| Ok(ExecResult::success("")));
+    expect_path(&mut mock, SYSTEM_ZSH);
+    expect_success(&mut mock, usermod("/usr/bin/zsh", "stuart"), "");
     let env = MapEnv::new()
         .with("USER", "root")
         .with("SUDO_USER", "stuart")
@@ -527,34 +458,12 @@ fn root_install_context_uses_usermod_for_target_user() {
 
 #[test]
 fn non_interactive_install_accepts_command_scoped_sudo_usermod() {
-    let mut seq = crate::infra::exec::mock::Sequence::new();
+    let mut seq = Sequence::new();
     let mut mock = MockExecutor::new();
-    mock.expect_which_path()
-        .once()
-        .withf(|program| program == SYSTEM_ZSH)
-        .returning(|_| Ok(PathBuf::from("/usr/bin/zsh")));
-    mock.expect_which()
-        .once()
-        .withf(|program| program == "sudo")
-        .returning(|_| true);
-    mock.expect_execute()
-        .once()
-        .in_sequence(&mut seq)
-        .withf(|spec| {
-            spec.program() == "sudo"
-                && spec.arguments() == ["-n", "-l", "--", "usermod", "-s", "/usr/bin/zsh", "stuart"]
-                && !spec.is_checked()
-        })
-        .returning(|_| Ok(ExecResult::success("/usr/bin/usermod\n")));
-    mock.expect_execute()
-        .once()
-        .in_sequence(&mut seq)
-        .withf(|spec| {
-            spec.program() == "sudo"
-                && spec.arguments() == ["-n", "usermod", "-s", "/usr/bin/zsh", "stuart"]
-                && !spec.is_checked()
-        })
-        .returning(|_| Ok(ExecResult::success("")));
+    expect_path(&mut mock, SYSTEM_ZSH);
+    expect_which(&mut mock, "sudo", true);
+    expect_success(&mut mock, sudo_probe(), "/usr/bin/usermod\n").in_sequence(&mut seq);
+    expect_success(&mut mock, sudo_usermod(), "").in_sequence(&mut seq);
     let resource = DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"))
         .with_root(false);
 
@@ -564,58 +473,18 @@ fn non_interactive_install_accepts_command_scoped_sudo_usermod() {
 #[test]
 fn interactive_context_falls_back_to_chsh() {
     for probe_ok in [false, true] {
-        let mut seq = crate::infra::exec::mock::Sequence::new();
+        let mut seq = Sequence::new();
         let mut mock = MockExecutor::new();
-        mock.expect_which_path()
-            .once()
-            .withf(|program| program == SYSTEM_ZSH)
-            .returning(|_| Ok(PathBuf::from("/usr/bin/zsh")));
-        mock.expect_which()
-            .once()
-            .withf(|program| program == "sudo")
-            .returning(|_| true);
-        mock.expect_execute()
-            .once()
-            .in_sequence(&mut seq)
-            .withf(|spec| {
-                spec.program() == "sudo"
-                    && spec.arguments()
-                        == ["-n", "-l", "--", "usermod", "-s", "/usr/bin/zsh", "stuart"]
-                    && !spec.is_checked()
-            })
-            .returning(move |_| {
-                Ok(if probe_ok {
-                    ExecResult::success("/usr/bin/usermod\n")
-                } else {
-                    ExecResult::failure("", "sudo: a password is required\n", Some(1))
-                })
-            });
+        expect_path(&mut mock, SYSTEM_ZSH);
+        expect_which(&mut mock, "sudo", true);
+        let denied = ExecResult::failure("", "sudo: a password is required\n", Some(1));
         if probe_ok {
-            mock.expect_execute()
-                .once()
-                .in_sequence(&mut seq)
-                .withf(|spec| {
-                    spec.program() == "sudo"
-                        && spec.arguments() == ["-n", "usermod", "-s", "/usr/bin/zsh", "stuart"]
-                        && !spec.is_checked()
-                })
-                .returning(|_| {
-                    Ok(ExecResult::failure(
-                        "",
-                        "sudo: a password is required\n",
-                        Some(1),
-                    ))
-                });
+            expect_success(&mut mock, sudo_probe(), "/usr/bin/usermod\n").in_sequence(&mut seq);
+            expect_command(&mut mock, sudo_usermod(), Ok(denied)).in_sequence(&mut seq);
+        } else {
+            expect_command(&mut mock, sudo_probe(), Ok(denied)).in_sequence(&mut seq);
         }
-        mock.expect_execute()
-            .once()
-            .in_sequence(&mut seq)
-            .withf(|spec| {
-                spec.program() == "chsh"
-                    && spec.arguments() == ["-s", "/usr/bin/zsh", "stuart"]
-                    && spec.is_checked()
-            })
-            .returning(|_| Ok(ExecResult::success("")));
+        expect_success(&mut mock, chsh("stuart"), "").in_sequence(&mut seq);
         let resource =
             DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"))
                 .with_root(false)
@@ -628,22 +497,9 @@ fn interactive_context_falls_back_to_chsh() {
 #[test]
 fn missing_sudo_falls_back_to_chsh_without_a_probe() {
     let mut mock = MockExecutor::new();
-    mock.expect_which_path()
-        .once()
-        .withf(|program| program == SYSTEM_ZSH)
-        .returning(|_| Ok(PathBuf::from("/usr/bin/zsh")));
-    mock.expect_which()
-        .once()
-        .withf(|program| program == "sudo")
-        .return_const(false);
-    mock.expect_execute()
-        .once()
-        .withf(|spec| {
-            spec.program() == "chsh"
-                && spec.arguments() == ["-s", "/usr/bin/zsh", "stuart"]
-                && spec.is_checked()
-        })
-        .returning(|_| Ok(ExecResult::success("")));
+    expect_path(&mut mock, SYSTEM_ZSH);
+    expect_which(&mut mock, "sudo", false);
+    expect_success(&mut mock, chsh("stuart"), "");
     let resource = DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"))
         .with_root(false)
         .with_interaction(true);
@@ -654,22 +510,9 @@ fn missing_sudo_falls_back_to_chsh_without_a_probe() {
 #[test]
 fn chsh_targets_resolved_fallback_account() {
     let mut mock = MockExecutor::new();
-    mock.expect_which_path()
-        .once()
-        .withf(|program| program == SYSTEM_ZSH)
-        .returning(|_| Ok(PathBuf::from("/usr/bin/zsh")));
-    mock.expect_which()
-        .once()
-        .withf(|program| program == "sudo")
-        .return_const(false);
-    mock.expect_execute()
-        .once()
-        .withf(|spec| {
-            spec.program() == "chsh"
-                && spec.arguments() == ["-s", "/usr/bin/zsh", "login-user"]
-                && spec.is_checked()
-        })
-        .returning(|_| Ok(ExecResult::success("")));
+    expect_path(&mut mock, SYSTEM_ZSH);
+    expect_which(&mut mock, "sudo", false);
+    expect_success(&mut mock, chsh("login-user"), "");
     let env = MapEnv::new()
         .with("USER", "")
         .with("LOGNAME", "login-user")
@@ -701,35 +544,12 @@ fn sudo_usermod_non_auth_failure_returns_error_without_chsh_fallback() {
                 "exit -1",
             ),
         ] {
-            let mut seq = crate::infra::exec::mock::Sequence::new();
+            let mut seq = Sequence::new();
             let mut mock = MockExecutor::new();
-            mock.expect_which_path()
-                .once()
-                .withf(|program| program == SYSTEM_ZSH)
-                .returning(|_| Ok(PathBuf::from("/usr/bin/zsh")));
-            mock.expect_which()
-                .once()
-                .withf(|program| program == "sudo")
-                .return_const(true);
-            mock.expect_execute()
-                .once()
-                .in_sequence(&mut seq)
-                .withf(|spec| {
-                    spec.program() == "sudo"
-                        && spec.arguments()
-                            == ["-n", "-l", "--", "usermod", "-s", "/usr/bin/zsh", "stuart"]
-                        && !spec.is_checked()
-                })
-                .returning(|_| Ok(ExecResult::success("/usr/bin/usermod\n")));
-            mock.expect_execute()
-                .once()
-                .in_sequence(&mut seq)
-                .withf(|spec| {
-                    spec.program() == "sudo"
-                        && spec.arguments() == ["-n", "usermod", "-s", "/usr/bin/zsh", "stuart"]
-                        && !spec.is_checked()
-                })
-                .return_once(move |_| Ok(result));
+            expect_path(&mut mock, SYSTEM_ZSH);
+            expect_which(&mut mock, "sudo", true);
+            expect_success(&mut mock, sudo_probe(), "/usr/bin/usermod\n").in_sequence(&mut seq);
+            expect_command(&mut mock, sudo_usermod(), Ok(result)).in_sequence(&mut seq);
             let resource =
                 DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"))
                     .with_root(false)
@@ -758,23 +578,15 @@ fn sudo_usermod_non_auth_failure_returns_error_without_chsh_fallback() {
 #[test]
 fn apply_propagates_account_mutation_failure() {
     let mut mock = MockExecutor::new();
-    mock.expect_which_path()
-        .once()
-        .withf(|program| program == SYSTEM_ZSH)
-        .returning(|_| Ok(PathBuf::from("/usr/bin/zsh")));
-    mock.expect_execute()
-        .once()
-        .withf(|spec| {
-            spec.program() == "usermod"
-                && spec.arguments() == ["-s", "/usr/bin/zsh", "stuart"]
-                && spec.is_checked()
-        })
-        .returning(|_| {
-            Err(ExecError::non_zero(
-                "usermod -s /usr/bin/zsh stuart",
-                ExecResult::failure("", "account database unavailable", Some(1)),
-            ))
-        });
+    expect_path(&mut mock, SYSTEM_ZSH);
+    expect_command(
+        &mut mock,
+        usermod("/usr/bin/zsh", "stuart"),
+        Err(ExecError::non_zero(
+            "usermod -s /usr/bin/zsh stuart",
+            ExecResult::failure("", "account database unavailable", Some(1)),
+        )),
+    );
     let resource = DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"))
         .with_root(true);
 
@@ -785,20 +597,14 @@ fn apply_propagates_account_mutation_failure() {
 #[test]
 fn account_lookup_spawn_failure_is_not_reported_as_missing_state() {
     let mut mock = MockExecutor::new();
-    mock.expect_execute()
-        .once()
-        .withf(|spec| {
-            spec.program() == "getent"
-                && spec.arguments() == ["passwd", "stuart"]
-                && !spec.is_checked()
-                && spec.working_dir().is_none()
-        })
-        .returning(|_| {
-            Err(ExecError::spawn(
-                "getent",
-                std::io::Error::other("account lookup could not start"),
-            ))
-        });
+    expect_command(
+        &mut mock,
+        passwd_query("stuart"),
+        Err(ExecError::spawn(
+            "getent",
+            std::io::Error::other("account lookup could not start"),
+        )),
+    );
     let resource = DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"))
         .with_root(false);
 
@@ -809,28 +615,16 @@ fn account_lookup_spawn_failure_is_not_reported_as_missing_state() {
 #[test]
 fn sudo_probe_spawn_failure_does_not_fall_back_to_interactive_chsh() {
     let mut mock = MockExecutor::new();
-    mock.expect_which_path()
-        .once()
-        .withf(|program| program == SYSTEM_ZSH)
-        .returning(|_| Ok(PathBuf::from("/usr/bin/zsh")));
-    mock.expect_which()
-        .once()
-        .withf(|program| program == "sudo")
-        .return_const(true);
-    mock.expect_execute()
-        .once()
-        .withf(|spec| {
-            spec.program() == "sudo"
-                && spec.arguments() == ["-n", "-l", "--", "usermod", "-s", "/usr/bin/zsh", "stuart"]
-                && !spec.is_checked()
-                && spec.working_dir().is_none()
-        })
-        .returning(|_| {
-            Err(ExecError::spawn(
-                "sudo",
-                std::io::Error::other("sudo probe could not start"),
-            ))
-        });
+    expect_path(&mut mock, SYSTEM_ZSH);
+    expect_which(&mut mock, "sudo", true);
+    expect_command(
+        &mut mock,
+        sudo_probe(),
+        Err(ExecError::spawn(
+            "sudo",
+            std::io::Error::other("sudo probe could not start"),
+        )),
+    );
     let resource = DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env_for("stuart"))
         .with_root(false);
 
@@ -862,26 +656,14 @@ fn target_user_rejects_option_like_and_malformed_account_names() {
 #[test]
 fn registered_shell_falls_back_to_listed_alias_when_preferred_path_is_missing() {
     let mut mock = MockExecutor::new();
-    let mut seq = crate::infra::exec::mock::Sequence::new();
+    let mut seq = Sequence::new();
     mock.expect_which_path()
         .once()
         .in_sequence(&mut seq)
         .withf(|program| program == SYSTEM_ZSH)
         .returning(|_| Err(anyhow::anyhow!("/usr/bin/zsh not found")));
-    mock.expect_which_path()
-        .once()
-        .in_sequence(&mut seq)
-        .withf(|program| program == "/bin/zsh")
-        .returning(|program| Ok(PathBuf::from(program)));
-    mock.expect_execute()
-        .once()
-        .in_sequence(&mut seq)
-        .withf(|spec| {
-            spec.program() == "usermod"
-                && spec.arguments() == ["-s", "/bin/zsh", "stuart"]
-                && spec.is_checked()
-        })
-        .returning(|_| Ok(ExecResult::success("")));
+    expect_path(&mut mock, "/bin/zsh").in_sequence(&mut seq);
+    expect_success(&mut mock, usermod("/bin/zsh", "stuart"), "").in_sequence(&mut seq);
     let resource =
         DefaultShellResource::new("zsh".into(), Arc::new(mock), env_for("stuart")).with_root(true);
 
@@ -891,7 +673,7 @@ fn registered_shell_falls_back_to_listed_alias_when_preferred_path_is_missing() 
 #[test]
 fn registered_shell_reports_lookup_error_when_all_listed_paths_are_missing() {
     let mut mock = MockExecutor::new();
-    let mut seq = crate::infra::exec::mock::Sequence::new();
+    let mut seq = Sequence::new();
     mock.expect_which_path()
         .once()
         .in_sequence(&mut seq)

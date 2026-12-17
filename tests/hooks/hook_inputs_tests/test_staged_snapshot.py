@@ -9,7 +9,14 @@ import sys
 import tempfile
 import unittest
 
-from .helpers import REPO_ROOT, init_fixture_repository, run, write_executable
+from .helpers import (
+    REPO_ROOT,
+    commit_fixture,
+    git_ok,
+    init_fixture_repository,
+    run,
+    write_executable,
+)
 
 
 class StagedSnapshotTests(unittest.TestCase):
@@ -83,20 +90,13 @@ class StagedSnapshotTests(unittest.TestCase):
             (index_repo / "conf" / "fixture.toml").write_text(
                 'state = "staged-config"\n', encoding="utf-8"
             )
-            self.assertEqual(
-                run(
-                    ["git", "add", "cli", "conf", "script with spaces.ps1"], cwd=index_repo, env=env
-                ).returncode,
-                0,
-            )
+            git_ok(index_repo, env, "add", "cli", "conf", "script with spaces.ps1")
             (index_repo / "cli" / "src" / "lib.rs").write_text("valid-staged\n", encoding="utf-8")
             res = run(["sh", check_rust], cwd=index_repo, env=env)
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("Commit aborted", res.stdout + res.stderr)
 
-            self.assertEqual(
-                run(["git", "add", "cli/src/lib.rs"], cwd=index_repo, env=env).returncode, 0
-            )
+            git_ok(index_repo, env, "add", "cli/src/lib.rs")
             (index_repo / "cli" / "src" / "lib.rs").write_text(
                 "invalid-unstaged\n", encoding="utf-8"
             )
@@ -126,9 +126,7 @@ class StagedSnapshotTests(unittest.TestCase):
             )
 
             (index_repo / "script with spaces.ps1").write_text("invalid-staged\n", encoding="utf-8")
-            self.assertEqual(
-                run(["git", "add", "script with spaces.ps1"], cwd=index_repo, env=env).returncode, 0
-            )
+            git_ok(index_repo, env, "add", "script with spaces.ps1")
             (index_repo / "script with spaces.ps1").write_text("valid-staged\n", encoding="utf-8")
             res = run(["sh", check_guards], cwd=index_repo, env=env)
             self.assertNotEqual(res.returncode, 0)
@@ -141,29 +139,8 @@ class StagedSnapshotTests(unittest.TestCase):
             (index_repo / "conf" / "fixture.toml").write_text(
                 'state = "staged-config"\n', encoding="utf-8"
             )
-            self.assertEqual(
-                run(
-                    ["git", "add", "cli", "conf", "script with spaces.ps1"], cwd=index_repo, env=env
-                ).returncode,
-                0,
-            )
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "-c",
-                        "user.name=Fixture",
-                        "-c",
-                        "user.email=fixture@test.local",
-                        "commit",
-                        "-qm",
-                        "baseline",
-                    ],
-                    cwd=index_repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
+            git_ok(index_repo, env, "add", "cli", "conf", "script with spaces.ps1")
+            commit_fixture(index_repo, env, "baseline", skip_hooks=False)
 
             for rel_path in (
                 "cli/Cargo.toml",
@@ -176,9 +153,7 @@ class StagedSnapshotTests(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with target.open("a", encoding="utf-8") as handle:
                     handle.write("\n# staged change\n")
-                self.assertEqual(
-                    run(["git", "add", rel_path], cwd=index_repo, env=env).returncode, 0
-                )
+                git_ok(index_repo, env, "add", rel_path)
                 log_file.write_text("", encoding="utf-8")
                 res = run(["sh", check_rust], cwd=index_repo, env=env)
                 self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
@@ -187,30 +162,9 @@ class StagedSnapshotTests(unittest.TestCase):
                     ["fmt", "clippy"],
                     f"Failed on {rel_path}",
                 )
-                self.assertEqual(
-                    run(
-                        [
-                            "git",
-                            "-c",
-                            "user.name=Fixture",
-                            "-c",
-                            "user.email=fixture@test.local",
-                            "commit",
-                            "-qm",
-                            "fixture",
-                        ],
-                        cwd=index_repo,
-                        env=env,
-                    ).returncode,
-                    0,
-                )
+                commit_fixture(index_repo, env, "fixture", skip_hooks=False)
 
-            self.assertEqual(
-                run(
-                    ["git", "rm", "-q", "cli/.cargo/config.toml"], cwd=index_repo, env=env
-                ).returncode,
-                0,
-            )
+            git_ok(index_repo, env, "rm", "-q", "cli/.cargo/config.toml")
             log_file.write_text("", encoding="utf-8")
             res = run(["sh", check_rust], cwd=index_repo, env=env)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
@@ -228,57 +182,15 @@ class StagedSnapshotTests(unittest.TestCase):
             )
             res = run(["sh", check_rust], cwd=index_repo, env=env)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-            self.assertEqual(
-                run(
-                    ["git", "restore", "cli/rust-toolchain.toml"], cwd=index_repo, env=env
-                ).returncode,
-                0,
-            )
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "-c",
-                        "user.name=Fixture",
-                        "-c",
-                        "user.email=fixture@test.local",
-                        "commit",
-                        "-qm",
-                        "deletion",
-                    ],
-                    cwd=index_repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
+            git_ok(index_repo, env, "restore", "cli/rust-toolchain.toml")
+            commit_fixture(index_repo, env, "deletion", skip_hooks=False)
 
-            self.assertEqual(
-                run(
-                    ["git", "mv", ".cargo/config.toml", ".cargo/config"], cwd=index_repo, env=env
-                ).returncode,
-                0,
-            )
+            git_ok(index_repo, env, "mv", ".cargo/config.toml", ".cargo/config")
             log_file.write_text("", encoding="utf-8")
             res = run(["sh", check_rust], cwd=index_repo, env=env)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             self.assertEqual(log_file.read_text(encoding="utf-8").splitlines(), ["fmt", "clippy"])
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "-c",
-                        "user.name=Fixture",
-                        "-c",
-                        "user.email=fixture@test.local",
-                        "commit",
-                        "-qm",
-                        "rename",
-                    ],
-                    cwd=index_repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
+            commit_fixture(index_repo, env, "rename", skip_hooks=False)
 
             log_file.write_text("", encoding="utf-8")
             res = run(["sh", check_rust], cwd=index_repo, env=env)
@@ -338,9 +250,7 @@ class StagedSnapshotTests(unittest.TestCase):
             shutil.copy2(
                 shell_repo / "hooks" / "one file.sh", shell_repo / "symlinks" / "another file.sh"
             )
-            self.assertEqual(
-                run(["git", "add", "hooks"], cwd=shell_repo, env=shell_env).returncode, 0
-            )
+            git_ok(shell_repo, shell_env, "add", "hooks")
 
             check_guards = str(REPO_ROOT / "hooks" / "check-ci-guards.sh")
             log_file.write_text("", encoding="utf-8")

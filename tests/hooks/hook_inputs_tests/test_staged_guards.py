@@ -9,7 +9,14 @@ import sys
 import tempfile
 import unittest
 
-from .helpers import REPO_ROOT, init_fixture_repository, run, write_executable
+from .helpers import (
+    REPO_ROOT,
+    commit_fixture,
+    git_ok,
+    init_fixture_repository,
+    run,
+    write_executable,
+)
 
 
 class StagedGuardTests(unittest.TestCase):
@@ -21,14 +28,12 @@ class StagedGuardTests(unittest.TestCase):
 
             caller_env = init_fixture_repository(caller)
             (caller / "marker").write_text("caller\n", encoding="utf-8")
-            self.assertEqual(
-                run(["git", "add", "marker"], cwd=caller, env=caller_env).returncode, 0
-            )
+            git_ok(caller, caller_env, "add", "marker")
             caller_tree = run(["git", "write-tree"], cwd=caller, env=caller_env).stdout.strip()
 
             child_env = init_fixture_repository(child, base_env=caller_env)
             (child / "marker").write_text("child\n", encoding="utf-8")
-            self.assertEqual(run(["git", "add", "marker"], cwd=child, env=child_env).returncode, 0)
+            git_ok(child, child_env, "add", "marker")
             self.assertEqual(
                 run(["git", "show", ":marker"], cwd=child, env=child_env).stdout.strip(), "child"
             )
@@ -95,9 +100,7 @@ class StagedGuardTests(unittest.TestCase):
             (repo / "conf" / "fixture.toml").write_text(
                 'state = "staged-config"\n', encoding="utf-8"
             )
-            self.assertEqual(
-                run(["git", "add", "hooks", "cli", "conf"], cwd=repo, env=env).returncode, 0
-            )
+            git_ok(repo, env, "add", "hooks", "cli", "conf")
 
             (repo / "hooks" / "script with spaces.sh").write_text(
                 "invalid-unstaged\n", encoding="utf-8"
@@ -117,7 +120,7 @@ class StagedGuardTests(unittest.TestCase):
             (repo / "hooks" / "script with spaces.sh").write_text(
                 "invalid-staged\n", encoding="utf-8"
             )
-            self.assertEqual(run(["git", "add", "hooks"], cwd=repo, env=env).returncode, 0)
+            git_ok(repo, env, "add", "hooks")
             (repo / "hooks" / "script with spaces.sh").write_text(
                 "valid-staged\n", encoding="utf-8"
             )
@@ -127,7 +130,7 @@ class StagedGuardTests(unittest.TestCase):
             )
             self.assertIn("ShellCheck reported issues", res.stdout + res.stderr)
 
-            self.assertEqual(run(["git", "add", "hooks"], cwd=repo, env=env).returncode, 0)
+            git_ok(repo, env, "add", "hooks")
             (repo / "hooks" / "script with spaces.sh").unlink()
             (repo / "conf" / "fixture.toml").write_text(
                 'state = "staged-config"\n', encoding="utf-8"
@@ -142,23 +145,19 @@ class StagedGuardTests(unittest.TestCase):
             (repo / "conf" / "fixture.toml").write_text(
                 'state = "invalid-staged"\n', encoding="utf-8"
             )
-            self.assertEqual(
-                run(["git", "add", "conf/fixture.toml"], cwd=repo, env=env).returncode, 0
-            )
+            git_ok(repo, env, "add", "conf/fixture.toml")
             (repo / "conf" / "fixture.toml").write_text(
                 'state = "staged-config"\n', encoding="utf-8"
             )
             res = run(["sh", str(REPO_ROOT / "hooks" / "check-ci-guards.sh")], cwd=repo, env=env)
             self.assertNotEqual(res.returncode, 0, "CI guards accepted invalid staged config")
             self.assertIn("configuration validation failed", res.stdout + res.stderr)
-            self.assertEqual(
-                run(["git", "add", "conf/fixture.toml"], cwd=repo, env=env).returncode, 0
-            )
+            git_ok(repo, env, "add", "conf/fixture.toml")
 
             (repo / "cli" / "Cargo.toml").write_text(
                 '[dependencies]\nexample = "*"\n', encoding="utf-8"
             )
-            self.assertEqual(run(["git", "add", "cli"], cwd=repo, env=env).returncode, 0)
+            git_ok(repo, env, "add", "cli")
             (repo / "cli" / "Cargo.toml").write_text(
                 '[dependencies]\nexample = "1"\n', encoding="utf-8"
             )
@@ -211,79 +210,30 @@ class StagedGuardTests(unittest.TestCase):
             (repo / "conf" / "required.toml").write_text("required\n", encoding="utf-8")
             (repo / "symlinks" / "required").write_text("required\n", encoding="utf-8")
             (repo / "hooks" / "removed.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-            self.assertEqual(
-                run(
-                    ["git", "add", "cli", "conf", "symlinks", "hooks"], cwd=repo, env=env
-                ).returncode,
-                0,
-            )
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "-c",
-                        "user.name=Fixture",
-                        "-c",
-                        "user.email=fixture@test.local",
-                        "-c",
-                        "core.hooksPath=/dev/null",
-                        "commit",
-                        "-qm",
-                        "baseline",
-                    ],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
+            git_ok(repo, env, "add", "cli", "conf", "symlinks", "hooks")
+            commit_fixture(repo, env, "baseline", skip_hooks=True)
 
             check_guards = str(REPO_ROOT / "hooks" / "check-ci-guards.sh")
             for change in ("delete-config", "rename-config", "rename-source"):
                 with self.subTest(change=change):
-                    self.assertEqual(
-                        run(["git", "reset", "--hard", "-q", "HEAD"], cwd=repo, env=env).returncode,
-                        0,
-                    )
+                    git_ok(repo, env, "reset", "--hard", "-q", "HEAD")
                     (repo / "docs").mkdir(exist_ok=True)
                     if change == "delete-config":
-                        self.assertEqual(
-                            run(
-                                ["git", "rm", "-q", "conf/required.toml"], cwd=repo, env=env
-                            ).returncode,
-                            0,
-                        )
+                        git_ok(repo, env, "rm", "-q", "conf/required.toml")
                         (repo / "conf").mkdir(exist_ok=True)
                         (repo / "conf" / "required.toml").write_text("required\n", encoding="utf-8")
                     elif change == "rename-config":
-                        self.assertEqual(
-                            run(
-                                ["git", "mv", "conf/required.toml", "docs/required.md"],
-                                cwd=repo,
-                                env=env,
-                            ).returncode,
-                            0,
-                        )
+                        git_ok(repo, env, "mv", "conf/required.toml", "docs/required.md")
                     else:
-                        self.assertEqual(
-                            run(
-                                ["git", "mv", "symlinks/required", "docs/required.txt"],
-                                cwd=repo,
-                                env=env,
-                            ).returncode,
-                            0,
-                        )
+                        git_ok(repo, env, "mv", "symlinks/required", "docs/required.txt")
                     log_file.write_text("", encoding="utf-8")
                     res = run(["sh", check_guards], cwd=repo, env=env)
                     self.assertNotEqual(res.returncode, 0, f"Full guards accepted {change}")
                     self.assertEqual(log_file.read_text(encoding="utf-8").strip(), "config")
                     self.assertIn("configuration validation failed", res.stdout + res.stderr)
 
-            self.assertEqual(
-                run(["git", "reset", "--hard", "-q", "HEAD"], cwd=repo, env=env).returncode, 0
-            )
-            self.assertEqual(
-                run(["git", "rm", "-q", "hooks/removed.sh"], cwd=repo, env=env).returncode, 0
-            )
+            git_ok(repo, env, "reset", "--hard", "-q", "HEAD")
+            git_ok(repo, env, "rm", "-q", "hooks/removed.sh")
             res = run(["sh", check_guards], cwd=repo, env=env)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
@@ -330,20 +280,14 @@ class StagedGuardTests(unittest.TestCase):
                 ".github/linters/ruff.toml",
             ):
                 shutil.copy2(REPO_ROOT / relative, repo / relative)
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "add",
-                        "cli/Cargo.toml",
-                        "cli/rust-toolchain.toml",
-                        "hooks/helper.sh",
-                        ".github/workflows/scripts/ci_metadata.py",
-                    ],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
+            git_ok(
+                repo,
+                env,
+                "add",
+                "cli/Cargo.toml",
+                "cli/rust-toolchain.toml",
+                "hooks/helper.sh",
+                ".github/workflows/scripts/ci_metadata.py",
             )
 
             subdir = repo / "cli"
@@ -484,22 +428,7 @@ class StagedGuardTests(unittest.TestCase):
                 "---\nname: sample-skill\ndescription: >-\n  Fixture skill.\n---\n",
                 encoding="utf-8",
             )
-            self.assertEqual(
-                run(
-                    [
-                        "git",
-                        "add",
-                        "cli",
-                        "symlinks",
-                        ".github",
-                        "README.md",
-                        ".agents",
-                    ],
-                    cwd=repo,
-                    env=env,
-                ).returncode,
-                0,
-            )
+            git_ok(repo, env, "add", "cli", "symlinks", ".github", "README.md", ".agents")
 
             checkout_log.write_text("", encoding="utf-8")
             guard_log.write_text("", encoding="utf-8")
@@ -517,24 +446,19 @@ class StagedGuardTests(unittest.TestCase):
 
             # Staged broken doc link fails even when working tree is fixed.
             (repo / "README.md").write_text("# Doc\n[broken](missing.md)\n", encoding="utf-8")
-            self.assertEqual(run(["git", "add", "README.md"], cwd=repo, env=env).returncode, 0)
+            git_ok(repo, env, "add", "README.md")
             (repo / "README.md").write_text("# Doc\n[self](README.md)\n", encoding="utf-8")
             res = run(["sh", "hooks/check-ci-guards.sh"], cwd=repo, env=env)
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("documentation link check failed", res.stdout + res.stderr)
-            self.assertEqual(run(["git", "add", "README.md"], cwd=repo, env=env).returncode, 0)
+            git_ok(repo, env, "add", "README.md")
 
             # Staged broken skill frontmatter fails even when working tree is fixed.
             skill = repo / ".agents" / "skills" / "sample-skill" / "SKILL.md"
             skill.write_text(
                 "---\nname: wrong-name\ndescription: >-\n  Bad.\n---\n", encoding="utf-8"
             )
-            self.assertEqual(
-                run(
-                    ["git", "add", ".agents/skills/sample-skill/SKILL.md"], cwd=repo, env=env
-                ).returncode,
-                0,
-            )
+            git_ok(repo, env, "add", ".agents/skills/sample-skill/SKILL.md")
             skill.write_text(
                 "---\nname: sample-skill\ndescription: >-\n  Fixture skill.\n---\n",
                 encoding="utf-8",
@@ -542,17 +466,12 @@ class StagedGuardTests(unittest.TestCase):
             res = run(["sh", "hooks/check-ci-guards.sh"], cwd=repo, env=env)
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("agent skill metadata check failed", res.stdout + res.stderr)
-            self.assertEqual(
-                run(
-                    ["git", "add", ".agents/skills/sample-skill/SKILL.md"], cwd=repo, env=env
-                ).returncode,
-                0,
-            )
+            git_ok(repo, env, "add", ".agents/skills/sample-skill/SKILL.md")
 
             # Staged broken JSON fails even when working tree is fixed.
             structured = repo / "sample.json"
             structured.write_text('{"dup": 1, "dup": 2}\n', encoding="utf-8")
-            self.assertEqual(run(["git", "add", "sample.json"], cwd=repo, env=env).returncode, 0)
+            git_ok(repo, env, "add", "sample.json")
             structured.write_text('{"dup": 1}\n', encoding="utf-8")
             res = run(["sh", "hooks/check-ci-guards.sh"], cwd=repo, env=env)
             self.assertNotEqual(res.returncode, 0)

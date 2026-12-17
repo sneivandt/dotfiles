@@ -9,7 +9,14 @@ import sys
 import tempfile
 import unittest
 
-from .helpers import REPO_ROOT, init_fixture_repository, run, write_executable
+from .helpers import (
+    REPO_ROOT,
+    commit_fixture,
+    git_ok,
+    init_fixture_repository,
+    run,
+    write_executable,
+)
 
 
 class StagedQuotingTests(unittest.TestCase):
@@ -65,9 +72,7 @@ class StagedQuotingTests(unittest.TestCase):
                     env["HOOK_EXPECTED_SHELL_FILE"] = filename
                     target = repo / filename
                     target.write_text("valid-staged\n", encoding="utf-8")
-                    self.assertEqual(
-                        run(["git", "add", "--", filename], cwd=repo, env=env).returncode, 0
-                    )
+                    git_ok(repo, env, "add", "--", filename)
                     target.write_text("invalid-unstaged\n", encoding="utf-8")
                     log_file.write_text("", encoding="utf-8")
                     res = run(["sh", "hooks/check-ci-guards.sh"], cwd=repo, env=env)
@@ -75,92 +80,30 @@ class StagedQuotingTests(unittest.TestCase):
                     self.assertEqual(log_file.read_text(encoding="utf-8").strip(), "shellcheck")
 
                     target.write_text("invalid-staged\n", encoding="utf-8")
-                    self.assertEqual(
-                        run(["git", "add", "--", filename], cwd=repo, env=env).returncode, 0
-                    )
+                    git_ok(repo, env, "add", "--", filename)
                     target.write_text("valid-staged\n", encoding="utf-8")
                     res = run(["sh", "hooks/check-ci-guards.sh"], cwd=repo, env=env)
                     self.assertNotEqual(res.returncode, 0)
                     self.assertIn("ShellCheck reported issues", res.stdout + res.stderr)
 
-                    self.assertEqual(
-                        run(["git", "add", "--", filename], cwd=repo, env=env).returncode, 0
-                    )
-                    self.assertEqual(
-                        run(
-                            [
-                                "git",
-                                "-c",
-                                "user.name=Fixture",
-                                "-c",
-                                "user.email=fixture@test.local",
-                                "-c",
-                                "core.hooksPath=/dev/null",
-                                "commit",
-                                "-qm",
-                                "fixture",
-                            ],
-                            cwd=repo,
-                            env=env,
-                        ).returncode,
-                        0,
-                    )
+                    git_ok(repo, env, "add", "--", filename)
+                    commit_fixture(repo, env, "fixture", skip_hooks=True)
                     renamed = f"renamed {filename}"
-                    self.assertEqual(
-                        run(["git", "mv", "--", filename, renamed], cwd=repo, env=env).returncode, 0
-                    )
+                    git_ok(repo, env, "mv", "--", filename, renamed)
                     env["HOOK_EXPECTED_SHELL_FILE"] = renamed
                     log_file.write_text("", encoding="utf-8")
                     res = run(["sh", "hooks/check-ci-guards.sh"], cwd=repo, env=env)
                     self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
                     self.assertEqual(log_file.read_text(encoding="utf-8").strip(), "shellcheck")
 
-                    self.assertEqual(
-                        run(
-                            [
-                                "git",
-                                "-c",
-                                "user.name=Fixture",
-                                "-c",
-                                "user.email=fixture@test.local",
-                                "-c",
-                                "core.hooksPath=/dev/null",
-                                "commit",
-                                "-qm",
-                                "rename",
-                            ],
-                            cwd=repo,
-                            env=env,
-                        ).returncode,
-                        0,
-                    )
-                    self.assertEqual(
-                        run(["git", "rm", "-q", "--", renamed], cwd=repo, env=env).returncode, 0
-                    )
+                    commit_fixture(repo, env, "rename", skip_hooks=True)
+                    git_ok(repo, env, "rm", "-q", "--", renamed)
                     log_file.write_text("", encoding="utf-8")
                     res = run(["sh", "hooks/check-ci-guards.sh"], cwd=repo, env=env)
                     self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
                     self.assertEqual(log_file.read_text(encoding="utf-8"), "")
 
-                    self.assertEqual(
-                        run(
-                            [
-                                "git",
-                                "-c",
-                                "user.name=Fixture",
-                                "-c",
-                                "user.email=fixture@test.local",
-                                "-c",
-                                "core.hooksPath=/dev/null",
-                                "commit",
-                                "-qm",
-                                "deletion",
-                            ],
-                            cwd=repo,
-                            env=env,
-                        ).returncode,
-                        0,
-                    )
+                    commit_fixture(repo, env, "deletion", skip_hooks=True)
                     res = run(["sh", "hooks/check-ci-guards.sh"], cwd=repo, env=env)
                     self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
                     self.assertEqual(log_file.read_text(encoding="utf-8"), "")
@@ -203,9 +146,7 @@ class StagedQuotingTests(unittest.TestCase):
                     env["HOOK_EXPECTED_FILE"] = filename
                     target = repo / filename
                     target.write_text("valid-staged\n", encoding="utf-8")
-                    self.assertEqual(
-                        run(["git", "add", "--", filename], cwd=repo, env=env).returncode, 0
-                    )
+                    git_ok(repo, env, "add", "--", filename)
                     target.write_text("invalid-unstaged\n", encoding="utf-8")
                     log_file.write_text("", encoding="utf-8")
                     res = run(["sh", check_rust], cwd=repo, env=env)
@@ -216,92 +157,30 @@ class StagedQuotingTests(unittest.TestCase):
                     self.assertEqual(log_file.read_text(encoding="utf-8").strip(), "powershell")
 
                     target.write_text("invalid-staged\n", encoding="utf-8")
-                    self.assertEqual(
-                        run(["git", "add", "--", filename], cwd=repo, env=env).returncode, 0
-                    )
+                    git_ok(repo, env, "add", "--", filename)
                     target.write_text("valid-staged\n", encoding="utf-8")
                     res = run(["sh", check_guards], cwd=repo, env=env)
                     self.assertNotEqual(res.returncode, 0)
                     self.assertIn("PSScriptAnalyzer reported issues", res.stdout + res.stderr)
 
-                    self.assertEqual(
-                        run(["git", "add", "--", filename], cwd=repo, env=env).returncode, 0
-                    )
-                    self.assertEqual(
-                        run(
-                            [
-                                "git",
-                                "-c",
-                                "user.name=Fixture",
-                                "-c",
-                                "user.email=fixture@test.local",
-                                "-c",
-                                "core.hooksPath=/dev/null",
-                                "commit",
-                                "-qm",
-                                "fixture",
-                            ],
-                            cwd=repo,
-                            env=env,
-                        ).returncode,
-                        0,
-                    )
+                    git_ok(repo, env, "add", "--", filename)
+                    commit_fixture(repo, env, "fixture", skip_hooks=True)
                     renamed = f"renamed {filename}"
-                    self.assertEqual(
-                        run(["git", "mv", "--", filename, renamed], cwd=repo, env=env).returncode, 0
-                    )
+                    git_ok(repo, env, "mv", "--", filename, renamed)
                     env["HOOK_EXPECTED_FILE"] = renamed
                     log_file.write_text("", encoding="utf-8")
                     res = run(["sh", check_guards], cwd=repo, env=env)
                     self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
                     self.assertEqual(log_file.read_text(encoding="utf-8").strip(), "powershell")
 
-                    self.assertEqual(
-                        run(
-                            [
-                                "git",
-                                "-c",
-                                "user.name=Fixture",
-                                "-c",
-                                "user.email=fixture@test.local",
-                                "-c",
-                                "core.hooksPath=/dev/null",
-                                "commit",
-                                "-qm",
-                                "rename",
-                            ],
-                            cwd=repo,
-                            env=env,
-                        ).returncode,
-                        0,
-                    )
-                    self.assertEqual(
-                        run(["git", "rm", "-q", "--", renamed], cwd=repo, env=env).returncode, 0
-                    )
+                    commit_fixture(repo, env, "rename", skip_hooks=True)
+                    git_ok(repo, env, "rm", "-q", "--", renamed)
                     log_file.write_text("", encoding="utf-8")
                     res = run(["sh", check_guards], cwd=repo, env=env)
                     self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
                     self.assertEqual(log_file.read_text(encoding="utf-8"), "")
 
-                    self.assertEqual(
-                        run(
-                            [
-                                "git",
-                                "-c",
-                                "user.name=Fixture",
-                                "-c",
-                                "user.email=fixture@test.local",
-                                "-c",
-                                "core.hooksPath=/dev/null",
-                                "commit",
-                                "-qm",
-                                "deletion",
-                            ],
-                            cwd=repo,
-                            env=env,
-                        ).returncode,
-                        0,
-                    )
+                    commit_fixture(repo, env, "deletion", skip_hooks=True)
                     res = run(["sh", check_guards], cwd=repo, env=env)
                     self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
                     self.assertEqual(log_file.read_text(encoding="utf-8"), "")
@@ -321,21 +200,14 @@ class StagedQuotingTests(unittest.TestCase):
             )
             (repo / "first.ps1").write_text("valid-staged\n", encoding="utf-8")
             (repo / "second file.psd1").write_text("valid-staged\n", encoding="utf-8")
-            self.assertEqual(
-                run(
-                    ["git", "add", "--", "first.ps1", "second file.psd1"], cwd=repo, env=env
-                ).returncode,
-                0,
-            )
+            git_ok(repo, env, "add", "--", "first.ps1", "second file.psd1")
             log_file.write_text("", encoding="utf-8")
             res = run(["sh", check_guards], cwd=repo, env=env)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             self.assertEqual(log_file.read_text(encoding="utf-8").strip(), "powershell-batch")
 
             (repo / "second file.psd1").write_text("invalid-staged\n", encoding="utf-8")
-            self.assertEqual(
-                run(["git", "add", "--", "second file.psd1"], cwd=repo, env=env).returncode, 0
-            )
+            git_ok(repo, env, "add", "--", "second file.psd1")
             res = run(["sh", check_guards], cwd=repo, env=env)
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("PSScriptAnalyzer reported issues", res.stdout + res.stderr)

@@ -195,6 +195,7 @@ effective resource key below, not by section header or array index:
 | Agent settings | Harness and exact, case-sensitive key |
 | Registry | Case-insensitive key path and value name |
 | Permissions | Normalized home-relative path |
+| Login shell | The current account, regardless of shell name |
 | Systemd units | Scope and exact unit name |
 | System files | Normalized destination path |
 | VS Code extensions | Case-insensitive extension ID |
@@ -229,13 +230,15 @@ An overlay cannot hide a conflict within the main checkout:
   (stops loading on Windows; reported by `dotfiles check` off Windows).
 - **Systemd units (`systemd.conflicting-values`):** matching scope and unit
   names must agree on both `enabled` and `graphical`.
+- **[Login shell](../reference/login-shell.md):** all active sections in one
+  repository must name the same shell.
 - **Agent settings (`agent-settings.conflicting-values`):** matching harness
   and exact keys must have identical values, and
   [overlapping parent/child keys](../reference/agent-settings.md#configuration)
   must agree both within a repository and after merging.
 
-Inactive categories for Git settings, systemd units, and agent settings are
-excluded from these active-value conflict checks.
+Inactive categories for Git settings, systemd units, login shells, and agent
+settings are excluded from these active-value conflict checks.
 
 ## Overlay scripts
 

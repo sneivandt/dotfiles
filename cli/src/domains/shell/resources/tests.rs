@@ -4,6 +4,8 @@ use crate::infra::exec::mock::{Expectation, Sequence, StrExpectation, eq};
 use crate::infra::exec::{ExecError, MockExecutor};
 use std::path::PathBuf;
 
+const SYSTEM_ZSH: &str = "/usr/bin/zsh";
+
 type CommandExpectation = Expectation<CommandSpec, Result<ExecResult, ExecError>>;
 
 fn expect_path<'a>(
@@ -444,14 +446,13 @@ fn account_selection_falls_back_without_consulting_the_host_environment() {
 #[test]
 fn root_install_context_uses_usermod_for_target_user() {
     let mut mock = MockExecutor::new();
-    expect_path(&mut mock, SYSTEM_ZSH);
-    expect_success(&mut mock, usermod("/usr/bin/zsh", "stuart"), "");
+    expect_path(&mut mock, "/bin/sh");
+    expect_success(&mut mock, usermod("/bin/sh", "stuart"), "");
     let env = MapEnv::new()
         .with("USER", "root")
         .with("SUDO_USER", "stuart")
         .into_handle();
-    let resource =
-        DefaultShellResource::new("zsh".to_string(), Arc::new(mock), env).with_root(true);
+    let resource = DefaultShellResource::new("sh".to_string(), Arc::new(mock), env).with_root(true);
 
     assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
 }

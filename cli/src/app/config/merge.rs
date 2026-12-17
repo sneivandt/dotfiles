@@ -6,7 +6,7 @@ use crate::infra::platform::{Os, Platform};
 use anyhow::{Context as _, Result};
 
 use super::{agent_settings, chmod, error, git_config, packages, registry, symlinks};
-use super::{system_files, systemd_units};
+use super::{shell, system_files, systemd_units};
 
 pub(super) trait OverlayEntry: Sized {
     fn same_target(&self, other: &Self, platform: Platform) -> bool;
@@ -39,6 +39,21 @@ impl OverlayEntry for packages::Package {
 impl OverlayEntry for String {
     fn same_target(&self, other: &Self, _platform: Platform) -> bool {
         self.eq_ignore_ascii_case(other)
+    }
+}
+
+impl OverlayEntry for shell::LoginShell {
+    fn same_target(&self, _other: &Self, _platform: Platform) -> bool {
+        true
+    }
+
+    fn prepare(mut entries: Vec<Self>, _root: &Path) -> Result<Vec<Self>> {
+        entries.dedup();
+        anyhow::ensure!(
+            entries.len() <= 1,
+            "conflicting login shells in active sections"
+        );
+        Ok(entries)
     }
 }
 

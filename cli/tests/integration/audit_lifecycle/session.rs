@@ -267,7 +267,9 @@ fn non_interactive_login_shell_never_calls_an_authentication_prompt() {
     if rustix::process::geteuid().is_root() {
         return;
     }
-    let repo = common::IntegrationTestContext::new();
+    let repo = common::TestContextBuilder::new()
+        .with_config_file("shell.toml", "[linux]\nlogin = 'zsh'\n")
+        .build();
     let cli = LifecycleCli::new(repo.root_path());
     let bin = cli.home.path().join("bin");
     std::fs::create_dir(&bin).unwrap();

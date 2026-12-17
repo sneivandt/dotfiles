@@ -49,7 +49,7 @@ These are the built-in update selectors.
 | `git` | [Git config](git-config.md): global settings and `~/.gitconfig` creation |
 | `git-hooks` | [Git hooks](git-hooks.md): Git checkout with hook sources |
 | `launcher` | [Launcher](launcher.md): Linux or Windows |
-| `login-shell` | [Login shell](login-shell.md): Linux, outside CI |
+| `login-shell` | [Login shell](login-shell.md): Linux with a configured shell, outside CI |
 | `packages` | [Packages](packages.md): configured non-AUR packages |
 | `paru` | [Paru](paru.md): pacman platform |
 | `path` | [PATH](path.md): Linux or Windows |

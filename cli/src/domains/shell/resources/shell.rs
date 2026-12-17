@@ -5,8 +5,9 @@ use crate::engine::{IntrinsicState, Resource, ResourceChange, ResourceResult, Re
 use crate::infra::env::Env;
 use crate::infra::exec::{CommandSpec, ExecError, ExecResult, Executor};
 
-pub(crate) const SYSTEM_ZSH: &str = "/usr/bin/zsh";
-pub(crate) const FALLBACK_ZSH: &str = "/bin/zsh";
+pub(crate) fn system_shell_paths(name: &str) -> [String; 2] {
+    [format!("/usr/bin/{name}"), format!("/bin/{name}")]
+}
 
 #[derive(Debug)]
 enum RegisteredShells {
@@ -117,8 +118,7 @@ impl DefaultShellResource {
                 reason: format!("getent returned no passwd entry for {user}"),
             });
         };
-        let preferred = self.system_shell();
-        let system_alias = format!("/bin/{}", self.target_shell);
+        let [preferred, system_alias] = system_shell_paths(&self.target_shell);
         let allowed = self.allowed_shells.read()?;
         if (shell == preferred || shell == system_alias)
             && self.executor.which(shell)
@@ -138,14 +138,9 @@ impl DefaultShellResource {
         }
     }
 
-    fn system_shell(&self) -> String {
-        format!("/usr/bin/{}", self.target_shell)
-    }
-
     fn registered_system_shell(&self) -> anyhow::Result<std::path::PathBuf> {
         let allowed = self.allowed_shells.read()?;
-        let preferred = self.system_shell();
-        let alias = format!("/bin/{}", self.target_shell);
+        let [preferred, alias] = system_shell_paths(&self.target_shell);
         let mut last_error = None;
         for candidate in [&preferred, &alias] {
             if shell_is_listed(&allowed, candidate) {

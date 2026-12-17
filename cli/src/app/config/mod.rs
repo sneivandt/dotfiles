@@ -45,6 +45,10 @@ macro_rules! config_section_inventory {
                 doc: "User settings to converge for supported agent harnesses.",
                 file: [agent_settings::AGENT_SETTINGS_TOML], decode: [agent_settings::decode] =>
                 |config: &Config| SectionCount::new("agent setting", "agent settings", config.agent_settings.len());
+            login_shells: Vec<crate::domains::shell::config::LoginShell>,
+                doc: "Login shell for the current account, if managed.",
+                file: [shell::SHELL_TOML], decode: [shell::decode] =>
+                |config: &Config| SectionCount::new("login shell", "login shells", config.login_shells.len());
             scripts: Vec<crate::domains::overlay::config::scripts::ScriptEntry>,
                 doc: "Custom scripts from the overlay repository.",
                 file: [], decode: [] =>
@@ -65,6 +69,7 @@ use crate::domains::files::config::{chmod, symlinks};
 use crate::domains::git::config::git_config;
 use crate::domains::overlay::config::scripts;
 use crate::domains::packages::config::packages;
+use crate::domains::shell::config as shell;
 use crate::domains::system::config::{registry, system_files, systemd_units};
 use crate::infra::config::toml_loader::{ConfigDocument, filter_by_categories, read_config};
 use crate::infra::config::{Diagnostic, category_matcher};
@@ -405,6 +410,8 @@ impl Config {
             agent_settings::decode,
             |_, _| {},
         )?;
+        let (login_shells, _) =
+            sections.collect_views(shell::SHELL_TOML, shell::decode, |_, _| {})?;
         let (scripts, validation_scripts) =
             sections.collect_overlay_only_views(scripts::SCRIPTS_TOML, scripts::decode)?;
         macro_rules! load_section {
@@ -434,6 +441,9 @@ impl Config {
             };
             (agent_settings) => {
                 agent_settings
+            };
+            (login_shells) => {
+                login_shells
             };
             (scripts) => {
                 scripts

@@ -47,6 +47,7 @@ fn discovery_filters_only_proven_inapplicability() {
             "aur",
             "system-files",
             "systemd",
+            "login-shell",
             "vscode",
             "agent-settings",
             "symlinks",
@@ -78,10 +79,6 @@ fn discovery_filters_only_proven_inapplicability() {
         assert_eq!(
             potentially_applicable("developer-mode", &config, platform, false),
             platform.is_windows()
-        );
-        assert_eq!(
-            potentially_applicable("login-shell", &config, platform, false),
-            platform.is_linux()
         );
         assert_eq!(
             potentially_applicable("paru", &config, platform, false),
@@ -521,7 +518,12 @@ fn graph_shows_blocking_and_ordering_edges_in_dependency_order() {
 fn login_shell_is_excluded_from_default_list_under_ci() {
     use crate::infra::platform::{Os, Platform};
 
-    let config = empty_config(PathBuf::from("/fixture"));
+    let mut config = empty_config(PathBuf::from("/fixture"));
+    config
+        .login_shells
+        .push(crate::domains::shell::config::LoginShell {
+            login: "bash".into(),
+        });
     let linux = Platform::new(Os::Linux, false);
     let arch_linux = Platform::new(Os::Linux, true);
     let windows = Platform::new(Os::Windows, false);

@@ -146,7 +146,8 @@ pub(crate) fn update_tasks_for_run(
             .after::<EnableDeveloperMode>(),
         RegisteredTask::new(ApplyFilePermissions::new(store.chmod.clone()))
             .requires::<InstallSymlinks>(),
-        RegisteredTask::new(ConfigureShell).after::<InstallPackages>(),
+        RegisteredTask::new(ConfigureShell::new(store.login_shells.clone()))
+            .after::<InstallPackages>(),
         RegisteredTask::new(ConfigureSystemFiles::new(store.system_files.clone()))
             .after::<InstallPackages>(),
         RegisteredTask::new(ConfigureSystemd::new(store.units.clone()))

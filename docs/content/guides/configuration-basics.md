@@ -36,7 +36,7 @@ and which services to enable in
 ## Files
 
 Open a file to see the current choices, or follow the task link for its
-format and a worked example. All nine files under
+format and a worked example. All ten files under
 [conf/](https://github.com/sneivandt/dotfiles/tree/main/conf/) must exist
 in the main checkout, even if unused on this platform. They can be empty.
 
@@ -47,6 +47,7 @@ in the main checkout, even if unused on this platform. They can be empty.
 | [git-config.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/git-config.toml) | [Individual global Git keys](../reference/git-config.md), not the linked Git file |
 | [agent-settings.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/agent-settings.toml) | [Agent settings](../reference/agent-settings.md) |
 | [chmod.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/chmod.toml) | [File permissions](../reference/file-permissions.md) |
+| [shell.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/shell.toml) | [Linux login shell](../reference/login-shell.md) |
 | [registry.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/registry.toml) | [Registry](../reference/registry.md) |
 | [systemd-units.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml) | [Enable or stop services and timers](../reference/systemd-units.md) |
 | [system-files.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/system-files.toml) | [System files](../reference/system-files.md) |

@@ -1,11 +1,11 @@
 ---
 title: Login shell
-description: Set the Linux account's login shell to zsh, check shell availability and account state, and distinguish login settings from the current session.
+description: Choose a Linux login shell in shell.toml, check executable and registration requirements, and verify the account setting for future sessions.
 ---
 
 # Login shell
 
-Dotfiles sets Zsh as your Linux login shell for future sessions. It doesn't
+Dotfiles sets your Linux login shell for future sessions. It doesn't
 switch your current shell or change the command your terminal launches.
 For prompts, plugins, and startup files, see
 [application settings](../guides/application-settings.md#shell-configuration).
@@ -14,20 +14,37 @@ For prompts, plugins, and startup files, see
 |---|---|
 | Selector | `login-shell` |
 | Commands | `update` |
-| Availability | Linux, outside CI |
+| Availability | Linux with an active declaration, outside CI |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) |
 | Implementation | [shell/login_shell.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/shell/login_shell.rs) |
 
+## Configuration
+
+The default in [conf/shell.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/shell.toml)
+is Zsh. To use Bash on one machine, put this in the same file in your
+[private overlay](../guides/private-overlays.md):
+
+```toml title="conf/shell.toml (overlay)"
+[linux]
+login = "bash"
+```
+
+Use an executable name, not a path or command. Start with an ASCII letter
+or digit. The remaining characters can also include `.`, `_`, `+`, and `-`.
+All active sections in one repository must agree. An active overlay choice
+replaces the main choice. If neither repository selects a shell, the task
+leaves the account alone.
+
 ## What it does
 
 The task reads the account database with `getent passwd`, not `$SHELL`.
-It accepts `/usr/bin/zsh` or `/bin/zsh` if the path is executable and
-listed in `/etc/shells`. The choice of zsh is fixed, not a TOML setting.
+It accepts `/usr/bin/<name>` or `/bin/<name>` if the path is executable and
+listed in `/etc/shells`. It doesn't search `PATH`.
 
-If neither executable exists, the task reports unmet work. If zsh is
+If neither executable exists, the task reports unmet work. If the shell is
 installed but neither path is registered, the task fails. It doesn't
-install zsh or edit `/etc/shells`. When you select [Packages](packages.md)
+install the shell or edit `/etc/shells`. When you select [Packages](packages.md)
 too, the shell task waits for it before checking.
 
 As root, dotfiles changes the account with usermod. As a normal user,
@@ -38,7 +55,7 @@ runs report unmet work.
 
 ## Preview and apply
 
-Preview whether the account needs switching to zsh:
+Preview whether the account needs switching:
 
 ```sh
 dotfiles update --only login-shell --dry-run
@@ -46,14 +63,14 @@ dotfiles update --only login-shell --dry-run
 
 Resolve any missing executable, registration, or account-query error before
 [applying](task-reference.md#preview-and-apply). Check the last field of
-your account record for `/usr/bin/zsh` or `/bin/zsh`:
+your account record for the selected shell:
 
 ```sh
 getent passwd "$(id -un)"
 ```
 
-Log in again to use the new shell. If the record says Zsh but a new
-terminal still starts Bash, check the terminal's startup command.
+Log in again to use the new shell. If a terminal starts a different shell,
+check the terminal's startup command.
 
 ## Removal
 

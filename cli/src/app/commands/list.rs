@@ -154,7 +154,9 @@ fn potentially_applicable(
             ConfigureSystemFiles::is_applicable(platform, !config.system_files.is_empty(), is_ci)
         }
         "systemd" => ConfigureSystemd::is_applicable(platform, !config.units.is_empty(), is_ci),
-        "login-shell" => ConfigureShell::is_applicable(platform, is_ci),
+        "login-shell" => {
+            ConfigureShell::is_applicable(platform, !config.login_shells.is_empty(), is_ci)
+        }
         "vscode" => !config.vscode_extensions.is_empty(),
         "agent-settings" => !config.agent_settings.is_empty(),
         "symlinks" => !config.symlinks.is_empty(),

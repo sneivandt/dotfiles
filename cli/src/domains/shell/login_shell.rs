@@ -2,25 +2,34 @@
 
 use anyhow::Result;
 
-use crate::domains::shell::resources::shell::{DefaultShellResource, FALLBACK_ZSH, SYSTEM_ZSH};
+use crate::domains::shell::config::LoginShell;
+use crate::domains::shell::resources::shell::{DefaultShellResource, system_shell_paths};
 use crate::engine::{
     Context, ProcessOpts, Requirement, RequirementState, Task, TaskMeta, TaskResult,
     process_requirement, run_resource_task,
 };
+use crate::infra::ConfigHandle;
 
-/// Configure the default shell to zsh.
+/// Configure the current account's login shell.
 #[derive(Debug)]
-pub(crate) struct ConfigureShell;
+pub(crate) struct ConfigureShell {
+    config: ConfigHandle<Vec<LoginShell>>,
+}
 
 const NAME: &str = "Login shell";
 
 impl ConfigureShell {
+    pub(crate) const fn new(config: ConfigHandle<Vec<LoginShell>>) -> Self {
+        Self { config }
+    }
+
     /// Whether this task can run on `platform` in the current CI state.
     pub(crate) const fn is_applicable(
         platform: crate::infra::platform::Platform,
+        has_declaration: bool,
         is_ci: bool,
     ) -> bool {
-        platform.is_linux() && !is_ci
+        platform.is_linux() && has_declaration && !is_ci
     }
 }
 
@@ -30,19 +39,26 @@ impl Task for ConfigureShell {
     }
 
     fn should_run(&self, ctx: &Context) -> bool {
-        Self::is_applicable(ctx.platform(), ctx.is_ci())
+        Self::is_applicable(ctx.platform(), !self.config.get().is_empty(), ctx.is_ci())
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
+        let Some(shell) = self.config.get().first() else {
+            return Ok(TaskResult::NotApplicable(
+                "no login shell configured".into(),
+            ));
+        };
+        let name = &shell.login;
+        let [preferred, fallback] = system_shell_paths(name);
         process_requirement(
             ctx,
             &Requirement::new("login-shell", |req_ctx, _| {
-                if req_ctx.executor().which(SYSTEM_ZSH) || req_ctx.executor().which(FALLBACK_ZSH) {
+                if req_ctx.executor().which(&preferred) || req_ctx.executor().which(&fallback) {
                     Ok(RequirementState::Satisfied(()))
                 } else {
-                    Ok(RequirementState::unsatisfied(
-                        "system zsh not found at /usr/bin/zsh or /bin/zsh",
-                    ))
+                    Ok(RequirementState::unsatisfied(format!(
+                        "system {name} not found at {preferred} or {fallback}"
+                    )))
                 }
             }),
             |()| {
@@ -50,7 +66,7 @@ impl Task for ConfigureShell {
                     ctx,
                     vec![
                         DefaultShellResource::new(
-                            "zsh".to_string(),
+                            name.clone(),
                             ctx.executor_arc(),
                             std::sync::Arc::clone(ctx.env()),
                         )
@@ -73,25 +89,30 @@ mod tests {
     };
     use std::path::PathBuf;
 
+    fn task(name: &str) -> ConfigureShell {
+        ConfigureShell::new(ConfigHandle::new(vec![LoginShell { login: name.into() }]))
+    }
+
     #[test]
     fn should_run_false_on_windows() {
         let ctx =
             make_platform_context_with_which(PathBuf::from("/tmp"), None, Os::Windows, false, true);
-        assert!(!ConfigureShell.should_run(&ctx));
+        assert!(!task("zsh").should_run(&ctx));
     }
 
     #[test]
-    fn run_reports_missing_zsh_as_unmet_work() {
+    fn run_reports_missing_configured_shell_as_unmet_work() {
         let ctx = make_linux_context(PathBuf::from("/tmp"), None); // which() returns false
-        assert!(ConfigureShell.should_run(&ctx));
+        let task = task("fish");
+        assert!(task.should_run(&ctx));
         assert!(matches!(
-            ConfigureShell.run(&ctx).unwrap(),
-            TaskResult::Unmet { reason } if reason == "system zsh not found at /usr/bin/zsh or /bin/zsh"
+            task.run(&ctx).unwrap(),
+            TaskResult::Unmet { reason } if reason == "system fish not found at /usr/bin/fish or /bin/fish"
         ));
     }
 
     #[test]
-    fn run_accepts_fallback_bin_zsh_when_usr_bin_zsh_is_missing() {
+    fn run_accepts_registered_fallback_for_the_configured_shell() {
         use crate::infra::env::MapEnv;
         use crate::infra::exec::{ExecResult, MockExecutor};
         use crate::infra::platform::Platform;
@@ -100,11 +121,11 @@ mod tests {
         let mut executor = MockExecutor::new();
         executor
             .expect_which()
-            .withf(|program| program == SYSTEM_ZSH)
+            .withf(|program| program == "/usr/bin/sh")
             .return_const(false);
         executor
             .expect_which()
-            .withf(|program| program == FALLBACK_ZSH)
+            .withf(|program| program == "/bin/sh")
             .return_const(true);
         executor
             .expect_execute()
@@ -116,7 +137,7 @@ mod tests {
             })
             .returning(|_| {
                 Ok(ExecResult::success(
-                    "test-user:x:1000:1000::/home/test-user:/bin/zsh",
+                    "test-user:x:1000:1000::/home/test-user:/bin/sh",
                 ))
             });
 
@@ -129,7 +150,7 @@ mod tests {
         .with_env(MapEnv::new().with("USER", "test-user").into_handle());
 
         assert!(matches!(
-            ConfigureShell.run(&ctx).unwrap(),
+            task("sh").run(&ctx).unwrap(),
             TaskResult::Batch(stats) if stats.already_ok_count() == 1
         ));
     }
@@ -150,7 +171,7 @@ mod tests {
         executor
             .expect_which()
             .once()
-            .withf(|program| program == SYSTEM_ZSH)
+            .withf(|program| program == "/usr/bin/zsh")
             .returning(move |_| {
                 assert!(
                     readiness.load(Ordering::SeqCst),
@@ -161,7 +182,7 @@ mod tests {
         executor
             .expect_which()
             .once()
-            .withf(|program| program == SYSTEM_ZSH)
+            .withf(|program| program == "/usr/bin/zsh")
             .return_const(true);
         executor
             .expect_execute()
@@ -185,7 +206,7 @@ mod tests {
         )
         .with_env(MapEnv::new().with("USER", "test-user").into_handle());
 
-        let task = crate::engine::RegisteredTask::new(ConfigureShell);
+        let task = crate::engine::RegisteredTask::new(task("zsh"));
         let assessment = task.assess(&ctx, &mut crate::engine::AssessmentInputs::new(&|_| false));
         assert!(assessment.is_applicable());
         ready.store(true, Ordering::SeqCst);
@@ -203,7 +224,7 @@ mod tests {
             .ci(true)
             .build();
         assert!(
-            !ConfigureShell.should_run(&ctx),
+            !task("zsh").should_run(&ctx),
             "should not configure shell in CI"
         );
     }
@@ -217,7 +238,7 @@ mod tests {
             .ci(false)
             .build();
         assert!(
-            ConfigureShell.should_run(&ctx),
+            task("zsh").should_run(&ctx),
             "should configure shell on Linux when zsh is available and not in CI"
         );
     }

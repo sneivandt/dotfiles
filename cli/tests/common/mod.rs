@@ -184,6 +184,7 @@ pub(crate) fn assert_task_catalog_contract(catalog: &str, tasks: &[RegisteredTas
 /// - `conf/vscode-extensions.toml`
 /// - `conf/git-config.toml`
 /// - `conf/agent-settings.toml`
+/// - `conf/shell.toml`
 /// - `conf/registry.toml`
 /// - `symlinks/`                    — directory expected by validation tasks
 /// - `hooks/`                       — directory expected by validation tasks
@@ -201,6 +202,7 @@ pub(crate) fn setup_minimal_repo(root: &Path) {
         "vscode-extensions.toml",
         "git-config.toml",
         "agent-settings.toml",
+        "shell.toml",
         "registry.toml",
         "system-files.toml",
     ] {

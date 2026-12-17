@@ -95,7 +95,7 @@ fn documented_symlink_examples_use_real_sources_and_category_selection() {
 }
 
 #[test]
-fn documented_systemd_and_agent_settings_examples_decode_on_both_platforms() {
+fn documented_settings_examples_decode_on_both_platforms() {
     for platform in [
         LINUX,
         Platform {
@@ -111,6 +111,11 @@ fn documented_systemd_and_agent_settings_examples_decode_on_both_platforms() {
                 if platform.is_linux() { 3 } else { 0 },
             ),
             (
+                include_str!("../../docs/content/reference/login-shell.md"),
+                "shell.toml",
+                usize::from(platform.is_linux()),
+            ),
+            (
                 include_str!("../../docs/content/reference/agent-settings.md"),
                 "agent-settings.toml",
                 2,
@@ -121,10 +126,10 @@ fn documented_systemd_and_agent_settings_examples_decode_on_both_platforms() {
                     .with_config_file(filename, &example)
                     .build();
                 let config = repo.load_config_for_platform("base", platform);
-                let actual = if filename == "systemd-units.toml" {
-                    config.units.len()
-                } else {
-                    config.agent_settings.len()
+                let actual = match filename {
+                    "systemd-units.toml" => config.units.len(),
+                    "shell.toml" => config.login_shells.len(),
+                    _ => config.agent_settings.len(),
                 };
                 assert_eq!(actual, count, "{platform:?}: {example}");
                 assert!(config.validate(platform).is_empty(), "{example}");

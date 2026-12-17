@@ -34,7 +34,60 @@ fn section_inventory_reports_every_user_configured_slice() {
     assert!(labels.contains(&"git settings"));
     assert!(labels.contains(&"agent settings"));
     assert!(labels.contains(&"system files"));
-    assert_eq!(labels.len(), 10);
+    assert!(labels.contains(&"login shells"));
+    assert_eq!(labels.len(), 11);
+}
+
+#[test]
+fn login_shell_is_selected_by_category_and_replaced_by_active_overlay() {
+    let (root, mut profile, platform) = setup_load(
+        linux(),
+        &[("shell.toml", include_str!("../../../../conf/shell.toml"))],
+    );
+    profile.active_categories.push(Category::Linux);
+    let overlay = tempfile::tempdir().unwrap();
+    write_overlay_config(&overlay, "shell.toml", "[desktop]\nlogin = 'bash'\n");
+    let load = |selection: &profiles::Profile| {
+        Config::load(root.path(), selection, platform, Some(overlay.path())).unwrap()
+    };
+    assert_eq!(load(&profile).login_shells[0].login, "zsh");
+    profile.active_categories.push(Category::Desktop);
+    let config = load(&profile);
+    assert_eq!(config.login_shells.len(), 1);
+    assert_eq!(config.login_shells[0].login, "bash");
+    write_overlay_config(
+        &overlay,
+        "shell.toml",
+        "[linux]\nlogin = 'bash'\n[desktop]\nlogin = 'bash'\n",
+    );
+    assert_eq!(load(&profile).login_shells, config.login_shells);
+}
+
+#[test]
+fn login_shell_rejects_invalid_inactive_names_and_unmasked_active_conflicts() {
+    let overlay = tempfile::tempdir().unwrap();
+    write_overlay_config(&overlay, "shell.toml", "[base]\nlogin = 'bash'\n");
+    for (content, expected) in [
+        ("[desktop]\nlogin = '../sh'", "bare shell executable name"),
+        ("[desktop]\nlogin = '/bin/sh'", "bare shell executable name"),
+        ("[desktop]\nlogin = ''", "bare shell executable name"),
+        ("[desktop]\nlogin = 'sh -i'", "bare shell executable name"),
+        ("[desktop]\nlogin = 'sh'\nargs = []", "unknown field"),
+        (
+            "[base]\nlogin = 'sh'\n[linux]\nlogin = 'zsh'",
+            "conflicting login shells",
+        ),
+    ] {
+        let (root, mut profile, platform) = setup_load(linux(), &[("shell.toml", content)]);
+        profile.active_categories.push(Category::Linux);
+        let error =
+            Config::load(root.path(), &profile, platform, Some(overlay.path())).unwrap_err();
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("shell.toml") && message.contains(expected),
+            "{message}"
+        );
+    }
 }
 
 /// Create a temporary directory tree with the minimal conf/ files required

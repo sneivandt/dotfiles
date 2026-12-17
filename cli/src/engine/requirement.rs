@@ -217,7 +217,7 @@ mod tests {
     fn unmet_and_unknown_requirements_never_run_the_consumer() {
         let (ctx, _) = make_static_context("/tmp".into(), None);
         let log = std::sync::Arc::new(crate::test_helpers::CapturingOutput::default());
-        let ctx = ctx.with_log(std::sync::Arc::<crate::test_helpers::CapturingOutput>::clone(&log));
+        let ctx = ctx.with_log(log.clone());
         for dry_run in [false, true] {
             for unknown in [false, true] {
                 let requirement = Requirement::<()>::new("fixture-input", |_, _| {

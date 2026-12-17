@@ -16,13 +16,9 @@ use test_api::config::Config;
 use test_api::config::ConfigStore;
 use test_api::config::profiles;
 use test_api::exec::{CommandSpec, ExecError, ExecResult, Executor};
-use test_api::logging::{Log, Logger, isolated_logger};
+use test_api::logging::{Logger, isolated_logger};
 use test_api::platform::Platform;
 use test_api::tasks::{Context, ContextOpts, RegisteredTask, TaskId};
-
-fn log_arc(log: &Arc<Logger>) -> Arc<dyn Log> {
-    Arc::<Logger>::clone(log)
-}
 
 /// For assertions about diagnostics that may appear on either stream.
 pub(crate) fn combined_output(output: &Output) -> String {
@@ -406,7 +402,7 @@ impl IntegrationTestContext {
             .with("XDG_STATE_HOME", home.path().join("state"))
             .with("XDG_CACHE_HOME", home.path().join("cache"))
             .into_handle();
-        let ctx = Context::new(root, overlay, platform, log_arc(&log), executor, env, opts)
+        let ctx = Context::new(root, overlay, platform, log.clone(), executor, env, opts)
             .expect("isolated task context");
         ExecutionContext {
             ctx,

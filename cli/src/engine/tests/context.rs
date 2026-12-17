@@ -218,7 +218,7 @@ fn trace_fmt_is_lazy_and_writes_only_to_the_run_log() {
 
     let (log, _tmp, _guard) = crate::infra::logging::isolated_logger();
     let log = Arc::new(log);
-    let ctx = ctx.with_log(Arc::<Logger>::clone(&log));
+    let ctx = ctx.with_log(log.clone());
     ctx.trace_fmt(|| "trace-only fixture".to_owned());
     let records = std::fs::read_to_string(log.log_path().unwrap()).unwrap();
     assert!(records.contains("trace-only fixture"), "{records}");

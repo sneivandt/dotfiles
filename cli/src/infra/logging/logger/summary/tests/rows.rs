@@ -283,11 +283,7 @@ fn task_row_golden_matrix() {
                             TaskStatus::Skipped => Some("skipped"),
                             TaskStatus::Blocked => Some("blocked"),
                             TaskStatus::Interrupted => Some("interrupted"),
-                            TaskStatus::Changed
-                            | TaskStatus::Ok
-                            | TaskStatus::Passed
-                            | TaskStatus::NotApplicable
-                            | TaskStatus::Failed => None,
+                            _ => None,
                         };
                         if symbols && let Some(state) = annotation {
                             if ansi {

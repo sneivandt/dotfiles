@@ -384,7 +384,7 @@ fn dry_run_reports_changed_count_for_every_updating_repository() {
     let ctx = exec
         .context(&main_root, Some(&overlay_root))
         .with_dry_run(true)
-        .with_log(Arc::<CapturingOutput>::clone(&output));
+        .with_log(output.clone());
     let (result, signal) = run_update(&ctx);
     let result = result.unwrap();
 

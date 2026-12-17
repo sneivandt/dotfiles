@@ -201,7 +201,7 @@ fn dry_run_verbose_emits_planned_diff_preview_without_writing() {
     let ctx = make_linux_context(home.path().to_path_buf(), None)
         .with_home(home.path().to_path_buf())
         .with_dry_run(true)
-        .with_log(std::sync::Arc::<crate::test_helpers::CapturingOutput>::clone(&output));
+        .with_log(output.clone());
     let settings = [AgentHarness::Copilot, AgentHarness::Codex]
         .into_iter()
         .map(|target| AgentSetting {

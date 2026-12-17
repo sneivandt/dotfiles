@@ -879,9 +879,7 @@ fn early_systemd_readiness_rejects_invalid_unit_scope() {
                 "expected invalid unit and scope in reason, got: {reason}"
             );
         }
-        other @ (RequirementState::Satisfied(()) | RequirementState::Unknown { .. }) => {
-            panic!("expected Unsatisfied for invalid unit scope, got: {other:?}")
-        }
+        other => panic!("expected Unsatisfied for invalid unit scope, got: {other:?}"),
     }
 }
 

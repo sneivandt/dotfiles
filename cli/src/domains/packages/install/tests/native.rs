@@ -82,7 +82,7 @@ fn install_packages_dry_run_reports_missing_packages() {
     let mock = native_inventory("");
     let output = Arc::new(CapturingOutput::default());
     let ctx = make_package_context(root.path().to_path_buf(), None, Os::Linux, true, mock)
-        .with_log(Arc::<CapturingOutput>::clone(&output))
+        .with_log(output.clone())
         .with_dry_run(true);
     let result = InstallPackages::new(packages).run(&ctx).unwrap();
     let warnings = output.messages_of(crate::infra::logging::MsgKind::Warn);
@@ -434,7 +434,7 @@ fn failed_post_install_inventory_does_not_guess_item_outcomes() {
             ("second", true),
         ])));
         let ctx = make_package_context(root.path().into(), None, Os::Linux, true, mock)
-            .with_log(Arc::<CapturingOutput>::clone(&log));
+            .with_log(log.clone());
         let assessment = TaskAssessment::applicable();
         let failed = execute_assessed(&task, &assessment, &ctx);
         let retry = execute_assessed(&task, &assessment, &ctx);
@@ -603,7 +603,7 @@ fn winget_install_packages_fails_on_installer_refusals_and_hard_failures() {
                 ("Beta.Tool", false),
             ])));
             let ctx = make_package_context(root.path().into(), None, Os::Windows, false, mock)
-                .with_log(Arc::<CapturingOutput>::clone(&log))
+                .with_log(log.clone())
                 .with_require_complete(require_complete);
             let execution = execute_assessed(&task, &TaskAssessment::applicable(), &ctx);
 

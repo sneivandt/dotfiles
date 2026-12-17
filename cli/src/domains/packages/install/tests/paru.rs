@@ -59,7 +59,7 @@ fn paru_previews_keep_install_and_rebuild_verbs_separate_from_context() {
             true,
             MockExecutor::new(),
         )
-        .with_log(Arc::<CapturingOutput>::clone(&output))
+        .with_log(output.clone())
         .with_dry_run(true);
         let operation = ParuInstallOperation {
             build_root: Path::new("/fixture"),
@@ -122,7 +122,7 @@ fn install_paru_reports_change_and_cleans_its_fixture_build_directory() {
 
     let output = Arc::new(CapturingOutput::default());
     let ctx = make_package_context(fixture.path().to_path_buf(), None, Os::Linux, true, mock)
-        .with_log(Arc::<CapturingOutput>::clone(&output));
+        .with_log(output.clone());
     let result = run_paru_install(&ctx, fixture.path()).unwrap();
     let stats = task_batch(&result);
     assert!(
@@ -645,7 +645,7 @@ fn broken_paru_is_rebuilt_and_revalidated() {
 
     let output = Arc::new(CapturingOutput::default());
     let ctx = make_package_context(fixture.path().to_path_buf(), None, Os::Linux, true, mock)
-        .with_log(Arc::<CapturingOutput>::clone(&output));
+        .with_log(output.clone());
     let result = run_paru_install(&ctx, fixture.path()).unwrap();
     let stats = task_batch(&result);
 
@@ -691,7 +691,7 @@ fn failed_paru_rebuild_blocks_aur_package_task() {
 
     use crate::engine::graph::ResolvedTaskGraph;
     use crate::engine::{TaskAssessment, TaskId, TaskMeta};
-    use crate::infra::logging::{Log, TaskStatus};
+    use crate::infra::logging::TaskStatus;
 
     struct FixtureParuTask {
         inner: InstallParu,
@@ -720,9 +720,8 @@ fn failed_paru_rebuild_blocks_aur_package_task() {
 
     let (log, _tmp, _guard) = crate::infra::logging::isolated_logger();
     let log = Arc::new(log);
-    let log_output: Arc<dyn Log> = Arc::<crate::infra::logging::Logger>::clone(&log);
     let ctx = make_package_context(fixture.path().to_path_buf(), None, Os::Linux, true, mock)
-        .with_log(log_output);
+        .with_log(log.clone());
     let install_paru = crate::engine::RegisteredTask::new(FixtureParuTask {
         inner: InstallParu::new(),
         build_dir: fixture.path().into(),

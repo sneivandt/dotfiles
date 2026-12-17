@@ -5,7 +5,8 @@
         clippy::unwrap_used,
         clippy::panic,
         clippy::indexing_slicing,
-        reason = "test code uses panicking helpers"
+        clippy::wildcard_enum_match_arm,
+        reason = "tests use panicking helpers and match only the variants under test"
     )
 )]
 

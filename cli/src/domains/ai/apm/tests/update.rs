@@ -25,8 +25,7 @@ fn update_then_install_reports_exact_lock_changes() {
     run.ok(INSTALL, "installed\n");
     let (log, _tmp, _guard) = logging::isolated_logger();
     let log = Arc::new(log);
-    let log_output: Arc<dyn Log> = Arc::<Logger>::clone(&log);
-    let ctx = linux_context(dir.path(), run.mock).with_log(log_output);
+    let ctx = linux_context(dir.path(), run.mock).with_log(log.clone());
 
     let result = update_task().run(&ctx).expect("run update");
 
@@ -178,9 +177,7 @@ fn single_target_previews_restore_workflows_only_for_copilot_app() {
                 make_windows_cowork_context(dir.path(), MockExecutor::new())
             };
             let output = Arc::new(CapturingOutput::default());
-            let ctx = ctx
-                .with_dry_run(true)
-                .with_log(Arc::<CapturingOutput>::clone(&output));
+            let ctx = ctx.with_dry_run(true).with_log(output.clone());
 
             ManagedTargets::detect(&ctx).unwrap().preview(&ctx, command);
 
@@ -212,7 +209,7 @@ fn update_dry_run_uses_native_apm_plan() {
     let output = Arc::new(CapturingOutput::default());
     let ctx = linux_context(dir.path(), run.mock)
         .with_dry_run(true)
-        .with_log(Arc::<CapturingOutput>::clone(&output));
+        .with_log(output.clone());
 
     assert!(matches!(
         update_task().run(&ctx).expect("preview update"),
@@ -289,7 +286,7 @@ fn stale_or_missing_manifest_previews_preserve_all_managed_target_state() {
             let output = Arc::new(CapturingOutput::default());
             let ctx = make_windows_cowork_context(dir.path(), mock)
                 .with_dry_run(true)
-                .with_log(Arc::<CapturingOutput>::clone(&output));
+                .with_log(output.clone());
             let task = if update {
                 update_task()
             } else {

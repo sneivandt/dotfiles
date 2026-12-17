@@ -15,31 +15,12 @@ use crate::engine::mode::ProcessOpts;
 use crate::engine::resource::ResourceError;
 use crate::engine::{
     PlannedResource as _, PlannedState, RemovableResource as _, Resource as _, ResourceState,
-    TaskResult, process_planned_resources, process_resources, process_resources_remove,
+    process_planned_resources, process_resources, process_resources_remove,
 };
 use crate::infra::exec::{CommandSpec, Executor};
 use crate::test_helpers::{FailAt, FailingExecutor, FailingResource, ResourceErrorKind};
 
-use super::{bail_opts, test_context};
-
-/// Extract the batch counters `(changed, already_ok, failed)` from a result.
-fn stats(result: &TaskResult) -> (u32, u32, u32) {
-    match result {
-        TaskResult::Batch(stats) => Some((
-            stats.changed_count(),
-            stats.already_ok_count(),
-            stats.failed_count(),
-        )),
-        TaskResult::Ok
-        | TaskResult::DryRun
-        | TaskResult::CheckPassed
-        | TaskResult::NotApplicable(_)
-        | TaskResult::Skipped { .. }
-        | TaskResult::Unmet { .. }
-        | TaskResult::Failed(_) => None,
-    }
-    .expect("resource processing should produce a batch result")
-}
+use super::{bail_opts, batch_counts, test_context};
 
 fn systemd_units(count: usize, executor: &Arc<dyn Executor>) -> Vec<SystemdUnitResource> {
     (0..count)
@@ -67,7 +48,7 @@ fn a_failing_executor_call_aborts_the_batch_it_belongs_to() {
             .only_program("systemctl")
             .with_stdout("disabled"),
     );
-    let executor: Arc<dyn Executor> = Arc::<FailingExecutor>::clone(&failing);
+    let executor: Arc<dyn Executor> = failing.clone();
 
     let err = process_planned_resources(&ctx, systemd_units(4, &executor), &bail_opts())
         .expect_err("a failing state check must surface");
@@ -90,7 +71,7 @@ fn a_failing_executor_records_every_invocation_it_saw() {
             .with_stdout("disabled")
             .with_exit_success(false),
     );
-    let executor: Arc<dyn Executor> = Arc::<FailingExecutor>::clone(&failing);
+    let executor: Arc<dyn Executor> = failing.clone();
 
     for unit in &systemd_units(2, &executor) {
         let PlannedState::Missing(plan) = unit.discover().expect("state check should succeed")
@@ -160,7 +141,7 @@ fn a_lenient_batch_records_failures_and_keeps_going() {
     let result = process_resources(&ctx, resources, &ProcessOpts::lenient("install"))
         .expect("lenient mode should not abort");
 
-    let (changed, _already_ok, failed) = stats(&result);
+    let (changed, _already_ok, failed) = batch_counts(&result);
     assert_eq!(changed, 2, "resources after the failure must still apply");
     assert_eq!(failed, 1);
 }
@@ -241,7 +222,7 @@ fn removal_skips_resources_that_are_not_in_the_desired_state() {
     let result =
         process_resources_remove(&ctx, vec![resource], "remove").expect("removal should succeed");
 
-    let (changed, _already_ok, failed) = stats(&result);
+    let (changed, _already_ok, failed) = batch_counts(&result);
     assert_eq!(changed, 0);
     assert_eq!(failed, 0);
 }

@@ -77,8 +77,7 @@ fn expect_code_result(
 
 fn assert_partial_install_record(task: &InstallVsCodeExtensions, ctx: &Context) {
     let output = Arc::new(CapturingOutput::default());
-    let status =
-        crate::engine::execute(task, &ctx.with_log(Arc::<CapturingOutput>::clone(&output)));
+    let status = crate::engine::execute(task, &ctx.with_log(output.clone()));
     assert_eq!(status, TaskStatus::Failed);
     let records = output.records();
     let [entry] = records.as_slice() else {
@@ -297,7 +296,7 @@ fn mixed_install_and_retry(parallel: bool) {
     ] {
         let output = Arc::new(CapturingOutput::default());
         assert_eq!(
-            crate::engine::execute(&task, &ctx.with_log(Arc::<CapturingOutput>::clone(&output))),
+            crate::engine::execute(&task, &ctx.with_log(output.clone())),
             expected
         );
         assert_eq!(
@@ -358,9 +357,7 @@ fn unreadable_inventory_reports_failed_verification_not_missing_ids_and_retry_re
     editor.install("two", Ok(ExecResult::success("")));
     editor.list(Ok(ExecResult::success("one\ntwo\nexisting")));
     let output = Arc::new(CapturingOutput::default());
-    let ctx = editor
-        .context(root.path())
-        .with_log(Arc::<CapturingOutput>::clone(&output));
+    let ctx = editor.context(root.path()).with_log(output.clone());
     let task = task_for(&["existing", "one", "two"]);
     assert_eq!(crate::engine::execute(&task, &ctx), TaskStatus::Failed);
     let record = &output.records()[0];
@@ -394,9 +391,7 @@ fn listed_extension_does_not_hide_install_error_or_count_twice() {
     );
     editor.list(Ok(ExecResult::success("NEW.ID")));
     let output = Arc::new(CapturingOutput::default());
-    let ctx = editor
-        .context(root.path())
-        .with_log(Arc::<CapturingOutput>::clone(&output));
+    let ctx = editor.context(root.path()).with_log(output.clone());
     let task = task_for(&["previously.current", "new.id"]);
     assert_eq!(crate::engine::execute(&task, &ctx), TaskStatus::Failed);
     let record = &output.records()[0];
@@ -442,9 +437,7 @@ fn cancellation_keeps_unverified_work_and_unattempted_requests_distinct_from_fai
                 editor.install("second", cancel);
             }
             let output = Arc::new(CapturingOutput::default());
-            let ctx = editor
-                .context(root.path())
-                .with_log(Arc::<CapturingOutput>::clone(&output));
+            let ctx = editor.context(root.path()).with_log(output.clone());
             let error = task_for(&["existing", "first", "second", "third"])
                 .run(&ctx)
                 .unwrap_err();

@@ -824,9 +824,7 @@ fn structured_outcomes_replace_duplicate_events_and_preserve_warnings() {
     ] {
         let output = Arc::new(Captured::default());
         let (ctx, _) = make_static_context("/fixture".into(), None);
-        let ctx = ctx
-            .with_log(Arc::<Captured>::clone(&output))
-            .with_require_complete(strict);
+        let ctx = ctx.with_log(output.clone()).with_require_complete(strict);
         let task = MockTask {
             name: "outcome",
             should_run: true,

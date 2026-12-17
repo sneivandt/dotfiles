@@ -284,7 +284,7 @@ fn repeat_update_after_fast_forward_does_not_merge_or_request_another_restart() 
 
     for first_run in [true, false] {
         let output = Arc::new(CapturingOutput::default());
-        let ctx = ctx.with_log(Arc::<CapturingOutput>::clone(&output));
+        let ctx = ctx.with_log(output.clone());
         let (result, signal) = run_update(&ctx);
         let result = result.unwrap();
         if first_run {
@@ -348,7 +348,7 @@ fn dry_run_queries_remote_without_fetch_merge_or_restart() {
         let ctx = exec
             .context(root, None)
             .with_dry_run(true)
-            .with_log(Arc::<CapturingOutput>::clone(&output));
+            .with_log(output.clone());
         let (result, signal) = run_update(&ctx);
         let result = result.unwrap();
 
@@ -523,7 +523,7 @@ fn only_a_verified_fast_forward_signals_a_successful_update() {
         }
         let log = Arc::new(CapturingOutput::default());
         let ctx = exec.context(root, None);
-        let ctx = ctx.with_log(Arc::<CapturingOutput>::clone(&log));
+        let ctx = ctx.with_log(log.clone());
         let (result, signal) = run_update(&ctx);
         if let Some(expected) = expected_failure {
             assert!(

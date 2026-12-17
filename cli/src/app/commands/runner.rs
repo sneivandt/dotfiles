@@ -17,7 +17,7 @@ use crate::domains::repository::update::{
 };
 use crate::engine::{Context, RegisteredTask, TaskId};
 use crate::infra::ConfigHandle;
-use crate::infra::logging::{Log, Logger, OutputExt as _};
+use crate::infra::logging::{Logger, OutputExt as _};
 use crate::infra::platform::Platform;
 
 use super::execution::{BoundaryAction, ExecutionPlan, RunCoordinator};
@@ -221,12 +221,11 @@ impl CommandRunner {
     ) -> Result<Context> {
         let executor: Arc<dyn crate::infra::exec::Executor> =
             Arc::new(crate::infra::exec::ProcessExecutor::managed(token.clone()));
-        let log_output: Arc<dyn Log> = Arc::<Logger>::clone(log);
         Context::new_with_policy(
             root,
             overlay,
             platform,
-            log_output,
+            log.clone(),
             executor,
             Arc::clone(&runtime.env),
             runtime.execution,

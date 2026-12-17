@@ -482,7 +482,7 @@ fn apm_validation_checks_each_plugin_and_aggregates_findings() {
             crate::infra::platform::Platform::new(crate::infra::platform::Os::Linux, false),
             std::sync::Arc::new(executor),
         )
-        .with_log(std::sync::Arc::<CapturingOutput>::clone(&output));
+        .with_log(output.clone());
 
         let result = ValidateApmPlugins.run(&ctx);
         let errors: Vec<String> = output

@@ -14,7 +14,7 @@ fn workflow_repair_reports_a_typed_action_only_when_state_changed() {
         let dir = tempfile::tempdir().unwrap();
         let output = Arc::new(CapturingOutput::default());
         let ctx = make_home_context_with_executor(dir.path(), MockExecutor::new());
-        let ctx = ctx.with_log(Arc::<CapturingOutput>::clone(&output));
+        let ctx = ctx.with_log(output.clone());
         super::super::outcome::report_fixup_outcome(&ctx, outcome, "");
         let actions = output.actions();
         assert_eq!(actions.len(), usize::from(outcome == FixupOutcome::Set(3)));
@@ -155,9 +155,7 @@ fn run_restores_workflows_without_masking_native_failure_outcomes() {
         };
         run.workflow_script(WORKFLOW_AUTOPILOT_SCRIPT, &["apm--a"], repair);
         let output = Arc::new(CapturingOutput::default());
-        let ctx =
-            make_home_context_with_executor(dir.path(), run.mock)
-                .with_log(Arc::<CapturingOutput>::clone(&output));
+        let ctx = make_home_context_with_executor(dir.path(), run.mock).with_log(output.clone());
         let result = install_task().run(&ctx);
         let warnings = output.messages_of(crate::infra::logging::MsgKind::Warn);
         assert_eq!(

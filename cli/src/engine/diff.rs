@@ -1,4 +1,8 @@
 //! Compact unified line-diff formatting for verbose `--dry-run` previews.
+#![expect(
+    clippy::indexing_slicing,
+    reason = "ranges come from the input slices and the LCS table has a sentinel row and column"
+)]
 
 const CONTEXT_LINES: usize = 1;
 const MAX_PREVIEW_LINES: usize = 40;
@@ -33,98 +37,67 @@ fn diff_lines<'a>(old_lines: &[&'a str], new_lines: &[&'a str]) -> Vec<DiffOp<'a
         .take_while(|(left, right)| left == right)
         .count();
 
-    let remaining_old = old_lines.len().saturating_sub(prefix);
-    let remaining_new = new_lines.len().saturating_sub(prefix);
-    let suffix = old_lines
+    let (common, old) = old_lines.split_at(prefix);
+    let new = &new_lines[prefix..];
+    let suffix = old
         .iter()
         .rev()
-        .zip(new_lines.iter().rev())
-        .take(remaining_old.min(remaining_new))
+        .zip(new.iter().rev())
         .take_while(|(left, right)| left == right)
         .count();
 
-    let old_end = old_lines.len().saturating_sub(suffix);
-    let new_end = new_lines.len().saturating_sub(suffix);
-    let old_mid = old_lines.get(prefix..old_end).unwrap_or_default();
-    let new_mid = new_lines.get(prefix..new_end).unwrap_or_default();
+    let (old_mid, tail) = old.split_at(old.len() - suffix);
+    let new_mid = &new[..new.len() - suffix];
 
     let mut ops = Vec::with_capacity(old_lines.len().max(new_lines.len()));
-    for line in old_lines.get(..prefix).unwrap_or_default() {
-        ops.push(DiffOp::Context(line));
-    }
+    ops.extend(common.iter().copied().map(DiffOp::Context));
 
-    if old_mid.len().saturating_mul(new_mid.len()) <= MAX_LCS_CELLS {
+    let cells = old_mid.len().saturating_mul(new_mid.len());
+    if (1..=MAX_LCS_CELLS).contains(&cells) {
         lcs_diff(old_mid, new_mid, &mut ops);
     } else {
-        for line in old_mid {
-            ops.push(DiffOp::Remove(line));
-        }
-        for line in new_mid {
-            ops.push(DiffOp::Add(line));
-        }
+        ops.extend(old_mid.iter().copied().map(DiffOp::Remove));
+        ops.extend(new_mid.iter().copied().map(DiffOp::Add));
     }
 
-    for line in old_lines.get(old_end..).unwrap_or_default() {
-        ops.push(DiffOp::Context(line));
-    }
+    ops.extend(tail.iter().copied().map(DiffOp::Context));
     ops
 }
 
 fn lcs_diff<'a>(old_lines: &[&'a str], new_lines: &[&'a str], out: &mut Vec<DiffOp<'a>>) {
     let rows = old_lines.len();
     let cols = new_lines.len();
-    let stride = cols.saturating_add(1);
-    let index = |row: usize, col: usize| (row * stride).saturating_add(col);
-    let mut table = vec![0usize; index(rows, cols).saturating_add(1)];
+    let stride = cols + 1;
+    let index = |row: usize, col: usize| row * stride + col;
+    let mut table = vec![0usize; (rows + 1) * stride];
 
-    for i in (0..rows).rev() {
-        for j in (0..cols).rev() {
-            let next_row = i.saturating_add(1);
-            let next_col = j.saturating_add(1);
-            let value = if old_lines.get(i) == new_lines.get(j) {
-                table
-                    .get(index(next_row, next_col))
-                    .copied()
-                    .unwrap_or(0)
-                    .saturating_add(1)
+    for (i, old) in old_lines.iter().enumerate().rev() {
+        for (j, new) in new_lines.iter().enumerate().rev() {
+            table[index(i, j)] = if old == new {
+                table[index(i + 1, j + 1)] + 1
             } else {
-                let down = table.get(index(next_row, j)).copied().unwrap_or(0);
-                let right = table.get(index(i, next_col)).copied().unwrap_or(0);
-                down.max(right)
+                table[index(i + 1, j)].max(table[index(i, j + 1)])
             };
-            if let Some(cell) = table.get_mut(index(i, j)) {
-                *cell = value;
-            }
         }
     }
 
     let mut i = 0;
     let mut j = 0;
-    while let (Some(&old_line), Some(&new_line)) = (old_lines.get(i), new_lines.get(j)) {
-        if old_line == new_line {
-            out.push(DiffOp::Context(old_line));
-            i = i.saturating_add(1);
-            j = j.saturating_add(1);
+    while i < rows && j < cols {
+        if old_lines[i] == new_lines[j] {
+            out.push(DiffOp::Context(old_lines[i]));
+            i += 1;
+            j += 1;
+        } else if table[index(i + 1, j)] >= table[index(i, j + 1)] {
+            out.push(DiffOp::Remove(old_lines[i]));
+            i += 1;
         } else {
-            let down = table
-                .get(index(i.saturating_add(1), j))
-                .copied()
-                .unwrap_or(0);
-            let right = table
-                .get(index(i, j.saturating_add(1)))
-                .copied()
-                .unwrap_or(0);
-            if down >= right {
-                out.push(DiffOp::Remove(old_line));
-                i = i.saturating_add(1);
-            } else {
-                out.push(DiffOp::Add(new_line));
-                j = j.saturating_add(1);
-            }
+            out.push(DiffOp::Add(new_lines[j]));
+            j += 1;
         }
     }
-    out.extend(old_lines.iter().skip(i).map(|line| DiffOp::Remove(line)));
-    out.extend(new_lines.iter().skip(j).map(|line| DiffOp::Add(line)));
+    out.extend(old_lines[i..].iter().copied().map(DiffOp::Remove));
+    out.extend(new_lines[j..].iter().copied().map(DiffOp::Add));
 }
 
 fn format_hunks(ops: &[DiffOp<'_>]) -> Vec<String> {
@@ -163,7 +136,7 @@ fn format_hunks(ops: &[DiffOp<'_>]) -> Vec<String> {
 
     let mut all_lines = Vec::new();
     for (start, end) in ranges {
-        let slice = ops.get(start..end).unwrap_or_default();
+        let slice = &ops[start..end];
         let old_count = slice
             .iter()
             .filter(|op| !matches!(op, DiffOp::Add(_)))
@@ -172,16 +145,8 @@ fn format_hunks(ops: &[DiffOp<'_>]) -> Vec<String> {
             .iter()
             .filter(|op| !matches!(op, DiffOp::Remove(_)))
             .count();
-        let old_start = if old_count == 0 {
-            old_pos.get(start).copied().unwrap_or(1).saturating_sub(1)
-        } else {
-            old_pos.get(start).copied().unwrap_or(1)
-        };
-        let new_start = if new_count == 0 {
-            new_pos.get(start).copied().unwrap_or(1).saturating_sub(1)
-        } else {
-            new_pos.get(start).copied().unwrap_or(1)
-        };
+        let old_start = old_pos[start] - usize::from(old_count == 0);
+        let new_start = new_pos[start] - usize::from(new_count == 0);
         all_lines.push(format!(
             "@@ -{old_start},{old_count} +{new_start},{new_count} @@"
         ));
@@ -209,6 +174,19 @@ mod tests {
     #[test]
     fn identical_inputs_produce_no_preview() {
         assert!(preview_diff("a\nb\n", "a\nb\n").is_empty());
+    }
+
+    #[test]
+    fn one_sided_changes_keep_prefix_and_suffix_disjoint() {
+        assert_eq!(
+            preview_diff("a\na\n", "a\na\na\n"),
+            ["@@ -2,1 +2,2 @@", " a", "+a"]
+        );
+        assert_eq!(
+            preview_diff("a\nb\nc\n", "a\nc\n"),
+            ["@@ -1,3 +1,2 @@", " a", "-b", " c"]
+        );
+        assert_eq!(preview_diff("a\n", ""), ["@@ -1,1 +0,0 @@", "-a"]);
     }
 
     #[test]

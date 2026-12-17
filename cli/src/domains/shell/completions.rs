@@ -362,9 +362,7 @@ mod tests {
                     "symlinks/config/zsh/completions/_dotfiles"
                 };
                 let output = Arc::new(CapturingOutput::default());
-                let ctx = ctx
-                    .with_dry_run(dry_run)
-                    .with_log(Arc::<CapturingOutput>::clone(&output));
+                let ctx = ctx.with_dry_run(dry_run).with_log(output.clone());
                 crate::test_helpers::assert_task_changed(&task().run(&ctx).unwrap());
 
                 let actions = output.actions();

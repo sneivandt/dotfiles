@@ -16,10 +16,6 @@ use test_api::exec::{CommandSpec, ExecError, ExecResult, Executor};
 use test_api::platform::{Os, Platform};
 use test_api::tasks::{ContextOpts, Task, TaskResult};
 
-fn executor_arc<T: Executor + 'static>(executor: &Arc<T>) -> Arc<dyn Executor> {
-    Arc::<T>::clone(executor)
-}
-
 const fn batch_changed(result: &TaskResult) -> bool {
     matches!(result, TaskResult::Batch(stats)
         if stats.changed_count() > 0 && stats.failed_count() == 0 && stats.skipped_count() == 0)
@@ -574,7 +570,7 @@ fn pacman_task_uses_host_config_and_installs_only_missing_packages_in_one_batch(
             is_arch: true,
             is_wsl: false,
         },
-        executor_arc(&executor),
+        executor.clone(),
     );
 
     let result = test_api::tasks::packages::InstallPackages::new(ec.store.packages)
@@ -637,7 +633,7 @@ fn paru_task_uses_host_config_and_installs_only_missing_aur_packages_without_sud
             is_arch: true,
             is_wsl: false,
         },
-        executor_arc(&executor),
+        executor.clone(),
     );
 
     let result = test_api::tasks::packages::InstallAurPackages::new(ec.store.packages)
@@ -696,7 +692,7 @@ fn winget_task_uses_exact_ids_and_installs_each_missing_package() {
         &repo,
         "base",
         platform(Os::Windows, false),
-        executor_arc(&executor),
+        executor.clone(),
     );
 
     let result = test_api::tasks::packages::InstallPackages::new(ec.store.packages)
@@ -745,7 +741,7 @@ fn vscode_task_installs_only_missing_extensions_and_verifies_the_batch() {
         &repo,
         "desktop",
         platform(Os::Linux, false),
-        executor_arc(&executor),
+        executor.clone(),
     );
 
     let result = test_api::tasks::editors::vscode_extensions::InstallVsCodeExtensions::new(
@@ -819,12 +815,7 @@ fn systemd_task_reloads_then_enables_user_and_system_units() {
             ),
         ],
     ));
-    let ec = make_context(
-        &repo,
-        "base",
-        platform(Os::Linux, false),
-        executor_arc(&executor),
-    );
+    let ec = make_context(&repo, "base", platform(Os::Linux, false), executor.clone());
 
     let result = test_api::tasks::system::systemd_units::ConfigureSystemd::new(ec.store.units)
         .run(&ec.ctx)

@@ -272,8 +272,7 @@ pub(crate) fn make_static_context(
     overlay: Option<PathBuf>,
 ) -> (Context, Arc<Logger>) {
     let log = Arc::new(Logger::test());
-    let log_output: Arc<dyn crate::infra::logging::Log> = Arc::<Logger>::clone(&log);
-    let ctx = make_linux_context(root, overlay).with_log(log_output);
+    let ctx = make_linux_context(root, overlay).with_log(log.clone());
     (ctx, log)
 }
 

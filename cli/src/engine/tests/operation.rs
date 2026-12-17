@@ -185,7 +185,7 @@ fn needs_run_applies_outside_dry_run() {
 #[test]
 fn blocked_operation_skips_without_preview_or_apply() {
     let log = Arc::new(CapturingOutput::default());
-    let ctx = test_context().with_log(Arc::<CapturingOutput>::clone(&log));
+    let ctx = test_context().with_log(log.clone());
     let operation = TestOperation::new(OperationState::blocked("local changes present"));
 
     let result = process_operation(&ctx, &operation).unwrap();

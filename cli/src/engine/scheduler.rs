@@ -244,8 +244,7 @@ fn run_task_buffered(
         log.notify_task_start(task.name());
     }
     let buf = Arc::new(BufferedLog::new(Arc::clone(log)));
-    let buffered_log: Arc<dyn Log> = Arc::<BufferedLog>::clone(&buf);
-    let task_ctx = ctx.with_log(buffered_log);
+    let task_ctx = ctx.with_log(buf.clone());
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         engine::task::execute_assessed(task, assessment, &task_ctx)

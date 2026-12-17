@@ -15,11 +15,7 @@ fn snapshot_is_disposable_and_commits_inputs_for_git_cleanup() {
     let ctx = &f.ctx;
     let cache = &f.cache;
     let preview_log = Arc::new(crate::test_helpers::CapturingOutput::default());
-    let preview_ctx =
-        ctx.with_dry_run(true)
-            .with_log(Arc::<crate::test_helpers::CapturingOutput>::clone(
-                &preview_log,
-            ));
+    let preview_ctx = ctx.with_dry_run(true).with_log(preview_log.clone());
     let preview = configure_paru(&preview_ctx).unwrap();
     assert_eq!(task_batch(&preview).changed_count(), 2);
     assert_eq!(
@@ -36,10 +32,7 @@ fn snapshot_is_disposable_and_commits_inputs_for_git_cleanup() {
     );
     assert!(!cache.exists());
     let applied_log = Arc::new(crate::test_helpers::CapturingOutput::default());
-    let applied = configure_paru(&ctx.with_log(
-        Arc::<crate::test_helpers::CapturingOutput>::clone(&applied_log),
-    ))
-    .unwrap();
+    let applied = configure_paru(&ctx.with_log(applied_log.clone())).unwrap();
     assert_eq!(task_batch(&applied).changed_count(), 2);
     assert_eq!(
         applied_log.messages_of(crate::infra::logging::MsgKind::Info),
@@ -65,11 +58,7 @@ fn snapshot_is_disposable_and_commits_inputs_for_git_cleanup() {
     assert!(matches!(f.configure(), TaskResult::Ok));
 
     let unchanged_log = Arc::new(crate::test_helpers::CapturingOutput::default());
-    let unchanged_ctx =
-        ctx.with_dry_run(true)
-            .with_log(Arc::<crate::test_helpers::CapturingOutput>::clone(
-                &unchanged_log,
-            ));
+    let unchanged_ctx = ctx.with_dry_run(true).with_log(unchanged_log.clone());
     let unchanged = configure_paru(&unchanged_ctx).unwrap();
     assert!(matches!(unchanged, TaskResult::Ok));
     assert!(

@@ -11,7 +11,7 @@ use super::test_fixture::{
 use super::*;
 use crate::engine::Context;
 use crate::infra::exec::{ExecError, ExecResult, MockExecutor};
-use crate::infra::logging::{self, Log, Logger};
+use crate::infra::logging;
 use crate::infra::platform::{Os, Platform};
 use crate::test_helpers::{
     CapturingOutput, assert_task_changed, assert_task_ok, task_batch, task_unmet,

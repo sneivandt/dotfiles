@@ -14,38 +14,19 @@ use std::sync::{Arc, Mutex};
 use crate::engine::mode::ProcessOpts;
 use crate::engine::{
     IntrinsicState, RemovableResource, Resource, ResourceChange, ResourceResult, ResourceState,
-    TaskResult, process_resources, process_resources_remove,
+    process_resources, process_resources_remove,
 };
 use crate::infra::cancellation::CancellationToken;
 use crate::infra::logging::{MsgKind, Output, TaskEntry, TaskRecorder};
 use crate::test_helpers::{FailAt, FailingResource};
 
-use super::{bail_opts, parallel_context};
+use super::{bail_opts, batch_counts, parallel_context};
 
 /// Batch size used by the stress tests.
 ///
 /// Large enough that Rayon splits the work across threads on any realistic
 /// runner, small enough to stay fast.
 const BATCH: usize = 64;
-
-/// Extract the batch counters `(changed, already_ok, failed)` from a result.
-fn stats(result: &TaskResult) -> (u32, u32, u32) {
-    match result {
-        TaskResult::Batch(stats) => Some((
-            stats.changed_count(),
-            stats.already_ok_count(),
-            stats.failed_count(),
-        )),
-        TaskResult::Ok
-        | TaskResult::DryRun
-        | TaskResult::CheckPassed
-        | TaskResult::NotApplicable(_)
-        | TaskResult::Skipped { .. }
-        | TaskResult::Unmet { .. }
-        | TaskResult::Failed(_) => None,
-    }
-    .expect("resource processing should produce a batch result")
-}
 
 // ---------------------------------------------------------------------------
 // Test doubles
@@ -188,7 +169,7 @@ fn parallel_apply_accounts_for_every_resource_exactly_once() {
     let result = process_resources(&ctx, resources, &ProcessOpts::lenient("install"))
         .expect("parallel apply should succeed");
 
-    let (changed, already_ok, failed) = stats(&result);
+    let (changed, already_ok, failed) = batch_counts(&result);
     assert_eq!(changed, u32::try_from(BATCH).expect("batch fits in u32"));
     assert_eq!(already_ok, 0);
     assert_eq!(failed, 0);
@@ -227,7 +208,7 @@ fn parallel_apply_merges_mixed_outcomes_without_losing_counts() {
     let result = process_resources(&ctx, resources, &ProcessOpts::lenient("install"))
         .expect("lenient mode should not abort on resource failures");
 
-    let (changed, already_ok, failed) = stats(&result);
+    let (changed, already_ok, failed) = batch_counts(&result);
     assert_eq!(
         changed + already_ok + failed,
         u32::try_from(BATCH).expect("batch fits in u32"),
@@ -252,7 +233,7 @@ fn parallel_remove_accounts_for_every_resource_exactly_once() {
     let result = process_resources_remove(&ctx, resources, "remove")
         .expect("parallel remove should succeed");
 
-    let (changed, _already_ok, failed) = stats(&result);
+    let (changed, _already_ok, failed) = batch_counts(&result);
     assert_eq!(changed, u32::try_from(BATCH).expect("batch fits in u32"));
     assert_eq!(failed, 0);
 }
@@ -298,8 +279,7 @@ fn cancellation_mid_batch_stops_dispatching_new_remove_work() {
     let token = CancellationToken::new();
     let ctx = ctx.with_cancellation(token.clone());
     let recorder = Arc::new(RecordingLog::default());
-    let log: Arc<dyn crate::infra::logging::Log> = Arc::<RecordingLog>::clone(&recorder);
-    let ctx = ctx.with_log(log);
+    let ctx = ctx.with_log(recorder.clone());
     let applied = Arc::new(AtomicUsize::new(0));
 
     let resources: Vec<CancellingResource> = (0..BATCH)
@@ -387,10 +367,8 @@ fn processing_emits_exactly_one_action_per_changed_resource() {
             for (verb, remove) in [("install", false), ("remove", true)] {
                 let (ctx, _log) = parallel_context("/dotfiles".into(), None);
                 let recorder = Arc::new(RecordingLog::default());
-                let log: Arc<dyn crate::infra::logging::Log> =
-                    Arc::<RecordingLog>::clone(&recorder);
                 let ctx = ctx
-                    .with_log(log)
+                    .with_log(recorder.clone())
                     .with_parallel(parallel)
                     .with_dry_run(dry_run);
                 let resources: Vec<FailingResource> = (0..BATCH)
@@ -410,7 +388,7 @@ fn processing_emits_exactly_one_action_per_changed_resource() {
                     process_resources(&ctx, resources, &ProcessOpts::lenient(verb))
                 }
                 .expect("resource processing should succeed");
-                let (changed, already_ok, failed) = stats(&result);
+                let (changed, already_ok, failed) = batch_counts(&result);
                 assert_eq!(changed, u32::try_from(BATCH / 2).unwrap());
                 assert_eq!(already_ok, u32::try_from(BATCH / 2).unwrap());
                 assert_eq!(failed, 0);

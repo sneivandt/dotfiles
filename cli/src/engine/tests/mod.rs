@@ -13,9 +13,20 @@ use crate::engine::mode::ProcessOpts;
 use crate::engine::resource::ResourceError;
 use crate::engine::{
     IntrinsicState, RemovableResource, Resource, ResourceChange, ResourceResult, ResourceState,
+    TaskResult,
 };
 use crate::infra::exec::{ExecError, ExecResult};
-use crate::test_helpers::make_static_context;
+use crate::test_helpers::{make_static_context, task_batch};
+
+#[track_caller]
+fn batch_counts(result: &TaskResult) -> (u32, u32, u32) {
+    let stats = task_batch(result);
+    (
+        stats.changed_count(),
+        stats.already_ok_count(),
+        stats.failed_count(),
+    )
+}
 
 // -----------------------------------------------------------------------
 // Test doubles

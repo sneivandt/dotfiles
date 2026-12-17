@@ -65,7 +65,7 @@ fn pruning_stale_file_inside_selected_skill_logs_update_action() {
     // Remove the helper from source while SKILL.md stays unchanged.
     std::fs::remove_file(source_skill.join("obsolete.txt")).unwrap();
     let capture = Arc::new(crate::test_helpers::CapturingOutput::default());
-    let ctx = base_ctx.with_log(Arc::<crate::test_helpers::CapturingOutput>::clone(&capture));
+    let ctx = base_ctx.with_log(capture.clone());
 
     assert!(reconcile_cowork_skills(&ctx).unwrap());
     assert!(!target_skill.join("obsolete.txt").exists());

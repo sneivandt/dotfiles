@@ -349,7 +349,7 @@ fn task_filtered_verbose_log_retains_scheduler_wait_records() {
     use crate::engine::{
         AssessmentInputs, Context, RegisteredTask, Task, TaskId, TaskMeta, TaskResult,
     };
-    use crate::infra::logging::{Log, Logger, Output as _};
+    use crate::infra::logging::{Logger, Output as _};
     use crate::test_helpers::ContextBuilder;
     use std::sync::Arc;
 
@@ -379,11 +379,10 @@ fn task_filtered_verbose_log_retains_scheduler_wait_records() {
     let log_dir = tmp.path().join("logs");
     let log = Arc::new(Logger::new_in("update", &log_dir));
     log.start_run(None);
-    let output: Arc<dyn Log> = Arc::<Logger>::clone(&log);
     let ctx = ContextBuilder::new(tmp.path().to_path_buf())
         .overlay(None)
         .build()
-        .with_log(output)
+        .with_log(log.clone())
         .with_parallel(true);
 
     let root = RegisteredTask::new(RootTask);

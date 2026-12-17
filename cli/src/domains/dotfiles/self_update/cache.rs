@@ -70,13 +70,6 @@ fn write_cache_at(root: &Path, tag: &str, now: u64, boot_id: Option<&str>) -> Re
     Ok(())
 }
 
-#[cfg_attr(
-    not(target_os = "linux"),
-    expect(
-        clippy::missing_const_for_fn,
-        reason = "the shared boot-ID function reads the kernel boot ID on Linux"
-    )
-)]
 fn current_boot_id() -> Option<String> {
     #[cfg(target_os = "linux")]
     {

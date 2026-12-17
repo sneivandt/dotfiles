@@ -126,7 +126,7 @@ fn release_update_preview_failure_apply_and_repeat() {
         .run(
             &release_context(dir.path(), false)
                 .with_dry_run(true)
-                .with_log(Arc::<CapturingOutput>::clone(&preview_log)),
+                .with_log(preview_log.clone()),
         )
         .unwrap();
     assert_eq!(task_batch(&preview).changed_count(), 1);
@@ -137,8 +137,7 @@ fn release_update_preview_failure_apply_and_repeat() {
     );
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "original pins\n");
     let warnings = Arc::new(CapturingOutput::default());
-    let failure_ctx =
-        release_context(dir.path(), true).with_log(Arc::<CapturingOutput>::clone(&warnings));
+    let failure_ctx = release_context(dir.path(), true).with_log(warnings.clone());
     assert_eq!(
         task_batch(&task().run(&failure_ctx).unwrap()).failed_count(),
         1
@@ -153,10 +152,7 @@ fn release_update_preview_failure_apply_and_repeat() {
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "original pins\n");
     let applied_log = Arc::new(CapturingOutput::default());
     let result = task()
-        .run(
-            &release_context(dir.path(), false)
-                .with_log(Arc::<CapturingOutput>::clone(&applied_log)),
-        )
+        .run(&release_context(dir.path(), false).with_log(applied_log.clone()))
         .unwrap();
     assert_eq!(task_batch(&result).changed_count(), 1);
     assert_eq!(applied_log.messages_of(MsgKind::Info), ["update tool"]);
@@ -170,10 +166,7 @@ fn release_update_preview_failure_apply_and_repeat() {
     );
     let repeated_log = Arc::new(CapturingOutput::default());
     let repeated = task()
-        .run(
-            &release_context(dir.path(), false)
-                .with_log(Arc::<CapturingOutput>::clone(&repeated_log)),
-        )
+        .run(&release_context(dir.path(), false).with_log(repeated_log.clone()))
         .unwrap();
     assert!(matches!(repeated, TaskResult::Ok));
     assert!(repeated_log.messages_of(MsgKind::Info).is_empty());
@@ -204,7 +197,7 @@ fn unchanged_pins_still_persist_fetched_metadata_without_reporting_changes() {
     let pins = release_pins(&source(), &release()).unwrap();
     std::fs::write(&target, &pins).unwrap();
     let http = Arc::new(MockHttpClient::new(vec![Ok(release().into_bytes())]));
-    let ctx = release_context(dir.path(), false).with_http(Arc::<MockHttpClient>::clone(&http));
+    let ctx = release_context(dir.path(), false).with_http(http.clone());
     let cache = dir.path().join("bin/.github-releases-v1");
     assert!(!cache.exists());
     let result = task().run(&ctx).unwrap();
@@ -242,7 +235,7 @@ fn package_discovery_authenticates_deduplicates_and_preserves_preview_cache() {
         Platform::new(Os::Linux, true),
         Arc::new(MockExecutor::new()),
     )
-    .with_http(Arc::<MockHttpClient>::clone(&http))
+    .with_http(http.clone())
     .with_env(
         crate::infra::env::MapEnv::new()
             .with("GH_TOKEN", "fixture-token")
@@ -285,7 +278,7 @@ fn package_rate_limit_stops_following_requests_and_retains_all_pins() {
             })
             .collect(),
     ));
-    let ctx = release_context(dir.path(), false).with_http(Arc::<MockHttpClient>::clone(&http));
+    let ctx = release_context(dir.path(), false).with_http(http.clone());
     assert_eq!(
         task_batch(&task().run(&ctx.with_dry_run(true)).unwrap()).failed_count(),
         2
@@ -413,7 +406,7 @@ fn failed_release_does_not_block_other_updates_or_aur_installs() {
             let ctx = f
                 .ctx
                 .with_http(Arc::new(release_failure_http(retained)))
-                .with_log(Arc::<crate::infra::logging::Logger>::clone(&logger))
+                .with_log(logger.clone())
                 .with_parallel(parallel);
             let versions = crate::engine::RegisteredTask::new(UpdateRecipeVersions);
             let config =

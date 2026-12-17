@@ -235,13 +235,11 @@ mod tests {
         std::fs::write(&config_path, "").unwrap();
 
         let log = Arc::new(crate::test_helpers::CapturingOutput::default());
-        let log_handle: Arc<dyn crate::infra::logging::Log> =
-            Arc::<crate::test_helpers::CapturingOutput>::clone(&log);
         let ctx = Context::from_raw(
             dir.path().to_path_buf(),
             None,
             crate::infra::platform::Platform::new(crate::infra::platform::Os::Linux, false),
-            log_handle,
+            log.clone(),
             Arc::new(crate::infra::exec::MockExecutor::new()),
             dir.path().to_path_buf(),
             crate::engine::ContextOpts::default(),
@@ -291,7 +289,7 @@ mod tests {
         let ctx = make_linux_context(home.path().to_path_buf(), None)
             .with_home(home.path().to_path_buf())
             .with_env(Arc::new(MapEnv::default()))
-            .with_log(Arc::<CapturingOutput>::clone(&log));
+            .with_log(log.clone());
         let task = ConfigureGit::new(ConfigHandle::new(vec![]));
 
         let preview = task.run(&ctx.with_dry_run(true)).unwrap();

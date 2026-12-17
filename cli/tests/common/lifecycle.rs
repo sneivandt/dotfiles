@@ -13,7 +13,7 @@ use std::time::SystemTime;
 use dotfiles_cli::testing::config::{Config, ConfigStore, profiles};
 use dotfiles_cli::testing::env::MapEnv;
 use dotfiles_cli::testing::exec::{CommandSpec, ExecError, ExecResult, Executor};
-use dotfiles_cli::testing::logging::{Log, Logger, isolated_logger};
+use dotfiles_cli::testing::logging::isolated_logger;
 use dotfiles_cli::testing::platform::Platform;
 use dotfiles_cli::testing::tasks::{Context, ContextOpts, Task, TaskResult, TaskStats};
 
@@ -177,14 +177,7 @@ impl Run {
         match self.result.as_ref().expect("task must complete") {
             TaskResult::Ok => {}
             TaskResult::Batch(stats) => assert_counts(stats, 0, 0, 0),
-            result @ (TaskResult::DryRun
-            | TaskResult::CheckPassed
-            | TaskResult::NotApplicable(_)
-            | TaskResult::Skipped { .. }
-            | TaskResult::Unmet { .. }
-            | TaskResult::Failed(_)) => {
-                panic!("expected an empty successful task, got {result:?}");
-            }
+            result => panic!("expected an empty successful task, got {result:?}"),
         }
     }
 
@@ -280,8 +273,6 @@ impl Fixture {
             log_path.starts_with(self.sandbox.path()),
             "logs must remain within the fixture"
         );
-        let sink: Arc<dyn Log> = Arc::<Logger>::clone(&log);
-        let executor: Arc<dyn Executor> = Arc::<CommandCounter>::clone(&self.commands);
         let env = MapEnv::new()
             .with("HOME", &self.home)
             .with("USERPROFILE", &self.home)
@@ -294,8 +285,8 @@ impl Fixture {
             self.repo.clone(),
             None,
             self.platform,
-            sink,
-            executor,
+            log.clone(),
+            self.commands.clone(),
             env,
             ContextOpts {
                 dry_run,

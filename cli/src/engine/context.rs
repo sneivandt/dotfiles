@@ -392,13 +392,6 @@ impl Context {
         clippy::unused_self,
         reason = "the Windows implementation inspects process state"
     )]
-    #[cfg_attr(
-        not(windows),
-        expect(
-            clippy::missing_const_for_fn,
-            reason = "the Windows implementation inspects the process token"
-        )
-    )]
     pub(crate) fn is_elevated(&self) -> bool {
         crate::infra::elevation::is_elevated()
     }

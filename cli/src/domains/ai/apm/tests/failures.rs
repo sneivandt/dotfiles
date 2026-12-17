@@ -264,7 +264,7 @@ fn install_reports_lock_metadata_changes_without_inventing_dependency_changes() 
         Ok(ExecResult::success(""))
     });
     let capture = Arc::new(CapturingOutput::default());
-    let ctx = linux_context(dir.path(), run.mock).with_log(Arc::<CapturingOutput>::clone(&capture));
+    let ctx = linux_context(dir.path(), run.mock).with_log(capture.clone());
     let result = install_task().run(&ctx).unwrap();
     assert_task_changed(&result);
     assert_eq!(

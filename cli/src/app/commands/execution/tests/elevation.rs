@@ -256,7 +256,7 @@ fn unavailable_developer_mode_does_not_block_unprivileged_symlink_work() {
             let log = Arc::new(Logger::test());
             let ctx = make_windows_context(config.root.clone(), config.overlay.clone())
                 .with_home(home.clone())
-                .with_log(Arc::<Logger>::clone(&log))
+                .with_log(log.clone())
                 .with_non_interactive(true)
                 .with_parallel(parallel);
             let tasks = crate::app::catalog::all_update_tasks(&ConfigStore::from_config(config));
@@ -576,7 +576,7 @@ fn elevated_child_context() -> (Context, Arc<Logger>, ElevationPolicy) {
         base.root().to_path_buf(),
         None,
         base.platform(),
-        Arc::<Logger>::clone(&log),
+        log.clone(),
         base.executor_arc(),
         Arc::clone(&runtime.env),
         runtime.execution,

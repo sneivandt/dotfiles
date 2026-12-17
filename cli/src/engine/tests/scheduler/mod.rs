@@ -139,11 +139,10 @@ fn fixture(
     let (mut log, root, guard) = logging::isolated_logger();
     log.set_verbose(verbose);
     let log = Arc::new(log);
-    let output: Arc<dyn Log> = Arc::<Logger>::clone(&log);
     let ctx = ContextBuilder::new(root.path().to_path_buf())
         .overlay(None)
         .build()
-        .with_log(output)
+        .with_log(log.clone())
         .with_parallel(matches!(mode, Mode::Parallel));
     (ctx, log, root, guard)
 }

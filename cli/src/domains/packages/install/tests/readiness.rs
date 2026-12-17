@@ -186,7 +186,7 @@ fn unavailable_custom_package_preserves_failure_counts_and_diagnostics() {
         let ctx = make_package_context(dir.path().into(), None, Os::Linux, true, mock)
             .with_home(dir.path().join("home"))
             .with_env(env.into_handle())
-            .with_log(Arc::<CapturingOutput>::clone(&output));
+            .with_log(output.clone());
         let mut names = vec!["local-tool", "existing"];
         if other_install_fails {
             names.push("unrelated");

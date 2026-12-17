@@ -582,13 +582,6 @@ fn unix_timestamp() -> Result<u64> {
         .as_secs())
 }
 
-#[cfg_attr(
-    not(target_os = "linux"),
-    expect(
-        clippy::missing_const_for_fn,
-        reason = "Linux implementation performs filesystem I/O"
-    )
-)]
 fn boot_id() -> Option<String> {
     #[cfg(target_os = "linux")]
     {

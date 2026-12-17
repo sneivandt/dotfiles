@@ -150,7 +150,7 @@ fn aborted_runnable_batch_preserves_unavailable_file_link_warning_and_unmet_coun
         let log = Arc::new(CapturingOutput::default());
         let ctx = make_windows_context(root, None)
             .with_home(home)
-            .with_log(Arc::<CapturingOutput>::clone(&log));
+            .with_log(log.clone());
         ctx.cancellation_token().cancel();
         let config = [symlink("file", None), symlink("directory", None)];
 
@@ -188,7 +188,7 @@ fn aborted_runnable_batch_preserves_unavailable_file_link_warning_and_unmet_coun
         let log = Arc::new(CapturingOutput::default());
         let ctx = make_windows_context(root, None)
             .with_home(home)
-            .with_log(Arc::<CapturingOutput>::clone(&log));
+            .with_log(log.clone());
         let config = [
             symlink("file", None),
             symlink("directory", Some("readonly/dir")),

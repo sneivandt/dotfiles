@@ -708,11 +708,7 @@ fn apply_plan_rejects_stale_plans_on_target_or_source_mutation_without_invoking_
 
         let plan = match resource.discover().unwrap() {
             PlannedState::Missing(plan) | PlannedState::Incorrect { plan, .. } => plan,
-            other_state @ (PlannedState::Correct
-            | PlannedState::Invalid { .. }
-            | PlannedState::Unknown { .. }) => {
-                panic!("{case}: unexpected state {other_state:?}");
-            }
+            other_state => panic!("{case}: unexpected state {other_state:?}"),
         };
 
         match case {

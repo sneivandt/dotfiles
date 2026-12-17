@@ -185,10 +185,7 @@ fn opt_in_removal_probe_can_detect_partial_state_without_touching_a_preview() {
 fn removal_dry_run_does_not_execute_remove() {
     let case = ShellCase::remove([check(0)]);
     let output = Arc::new(CapturingOutput::default());
-    let ctx = case
-        .ctx
-        .with_dry_run(true)
-        .with_log(Arc::<CapturingOutput>::clone(&output));
+    let ctx = case.ctx.with_dry_run(true).with_log(output.clone());
     assert_task_changed(&case.task.run(&ctx).unwrap());
     let actions = output.actions();
     assert_eq!(actions.len(), 1);
@@ -308,7 +305,7 @@ fn script_task_execute_records_changed_status_and_stdout() {
     logger.set_verbose(false);
     let logger = Arc::new(logger);
     let buffered = Arc::new(BufferedLog::new(Arc::clone(&logger)));
-    let ctx = case.ctx.with_log(Arc::<BufferedLog>::clone(&buffered));
+    let ctx = case.ctx.with_log(buffered.clone());
     let status = execute(&case.task, &ctx);
     assert_eq!(status, TaskStatus::Changed);
     buffered.flush_and_complete(&case.task.log_key(), case.task.meta().name);

@@ -86,6 +86,8 @@ redundant_pub_crate = "allow"
 # rather than requiring them for every getter or provably bounded calculation.
 arithmetic_side_effects = "allow"
 must_use_candidate = "allow"
+# Platform stubs need not be const when the real implementation performs I/O.
+missing_const_for_fn = "allow"
 # Lexical scopes already express lock lifetimes; independent switches need no
 # artificial state-machine representation.
 significant_drop_tightening = "allow"
@@ -97,7 +99,6 @@ assert_is_empty = "allow"
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
 as_conversions = "deny"
-clone_on_ref_ptr = "deny"
 dbg_macro = "deny"
 empty_structs_with_brackets = "deny"
 expect_used = "deny"

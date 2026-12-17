@@ -9,7 +9,8 @@
     clippy::indexing_slicing,
     clippy::panic,
     clippy::unwrap_used,
-    reason = "integration tests use panicking assertions for clear failures"
+    clippy::wildcard_enum_match_arm,
+    reason = "integration tests use panicking assertions and match only the variants under test"
 )]
 
 #[path = "../common/mod.rs"]

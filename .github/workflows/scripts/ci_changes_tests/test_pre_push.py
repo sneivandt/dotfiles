@@ -55,9 +55,7 @@ class PrePushPlanTests(unittest.TestCase):
             self.assertIn(argument, flattened)
         self.assertNotIn("mutation", deferred)
         self.assertIn("roundtrip_windows", deferred)
-        self.assertFalse(
-            any("up" in command or "rm" in command for _, _, command in commands)
-        )
+        self.assertFalse(any("up" in command or "rm" in command for _, _, command in commands))
 
     def test_native_site_receipt_preserves_linux_contracts(self):
         selection = classify(["docs/content/reference/symlinks.md"])

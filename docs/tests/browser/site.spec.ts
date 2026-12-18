@@ -369,7 +369,10 @@ test('topic discovery uses reader terminology, page descriptions, and section fi
     ['retire desktop', 'profiles-and-categories', 'Profiles and categories'],
     ['shell prompt', 'application-settings', 'Application settings'],
     ['borrow a Git alias', 'application-settings', 'Application settings'],
+    ['first update', 'getting-started', 'Getting started'],
     ['dry-run', 'commands-and-usage', 'Commands and usage'],
+    ['task selectors', 'task-reference', 'Task reference'],
+    ['dot runs Graphviz', 'troubleshooting', 'Troubleshooting'],
     ['private overlay', 'private-overlays', 'Private overlays'],
     ['manual pinning', 'design-decisions', 'Design decisions'],
   ]) {

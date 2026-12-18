@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Install dotfiles on Arch Linux, Windows, or Windows Subsystem for Linux (WSL), choose a release or source build, back up existing configuration, and preview setup.
+description: Try dotfiles on Arch Linux, Windows, or WSL. Inspect a Git link, preview your first update, back up existing files, and verify the installation.
 ---
 
 <script setup>
@@ -12,28 +12,26 @@ const platform = ref('linux');
 
 # Getting started
 
-Choose **base** for a terminal setup or **desktop** to add applications
-and graphical settings. Both profiles can install software and change
-system settings. To see what the setup would do on your machine, follow
-steps 1–3 and **stop after the preview**. You don't need Rust.
+This is a personal setup, down to the name and email Git uses for commits.
+If you want a prompt, editor shortcut, or theme, go straight to the files in
+[Application settings](application-settings.md) or [Arch desktop](arch-desktop.md).
+You don't need to install anything to borrow them.
 
-If you only want a prompt, editor shortcut, or theme, browse
-[Application settings](application-settings.md) or the [Arch desktop](arch-desktop.md)
-without running setup. For an existing installation, see
-[Commands and usage](commands-and-usage.md).
+To try the setup on your machine, clone the repository and
+[inspect one home link](#inspect-one-link). For the full plan, continue
+through [step 3](#3-preview-the-selected-work) and stop before applying.
+Already installed? See [Commands and usage](commands-and-usage.md).
 
-## Set up your machine
+## 1. Clone into a permanent directory
 
-### 1. Clone into a permanent directory
-
-Install Git and GitHub CLI first. The wrapper uses GitHub CLI to
-[verify the release](security-and-trust.md#build-provenance-verification)
-before dotfiles can install any packages.
+For a published release, install Git and GitHub CLI first. The checkout's
+wrapper downloads the CLI and uses GitHub CLI to [verify the release](security-and-trust.md#build-provenance-verification).
+You don't need Rust.
 
 | Published CLI | Also needed |
 |---|---|
 | Linux x86-64 or AArch64 | A POSIX shell, curl or wget, sha256sum, and flock |
-| Windows x86-64 | [PowerShell](windows-and-wsl.md#requirements) |
+| Windows x86-64 | [PowerShell](windows-and-wsl.md#requirements) and WinGet for package installation |
 
 On Arch Linux and Windows, dotfiles can install applications for you. On
 other Linux distributions, use your own package manager. For [WSL](windows-and-wsl.md#wsl),
@@ -47,21 +45,19 @@ git clone https://github.com/sneivandt/dotfiles.git
 cd dotfiles
 ```
 
-Keep this directory: installed links and the launcher point back into it.
-If you cloned a fork or prefer a source build, choose [how to get the CLI](#using-a-fork)
-before the first preview.
-If its location must change later, use
-[Move a checkout](commands-and-usage.md#move-a-checkout).
+Installed links and the launcher point back into this directory. If you
+[move the checkout](commands-and-usage.md#move-a-checkout) later, you'll
+need to repair those paths. For a fork or source build, choose
+[how to get the CLI](#using-a-fork) before running the wrapper.
 
-### 2. Review the configuration
+## 2. Review the configuration
 
-Start with the [package list](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml)
+Choose **base** for a terminal setup or **desktop** to add graphical
+applications and settings. Both can install software and change system
+settings. Your [profile and platform](profiles-and-categories.md) select
+entries from the [package list](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml)
 and [home links](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml).
-Your [profile and platform](profiles-and-categories.md) determine which
-entries apply. A link points to a live file in the checkout, not a copy.
-Keep private changes in a [separate overlay](private-overlays.md).
-
-Pay particular attention to these defaults:
+Review these defaults before using either profile:
 
 - **Git identity:** both profiles link `~/.config/git/config`. Check the
   [name and email](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config) and
@@ -85,16 +81,47 @@ Pay particular attention to these defaults:
 - **Agent content:** packages can install executable integrations, and managed
   Copilot App workflows run in autopilot mode. Review
   [deployment targets](agent-configuration.md#deployment-targets).
-- **Git hooks:** back up any custom hooks that share managed filenames before
-  [installing replacements](../development/contributing.md#installation-and-removal).
+- **Git hooks:** the [hooks in this checkout](../reference/git-hooks.md)
+  are separate from Git templates. Back up any conflicting hooks before
+  moving them aside.
 
-### 3. Preview the selected work
+### Inspect one link
 
-Open an interactive terminal in your checkout. If you haven't saved a profile,
-the CLI asks you to choose one and remembers it once configuration loads.
-For [unattended runs](commands-and-usage.md#unattended-runs), supply the profile
-on the command line. Both previews below skip Git sync so you inspect the
-checkout you just reviewed.
+From the checkout, run the wrapper as your normal user. Choose Linux or
+Windows (PowerShell) once to switch all the examples on this page.
+This first command can download and verify the CLI. The lookup itself
+doesn't run tasks, execute overlay scripts, write a log, or save a profile.
+
+<PlatformCommands v-model="platform">
+<template #linux>
+
+```sh
+./dotfiles.sh explain .config/git/config -p base
+```
+
+</template>
+<template #windows>
+
+```powershell
+.\dotfiles.ps1 explain .config/git/config -p base
+```
+
+</template>
+</PlatformCommands>
+
+Compare **Source** (the file Git would read) with **Target** (the path in
+your home directory). If **Update** says `create managed link`, applying
+will link those paths, not copy the file. Future edits to the source will
+affect Git immediately. If it says `blocked`, read the reason before
+changing anything. To use your own identity, review the
+[Git settings](application-settings.md#git) or use a [private overlay](private-overlays.md).
+
+## 3. Preview the selected work
+
+In an interactive terminal, the CLI asks which profile to use if you haven't
+selected one. It remembers your answer once configuration loads. To try a
+profile just once or [run unattended](commands-and-usage.md#unattended-runs),
+add `-p base` or `-p desktop` instead.
 
 ::: warning A preview is not a sandbox
 If you use an overlay, read its scripts first: their check and preview modes
@@ -103,8 +130,9 @@ write a run log and save the selected profile or overlay. It does not apply
 the planned configuration. See [Dry-run scope](commands-and-usage.md#dry-run-scope).
 :::
 
-Choosing a platform switches all the tabbed examples on this page.
-On Windows, run PowerShell as your normal user rather than as Administrator.
+Run from the checkout as your normal user. The wrapper defaults to an
+update. Here `-n` previews it and `--no-git-sync` keeps the checkout and
+overlay at the versions you reviewed.
 
 <PlatformCommands v-model="platform">
 <template #linux>
@@ -123,10 +151,8 @@ On Windows, run PowerShell as your normal user rather than as Administrator.
 </template>
 </PlatformCommands>
 
-The wrapper defaults to an update. `-n` previews it without applying changes.
-Check the header for the profile, platform, and overlay. The output groups
-related work into tasks. Here's part of a Windows desktop preview with
-text labels instead of symbols (`--no-symbols`):
+Check the header for the profile, platform, and overlay. Here's part of a
+Windows desktop preview with text labels instead of symbols (`--no-symbols`):
 
 ```text
 Update · dry run · desktop profile · Windows
@@ -138,31 +164,29 @@ PLANNED Symlinks
 ```
 
 The Git link is ready to create, but the extensions won't install until
-the VS Code CLI is available. Read the **whole plan**, including packages,
-services, system files, failures, and skips. Unchanged items are hidden unless
-you pass `--verbose`. You can [select fewer tasks](commands-and-usage.md#select-tasks),
-but selecting Symlinks still covers every active link, not just Git.
+the VS Code CLI is available. Read the **whole plan**, including
+packages, services, system files, failures, and skips. Add `--verbose` to
+see unchanged tasks. To [narrow the preview](commands-and-usage.md#select-tasks),
+append `-o symlinks`. That still selects every active home link, not just Git.
 
 ::: warning Back up existing configuration first
-Dotfiles leaves conflicting files, directories, and unrelated links in place.
+The Symlinks task leaves conflicting files, directories, and unrelated links in place.
 If you want a managed link at one of those paths, inspect the existing entry,
 [back it up](#back-up-and-restore-a-file), and move it aside. Keep backups
 outside managed paths and cleanup directories. Repeat the preview and confirm
 the planned destination and source before applying.
 :::
 
-### 4. Apply what you reviewed
+## 4. Apply what you reviewed
 
-These commands **modify your machine**. Repeat your preview command without
-`-n`. Keep any filters and any profile you supplied on the command
-line. Unlike a prompted choice, that profile isn't saved. The CLI inspects the machine
-again; it doesn't replay a cached plan.
+**The commands below apply the full selected profile.** If you narrowed
+your preview, use your own command and remove only `-n`. Keep any profile,
+overlay, build option, and task filters. The CLI inspects the machine again
+rather than replaying a saved plan.
 
-Don't count on removal to undo an update: it can detach managed
-links, for example, but it won't uninstall packages or restore old settings.
-
-On Windows, review [which task needs elevation](windows-and-wsl.md#elevation)
-before approving a prompt.
+Installing a missing Arch package can upgrade the whole system. On Windows,
+check [which task needs elevation](windows-and-wsl.md#elevation) before
+approving a prompt. Removal won't uninstall packages or restore old settings.
 
 <PlatformCommands v-model="platform">
 <template #linux>
@@ -181,14 +205,15 @@ before approving a prompt.
 </template>
 </PlatformCommands>
 
-Check the final summary: even with exit code 0, a skipped task may mean part
-of your setup was not applied.
+Check the final summary for skipped work even if the command succeeded.
+If setup stopped partway through, [inspect that run](troubleshooting.md#recover-from-a-partial-update)
+before retrying. Completed changes stay in place.
 
-### 5. Verify the installation
+## 5. Verify the installation
 
-Open a new shell so the updated PATH and launcher take effect. If you chose
-a profile on the command line, include it when listing tasks below or
-[save a default](profiles-and-categories.md#resolution-priority).
+Open a new shell. For a full setup, check which command your shell finds
+and where the Git link points. For a scoped update, check only the
+integrations you selected.
 
 <PlatformCommands v-model="platform">
 <template #linux>
@@ -196,7 +221,6 @@ a profile on the command line, include it when listing tasks below or
 ```sh
 command -v dot
 readlink "$HOME/.config/git/config"
-dot list
 ```
 
 </template>
@@ -205,20 +229,20 @@ dot list
 ```powershell
 Get-Command dot -All
 Get-Item "$HOME/.config/git/config" | Select-Object FullName, LinkType, Target
-dot list
 ```
 
 </template>
 </PlatformCommands>
 
-Look for the launcher in `~/.local/bin`, a Git link pointing into your
-checkout or overlay, and a task list for your profile and platform.
-If you skipped a task or edited the link list, verify the integrations
-you enabled instead.
-
-If setup stopped partway through, [recover from the failed run](troubleshooting.md#recover-from-a-partial-update).
-`dot check` validates declarations and tracked sources; it doesn't verify
-the installed links, packages, or services.
+1. The first command should resolve to the [launcher](../reference/launcher.md)
+   in `~/.local/bin`, not Graphviz. If it doesn't, [check command lookup](troubleshooting.md#dot-is-missing-or-runs-graphviz).
+2. The link should point to the source you inspected in the checkout or
+   overlay. In a repository where you'll commit, check
+   `git config --show-origin --get user.email` too. Another Git file can
+   override the linked setting.
+3. Run `dot list` to see tasks for your profile. If you chose a profile on
+   the command line, repeat it here or [save a default](profiles-and-categories.md#resolution-priority).
+   Neither the list nor `dot check` verifies installed state.
 
 ## Back up and restore a file
 

@@ -5,23 +5,27 @@ description: Look up dotfiles command flags, wrapper bootstrap, configuration pa
 
 # CLI reference
 
-Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command applies an
-update.** Use `dot help` or `dot --help` for the command list and preview
-examples. For command-specific options, use `dot help update` or
-`dot update --help`, replacing `update` with the command you want.
+Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command selects update.**
+For example, `dot -n` previews an update and `dot` applies it. Use
+`dot help` or `dot --help` for the command list. For all options on one
+command, use `dot help update` or `dot update --help`.
 
 ## Command summary
 
-| Command | Purpose |
+| Command syntax | Purpose |
 |---|---|
-| `update` (default) | Sync the repository and apply configuration. Installing a missing Arch package can also [upgrade the system](packages.md#what-it-does). |
-| `remove` | [Detach managed integrations](task-reference.md#remove-tasks) without restoring previous settings |
-| `check` | [Validate declarations and sources](task-reference.md#validation-tasks), not installed state |
-| `list` | Find [task selectors](task-reference.md) by command |
-| `graph <command>` | Inspect the [dependency graph](#dependency-graphs) for `update`, `remove`, or `check` |
-| `explain` | Inspect the declaration and planned actions for a [managed home path or system configuration file](#explain) |
-| `log` | [Read saved runs](#logs) by ID or filter by task |
-| `help` | Show general usage, or pass a command name for its flags |
+| `dot update [-n]` | Sync and apply configuration, or preview with `-n`. Installing a missing Arch package can [upgrade the system](packages.md#what-it-does). |
+| `dot remove [-n]` | [Detach managed integrations](task-reference.md#remove-tasks) or preview removal. Does not restore previous settings. |
+| `dot check` | [Validate declarations and sources](task-reference.md#validation-tasks), not installed state |
+| `dot list [--all]` | Find [task selectors](task-reference.md) by command |
+| `dot graph <command>` | Inspect [dependencies](#dependency-graphs) for `update`, `remove`, or `check` |
+| `dot explain <path>` | Inspect one [home link or system file](#explain) by destination |
+| `dot log [index]` | [Read a saved run](#logs), newest first |
+| `dot log --list` | Find run IDs, outcomes, and parent runs |
+| `dot help [command]` | Show general usage or one command's flags |
+
+Brackets mark optional arguments. Replace names in angle brackets with
+values. For a walkthrough, see [Commands and usage](../guides/commands-and-usage.md).
 
 Examples assume an installed [launcher](launcher.md) and a saved profile.
 `dotfiles` is an alias for `dot`. From a fresh
@@ -75,14 +79,20 @@ for the exact rules.
 | `-s`, `--skip <selectors>` | Exclude tasks from those selections |
 | `--with-deps` | With `--only`, include required and ordering dependencies in updates or update graphs |
 | `-n`, `--dry-run` | Preview an update or removal |
-| `--no-git-sync` | Skip Git sync for the checkout and overlay without disabling CLI self-update |
+| `--no-git-sync` | During updates, skip Git sync for the checkout and overlay without disabling CLI self-update |
 | `--copy-missing` | During removal, also copy sources to missing home destinations |
 
-Separate selectors with commas or repeat the flag. By default, selecting a
-task doesn't include its prerequisites. Exclusions apply last, even after
-dependency expansion. Combining `--only repo` with
-`--no-git-sync` is an error. Existing scripts can still use `--no-repo-update`
-for `--no-git-sync` and `--restore-missing` for `--copy-missing`.
+Separate selectors with commas or repeat the flag. For example,
+`-o symlinks,git-hooks` and `-o symlinks -o git-hooks` select the same tasks.
+Matching ignores case, punctuation, and whitespace. A selector takes
+precedence over a full display name or [legacy alias](task-reference.md#selector-aliases).
+Partial, unknown, and ambiguous names are errors.
+
+Selection starts with the named tasks, or all tasks for that command if
+you omit `--only`. Dependency expansion is opt-in. Exclusions apply last,
+even after expansion. An empty selection is an error, as is combining
+`--only repo` with `--no-git-sync`. Existing scripts can still use
+`--no-repo-update` for `--no-git-sync` and `--restore-missing` for `--copy-missing`.
 
 ### Execution and output
 
@@ -224,10 +234,20 @@ dot -n -o git-hooks --with-deps --no-git-sync
 ```
 
 The graph prints one block per task in dependency order, including
-internal tasks. Each label explains the selection: default, requested,
-dependency, filtered, or skipped. `requires <-` means a predecessor must succeed;
-`after <-` waits without inheriting failure. Filters annotate excluded nodes
-instead of hiding them, and internal tasks cannot be selected directly.
+internal tasks you can't select directly. Filters label excluded tasks
+instead of hiding them.
+
+| Selection | Meaning |
+|---|---|
+| `default` | Included without an explicit `--only` |
+| `requested` | Named by `--only` |
+| `dependency` | Added by `--with-deps` |
+| `filtered` | Outside the requested selection |
+| `skipped` | Explicitly excluded by `--skip`, not a runtime result |
+
+`requires <-` means a predecessor must succeed. `after <-` waits without
+inheriting failure. See [Read an expanded graph](task-reference.md#read-an-expanded-graph)
+for a before-and-after example.
 
 Graph JSON replaces `commands` with `internal` (boolean), `blocking` and
 `after` (arrays of predecessor selectors), and `selection` (the label above).

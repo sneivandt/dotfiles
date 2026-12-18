@@ -15,7 +15,7 @@ error instead.
 
 | Where did it go wrong? | Symptom |
 |---|---|
-| Startup | [Download rejected](#wrapper-download-fails), [CLI won't self-update](#cli-does-not-self-update), [Cargo build fails](#cargo-build-fails) |
+| Startup | [Command not found or Graphviz runs](#dot-is-missing-or-runs-graphviz), [download rejected](#wrapper-download-fails), [CLI won't self-update](#cli-does-not-self-update), [Cargo build fails](#cargo-build-fails) |
 | Configuration | [Wrong or missing profile](#no-profile-selected), [overlay ignored](#overlay-is-ignored), [configuration won't load](#configuration-does-not-parse) |
 | Update | [Missing, skipped, or blocked task](#task-is-missing-or-skipped), [elevation unavailable](#elevation-is-unavailable), [partial update](#recover-from-a-partial-update) |
 | Repository | [Checkout locked](#repository-is-locked), [sync failed](#repository-update-fails) |
@@ -93,6 +93,37 @@ focused retry says nothing about tasks it excluded. Preview a full update
 after addressing other failures. Removal won't undo a partial update.
 
 ## Startup and configuration
+
+### Dot is missing or runs Graphviz
+
+Both programs use the name `dot`. Check which one your shell finds, then
+ask the installed launcher for its version **by path**. Even a version
+check can download a missing CLI through the checkout's wrapper.
+
+On Linux:
+
+```sh
+command -v dot
+~/.local/bin/dot --version
+```
+
+In PowerShell:
+
+```powershell
+Get-Command dot -All
+& "$HOME\.local\bin\dot.cmd" --version
+```
+
+- **The direct path prints a version starting with `dotfiles`:** the
+  launcher works. Open a new login shell and check [PATH](../reference/path.md)
+  if the command is still missing. If Graphviz comes first, use the full
+  path to choose between them. The `dotfiles` shell alias can resolve to
+  the same `dot` command.
+- **The launcher is missing or calls the wrong checkout:** from the
+  intended checkout, [preview Launcher and PATH together](../reference/launcher.md#preview-and-apply).
+  If you moved the checkout, [repair the other links too](commands-and-usage.md#move-a-checkout).
+- **The wrapper starts but rejects a download:** check the error below
+  before changing PATH or reinstalling the launcher.
 
 ### Wrapper download fails
 

@@ -229,11 +229,13 @@ test('setup platform tabs switch together without hiding safety guidance', async
   const groups = page.getByRole('group', { name: 'Command platform' });
   const commands = groups.locator('pre:visible');
   await expect(commands).toHaveText([
+    './dotfiles.sh explain .config/git/config -p base',
     './dotfiles.sh -n --no-git-sync', './dotfiles.sh --no-git-sync',
     /^command -v dot\n/, /^export DOTFILES_RELEASE_REPO=/,
   ]);
   await groups.first().getByText('Windows', { exact: true }).click();
   await expect(commands).toHaveText([
+    '.\\dotfiles.ps1 explain .config/git/config -p base',
     '.\\dotfiles.ps1 -n --no-git-sync', '.\\dotfiles.ps1 --no-git-sync',
     /^Get-Command dot -All/, /^\$env:DOTFILES_RELEASE_REPO =/,
   ]);
@@ -241,8 +243,8 @@ test('setup platform tabs switch together without hiding safety guidance', async
   await expect(page.getByText('Back up existing configuration first', { exact: true })).toBeVisible();
   expect(await commands.evaluateAll((blocks) => blocks.every((block) => block.scrollWidth <= block.clientWidth))).toBe(true);
   await groups.last().getByRole('radio', { name: 'Windows' }).press('ArrowLeft');
-  await expect(commands.first()).toHaveText('./dotfiles.sh -n --no-git-sync');
-  await expect(groups.getByRole('radio', { name: 'Linux', checked: true })).toHaveCount(4);
+  await expect(commands.first()).toHaveText('./dotfiles.sh explain .config/git/config -p base');
+  await expect(groups.getByRole('radio', { name: 'Linux', checked: true })).toHaveCount(5);
   await assertNoPageOverflow(page);
 });
 

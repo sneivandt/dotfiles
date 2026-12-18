@@ -104,10 +104,16 @@ file-specific rules and overlay merging.
 
 ### Distinguish profiles from task filters
 
-In `dot -p base -o symlinks`, the profile decides
-**which links** belong on this machine. The task filter says **only manage
-links** this time. It doesn't change which TOML sections match. If something
-you expected is missing, check the [task's availability and prerequisites](troubleshooting.md#task-is-missing-or-skipped).
+To preview just the home links for the base profile:
+
+```sh
+dot -n -p base -o symlinks
+```
+
+The profile decides **which links** belong on this machine. The task filter
+excludes other work, such as installing packages. It doesn't change which
+TOML sections match. If something you expected is missing, check the
+[task's availability and prerequisites](troubleshooting.md#task-is-missing-or-skipped).
 
 ## Resolution priority
 
@@ -134,7 +140,7 @@ flag to try a different profile in just one worktree.
 
 ### When there is no prompt
 
-Listing tasks, inspecting a path, and running unattended all require a
+Listing tasks, viewing a graph, inspecting a path, and running unattended require a
 profile from a flag, environment variable, or saved setting. Help, version, logs, and
 [repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
 need none. See [Unattended runs](commands-and-usage.md#unattended-runs) for

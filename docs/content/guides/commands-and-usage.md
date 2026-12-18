@@ -1,96 +1,109 @@
 ---
 title: Commands and usage
-description: Preview changes with dry-run, apply configuration, select tasks, explain home symlinks, interpret results, and inspect failed runs.
+description: Preview an update with dry-run, select tasks, inspect a home link, read a failed run, or see what removal leaves installed.
 ---
 
 # Commands and usage
 
-**Running `dot` on its own applies an update.** Start with a preview
-to see what would change. Even a preview can [run overlay scripts](#dry-run-scope).
-If the last update failed, [read that run](#logs) before trying again.
+**Use `dot -n` to preview. Running `dot` alone syncs and applies an update.**
+Review [overlay scripts](#dry-run-scope) first: even a preview can run them.
+If you just edited a file that an application reads through a home link,
+reload the application instead. If an update failed, [read that run](#logs)
+before trying again.
 
-These examples use the installed [launcher](../reference/launcher.md).
-The old name, `dotfiles`, works as an alias. Before installation, use the
-[Linux or Windows wrapper](getting-started.md#3-preview-the-selected-work).
-For exact flags, environment variables, and exit codes, see the
-[CLI reference](../reference/cli-reference.md).
+These examples use the installed [launcher](../reference/launcher.md)
+(`dotfiles` also works). Before installation, use the
+[wrapper for your platform](getting-started.md#3-preview-the-selected-work).
 
 ## Everyday commands
 
-| Goal | What to run |
+| What do you want to know? | Command |
 |---|---|
-| [Find tasks for this machine](#discover-tasks) | `dot list` |
-| [Inspect one home link or system file](#inspect-a-managed-path) | `dot explain .config/git/config` |
-| [Validate declarations and sources](#check-configuration) | `dot check` |
-| [Preview just the home links](#select-tasks) | `dot -n -o symlinks` |
-| [Preview an update](#dry-run-scope) | `dot -n` |
-| [Sync and apply](#update) | `dot` |
-| [Read the latest run](#logs) | `dot log` |
-| [Preview removal](#remove-integrations) | `dot remove -n` |
-
-`dot` is short for `dot update`. `-n` means `--dry-run`, `-o` means
-`--only`, and `-s` means `--skip`.
-For example, `dot -n -s packages` previews an update without the
-native packages task.
-
-**Before applying**, check the profile and overlay in the preview header.
-To stay on the checkout you reviewed, add `--no-git-sync` to **both**
-preview and apply. Otherwise, the update can fetch newer configuration.
-On Arch, installing a missing package can also upgrade the system.
+| [Which tasks apply here?](#discover-tasks) | `dot list` |
+| [Where does the Git link point?](#inspect-a-managed-path) | `dot explain .config/git/config` |
+| [Are the declarations and sources valid?](#check-configuration) | `dot check` |
+| [What would change in my home links?](#select-tasks) | `dot -n -o symlinks` |
+| [What would change without pulling new commits?](#update) | `dot -n --no-git-sync` |
+| [What ran last?](#logs) | `dot log` |
+| [What would removal leave behind?](#remove-integrations) | `dot remove -n` |
+| [Which options does update accept?](../reference/cli-reference.md#command-options) | `dot help update` |
 
 If you haven't [saved a profile](profiles-and-categories.md#resolution-priority),
-specify one when listing tasks, inspecting a path, or
-[running unattended](#unattended-runs). For example, `--profile base`
-selects the terminal setup for one run. Interactive updates, removals, and
-checks can prompt you and remember your answer.
-
-## Dry-run scope
-
-A dry run shows planned changes without applying them. It still reads your
-machine and **can run code from your overlay**. Review the scripts first.
-
-| Activity | What a preview still does |
-|---|---|
-| Wrapper bootstrap | Can download a CLI binary, or build one with `--build`, before the CLI starts |
-| CLI release check | Can read local caches and query GitHub; does not replace the binary or write release caches |
-| Repository task | Can query remote refs without fetching or merging; omit it with `--no-git-sync` |
-| Bookkeeping | Writes a run log and locks the checkout, home, and any active Git overlay |
-| Selection | Can save an interactive profile choice or an explicit `--overlay` |
-| Inspection | Reads host state and invokes external inspection tools outside a sandbox |
-| Overlay scripts | Runs the script's [inspection or preview actions](../reference/overlay-scripts.md). The script can ignore the requested mode. |
+add `-p base` or `-p desktop` when listing tasks, viewing a graph, inspecting
+a path, or [running unattended](#unattended-runs). Interactive updates,
+removals, and checks can prompt you and remember your answer.
+See the [CLI reference](../reference/cli-reference.md) for flags, output
+formats, and exit codes.
 
 ## Discover tasks
 
 A task groups related changes. One Symlinks task can create dozens of home
-links. With an existing binary, `dot list` shows which tasks apply to
-your profile and platform without probing the machine for changes, executing
-overlay scripts, locking the checkout, writing a log, or saving selections.
+links. The list groups tasks by command. Use the name in the **Selector**
+column to [narrow a run](#select-tasks).
 
 ```sh
 dot list --all    # include inactive tasks
 dot graph update  # see which tasks wait for others
 ```
 
-A listed task can still skip if a tool is missing. The graph shows ordering,
-not what will change. See
-[Task reference](../reference/task-reference.md) for what each task owns and
-[Task discovery output](../reference/cli-reference.md#task-discovery-output)
-for graph markers and structured output formats.
+Neither command tests installed tools or predicts changes. A listed task
+can still skip if a tool is missing. With an existing binary, discovery
+runs no tasks or overlay scripts, takes no run locks, writes no log, and
+saves no selections. See [Task reference](../reference/task-reference.md)
+for what each task owns.
+
+## Inspect a managed path
+
+Give `dot explain` the **destination**, not the source in the checkout.
+Use an absolute path or a path relative to your home directory, such as
+`.config/git/config`. Use the same profile and overlay as the update
+you're investigating. Read **Source** to find the file to edit and
+**Update** to decide what to do next.
+
+| Update says | What to do |
+|---|---|
+| `already linked` | Edit the source. If Git ignores a setting, [check which value wins](../reference/git-config.md#check-which-value-wins). |
+| `create managed link` | [Preview the Symlinks task](#select-tasks) to see every link it would create. |
+| `blocked` | Read the reason. For an occupied destination, [back it up](getting-started.md#back-up-and-restore-a-file) before moving it aside. Repeat the lookup. |
+
+An inactive declaration belongs to another profile or platform. For a
+linked directory, look up the directory itself, such as `.config/nvim`,
+not a file inside it. On Linux you can also inspect a system file with
+`dot explain /etc/pacman.conf`. A lookup doesn't start tasks or write a
+run log. See [Explain](../reference/cli-reference.md#explain) for JSON
+output and path resolution.
 
 ## Update
 
-If you edited a file an application already reads through a link, reload
-the application instead. Run an update to pull new configuration, install
-missing software, or apply changes to [declarations](configuration-basics.md).
+Choose whether to pull new commits **before** previewing. A preview can
+query the remote, but it can't show the effects of configuration it hasn't
+fetched. Even a preview can [execute overlay scripts](#dry-run-scope).
 
-1. Preview the update. Read the planned actions and check any skips or failures.
-   If a file blocks a home link, [inspect the path](#inspect-a-managed-path)
-   and [back it up](getting-started.md#back-up-and-restore-a-file) before moving
-   it aside. Preview again.
-2. When the plan matches your intent, repeat the command without `-n` or `--dry-run`.
-   Keep the same profile, overlay, and task filters.
-3. Check the [summary](#console-output). If you expected a change but can't
-   see it, repeat the preview with `--verbose` to include unchanged tasks.
+| Goal | Preview | Apply after review |
+|---|---|---|
+| Use the current checkout and overlay | `dot -n --no-git-sync` | `dot --no-git-sync` |
+| Sync and apply the latest configuration | `dot -n` | `dot` |
+
+1. Check the profile and overlay in the header. Read the planned actions,
+   skips, and failures. If a file blocks a home link, [inspect that path](#inspect-a-managed-path)
+   and preview again after resolving the conflict.
+2. **On Arch, installing one missing package can upgrade the system.**
+   Apply only the scope you reviewed: remove `-n` (or `--dry-run`) and
+   keep your other options. The CLI checks current state again.
+3. Read the [summary](#console-output). If an expected change is missing,
+   repeat the preview with `--verbose` to include unchanged tasks.
+
+### Dry-run scope
+
+A dry run doesn't apply the planned changes. It still reads your machine
+and calls external tools. Review [overlay scripts](../reference/overlay-scripts.md#script-protocol)
+first: even their checks execute code as your user. The CLI can't enforce
+read-only behavior.
+
+The wrapper can download or build the CLI. The CLI can query GitHub and
+read release caches, but won't replace itself or write those caches.
+It locks the checkout, home, and any active Git overlay, writes a run log,
+and can save a prompted profile choice or an explicit overlay path.
 
 ### Update lifecycle
 
@@ -102,10 +115,9 @@ An update can change both the CLI and the configuration it runs:
 | CLI self-update | Before selecting update or removal tasks, an eligible binary checks for a newer release. Outside a preview, it [verifies the download](security-and-trust.md#release-downloads), installs it, and restarts. |
 | Selected tasks | The repository task fetches and fast-forwards the checkout and any active Git overlay, then the remaining tasks apply configuration |
 
-A preview cannot inspect commits it hasn't fetched. When a sync advances the
-checkout, linked settings can change immediately and the CLI reloads the new
-configuration before later tasks run. Apply always inspects current state;
-it doesn't replay the preview. If sync fails, inspect the
+When a sync advances the checkout, linked settings can change immediately
+and the CLI reloads the new configuration before later tasks run. A
+preview never fetches or merges. If sync fails, inspect the
 [repository task](../reference/repository.md) before retrying.
 
 Package installation ensures declared packages are present, not that every
@@ -132,38 +144,40 @@ There is no single blanket offline switch.
 
 ### Select tasks
 
-Find the task names in the list, then use them to narrow the preview. Here
-we've chosen home links and Git hooks:
+Use `-o` (`--only`) to include whole tasks or `-s` (`--skip`) to exclude
+them. For example, after changing the [home link declarations](configuration-basics.md#making-a-configuration-change):
 
 ```bash
-dot list
-dot -n -o symlinks,git-hooks
+dot check -o symlink-sources
+dot -n -o symlinks
 ```
 
-Separate names with commas or repeat `-o`. A task excluded with
-`-s` stays excluded even if you selected it by name. You can also use
-a full task label. Case,
-punctuation, and whitespace don't matter, but partial names, unknown names,
-and selections that leave no tasks are errors.
+The check looks for source problems, including in inactive categories.
+The preview compares **all active home links** with your machine. If the
+plan is right, `dot -o symlinks` applies just those links. Repeat the
+[lookup](#inspect-a-managed-path) to confirm the intended source is linked.
 
-You select whole tasks, not individual items. For example, `--only packages`
-covers every selected pacman or WinGet package, but no AUR packages. To
-inspect just one link, use [explain](#inspect-a-managed-path) instead.
+Separate selectors with commas or repeat the option. For example,
+`dot -n -o symlinks,git-hooks` previews both tasks. By contrast,
+`dot -n -s packages` previews everything except the native package task.
+That still leaves AUR packages and other installers in scope.
 
-**Dependencies aren't included automatically.** You can manage systemd units
-without also installing packages. If you omit a required task, dotfiles warns
-you and assumes it succeeded. To include prerequisites and tasks that normally
-run first, inspect the expanded graph before previewing:
+### Include prerequisites
+
+Selecting a task doesn't automatically select its prerequisites. If you
+omit a required task, dotfiles warns and assumes it succeeded. To include
+both required tasks and tasks that normally run first, inspect the
+[expanded graph](../reference/task-reference.md#scheduling-model) before previewing:
 
 ```bash
 dot graph update -o systemd --with-deps
 dot -n -o systemd --with-deps
 ```
 
-For systemd, this can add package installation, AUR setup, custom recipe
-preparation, home links, and the launcher. For Git hooks, it can add a
-repository sync. You can still exclude individual tasks after expansion.
-Only updates and their graphs accept `--with-deps`.
+For systemd, expansion can add package installation, AUR setup, custom
+recipe preparation, home links, and the launcher. For Git hooks, it can
+add a repository sync. Exclusions apply last. Only updates and their
+graphs accept `--with-deps`.
 
 ### Unattended runs
 
@@ -244,8 +258,8 @@ Configuration warnings fail the diagnostics check. If Agent Package Manager
 is missing, plugin validation skips. In CI or with `--fail-on-skip`, that
 skip fails the command.
 
-See [Testing](../development/testing.md#cli-validation) for scoped validation
-commands and analyzer prerequisites.
+See [Validation tasks](../reference/task-reference.md#validation-tasks)
+to narrow a check or find out which sources it inspects.
 
 ## Logs
 
@@ -265,29 +279,6 @@ task instead, follow [Read the failed run](troubleshooting.md#read-the-failed-ru
 Review logs for private paths, settings, and tool output before sharing
 them. The [log reference](../reference/cli-reference.md#logs) covers filters,
 raw JSON Lines records, retention, and storage paths.
-
-## Inspect a managed path
-
-To see why dotfiles manages a path, ask for its declaration, permissions,
-and proposed update and removal actions. Use a path relative to your home
-directory or an absolute path. These Linux examples inspect a home link,
-a system file, and the same home link in JSON:
-
-```bash
-dot explain .bashrc
-dot explain /etc/pacman.conf
-dot explain .bashrc --format json
-```
-
-Read **Source** to find the file to edit and **Update** to see whether the
-link already exists or something blocks it. An inactive declaration means
-the path belongs to a different profile or platform. For a linked directory,
-ask about the directory itself: use `.config/nvim`, not `.config/nvim/init.vim`.
-
-Use the same profile and overlay as your updates. With an existing CLI
-binary, this lookup starts no tasks and writes no log. See
-[Explain](../reference/cli-reference.md#explain) for path resolution, collision
-checks, and output fields.
 
 ## Shell completions
 
@@ -349,6 +340,11 @@ permissions, login shell, Git and agent settings, completions, editor
 extensions, and agent deployments stay in place. Review
 [Remove tasks](../reference/task-reference.md#remove-tasks) before planning a
 broader cleanup.
+
+Before deleting or moving the checkout, verify that no links still point
+into it. If you reinstall later, the independent copies will block new
+links. Preserve any edits and move only the copies you want to replace
+aside before previewing again.
 
 ## Move a checkout
 

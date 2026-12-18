@@ -20,6 +20,7 @@ test('the first reading path leads from setup through usage to configuration and
     .toContainText('SKIPPED VS Code extensions');
   for (const [nextLabel, nextRoute] of [
     ['Commands and usage', '/commands-and-usage'],
+    ['Application settings', '/application-settings'],
     ['Configuration basics', '/configuration-basics'],
     ['Profiles and categories', '/profiles-and-categories'],
     ['Private overlays', '/private-overlays'],

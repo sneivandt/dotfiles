@@ -9,6 +9,10 @@ Use [dot up](#update) to sync the checkout and apply your profile, and
 [dot log](#logs) to see what happened. **Running `dot` alone applies an
 update.** If your last run failed, read its log before trying again.
 
+For a smaller change, [inspect one path](#inspect-a-managed-path) or
+[select a task](#select-tasks). To stop managing links, see
+[Remove integrations](#remove-integrations).
+
 ## Update
 
 Start with a preview. Review [overlay scripts](#dry-run-scope) first:
@@ -75,160 +79,7 @@ Check logs for private paths, settings, and tool output before sharing.
 See the [log reference](../reference/cli-reference.md#logs) for task filters,
 raw records, retention, and storage paths.
 
-## Update options
-
-### Dry-run scope
-
-A dry run (`-n` or `--dry-run`) doesn't apply the planned changes. It still
-reads your machine and calls external tools. Review [overlay scripts](../reference/overlay-scripts.md#script-protocol)
-first: even their checks execute code as your user. The CLI can't enforce
-read-only behavior.
-
-The wrapper can download or build the CLI. The CLI can query GitHub and
-read release caches, but won't replace itself or write those caches.
-It locks the checkout, home, and any active Git overlay, writes a run log,
-and can save a prompted profile choice or an explicit overlay path.
-
-### Update lifecycle
-
-An update can change both the CLI and the configuration it runs:
-
-| Stage | What happens |
-|---|---|
-| Wrapper bootstrap | Downloads a verified CLI if needed, even before help or a preview; see [Wrapper bootstrap](../reference/cli-reference.md#wrapper-bootstrap) |
-| CLI self-update | Before selecting update or removal tasks, an eligible binary checks for a newer release. Outside a preview, it [verifies the download](security-and-trust.md#release-downloads), installs it, and restarts. |
-| Selected tasks | The repository task fetches and fast-forwards the checkout and any active Git overlay, then the remaining tasks apply configuration |
-
-When a sync advances the checkout, linked settings can change immediately
-and the CLI reloads the new configuration before later tasks run. A
-preview never fetches or merges. If sync fails, inspect the
-[repository task](../reference/repository.md) before retrying.
-
-Package installation ensures declared packages are present, not that every
-application is at its latest version. See
-[Package management](package-management.md#install-and-upgrade) for upgrades,
-[Agent configuration](agent-configuration.md) for agent dependencies, and
-[Application settings](application-settings.md#visual-studio-code) for editor
-extensions and plugins.
-
-### Control what advances
-
-Routine updates rarely need extra flags, but you can pin specific stages when
-needed:
-
-| Control | Effect and limit |
-|---|---|
-| `DOTFILES_SKIP_SELF_UPDATE=1` | Keeps the current CLI version; wrapper bootstrap can still download a missing binary |
-| `--no-git-sync` | Skips Git sync for the checkout and overlay; the CLI release check still runs |
-| `--only "$selectors"` | Runs only the named tasks without disabling startup checks; add `--with-deps` for prerequisites |
-| `--skip apm` | Leaves agent deployments alone; settings fragments and the APM binary are separate |
-| `--skip recipe-versions` | Keeps existing custom package pins; recipe preparation can still use them |
-
-There is no single blanket offline switch.
-
-### Select tasks
-
-Use `-o` (`--only`) to include whole tasks or `-s` (`--skip`) to exclude
-them. For example, after changing the [home link declarations](configuration-basics.md#making-a-configuration-change):
-
-```sh
-dot check -o symlink-sources
-dot -n -o symlinks
-```
-
-The check looks for source problems, including in inactive categories.
-The preview compares **all active home links** with your machine. If the
-plan is right, `dot -o symlinks` applies just those links. Repeat the
-[lookup](#inspect-a-managed-path) to confirm the intended source is linked.
-
-Separate selectors with commas or repeat the option. For example,
-`dot -n -o symlinks,git-hooks` previews both tasks. By contrast,
-`dot -n -s packages` previews everything except the native package task.
-That still leaves AUR packages and other installers in scope.
-
-### Include prerequisites
-
-Selecting a task doesn't automatically select its prerequisites. If you
-omit a required task, dotfiles warns and assumes it succeeded. To include
-both required tasks and tasks that normally run first, inspect the
-[expanded graph](../reference/task-reference.md#scheduling-model) before previewing:
-
-```sh
-dot graph up -o systemd --with-deps
-dot -n -o systemd --with-deps
-```
-
-For systemd, expansion can add package installation, AUR setup, custom
-recipe preparation, home links, and the launcher. For Git hooks, it can
-add a repository sync. Exclusions apply last. Only updates and their
-graphs accept `--with-deps`.
-
-### Unattended runs
-
-In scripts or CI, specify the profile explicitly, disable interactive prompts,
-and fail on skipped work if a complete run is required:
-
-```sh
-dot -n -p base --non-interactive --fail-on-skip
-```
-
-Remove `-n` only when you're ready to apply the full base profile.
-Redirecting input or requesting JSON Lines output also disables prompts.
-Setting the `CI` environment variable to any value, even false, disables
-prompts **and** makes skipped work fail. Tasks that don't apply to this
-platform or configuration never count as failures.
-
-Run only one update, removal, or check at a time for a given checkout, Git
-overlay, or home directory. This includes previews and separate clones.
-You can still list tasks and read logs while a run is active.
-
-## Console output
-
-Start with the header to check the run mode, platform, and active selections.
-Upgrade and sync notices appear below it. Tasks print as they finish, not
-necessarily in configuration order. Read the indented actions as well as the
-status: one task can change many files or packages.
-
-| Status | Meaning |
-|---|---|
-| ✓ CHANGED or PASSED | Changes were applied, or a check passed |
-| ~ PLANNED | A dry run found changes to make |
-| ○ UNCHANGED | Already matches configuration; visible in verbose mode |
-| ⊘ SKIPPED | Read the reason. If it says “ran in elevated session”, look in the child log. |
-| ⊖ BLOCKED | A required task didn't succeed |
-| ⊗ INTERRUPTED | Work stopped during cancellation |
-| ✗ FAILED | An operation failed |
-
-The spinner and completed task rows show elapsed time for steps lasting at
-least two seconds. Add `--verbose` to see every duration, unchanged tasks,
-and the reasons behind decisions. Use `--no-symbols` for text labels.
-Quiet mode sends warnings, incomplete tasks, failure details, and recovery
-hints to stderr. See [Command options](../reference/cli-reference.md#command-options)
-for color and output controls.
-
-The summary counts tasks, not individual actions. **Unchanged** means the task
-already matched its declaration. Inapplicable and internal tasks stay out of
-normal totals; **No applicable tasks** doesn't mean a check passed.
-
-Here is an illustrative update that upgraded the CLI and synced the repository,
-with all configured tasks already up to date:
-
-```text
-Up · desktop profile · Arch Linux
-
-CLI upgraded · v2026.01.01-1 → v2026.01.01-2
-Repository synced · reloading configuration
-
-Tasks · 17 unchanged · 3.4s
-```
-
-The reload notice accounts for the sync; the summary doesn't count it again.
-The duration spans the whole invocation. An exit code of 0 can include skipped
-work: use `--fail-on-skip` when completeness matters. If a task failed or was
-blocked, [read the failed run](troubleshooting.md#read-the-failed-run) before
-retrying. Earlier changes stay in place.
-
-## Other commands
+## Inspect your setup
 
 If you haven't [saved a profile](profiles-and-categories.md#resolution-priority),
 add `-p base` or `-p desktop` when listing tasks, viewing a graph, inspecting
@@ -246,7 +97,7 @@ column to [narrow a run](#select-tasks).
 ```sh
 dot list          # tasks for this profile and platform
 dot list --all    # include inactive tasks
-dot graph up  # see which tasks wait for others
+dot graph up      # see which tasks wait for others
 ```
 
 Neither listing tasks nor viewing a graph tests installed tools or predicts
@@ -299,7 +150,112 @@ skip fails the command.
 See [Validation tasks](../reference/task-reference.md#validation-tasks)
 to narrow a check or find out which sources it inspects.
 
-### Shell completions
+## Update options
+
+### Select tasks
+
+Use `-o` (`--only`) to include whole tasks. Separate selectors with commas
+or repeat the option. For example, to preview home links and Git hooks:
+
+```sh
+dot -n -o symlinks,git-hooks
+```
+
+This covers **all active home links** and the hooks in this checkout.
+If you only changed a link declaration, [check its source and preview
+just the links](configuration-basics.md#making-a-configuration-change).
+
+Use `-s` (`--skip`) to exclude tasks instead. For example,
+`dot -n -s packages` previews everything except the native package task.
+AUR packages, other installers, and [overlay scripts](#dry-run-scope)
+remain in scope. Review scripts first: previews can execute them.
+
+### Include prerequisites
+
+Selecting a task doesn't automatically select its prerequisites. If you
+omit a required task, dotfiles warns and assumes it succeeded. To include
+both required tasks and tasks that normally run first, inspect the
+[expanded graph](../reference/task-reference.md#scheduling-model) before previewing:
+
+```sh
+dot graph up -o systemd --with-deps
+dot -n -o systemd --with-deps
+```
+
+For systemd, expansion can add package installation, AUR setup, custom
+recipe preparation, home links, and the launcher. For Git hooks, it can
+add a repository sync. Exclusions apply last. Only updates and their
+graphs accept `--with-deps`.
+
+### Dry-run scope
+
+A dry run (`-n` or `--dry-run`) doesn't apply the planned changes. It still
+reads your machine and calls external tools. Review [overlay scripts](../reference/overlay-scripts.md#script-protocol)
+first: even their checks execute code as your user. The CLI can't enforce
+read-only behavior.
+
+The wrapper can download or build the CLI. The CLI can query GitHub and
+read release caches, but won't replace itself or write those caches.
+It locks the checkout, home, and any active Git overlay, writes a run log,
+and can save a prompted profile choice or an explicit overlay path.
+
+### Update lifecycle
+
+An update can change both the CLI and the configuration it runs:
+
+| Stage | What happens |
+|---|---|
+| Wrapper bootstrap | Downloads a verified CLI if needed, even before help or a preview; see [Wrapper bootstrap](../reference/cli-reference.md#wrapper-bootstrap) |
+| CLI self-update | Before selecting update or removal tasks, an eligible binary checks for a newer release. Outside a preview, it [verifies the download](security-and-trust.md#release-downloads), installs it, and restarts. |
+| Selected tasks | The repository task fetches and fast-forwards the checkout and any active Git overlay, then the remaining tasks apply configuration |
+
+When a sync advances the checkout, linked settings can change immediately
+and the CLI reloads the new configuration before later tasks run. A
+preview never fetches or merges. If sync fails, inspect the
+[repository task](../reference/repository.md) before retrying.
+
+Package installation ensures declared packages are present, not that every
+application is at its latest version. See
+[Package management](package-management.md#install-and-upgrade) for upgrades,
+[Agent configuration](agent-configuration.md) for agent dependencies, and
+[Application settings](application-settings.md#visual-studio-code) for editor
+extensions and plugins.
+
+### Control what advances
+
+Routine updates rarely need extra flags, but you can pin specific stages when
+needed:
+
+| Control | Effect and limit |
+|---|---|
+| `DOTFILES_SKIP_SELF_UPDATE=1` | Keeps the current CLI version; wrapper bootstrap can still download a missing binary |
+| `--no-git-sync` | Skips Git sync for the checkout and overlay; the CLI release check still runs |
+| `--only "$selectors"` | Runs only the named tasks without disabling startup checks; add `--with-deps` for prerequisites |
+| `--skip apm` | Leaves agent deployments alone; settings fragments and the APM binary are separate |
+| `--skip recipe-versions` | Keeps existing custom package pins; recipe preparation can still use them |
+
+There is no single blanket offline switch.
+
+### Unattended runs
+
+In scripts or CI, specify the profile explicitly, disable interactive prompts,
+and fail on skipped work if a complete run is required:
+
+```sh
+dot -n -p base --non-interactive --fail-on-skip
+```
+
+Remove `-n` only when you're ready to apply the full base profile.
+Redirecting input or requesting JSON Lines output also disables prompts.
+Setting the `CI` environment variable to any value, even false, disables
+prompts **and** makes skipped work fail. Tasks that don't apply to this
+platform or configuration never count as failures.
+
+Run only one update, removal, or check at a time for a given checkout, Git
+overlay, or home directory. This includes previews and separate clones.
+You can still list tasks and read logs while a run is active.
+
+## Shell completions
 
 Open a new Zsh or PowerShell session after installing completions. Pressing
 Tab asks the current CLI which tasks apply to the checkout, profile, and
@@ -307,6 +263,52 @@ overlay on your command line. It won't prompt for or save a profile.
 
 For managed shell startup files, prompts, and aliases beyond the CLI itself,
 see [Application settings](application-settings.md#shell-configuration).
+
+## Console output
+
+Start with the header to check the run mode, platform, and active selections.
+Upgrade and sync notices appear below it. Tasks print as they finish, not
+necessarily in configuration order. Read the indented actions as well as the
+status: one task can change many files or packages.
+
+| Status | Meaning |
+|---|---|
+| ✓ CHANGED or PASSED | Changes were applied, or a check passed |
+| ~ PLANNED | A dry run found changes to make |
+| ○ UNCHANGED | Already matches configuration; visible in verbose mode |
+| ⊘ SKIPPED | Read the reason. If it says “ran in elevated session”, look in the child log. |
+| ⊖ BLOCKED | A required task didn't succeed |
+| ⊗ INTERRUPTED | Work stopped during cancellation |
+| ✗ FAILED | An operation failed |
+
+The spinner and completed task rows show elapsed time for steps lasting at
+least two seconds. Add `--verbose` to see every duration, unchanged tasks,
+and the reasons behind decisions. Use `--no-symbols` for text labels.
+Quiet mode sends warnings, incomplete tasks, failure details, and recovery
+hints to stderr. See [Command options](../reference/cli-reference.md#command-options)
+for color and output controls.
+
+The summary counts tasks, not individual actions. **Unchanged** means the task
+already matched its declaration. Inapplicable and internal tasks stay out of
+normal totals; **No applicable tasks** doesn't mean a check passed.
+
+Here is an illustrative update that upgraded the CLI and synced the repository,
+with all configured tasks already up to date:
+
+```text
+Up · desktop profile · Arch Linux
+
+CLI upgraded · v2026.01.01-1 → v2026.01.01-2
+Repository synced · reloading configuration
+
+Tasks · 17 unchanged · 3.4s
+```
+
+The reload notice accounts for the sync; the summary doesn't count it again.
+The duration spans the whole invocation. An exit code of 0 can include skipped
+work: use `--fail-on-skip` when completeness matters. If a task failed or was
+blocked, [read the failed run](troubleshooting.md#read-the-failed-run) before
+retrying. Earlier changes stay in place.
 
 ## Interrupting a run
 

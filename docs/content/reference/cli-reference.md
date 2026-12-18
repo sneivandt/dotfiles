@@ -134,6 +134,70 @@ unexplained verification failure rather than bypassing it.
 See [Task discovery output](#task-discovery-output) for graph notation and
 [Logs](#logs) for log filtering.
 
+## Logs
+
+`dot log [INDEX]` counts back from the newest run (index 0).
+After a failure, run the exact `dot log --id ...` command printed by the
+CLI. Run IDs stay stable across later runs, unlike numeric history indexes.
+In the history list, copy the ID beside a timestamp. The PARENT column
+identifies runs started by a restart or elevation.
+
+```sh
+dot log                    # newest run
+dot log -v                 # newest run, with diagnostics
+dot log -l                 # history and stable run IDs
+dot log -l --format json
+dot log 2                  # third-newest run
+dot log --task symlinks -v # one task in the newest run
+dot log --raw              # original stored records
+```
+
+| Option | Scope and restrictions |
+|---|---|
+| `-l`, `--list` | Show history. Only this view accepts `--format table\|tsv\|json`. |
+| `-c`, `--command "$command"` | Filter history before indexing. Accepts `up`, `rm`, `check` (includes old `test` runs), `install`, or `uninstall`. |
+| `--id "$run_id"` | Select a run by exact ID. Cannot combine with an index, `--list`, or `--command`. |
+| `--tree` | With `--id`, show the selected run and its retained descendants. Accepts `--verbose`, but not `--raw` or `--task`. |
+| `--task "$selector"` | Filter a single run by selector or stored task identity. |
+| `-v`, `--verbose` | Expand diagnostics for one run. Cannot combine with `--raw`. |
+| `--raw` | Show stored records for one run. |
+
+Default log output shows task outcomes, actions, warnings, and failed-command
+output; add `-v` for passing-check counts, task starts, resource operations,
+successful and unchecked command diagnostics, timings, and event IDs. Both views
+escape NUL bytes as `\0` and keep
+unrecognized lines visible. `--raw` copies stored records verbatim. With
+`--task`, it preserves the matching records' original bytes and line endings.
+Routine successful stdout isn't saved in the first place, and oversized
+command output is marked truncated rather than treated as a complete inventory.
+
+Restarted or elevated child processes write their own logs linked to the parent.
+`dot log --id "$run_id" --tree` prints an indented outline of IDs and
+outcomes, then the logs in the same order: parent first, each child's branch
+before the next sibling, oldest sibling first. It follows only links through
+logs retained in the same directory. Selecting a child doesn't include its
+ancestors or siblings.
+
+`unfinished` indicates no finish record yet (the process may still be
+running or was killed). Retention keeps the newest 50 Dotfiles logs plus any
+older runs still active. The next run can prune those older logs once they
+close. Unrelated files are left alone. Reading logs never starts a new logged
+run.
+
+### Log locations
+
+`DOTFILES_LOG_DIR` overrides the log folder (relative paths allowed). Otherwise
+the defaults are:
+
+- Linux: `~/.local/state/dotfiles/logs`
+- Windows: `%USERPROFILE%\AppData\Local\dotfiles\logs`
+
+An absolute `XDG_STATE_HOME` (Linux) or `LOCALAPPDATA` (Windows) replaces the
+state base directory (appending `dotfiles/logs`), with `./dotfiles/logs` as the
+final fallback if standard variables are empty or relative. An unreadable log
+directory raises an error rather than showing empty history. **Check logs for
+private paths, config values, and tool output before sharing them.**
+
 ## Repository and overlay paths
 
 Use `--root .` to read configuration from your current directory. Without
@@ -148,77 +212,6 @@ binary, invoke it or its checkout's wrapper directly.
 For private or machine-specific additions, see [Private overlays](../guides/private-overlays.md).
 Check [which choices persist](#configuration-selection) before previewing
 another overlay.
-
-## Wrapper bootstrap
-
-The repository wrappers fetch or locate the CLI binary and forward your
-arguments:
-
-<PlatformCommands>
-<template #linux>
-
-```sh
-./dotfiles.sh --version
-```
-
-</template>
-<template #windows>
-
-```powershell
-.\dotfiles.ps1 --version
-```
-
-</template>
-</PlatformCommands>
-
-Both print the version without requiring a profile. If the wrapper needs to
-download a binary, it checks the SHA-256 checksum, verifies build provenance
-with `gh`, and checks that `--version` reports the requested release before
-installing it in `bin/`. A checksum mismatch always stops the download from
-being installed. See [Build provenance verification](../guides/security-and-trust.md#build-provenance-verification)
-if the publisher or authentication is in doubt. The Linux shell wrapper uses
-`flock` from `util-linux` to avoid concurrent installs.
-
-**Even asking for help, listing tasks, or previewing changes can trigger a download.**
-Invoke an existing binary directly if you want to skip bootstrap.
-
-The release publisher comes from Git's `origin` remote unless overridden by
-`DOTFILES_RELEASE_REPO=owner/repo`; missing or unsupported remotes fail loudly
-instead of falling back to another repo. Forks without published releases need
-an explicit publisher override or a
-[source build](../development/contributing.md#source-builds); see
-[fork setup](../guides/getting-started.md#using-a-fork) for both options.
-`--build` compiles from source for that single invocation only.
-
-Release binaries embed their publisher for future self-updates, so changing
-`origin` or `DOTFILES_RELEASE_REPO` later does not retarget an existing binary.
-Normal development builds never self-update.
-
-Once the Launcher and PATH tasks succeed, open a new shell. The installed launcher
-in `~/.local/bin` delegates back to your checkout rather than standing alone,
-so keep your checkout at a stable path.
-
-## CLI self-update
-
-Updates and removals check for a newer CLI before selecting tasks. This
-requires a release binary with an embedded publisher in the selected
-checkout's `bin/` directory. The CLI can reuse release metadata for ten
-minutes. Previews report a newer version without installing it or writing
-release caches.
-
-Neither filtering tasks nor skipping Git sync disables the release check.
-To keep the current CLI, set `DOTFILES_SKIP_SELF_UPDATE=1`.
-
-The CLI allows ten seconds for release discovery, including GitHub login
-lookup and retries. If discovery fails or times out, the current CLI continues.
-Downloads have a separate timeout. When provenance verification is required,
-the CLI checks for `gh` before downloading the checksum or binary.
-
-A missing prerequisite, failed download, or failed verification stops the run.
-After [release verification](../guides/security-and-trust.md#release-downloads), the CLI
-checks the exact `--version` output both before and after replacement. If the
-installed copy fails that check, it attempts to restore the backup. For an
-interrupted replacement, see [CLI does not self-update](../guides/troubleshooting.md#cli-does-not-self-update).
 
 ## Task discovery output
 
@@ -331,69 +324,76 @@ With an existing binary, a lookup runs no tasks, takes no run locks, requests
 no elevation, writes no log, and saves no selections. Like a task listing, it can
 still ask for confirmation of an explicit linked-worktree overlay.
 
-## Logs
+## Wrapper bootstrap
 
-`dot log [INDEX]` counts back from the newest run (index 0).
-After a failure, run the exact `dot log --id ...` command printed by the
-CLI. Run IDs stay stable across later runs, unlike numeric history indexes.
-In the history list, copy the ID beside a timestamp. The PARENT column
-identifies runs started by a restart or elevation.
+The repository wrappers fetch or locate the CLI binary and forward your
+arguments:
+
+<PlatformCommands>
+<template #linux>
 
 ```sh
-dot log                    # newest run
-dot log -v                 # newest run, with diagnostics
-dot log -l                 # history and stable run IDs
-dot log -l --format json
-dot log 2                  # third-newest run
-dot log --task symlinks -v # one task in the newest run
-dot log --raw              # original stored records
+./dotfiles.sh --version
 ```
 
-| Option | Scope and restrictions |
-|---|---|
-| `-l`, `--list` | Show history. Only this view accepts `--format table\|tsv\|json`. |
-| `-c`, `--command "$command"` | Filter history before indexing. Accepts `up`, `rm`, `check` (includes old `test` runs), `install`, or `uninstall`. |
-| `--id "$run_id"` | Select a run by exact ID. Cannot combine with an index, `--list`, or `--command`. |
-| `--tree` | With `--id`, show the selected run and its retained descendants. Accepts `--verbose`, but not `--raw` or `--task`. |
-| `--task "$selector"` | Filter a single run by selector or stored task identity. |
-| `-v`, `--verbose` | Expand diagnostics for one run. Cannot combine with `--raw`. |
-| `--raw` | Show stored records for one run. |
+</template>
+<template #windows>
 
-Default log output shows task outcomes, actions, warnings, and failed-command
-output; add `-v` for passing-check counts, task starts, resource operations,
-successful and unchecked command diagnostics, timings, and event IDs. Both views
-escape NUL bytes as `\0` and keep
-unrecognized lines visible. `--raw` copies stored records verbatim. With
-`--task`, it preserves the matching records' original bytes and line endings.
-Routine successful stdout isn't saved in the first place, and oversized
-command output is marked truncated rather than treated as a complete inventory.
+```powershell
+.\dotfiles.ps1 --version
+```
 
-Restarted or elevated child processes write their own logs linked to the parent.
-`dot log --id "$run_id" --tree` prints an indented outline of IDs and
-outcomes, then the logs in the same order: parent first, each child's branch
-before the next sibling, oldest sibling first. It follows only links through
-logs retained in the same directory. Selecting a child doesn't include its
-ancestors or siblings.
+</template>
+</PlatformCommands>
 
-`unfinished` indicates no finish record yet (the process may still be
-running or was killed). Retention keeps the newest 50 Dotfiles logs plus any
-older runs still active. The next run can prune those older logs once they
-close. Unrelated files are left alone. Reading logs never starts a new logged
-run.
+Both print the version without requiring a profile. If the wrapper needs to
+download a binary, it checks the SHA-256 checksum, verifies build provenance
+with `gh`, and checks that `--version` reports the requested release before
+installing it in `bin/`. A checksum mismatch always stops the download from
+being installed. See [Build provenance verification](../guides/security-and-trust.md#build-provenance-verification)
+if the publisher or authentication is in doubt. The Linux shell wrapper uses
+`flock` from `util-linux` to avoid concurrent installs.
 
-### Log locations
+**Even asking for help, listing tasks, or previewing changes can trigger a download.**
+Invoke an existing binary directly if you want to skip bootstrap.
 
-`DOTFILES_LOG_DIR` overrides the log folder (relative paths allowed). Otherwise
-the defaults are:
+The release publisher comes from Git's `origin` remote unless overridden by
+`DOTFILES_RELEASE_REPO=owner/repo`; missing or unsupported remotes fail loudly
+instead of falling back to another repo. Forks without published releases need
+an explicit publisher override or a
+[source build](../development/contributing.md#source-builds); see
+[fork setup](../guides/getting-started.md#using-a-fork) for both options.
+`--build` compiles from source for that single invocation only.
 
-- Linux: `~/.local/state/dotfiles/logs`
-- Windows: `%USERPROFILE%\AppData\Local\dotfiles\logs`
+Release binaries embed their publisher for future self-updates, so changing
+`origin` or `DOTFILES_RELEASE_REPO` later does not retarget an existing binary.
+Normal development builds never self-update.
 
-An absolute `XDG_STATE_HOME` (Linux) or `LOCALAPPDATA` (Windows) replaces the
-state base directory (appending `dotfiles/logs`), with `./dotfiles/logs` as the
-final fallback if standard variables are empty or relative. An unreadable log
-directory raises an error rather than showing empty history. **Check logs for
-private paths, config values, and tool output before sharing them.**
+Once the Launcher and PATH tasks succeed, open a new shell. The installed launcher
+in `~/.local/bin` delegates back to your checkout rather than standing alone,
+so keep your checkout at a stable path.
+
+## CLI self-update
+
+Updates and removals check for a newer CLI before selecting tasks. This
+requires a release binary with an embedded publisher in the selected
+checkout's `bin/` directory. The CLI can reuse release metadata for ten
+minutes. Previews report a newer version without installing it or writing
+release caches.
+
+Neither filtering tasks nor skipping Git sync disables the release check.
+To keep the current CLI, set `DOTFILES_SKIP_SELF_UPDATE=1`.
+
+The CLI allows ten seconds for release discovery, including GitHub login
+lookup and retries. If discovery fails or times out, the current CLI continues.
+Downloads have a separate timeout. When provenance verification is required,
+the CLI checks for `gh` before downloading the checksum or binary.
+
+A missing prerequisite, failed download, or failed verification stops the run.
+After [release verification](../guides/security-and-trust.md#release-downloads), the CLI
+checks the exact `--version` output both before and after replacement. If the
+installed copy fails that check, it attempts to restore the backup. For an
+interrupted replacement, see [CLI does not self-update](../guides/troubleshooting.md#cli-does-not-self-update).
 
 ## Execution output for scripts
 

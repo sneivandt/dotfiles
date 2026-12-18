@@ -9,6 +9,10 @@ The desktop profile adds to base. It doesn't replace it. Dotfiles detects
 your operating system, so the same profile can select different software
 on Arch Linux and Windows.
 
+To try another profile, [preview it once](#preview-a-different-profile).
+To switch back to base, [decide what to keep](#changing-profiles-or-categories)
+before changing the default. Switching profiles doesn't remove existing settings.
+
 ## Built-in profiles
 
 | Machine | Base includes | Desktop adds |
@@ -46,6 +50,67 @@ Even the base profile can install packages, change your login shell, or
 merge system files under `/etc`. Review a [preview](commands-and-usage.md#dry-run-scope) before
 applying either profile.
 :::
+
+### Preview a different profile
+
+To try desktop, inspect the full preview, including services, packages,
+and home links. [Review any overlay scripts](commands-and-usage.md#dry-run-scope)
+first. The flag won't change your saved profile.
+
+```sh
+dot -n -p desktop
+```
+
+On Arch, installing a missing package can upgrade the whole system.
+If you want to switch, repeat the command without `-n`. To keep
+using desktop on later runs, set `git config --local dotfiles.profile desktop`
+in the checkout and confirm the next preview selects it without the flag.
+
+### Distinguish profiles from task filters
+
+To preview just the home links for the base profile:
+
+```sh
+dot -n -p base -o symlinks
+```
+
+The profile decides **which links** belong on this machine. The task filter
+excludes other work, such as installing packages. It doesn't change which
+TOML sections match. If something you expected is missing, check the
+[task's availability and prerequisites](troubleshooting.md#task-is-missing-or-skipped).
+
+## Resolution priority
+
+Dotfiles resolves the active profile in this order:
+
+1. `--profile "$profile_name"` on the command line.
+2. A nonempty `DOTFILES_PROFILE` environment variable.
+3. The repository-local Git setting `dotfiles.profile`.
+4. An interactive prompt, when the command supports one.
+
+A command-line choice lasts one run. Answering the prompt saves your choice
+once configuration loads, even during a check or preview.
+
+To inspect the saved default from your checkout:
+
+```sh
+git config --local --get dotfiles.profile
+```
+
+No output with exit code 1 means there's no saved default. To make base
+the default, run `git config --local dotfiles.profile base`. This changes
+the choice for every linked worktree, not a tracked file. Use the command-line
+flag to try a different profile in just one worktree.
+
+### When there is no prompt
+
+Listing tasks, viewing a graph, inspecting a path, and running unattended require a
+profile from a flag, environment variable, or saved setting. Help, version, logs, and
+[repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
+need none. See [Unattended runs](commands-and-usage.md#unattended-runs) for
+automation flags, or
+[No profile selected](troubleshooting.md#no-profile-selected) if you run into a
+selection error.
 
 ## Automatic categories
 
@@ -102,72 +167,12 @@ uses named settings groups that apply on every Windows run regardless of
 profile. See [Category sections](configuration-basics.md#category-sections) for
 file-specific rules and overlay merging.
 
-### Distinguish profiles from task filters
-
-To preview just the home links for the base profile:
-
-```sh
-dot -n -p base -o symlinks
-```
-
-The profile decides **which links** belong on this machine. The task filter
-excludes other work, such as installing packages. It doesn't change which
-TOML sections match. If something you expected is missing, check the
-[task's availability and prerequisites](troubleshooting.md#task-is-missing-or-skipped).
-
-## Resolution priority
-
-Dotfiles resolves the active profile in this order:
-
-1. `--profile "$profile_name"` on the command line.
-2. A nonempty `DOTFILES_PROFILE` environment variable.
-3. The repository-local Git setting `dotfiles.profile`.
-4. An interactive prompt, when the command supports one.
-
-A command-line choice lasts one run. Answering the prompt saves your choice
-once configuration loads, even during a check or preview.
-
-To inspect the saved default from your checkout:
-
-```sh
-git config --local --get dotfiles.profile
-```
-
-No output with exit code 1 means there's no saved default. To make base
-the default, run `git config --local dotfiles.profile base`. This changes
-the choice for every linked worktree, not a tracked file. Use the command-line
-flag to try a different profile in just one worktree.
-
-### When there is no prompt
-
-Listing tasks, viewing a graph, inspecting a path, and running unattended require a
-profile from a flag, environment variable, or saved setting. Help, version, logs, and
-[repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
-need none. See [Unattended runs](commands-and-usage.md#unattended-runs) for
-automation flags, or
-[No profile selected](troubleshooting.md#no-profile-selected) if you run into a
-selection error.
-
 ## Changing profiles or categories
 
 **Switching back to base doesn't uninstall the desktop.** Existing
 packages, services, links, and settings stay in place. The profile only
 changes what dotfiles manages from now on (see
 [Removing configuration](configuration-basics.md#removing-configuration)).
-
-### Preview a different profile
-
-To try desktop, inspect the full preview, including services, packages,
-and home links. [Review any overlay scripts](commands-and-usage.md#dry-run-scope)
-first. The flag won't change your saved profile.
-
-```sh
-dot -n -p desktop
-```
-
-If you want to switch, repeat the command without `-n`. To keep
-using desktop on later runs, set `git config --local dotfiles.profile desktop`
-in the checkout and confirm the next preview selects it without the flag.
 
 ### Retire desktop configuration
 

@@ -137,8 +137,10 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const homeExplore = page.locator('.home-explore');
   await expect(homeExplore.getByRole('heading', { name: "What's inside" })).toBeVisible();
   const topics = homeExplore.locator('li > a');
-  await expect(topics.nth(0)).toHaveAttribute('href', '/commands-and-usage#update');
-  await expect(topics.nth(1)).toHaveAttribute('href', '/commands-and-usage#logs');
+  await expect(topics.nth(0)).toHaveAttribute('href', '/application-settings');
+  await expect(topics.nth(1)).toHaveAttribute('href', '/getting-started');
+  await expect(topics.nth(2)).toHaveAttribute('href', '/commands-and-usage#update');
+  await expect(topics.nth(3)).toHaveAttribute('href', '/commands-and-usage#logs');
   await expect(homeExplore.getByRole('link', { name: 'Task reference', exact: true })).toHaveAttribute('href', '/task-reference');
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
   const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
@@ -203,8 +205,8 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const groups = sidebar.locator('.group');
   const guideGroups = [
     ['Start here', ['Getting started', 'Commands and usage']],
-    ['Customize your setup', ['Configuration basics', 'Profiles and categories', 'Private overlays']],
-    ['Managed areas', ['Package management', 'Application settings', 'Agent configuration']],
+    ['Customize your setup', ['Application settings', 'Configuration basics', 'Profiles and categories', 'Private overlays']],
+    ['Packages and agents', ['Package management', 'Agent configuration']],
     ['Platforms', ['Arch desktop', 'Windows and WSL']],
     ['Safety and recovery', ['Security and trust', 'Troubleshooting']],
   ] as const;
@@ -309,8 +311,9 @@ test('header sections replace the sidebar, including direct links and search des
       'Pre-push verification', 'CI and releases',
     ]],
     ['Guides', '/getting-started', [
-      'Getting started', 'Commands and usage', 'Configuration basics', 'Profiles and categories', 'Private overlays',
-      'Package management', 'Application settings', 'Agent configuration',
+      'Getting started', 'Commands and usage', 'Application settings',
+      'Configuration basics', 'Profiles and categories', 'Private overlays',
+      'Package management', 'Agent configuration',
       'Arch desktop', 'Windows and WSL',
       'Security and trust', 'Troubleshooting',
     ]],
@@ -382,12 +385,12 @@ test('task groups collapse separately from the task reference overview', async (
 });
 
 test('configuration basics precedes profiles in Guides, including search destinations', async ({ page, isMobile }) => {
-  await page.goto('/commands-and-usage');
+  await page.goto('/application-settings');
   await expect(page.locator('.VPDocFooter .next')).toContainText('Configuration basics');
   await page.locator('.VPDocFooter .next').click();
   await expect(page).toHaveURL('/configuration-basics');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Configuration basics');
-  await expect(page.locator('.VPDocFooter .prev')).toContainText('Commands and usage');
+  await expect(page.locator('.VPDocFooter .prev')).toContainText('Application settings');
   await expect(page.locator('.VPDocFooter .next')).toContainText('Profiles and categories');
   if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText('Guides');
 

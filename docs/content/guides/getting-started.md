@@ -5,12 +5,13 @@ description: Set up dotfiles on Arch Linux, Windows, or WSL. Choose a profile, p
 
 # Getting started
 
-To try this personal setup, **stop after the preview in step 3**.
-Steps 4 and 5 apply the changes and show you how to check the result.
+This setup links files from your checkout into your home directory and can
+install software and change system settings. To see the plan without applying
+it, **stop after the [preview in step 3](#3-preview-the-selected-work)**.
 
-To use individual settings without running setup, see
-[Application settings](application-settings.md) or [Arch desktop](arch-desktop.md).
-Already installed? Skip to [updates and logs](#after-setup-updates-and-logs).
+To borrow individual settings, go straight to [Application settings](application-settings.md)
+or [Arch desktop](arch-desktop.md). Already installed? See
+[Commands and usage](commands-and-usage.md).
 
 ## 1. Clone into a permanent directory
 
@@ -25,7 +26,8 @@ You don't need Rust for a published release.
 
 Open a terminal as your normal user. On Windows, use PowerShell. For
 [WSL](windows-and-wsl.md#wsl), keep separate checkouts on Windows and
-inside each Linux distribution.
+inside each Linux distribution. If you're [using a fork](#using-a-fork),
+clone your fork instead and choose how to get the CLI before running the wrapper.
 
 ```sh
 git clone https://github.com/sneivandt/dotfiles.git
@@ -33,8 +35,7 @@ cd dotfiles
 ```
 
 Keep this directory. Your settings and the installed command will
-[point back to it](commands-and-usage.md#move-a-checkout). Using a fork
-or building from source? [Choose how to get the CLI](#using-a-fork) first.
+[point back to it](commands-and-usage.md#move-a-checkout).
 
 ## 2. Review the configuration
 
@@ -62,11 +63,9 @@ tasks, [inspect one link](#inspect-one-link).
 
 ## 3. Preview the selected work
 
-Choose Linux or Windows below. This browser remembers your choice across
-the documentation.
-
-Run the command from the directory you cloned. When prompted, choose
-your profile. The CLI remembers your answer once configuration loads.
+Run the command for your platform from the directory you cloned. If
+prompted, choose your profile. The CLI saves your answer once configuration
+loads.
 
 ::: warning A preview is not a sandbox
 The wrapper can download the CLI. A preview can write a log, save your
@@ -187,19 +186,10 @@ still the latest run. Look for skipped tasks as well as changes:
 dot log
 ```
 
-Next time, [preview an update](commands-and-usage.md#update) from any directory.
-Review [overlay scripts](commands-and-usage.md#dry-run-scope) first, since
-even a preview can run them.
-
-```sh
-dot up -n
-```
-
-Unlike the setup preview, this checks for new commits. Keep `--no-git-sync`
-if you're testing local edits. Repeat any profile you supplied on the
-command line or [save a default](profiles-and-categories.md#resolution-priority).
-Remove only `-n` when you're ready to apply. To change what the next update
-manages, see [Configuration basics](configuration-basics.md).
+For future [updates](commands-and-usage.md#update), you can run the launcher
+from any directory. Unlike the setup commands above, a normal update also
+syncs the checkout. A profile passed on the command line lasts only one run:
+repeat it or [save a default](profiles-and-categories.md#resolution-priority).
 
 ## Inspect one link
 

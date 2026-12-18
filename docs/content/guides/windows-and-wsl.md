@@ -26,37 +26,11 @@ prerequisites are only needed for a [source build](../development/contributing.m
 
 ## Bootstrap
 
-Clone to a permanent path: home links and the launcher will refer back to it.
-Review `conf/` and [back up existing home configuration](getting-started.md#back-up-and-restore-a-file)
-before moving any conflicting files, directories, or links. For a fork, see
-[Using a fork](getting-started.md#using-a-fork). The examples use the release
-binary; pass `--build` right after `.\dotfiles.ps1` to compile locally instead.
-
-Open PowerShell in the checkout. If you use a private overlay,
-[review its scripts](security-and-trust.md#private-overlays) before
-previewing: they can run even in a dry run.
-
-```powershell
-.\dotfiles.ps1 -n --no-git-sync
-```
-
-This preview skips Git sync. The wrapper still downloads and verifies a
-missing CLI, and the CLI can write a log and save your answer to the profile
-prompt. Review how Windows handles links and elevation below, then follow the
-[preview](getting-started.md#3-preview-the-selected-work) and
-[apply](getting-started.md#4-apply-what-you-reviewed) steps. The examples
-use the wrapper so they work before the launcher is installed.
-
-### Download and update failures
-
-Never disable checksum or provenance verification to push past a failed
-download; start with [Wrapper download fails](troubleshooting.md#wrapper-download-fails).
-
-Windows locks executables while they are running, which can prevent replacing
-an in-use binary during self-update. If self-update fails, read the error
-carefully before retrying or moving files. See the
-[CLI self-update reference](../reference/cli-reference.md#cli-self-update) for
-verification, post-update version checks, and recovery.
+Follow [Getting started](getting-started.md) through the preview, choosing
+the Windows tab for PowerShell commands. Before applying, check whether the
+plan calls for [Developer Mode](#developer-mode-and-symlinks) or
+[elevation](#elevation). Back up existing files before moving conflicts
+aside and [preview again](getting-started.md#3-preview-the-selected-work).
 
 ## Developer Mode and symlinks
 
@@ -322,3 +296,11 @@ place. Review
 [Remove integrations](commands-and-usage.md#remove-integrations) before
 applying. Removing Windows links doesn't detach links inside WSL. Handle
 each distribution from its own Linux checkout.
+
+## Download and update failures
+
+If the [wrapper download fails](troubleshooting.md#wrapper-download-fails),
+investigate the failure rather than disabling checksum or provenance checks.
+If the CLI starts but [can't update itself](troubleshooting.md#cli-does-not-self-update),
+check whether another process is using the executable. Windows locks running
+executables, which can prevent replacement.

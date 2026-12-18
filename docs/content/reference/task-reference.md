@@ -5,30 +5,19 @@ description: Look up task selectors for dot up, dot rm, and dot check. Find what
 
 # Task reference
 
-Use the [update catalog](#catalog-overview) to narrow `dot up` or
-find a task in `dot log`. For example, read just the home link actions
-from the latest update:
-
-```sh
-dot log -c up --task symlinks
-```
-
-The latest update might be a preview. To investigate a specific failure,
-[select the run by ID](../guides/commands-and-usage.md#find-a-failed-update).
+Choose a selector for the command you're running:
+[update](#catalog-overview), [remove](#remove-tasks), or
+[check](#validation-tasks). Each selects a whole task, not an individual file.
 
 ## Find the right task
 
-Run `dot list` and use the **Selector** column with `--only` to include a
-whole task or `--skip` to exclude it. [dot rm](#remove-tasks) and
-[dot check](#validation-tasks) have their own sets of selectors. If you haven't saved a
-profile yet, use `dot list -p base` or `dot list -p desktop`. Add `--all`
-to include tasks ruled out by platform or configuration. Listing doesn't
-test tools, so a listed task can still skip at runtime.
+Run `dot list` to see which tasks apply to your machine. Without a saved
+profile, use `dot list -p base` or `dot list -p desktop`. Add `--all` to
+include inactive tasks. Listing doesn't check for missing tools.
 
-For example, `dot -n -o symlinks` previews **all active home links**.
-To inspect just the Git link, [look up its destination](cli-reference.md#why)
-with `dot why .config/git/config`. To validate the sources instead,
-use the [Symlink sources check](symlink-sources.md).
+Use the **Selector** column with `--only` to include a task or `--skip`
+to exclude it. For example, `dot -n -o symlinks` previews **all active
+home links**. To inspect just one, [look up its destination](cli-reference.md#why).
 
 ## Catalog overview
 
@@ -122,6 +111,17 @@ installation, use the checkout wrapper shown in
    Verify the result using the task page, not just the exit code.
 
 Checks have no apply step and don't accept `-n`.
+
+### Review one task
+
+Use the same selector to read just that task's actions from the latest update:
+
+```sh
+dot log -c up --task symlinks
+```
+
+The latest update might be a preview. To investigate a specific failure,
+[select the run by ID](../guides/commands-and-usage.md#find-a-failed-update).
 
 ## Scheduling model
 

@@ -26,12 +26,30 @@ flowchart TB
     home -->|points to| source["symlinks/config/git/config"]
 ```
 
-Linux system files work differently. Dotfiles merges fragments from
-[system/](https://github.com/sneivandt/dotfiles/tree/main/system/) into files
-under `/etc` instead of creating links. Choose which files to manage in
-[conf/system-files.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/system-files.toml)
-and which services to enable in
-[conf/systemd-units.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml).
+## Making a configuration change
+
+If you haven't installed the launcher, start with
+[Getting started](getting-started.md). Otherwise, find the [file](#files)
+for the task and add your entry to the [section](#category-sections) that
+matches the machines you want to change. Don't repeat a TOML section header.
+
+For example, after editing [symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml),
+check the source files and preview all active home links:
+
+```sh
+dot check -o symlink-sources
+dot -n -o symlinks
+```
+
+Look under Symlinks for the destination you intended, including the
+[leading dot](#path-conventions). If the preview doesn't mention it, inspect
+the home path with `dot why .config/git/config` (substitute your
+destination). It may already be linked or belong to another profile.
+Back up and move aside only conflicts you want to replace, then preview
+again. Resolve failed checks and understand any skips. If **all** planned
+links are correct, run `dot -o symlinks`. Repeat the lookup and check for
+`already linked` and the expected source. Other changes have their own
+[task selectors](../reference/task-reference.md).
 
 ## Files
 
@@ -57,33 +75,6 @@ Private overlays can also supply
 [conf/scripts.toml](private-overlays.md#overlay-scripts) for custom setup
 scripts. Dotfiles ignores that file in the main checkout.
 
-## Making a configuration change
-
-Choose a [category section](#category-sections) that
-matches the machines you want to change. When following a TOML example, add
-entries to the existing section rather than repeating its header.
-
-For example, after editing `conf/symlinks.toml`, validate the declarations
-and preview the installed paths:
-
-```sh
-dot check -s apm-plugins
-dot -n -o symlinks
-```
-
-Look under Symlinks for the destination you intended, including the
-[leading dot](#path-conventions). If the preview doesn't mention it, inspect
-the home path with `dot why .config/git/config` (substitute your
-destination). It may already be linked or belong to another profile.
-Back up and move aside any conflicting file
-you want to replace, then preview again. Resolve failed checks and understand
-any skips before applying. Other changes have their own [task selectors](../reference/task-reference.md).
-
-If dotfiles is not installed yet, start with
-[Getting started](getting-started.md). If you are modifying the Rust loader or
-configuration schemas, also run
-[CLI validation](../development/testing.md#cli-validation).
-
 ## Category sections
 
 Aside from `conf/registry.toml`, configuration files group entries under
@@ -107,6 +98,10 @@ match **all** its tags. Unknown tags are errors.
 tags and explains how dotfiles decides which ones match.
 
 ## Path conventions
+
+Unlike home links, [Linux system files](../reference/system-files.md) merge
+fragments from [system/](https://github.com/sneivandt/dotfiles/tree/main/system/)
+into files under `/etc`.
 
 Source paths are resolved relative to the declaring repository: `symlinks/` for
 home symlinks, `system/` for system-file fragments, and the overlay root for
@@ -144,6 +139,18 @@ restoring pre-install backups; see
 [Symlinks removal](../reference/symlinks.md#removal) and
 [Removing agent packages](agent-configuration.md#removing-packages-and-targets).
 
+## Validation
+
+Use `dot check` to catch configuration problems, missing files, broken
+link sources, and invalid local APM packages. Configuration warnings fail
+the diagnostics check. Without APM, the plugin check skips.
+
+A passing check doesn't mean a destination is free or the app is installed.
+Use [explain](commands-and-usage.md#inspect-a-managed-path) for one path or
+[preview the task](commands-and-usage.md#select-tasks) for the whole machine.
+If you're changing the Rust loader or configuration schemas, also run
+[CLI validation](../development/testing.md#cli-validation).
+
 ## Loading and reload behavior
 
 Updates, removals, and checks normally load every required TOML file before
@@ -165,13 +172,3 @@ the updated configuration before running later tasks; see the
 Misspelling `symlinks` as `symlink` stops configuration from loading.
 Dotfiles checks keys and value types even in inactive categories, so Linux
 also catches typos in the Windows section.
-
-## Validation
-
-Use `dot check` to catch configuration problems, missing files, broken
-link sources, and invalid local APM packages. Configuration warnings fail
-the diagnostics check. Without APM, the plugin check skips.
-
-A passing check doesn't mean a destination is free or the app is installed.
-Use [explain](commands-and-usage.md#inspect-a-managed-path) for one path or
-[preview the task](commands-and-usage.md#select-tasks) for the whole machine.

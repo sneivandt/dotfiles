@@ -61,7 +61,7 @@ Use the exact log command printed after the failure, or replace `<run-id>`
 below with the **ID** from history. Unlike a row number, it still selects
 the same run after a retry.
 
-```text
+```sh
 dot log --id <run-id>
 ```
 
@@ -131,7 +131,7 @@ There is no single blanket offline switch.
 Use `-o` (`--only`) to include whole tasks or `-s` (`--skip`) to exclude
 them. For example, after changing the [home link declarations](configuration-basics.md#making-a-configuration-change):
 
-```bash
+```sh
 dot check -o symlink-sources
 dot -n -o symlinks
 ```
@@ -153,7 +153,7 @@ omit a required task, dotfiles warns and assumes it succeeded. To include
 both required tasks and tasks that normally run first, inspect the
 [expanded graph](../reference/task-reference.md#scheduling-model) before previewing:
 
-```bash
+```sh
 dot graph update -o systemd --with-deps
 dot -n -o systemd --with-deps
 ```
@@ -168,7 +168,7 @@ graphs accept `--with-deps`.
 In scripts or CI, specify the profile explicitly, disable interactive prompts,
 and fail on skipped work if a complete run is required:
 
-```bash
+```sh
 dot -n -p base --non-interactive --fail-on-skip
 ```
 
@@ -332,7 +332,7 @@ managed the integrations, while the source checkout is still available.
 Review any [overlay scripts](private-overlays.md#overlay-scripts) first:
 even a removal preview can execute them.
 
-```bash
+```sh
 dot remove -n
 ```
 

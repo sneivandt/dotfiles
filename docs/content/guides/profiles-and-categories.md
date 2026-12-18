@@ -24,7 +24,7 @@ a profile separately for [Windows and each distribution](windows-and-wsl.md#wsl)
 
 Compare the tasks available for each profile without changing your saved choice:
 
-```bash
+```sh
 dot list -p base
 dot list -p desktop
 ```
@@ -129,7 +129,7 @@ once configuration loads, even during a check or preview.
 
 To inspect the saved default from your checkout:
 
-```bash
+```sh
 git config --local --get dotfiles.profile
 ```
 
@@ -161,7 +161,7 @@ To try desktop, inspect the full preview, including services, packages,
 and home links. [Review any overlay scripts](commands-and-usage.md#dry-run-scope)
 first. The flag won't change your saved profile.
 
-```bash
+```sh
 dot -n -p desktop
 ```
 

@@ -145,11 +145,11 @@ ZIPs, and RPMs unpack into the current directory and leave the archive intact.
 For a single compressed file (gzip, bzip2, xz, Unix compress, or Zstandard), the
 helper writes beside the input and **deletes the compressed file on success**.
 
-Use `--keep` to preserve a standalone compressed input, or `--destination DIR`
+In Zsh, use `--keep` to preserve a standalone compressed input, or `--destination DIR`
 to create and extract into another directory without changing your shell's
 working directory:
 
-```zsh
+```sh
 extract --keep notes.txt.gz
 extract --keep --destination "unpacked files" source.tar.gz
 extract --destination unpacked -- --archive.zip

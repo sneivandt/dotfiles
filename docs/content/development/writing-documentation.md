@@ -117,8 +117,12 @@ sources, and APM fragment tests validate the YAML blocks through the real
 merger. Add a test case for any new consequential declaration instead of
 copying snippets into disconnected fixtures that can drift.
 
-Keep commands short with realistic defaults, noting working directory and shell
-when they matter. Place high-consequence warnings (upgrades, replacements,
+Use `sh` for all Linux command fences, including commands that also work on
+Windows. Name any required shell in the surrounding prose. Use `powershell`
+for PowerShell commands and `text` for sample output.
+
+Keep commands short with realistic defaults, noting the working directory
+when it matters. Place high-consequence warnings (upgrades, replacements,
 elevation, or script execution) right next to the command, and never include
 private overlay content, credentials, or raw machine logs.
 

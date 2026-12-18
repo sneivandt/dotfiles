@@ -37,7 +37,7 @@ history to updates with `dot log -l -c update`. Match the
 time and outcome, then replace `<run-id>` below with the value from the
 `ID` column, not the row number. Read the whole run first:
 
-```text
+```sh
 dot log --id <run-id>
 ```
 
@@ -51,7 +51,7 @@ in the history back to the original run. Use that ID with
 Once you know which task failed, narrow the output using the ID of the
 run that executed it, for example:
 
-```text
+```sh
 dot log --id <run-id> --task symlinks -v
 ```
 
@@ -194,7 +194,7 @@ copying an old binary into `bin/` to mask a build error.
 
 ### No profile selected
 
-```bash
+```sh
 dot list -p base
 git config --local --get dotfiles.profile
 ```
@@ -229,7 +229,7 @@ Configuration warnings also fail the check. See
 
 To check a sibling overlay named `dotfiles-private` from your main checkout:
 
-```bash
+```sh
 git config --local --get dotfiles.overlay
 dot list --overlay ../dotfiles-private
 ```
@@ -280,7 +280,7 @@ Read the **Source** and **Update** lines, not just the exit code.
 Check selection and dependencies before running more work (substituting your
 task's selector for `systemd`):
 
-```bash
+```sh
 dot list
 dot graph update -o systemd
 ```
@@ -298,7 +298,7 @@ dot graph update -o systemd
 
 For a focused preview:
 
-```bash
+```sh
 dot -n -o systemd -v
 ```
 
@@ -329,7 +329,7 @@ surviving child installers after any force quit before retrying.
 
 Inspect the affected main or overlay checkout:
 
-```bash
+```sh
 git status --short
 git branch -vv
 git remote -v
@@ -394,7 +394,7 @@ The native package task below uses pacman on Arch and WinGet on Windows.
 Other Linux distributions need manual installation. AUR packages require
 a working Paru installation on Arch.
 
-```bash
+```sh
 dot -n -o packages -v
 ```
 
@@ -417,7 +417,7 @@ For Windows scope, UAC, and policy failures, see
 Run these read-only checks to tell a missing package, broken binary, and
 incomplete Rust toolchain apart:
 
-```bash
+```sh
 pacman -Q paru
 /usr/bin/paru --version
 cargo --version
@@ -438,7 +438,7 @@ target root rather than the live ISO environment.
 
 ### Agent deployment fails
 
-```bash
+```sh
 dot -n -o apm -v
 ```
 
@@ -505,7 +505,7 @@ and edit preferences in the tracked profile source rather than a copy.
 Confirm whether the unit is user-scoped or system-scoped (bare names default to
 user scope). For example, to inspect Quickshell:
 
-```bash
+```sh
 systemctl --user status quickshell.service
 journalctl --user -u quickshell.service -b
 ```
@@ -523,7 +523,7 @@ degraded before unit management applies.
 
 To inspect VS Code extension installation deferred during Arch chroot setup:
 
-```bash
+```sh
 journalctl --user -u dotfiles-first-login.service -b
 ```
 
@@ -536,7 +536,7 @@ units are wired.
 The PAM fragments that unlock GNOME Keyring belong to `arch-desktop`. Preview
 them with:
 
-```bash
+```sh
 dot -n -o system-files -v
 ```
 
@@ -547,7 +547,7 @@ After applying, save your work, log completely out of your TTY session, and log
 back in (restarting Hyprland alone won't re-run PAM login). Verify unlock
 status with:
 
-```bash
+```sh
 busctl --user get-property \
   org.freedesktop.secrets \
   /org/freedesktop/secrets/collection/login \

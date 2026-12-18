@@ -158,7 +158,7 @@ arguments:
 <PlatformCommands>
 <template #linux>
 
-```bash
+```sh
 ./dotfiles.sh --version
 ```
 
@@ -223,7 +223,7 @@ interrupted replacement, see [CLI does not self-update](../guides/troubleshootin
 
 ## Task discovery output
 
-```bash
+```sh
 dot list
 dot list --all
 dot graph update
@@ -279,7 +279,7 @@ interactive terminal.
 
 ## Explain
 
-```bash
+```sh
 dot explain .bashrc
 dot explain ~/.config/git/config
 dot explain /etc/pacman.conf
@@ -340,7 +340,7 @@ CLI. Run IDs stay stable across later runs, unlike numeric history indexes.
 In the history list, copy the ID beside a timestamp. The PARENT column
 identifies runs started by a restart or elevation.
 
-```bash
+```sh
 dot log                    # newest run
 dot log -v                 # newest run, with diagnostics
 dot log -l                 # history and stable run IDs
@@ -404,7 +404,7 @@ recovery hint to stderr (conflicts with `--verbose` and `--format`).
 
 For scripted automation, use JSON Lines (`--format jsonl`):
 
-```bash
+```sh
 dot check -p base -o diagnostics --format jsonl
 ```
 

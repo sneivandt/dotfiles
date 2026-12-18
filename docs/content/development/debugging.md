@@ -66,7 +66,7 @@ exit-code conventions belong in that tool's domain resource.
 Use the log command printed by the failed run instead of repeating the update.
 If you lost the ID, find it with `dot log -l` and use it below:
 
-```text
+```sh
 dot log --id <run-id> --tree
 dot log --id <run-id> --task symlinks -v
 ```

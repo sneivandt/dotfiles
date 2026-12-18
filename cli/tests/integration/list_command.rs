@@ -3,10 +3,10 @@
 use crate::common;
 
 #[test]
-fn list_displays_apm_packages_with_canonical_selector_and_legacy_alias() {
+fn list_and_graph_display_apm_packages_with_its_selector() {
     let repo = common::IntegrationTestContext::new();
     let home = tempfile::tempdir().unwrap();
-    for selector in ["", "apm", "agent-packages", "APM packages"] {
+    for selector in ["", "apm"] {
         for format in ["json", "tsv", "table"] {
             let mut command =
                 common::cli_command(repo.root_path(), home.path(), None, "list", selector);
@@ -254,109 +254,29 @@ fn graph_dependency_expansion_is_available_only_for_update() {
     }
 }
 
-fn assert_renamed_tasks_for_flag(flag: &str) {
+#[test]
+fn graph_filters_reject_retired_selectors_and_display_names() {
     let repo = common::IntegrationTestContext::new();
     let home = tempfile::tempdir().unwrap();
-    let run = |graph: &str, filter: &str| {
-        let output = common::cli_command(repo.root_path(), home.path(), None, "list", "")
-            .args(["--graph", graph, "--format", "json", flag, filter])
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{graph} {flag} {filter}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
-    };
-    let cases: &[(&str, &str, &[&str])] = &[
-        ("update", "repo", &["repository", "Dotfiles repository"]),
-        ("update", "launcher", &["Dotfiles launcher"]),
-        ("update", "path", &["Shell PATH"]),
-        ("update", "completions", &["Shell completions"]),
-        ("update", "symlinks", &["Home symlinks"]),
-        ("update", "permissions", &["file-permissions"]),
-        ("update", "git", &["Git settings", "Global Git settings"]),
-        ("update", "packages", &["System packages"]),
-        ("update", "paru", &["Paru package manager"]),
-        ("update", "aur", &["aur-packages"]),
-        ("update", "vscode", &["vscode-extensions"]),
-        ("update", "system-files", &["System configuration files"]),
-        (
-            "update",
-            "registry",
-            &["Windows registry", "User registry settings"],
-        ),
-        ("update", "developer-mode", &["Windows Developer Mode"]),
-        ("update", "apm", &["agent-packages"]),
-        (
-            "update",
-            "recipes",
-            &[
-                "custom-package-repository",
-                "paru-config",
-                "Paru configuration",
-                "local-package-repository",
-                "Local package repository",
-            ],
-        ),
-        ("update", "login-shell", &["shell", "Default shell"]),
-        (
-            "update",
-            "recipe-versions",
-            &[
-                "custom-package-versions",
-                "local-package-versions",
-                "Local package versions",
-                "Local package updates",
-            ],
-        ),
-        (
-            "check",
-            "config-files",
-            &["validate-config-files", "Required configuration files"],
-        ),
-        (
-            "check",
-            "diagnostics",
-            &[
-                "config-diagnostics",
-                "Configuration diagnostics",
-                "config-warnings",
-                "Validate config warnings",
-            ],
-        ),
-    ];
-    for &(graph, canonical, legacies) in cases {
-        let expected = run(graph, canonical);
-        let row = expected
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|row| row["selector"] == canonical)
-            .unwrap();
-        assert_eq!(
-            row["selection"],
-            if flag == "--only" {
-                "requested"
-            } else {
-                "skipped"
-            }
-        );
-        for &legacy in legacies {
-            assert_eq!(run(graph, legacy), expected, "{graph} {flag} {legacy}");
+    for (graph, name) in [
+        ("update", "repository"),
+        ("update", "file-permissions"),
+        ("remove", "Home symlinks"),
+        ("check", "config-warnings"),
+    ] {
+        for flag in ["--only", "--skip"] {
+            let output = common::cli_command(repo.root_path(), home.path(), None, "graph", "")
+                .args([graph, flag, name])
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(!output.status.success(), "{graph} {flag} {name}");
+            assert!(
+                stderr.contains(&format!("{flag} did not match a task selector: '{name}'")),
+                "{stderr}"
+            );
         }
     }
-}
-
-#[test]
-fn renamed_tasks_accept_legacy_selectors_and_labels_with_only_flag() {
-    assert_renamed_tasks_for_flag("--only");
-}
-
-#[test]
-fn renamed_tasks_accept_legacy_selectors_and_labels_with_skip_flag() {
-    assert_renamed_tasks_for_flag("--skip");
 }
 
 #[test]

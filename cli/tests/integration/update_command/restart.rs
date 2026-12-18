@@ -2,7 +2,7 @@ use super::*;
 
 #[cfg(unix)]
 #[test]
-fn repository_reload_keeps_the_task_selected_by_its_display_name() {
+fn repository_reload_keeps_the_script_selected_by_its_selector() {
     check_reloaded_script_selection(false);
 }
 
@@ -51,7 +51,7 @@ fn check_reloaded_script_selection(retire_selected: bool) {
     git(&publisher, &["add", "."]);
     git(
         &publisher,
-        &["commit", "-m", "add script with a colliding selector"],
+        &["commit", "-m", "add script with a similar name"],
     );
     git(&publisher, &["push", "origin", "main"]);
 
@@ -60,7 +60,7 @@ fn check_reloaded_script_selection(retire_selected: bool) {
         &home,
         Some(&overlay),
         "update",
-        "repository,Script cleanup",
+        "repo,script-script-cleanup",
         true,
     )
     .output()
@@ -166,9 +166,9 @@ fn check_reloaded_exclusion(also_include_retired: bool) {
         Some(&overlay),
         "update",
         if also_include_retired {
-            "repository,launcher,script-retire-fixture"
+            "repo,launcher,script-retire-fixture"
         } else {
-            "repository,launcher"
+            "repo,launcher"
         },
         true,
     )
@@ -251,7 +251,7 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
         &home,
         Some(&overlay),
         "update",
-        "repository,script-hold-fixture",
+        "repo,script-hold-fixture",
         true,
     )
     .stdout(Stdio::piped())
@@ -275,16 +275,9 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
     git(&publisher, &["push", "origin", "main"]);
 
     let sync_overlay = || {
-        common::isolated_cli_command(
-            &other,
-            &other_home,
-            Some(&overlay),
-            "update",
-            "repository",
-            true,
-        )
-        .output()
-        .unwrap()
+        common::isolated_cli_command(&other, &other_home, Some(&overlay), "update", "repo", true)
+            .output()
+            .unwrap()
     };
     let remove_script = || {
         common::cli_command(
@@ -383,7 +376,7 @@ fn repository_reload_preserves_non_unicode_paths_and_loads_new_configuration() {
     git(&root, &["push", "origin", "main"]);
     git(&root, &["reset", "--hard", &initial]);
     let run_update = || {
-        common::isolated_cli_command(&root, &home, None, "update", "repository,symlinks", true)
+        common::isolated_cli_command(&root, &home, None, "update", "repo,symlinks", true)
             .env("NO_COLOR", "1")
             .output()
             .unwrap()
@@ -442,11 +435,10 @@ fn repository_reload_stops_cleanly_when_synced_configuration_is_invalid() {
     git(&publisher, &["commit", "-am", "break symlinks config"]);
     git(&publisher, &["push", "origin", "main"]);
 
-    let output =
-        common::isolated_cli_command(&root, &home, None, "update", "repository,launcher", true)
-            .env("NO_COLOR", "1")
-            .output()
-            .unwrap();
+    let output = common::isolated_cli_command(&root, &home, None, "update", "repo,launcher", true)
+        .env("NO_COLOR", "1")
+        .output()
+        .unwrap();
     assert!(!output.status.success(), "{output:?}");
     let combined = common::combined_output(&output);
     assert!(

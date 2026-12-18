@@ -5,15 +5,22 @@ description: Look up task selectors for update, remove, and check. Find what eac
 
 # Task reference
 
-Choose the command first: [update](#catalog-overview) changes your machine,
-[remove](#remove-tasks) detaches a few integrations, and
-[check](#validation-tasks) validates configuration. Each has its own
-selectors. Use a selector with `--only` to include a whole task or `--skip`
-to exclude it.
+Use the [update catalog](#catalog-overview) to narrow `dot update` or
+find a task in `dot log`. For example, read just the home link actions
+from the latest update:
+
+```sh
+dot log -c update --task symlinks
+```
+
+The latest update might be a preview. To investigate a specific failure,
+[select the run by ID](../guides/commands-and-usage.md#find-a-failed-update).
 
 ## Find the right task
 
-Run `dot list` for your platform and profile. If you haven't saved a
+Run `dot list` and use the **Selector** column with `--only` to include a
+whole task or `--skip` to exclude it. [Remove](#remove-tasks) and
+[check](#validation-tasks) have their own sets of selectors. If you haven't saved a
 profile yet, use `dot list -p base` or `dot list -p desktop`. Add `--all`
 to include tasks ruled out by platform or configuration. Listing doesn't
 test tools, so a listed task can still skip at runtime.
@@ -53,9 +60,8 @@ availability, configuration, prerequisites, and removal rules. Private
 | `systemd` | [Systemd units](systemd-units.md): manage system and user services, timers, and sockets |
 | `vscode` | [VS Code extensions](vs-code-extensions.md): install missing editor extensions |
 
-The list is alphabetical, not execution order. See the
-[scheduling model](#scheduling-model) for dependencies and
-[selector aliases](#selector-aliases) for older spellings.
+The list is alphabetical. [Dependencies](#scheduling-model) determine
+execution order.
 
 ## Overlay scripts
 
@@ -100,23 +106,6 @@ optional tool skips its check. In CI or with `--fail-on-skip`, that skip
 fails the command. Local plugin checks don't validate every remote
 package or private overlay script. See
 [CLI validation](../development/testing.md#cli-validation) for local commands.
-
-## Selector aliases
-
-Listings and completions show current selectors. Task filters still accept
-older console labels and aliases, including these:
-
-| Current selector | Older names |
-|---|---|
-| `apm` | `agent-packages` |
-| `aur` | `aur-packages` |
-| `diagnostics` | `config-diagnostics`, `config-warnings` |
-| `login-shell` | `shell` |
-| `permissions` | `file-permissions` |
-| `recipe-versions` | `custom-package-versions` |
-| `recipes` | `custom-package-repository`, `paru-config` |
-| `repo` | `repository` |
-| `vscode` | `vscode-extensions` |
 
 ## Preview and apply
 

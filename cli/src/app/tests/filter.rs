@@ -76,36 +76,16 @@ fn canonical_selector_wins_for_both_includes_and_exclusions() {
 fn task_matches_filter_uses_explicit_selector() {
     let task = sample_task();
     assert!(task_matches_filter(&task, "symlinks"));
-    assert!(task_matches_filter(&task, "Home symlinks"));
+    assert!(!task_matches_filter(&task, task.name()));
     assert!(!task_matches_filter(&task, "home"));
     assert!(!task_matches_filter(&task, "install-symlinks"));
 }
 
 #[test]
 fn selector_matching_normalizes_punctuation_and_case() {
-    let task = sample_task();
-    assert!(task_matches_filter(&task, "HOME_SYMLINKS"));
-}
-
-#[test]
-fn renamed_check_labels_remain_accepted_as_filters() {
-    use crate::app::validation::{ValidateApmPlugins, ValidateConfigFiles, ValidateSymlinkSources};
-    let config_files = RegisteredTask::new(ValidateConfigFiles);
-    let apm_plugins = RegisteredTask::new(ValidateApmPlugins);
-    let sources = RegisteredTask::new(ValidateSymlinkSources::new(
-        crate::infra::ConfigHandle::new(crate::test_helpers::empty_config(
-            std::path::PathBuf::from("/fixture"),
-        )),
-    ));
-    let cases: [(&RegisteredTask, &str); 3] = [
-        (&config_files, "Validate config files"),
-        (&apm_plugins, "Validate APM plugins"),
-        (&sources, "Validate symlink sources"),
-    ];
-    for (task, old_label) in cases {
-        assert!(task_matches_filter(task, old_label), "{old_label}");
-        assert!(task_matches_filter(task, task.name()), "{}", task.name());
-    }
+    let task = overlay_collision_task();
+    assert!(task_matches_filter(&task, "SCRIPT_SYMLINKS"));
+    assert!(!task_matches_filter(&task, "Symlinks"));
 }
 
 #[test]

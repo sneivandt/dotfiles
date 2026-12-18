@@ -276,11 +276,10 @@ else
 fi
 "#,
     );
-    let output =
-        common::isolated_cli_command(&root, &home, Some(&overlay), "update", "repository", true)
-            .envs(wrapper)
-            .output()
-            .unwrap();
+    let output = common::isolated_cli_command(&root, &home, Some(&overlay), "update", "repo", true)
+        .envs(wrapper)
+        .output()
+        .unwrap();
     assert!(output.status.success(), "{output:?}");
     for (repo, upstream, unrelated) in expected {
         assert_eq!(git(repo, &["rev-parse", "FETCH_HEAD"]), unrelated);

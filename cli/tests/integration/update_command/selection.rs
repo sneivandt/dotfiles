@@ -57,12 +57,7 @@ fn update_filters_preview_exactly_the_selected_tasks_without_mutation() {
             "repo",
             &["symlinks"],
         ),
-        (
-            "normalized display name",
-            "HOME_SYMLINKS",
-            "",
-            &["symlinks"],
-        ),
+        ("normalized selector", "GIT_HOOKS", "", &["git-hooks"]),
     ];
     for parallel in [false, true] {
         for (case, only, skip, expected) in cases {

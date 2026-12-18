@@ -136,7 +136,9 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(homeAbout.locator('p a')).toHaveCount(0);
   const homeExplore = page.locator('.home-explore');
   await expect(homeExplore.getByRole('heading', { name: "What's inside" })).toBeVisible();
-  await expect(homeExplore.locator('li > a')).toHaveCount(6);
+  const topics = homeExplore.locator('li > a');
+  await expect(topics.nth(0)).toHaveAttribute('href', '/commands-and-usage#update');
+  await expect(topics.nth(1)).toHaveAttribute('href', '/commands-and-usage#logs');
   await expect(homeExplore.getByRole('link', { name: 'Task reference', exact: true })).toHaveAttribute('href', '/task-reference');
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
   const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
@@ -229,21 +231,21 @@ test('setup platform tabs switch together without hiding safety guidance', async
   const groups = page.getByRole('group', { name: 'Command platform' });
   const commands = groups.locator('pre:visible');
   await expect(commands).toHaveText([
-    './dotfiles.sh explain .config/git/config -p base',
     './dotfiles.sh -n --no-git-sync', './dotfiles.sh --no-git-sync',
-    /^command -v dot\n/, /^export DOTFILES_RELEASE_REPO=/,
+    /^command -v dot\n/, './dotfiles.sh explain .config/git/config -p base',
+    /^export DOTFILES_RELEASE_REPO=/,
   ]);
   await groups.first().getByText('Windows', { exact: true }).click();
   await expect(commands).toHaveText([
-    '.\\dotfiles.ps1 explain .config/git/config -p base',
     '.\\dotfiles.ps1 -n --no-git-sync', '.\\dotfiles.ps1 --no-git-sync',
-    /^Get-Command dot -All/, /^\$env:DOTFILES_RELEASE_REPO =/,
+    /^Get-Command dot -All/, '.\\dotfiles.ps1 explain .config/git/config -p base',
+    /^\$env:DOTFILES_RELEASE_REPO =/,
   ]);
   await expect(page.getByText('A preview is not a sandbox', { exact: true })).toBeVisible();
   await expect(page.getByText('Back up existing configuration first', { exact: true })).toBeVisible();
   expect(await commands.evaluateAll((blocks) => blocks.every((block) => block.scrollWidth <= block.clientWidth))).toBe(true);
   await groups.last().getByRole('radio', { name: 'Windows' }).press('ArrowLeft');
-  await expect(commands.first()).toHaveText('./dotfiles.sh explain .config/git/config -p base');
+  await expect(commands.first()).toHaveText('./dotfiles.sh -n --no-git-sync');
   await expect(groups.getByRole('radio', { name: 'Linux', checked: true })).toHaveCount(5);
   await assertNoPageOverflow(page);
 });

@@ -162,21 +162,10 @@ fn resolve_filters(
     let mut unmatched = Vec::new();
     for filter in filters {
         let normalized = normalize_task_filter(filter);
-        let mut matches: Vec<_> = tasks
+        let matches: Vec<_> = tasks
             .iter()
-            .filter(|task| {
-                task.visibility().is_visible()
-                    && !normalized.is_empty()
-                    && normalize_task_filter(task.selector()) == normalized
-            })
+            .filter(|task| matches_normalized_selector(task, &normalized))
             .collect();
-        if matches.is_empty() {
-            matches.extend(
-                tasks
-                    .iter()
-                    .filter(|task| task_matches_filter(task, filter)),
-            );
-        }
         match matches.as_slice() {
             [task] => {
                 selected.insert(task.task_id());
@@ -253,66 +242,16 @@ pub(crate) fn task_passes_filters(task: &RegisteredTask, only: &[String], skip: 
     included && !excluded
 }
 
-/// Return whether a task matches a user-supplied selector.
-///
-/// Exact normalized display-name matching is retained for compatibility, but
-/// selector IDs are the authoritative interface.
+/// Match only the public selector, never the task's display name.
 #[must_use]
 pub(crate) fn task_matches_filter(task: &RegisteredTask, filter: &str) -> bool {
-    if !task.visibility().is_visible() {
-        return false;
-    }
-
-    let normalized_filter = normalize_task_filter(filter);
-    if normalized_filter.is_empty() {
-        return false;
-    }
-
-    normalized_filter == normalize_task_filter(task.selector())
-        || normalized_filter == normalize_task_filter(task.name())
-        || legacy_task_filters(task.selector()).contains(&normalized_filter.as_str())
+    matches_normalized_selector(task, &normalize_task_filter(filter))
 }
 
-/// Previous public selectors and labels remain accepted by both filter flags.
-/// Keep listings and completions on the canonical task metadata.
-fn legacy_task_filters(selector: &str) -> &'static [&'static str] {
-    match selector {
-        "repo" => &["repository", "dotfiles-repository"],
-        "launcher" => &["dotfiles-launcher"],
-        "path" => &["shell-path"],
-        "completions" => &["shell-completions"],
-        "login-shell" => &["shell", "default-shell"],
-        "symlinks" => &["home-symlinks"],
-        "git" => &["git-settings", "global-git-settings"],
-        "packages" => &["system-packages"],
-        "paru" => &["paru-package-manager"],
-        "recipe-versions" => &[
-            "custom-package-versions",
-            "local-package-versions",
-            "local-package-updates",
-        ],
-        "recipes" => &[
-            "custom-package-repository",
-            "paru-config",
-            "paru-configuration",
-            "local-package-repository",
-        ],
-        "vscode" => &["vscode-extensions"],
-        "system-files" => &["system-configuration-files"],
-        "registry" => &["windows-registry", "user-registry-settings"],
-        "developer-mode" => &["windows-developer-mode"],
-        "apm" => &["agent-packages"],
-        "config-files" => &["validate-config-files", "required-configuration-files"],
-        "diagnostics" => &[
-            "config-diagnostics",
-            "configuration-diagnostics",
-            "config-warnings",
-            "validate-config-warnings",
-        ],
-        "symlink-sources" => &["validate-symlink-sources"],
-        "apm-plugins" => &["validate-apm-plugins"],
-        _ => &[],
-    }
+fn matches_normalized_selector(task: &RegisteredTask, normalized: &str) -> bool {
+    task.visibility().is_visible()
+        && !normalized.is_empty()
+        && normalize_task_filter(task.selector()) == normalized
 }
 
 fn omitted_blocking_dependencies<'a>(

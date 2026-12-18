@@ -45,6 +45,10 @@ The defaults are mine, right down to the Git identity.
 
 ## What's inside
 
+- [Update your machine](guides/commands-and-usage.md#update)
+  Preview changes with `dot update -n` before syncing and applying your profile.
+- [Read the logs](guides/commands-and-usage.md#logs)
+  Use `dot log` to see what changed, find an earlier update, or trace a failure.
 - [Application settings](guides/application-settings.md)
   Find the files behind shell prompts, tmux shortcuts, Git aliases, and editor preferences.
 - [Arch desktop](guides/arch-desktop.md)

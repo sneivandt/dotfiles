@@ -53,7 +53,7 @@ mod scope_tests {
     fn scope_retains_requested_filters_and_dependency_and_repository_policy() {
         let (log, _tmp, _guard) = crate::infra::logging::isolated_logger();
         let filters = crate::app::cli::TaskFilters {
-            only: vec!["symlinks".into(), "git-config".into()],
+            only: vec!["symlinks".into(), "git".into()],
             skip: vec!["packages".into()],
         };
         record_scope(&log, &filters, true, true);

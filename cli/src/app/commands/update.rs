@@ -200,7 +200,6 @@ fn reloaded_selection<'a>(
         .filter(|task| task.visibility().is_visible())
         .map(RegisteredTask::selector)
         .collect();
-    // A retired selector could now match another task's display name.
     for selector in &inclusions {
         anyhow::ensure!(
             known_selectors.contains(selector.as_str()) || exclusions.contains(selector),

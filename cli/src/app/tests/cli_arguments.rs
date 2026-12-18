@@ -148,14 +148,14 @@ fn check_accepts_task_filters_without_mutation_options() {
         "dotfiles",
         "check",
         "--only",
-        "config-diagnostics",
+        "diagnostics",
         "--skip",
         "apm-plugins",
     ]);
     let Command::Check(opts) = cli.command else {
         panic!("expected check command");
     };
-    assert_eq!(opts.tasks.only, ["config-diagnostics"]);
+    assert_eq!(opts.tasks.only, ["diagnostics"]);
     assert_eq!(opts.tasks.skip, ["apm-plugins"]);
 }
 
@@ -250,9 +250,9 @@ fn repeated_and_comma_delimited_selectors_are_all_preserved() {
             "-o",
             "apm",
             "--skip",
-            "packages,repository",
+            "packages,repo",
             "-s",
-            "chmod",
+            "permissions",
         ]);
         let (only, skip) = match cli.command {
             Command::Update(opts) => (opts.tasks.filters.only, opts.tasks.filters.skip),
@@ -268,7 +268,7 @@ fn repeated_and_comma_delimited_selectors_are_all_preserved() {
             }
         };
         assert_eq!(only, ["symlinks", "git-hooks", "apm"], "{name}");
-        assert_eq!(skip, ["packages", "repository", "chmod"], "{name}");
+        assert_eq!(skip, ["packages", "repo", "permissions"], "{name}");
     }
 }
 

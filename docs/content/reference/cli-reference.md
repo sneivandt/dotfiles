@@ -1,31 +1,39 @@
 ---
 title: CLI reference
-description: Look up dotfiles command flags, wrapper bootstrap, configuration paths, stable run IDs, and JSON Lines output for scripts.
+description: Look up dot update options and dot log filters, then check task selectors, wrapper behavior, configuration paths, and JSON Lines output.
 ---
 
 # CLI reference
 
 Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command selects update.**
-For example, `dot -n` previews an update and `dot` applies it. Use
-`dot help` or `dot --help` for the command list. For all options on one
-command, use `dot help update` or `dot update --help`.
+Use `dot help update` or `dot help log` for the full option lists.
 
-## Command summary
+## Update and log
+
+| Command | Effect |
+|---|---|
+| `dot update -n` or `dot -n` | [Preview changes](../guides/commands-and-usage.md#dry-run-scope). Overlay scripts can still run. |
+| `dot update` or `dot` | Sync and apply configuration. Installing a missing Arch package can [upgrade the system](packages.md#what-it-does). |
+| `dot log [index]` | [Read a saved run](#logs), newest first |
+| `dot log --list` | Find run IDs, outcomes, and parent runs |
+| `dot log --id <run-id>` | Read the same run even after a retry |
+
+See [update options](#task-selection-and-previews) and [log filters](#logs),
+or follow the [update and log walkthrough](../guides/commands-and-usage.md).
+
+## Other commands
 
 | Command syntax | Purpose |
 |---|---|
-| `dot update [-n]` | Sync and apply configuration, or preview with `-n`. Installing a missing Arch package can [upgrade the system](packages.md#what-it-does). |
 | `dot remove [-n]` | [Detach managed integrations](task-reference.md#remove-tasks) or preview removal. Does not restore previous settings. |
 | `dot check` | [Validate declarations and sources](task-reference.md#validation-tasks), not installed state |
 | `dot list [--all]` | Find [task selectors](task-reference.md) by command |
 | `dot graph <command>` | Inspect [dependencies](#dependency-graphs) for `update`, `remove`, or `check` |
 | `dot explain <path>` | Inspect one [home link or system file](#explain) by destination |
-| `dot log [index]` | [Read a saved run](#logs), newest first |
-| `dot log --list` | Find run IDs, outcomes, and parent runs |
 | `dot help [command]` | Show general usage or one command's flags |
 
 Brackets mark optional arguments. Replace names in angle brackets with
-values. For a walkthrough, see [Commands and usage](../guides/commands-and-usage.md).
+values.
 
 Examples assume an installed [launcher](launcher.md) and a saved profile.
 `dotfiles` is an alias for `dot`. From a fresh
@@ -84,9 +92,9 @@ for the exact rules.
 
 Separate selectors with commas or repeat the flag. For example,
 `-o symlinks,git-hooks` and `-o symlinks -o git-hooks` select the same tasks.
-Matching ignores case, punctuation, and whitespace. A selector takes
-precedence over a full display name or [legacy alias](task-reference.md#selector-aliases).
-Partial, unknown, and ambiguous names are errors.
+Use the **Selector** column from `dot list`, not the display name.
+Matching ignores case and treats punctuation and whitespace as separators.
+Partial, unknown, and ambiguous selectors are errors.
 
 Selection starts with the named tasks, or all tasks for that command if
 you omit `--only`. Dependency expansion is opt-in. Exclusions apply last,

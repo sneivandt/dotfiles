@@ -242,6 +242,9 @@ test('consolidated topics link to their sections after everyday guidance', async
 
 test('guides link to the owning command and application references', async ({ page }) => {
   await page.goto('/commands-and-usage');
+  const sections = page.locator('main h2');
+  await expect(sections.nth(0)).toHaveId('update');
+  await expect(sections.nth(1)).toHaveId('logs');
   await expect(page.locator('main #command-options')).toHaveCount(0);
   const reference = page.locator('main').getByRole('link', { name: 'CLI reference', exact: true });
   await reference.click();

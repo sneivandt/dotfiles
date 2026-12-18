@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Try dotfiles on Arch Linux, Windows, or WSL. Inspect a Git link, preview your first update, back up existing files, and verify the installation.
+description: Set up dotfiles on Arch Linux, Windows, or WSL. Choose a profile, preview your first update, and check the result with dot log.
 ---
 
 <script setup>
@@ -12,127 +12,72 @@ const platform = ref('linux');
 
 # Getting started
 
-This is a personal setup, down to the name and email Git uses for commits.
-If you want a prompt, editor shortcut, or theme, go straight to the files in
-[Application settings](application-settings.md) or [Arch desktop](arch-desktop.md).
-You don't need to install anything to borrow them.
+To try this personal setup, **stop after the preview in step 3**.
+Steps 4 and 5 apply the changes and show you how to check the result.
 
-To try the setup on your machine, clone the repository and
-[inspect one home link](#inspect-one-link). For the full plan, continue
-through [step 3](#3-preview-the-selected-work) and stop before applying.
-Already installed? See [Commands and usage](commands-and-usage.md).
+Just want a prompt, shortcut, or theme? Browse [Application settings](application-settings.md)
+or [Arch desktop](arch-desktop.md) without running setup. Already installed?
+Skip to [updates and logs](#after-setup-updates-and-logs).
 
 ## 1. Clone into a permanent directory
 
-For a published release, install Git and GitHub CLI first. The checkout's
-wrapper downloads the CLI and uses GitHub CLI to [verify the release](security-and-trust.md#build-provenance-verification).
-You don't need Rust.
+Install **Git** to clone the repository and **GitHub CLI** to
+[verify the download](security-and-trust.md#build-provenance-verification).
+You don't need Rust for a published release.
 
 | Published CLI | Also needed |
 |---|---|
 | Linux x86-64 or AArch64 | A POSIX shell, curl or wget, sha256sum, and flock |
 | Windows x86-64 | [PowerShell](windows-and-wsl.md#requirements) and WinGet for package installation |
 
-On Arch Linux and Windows, dotfiles can install applications for you. On
-other Linux distributions, use your own package manager. For [WSL](windows-and-wsl.md#wsl),
-follow the Linux steps inside each distribution and the Windows steps on the
-host, with separate checkouts.
-
-Clone the repository (or your fork) into a directory you intend to keep:
+Open a terminal as your normal user. On Windows, use PowerShell. For
+[WSL](windows-and-wsl.md#wsl), keep separate checkouts on Windows and
+inside each Linux distribution.
 
 ```sh
 git clone https://github.com/sneivandt/dotfiles.git
 cd dotfiles
 ```
 
-Installed links and the launcher point back into this directory. If you
-[move the checkout](commands-and-usage.md#move-a-checkout) later, you'll
-need to repair those paths. For a fork or source build, choose
-[how to get the CLI](#using-a-fork) before running the wrapper.
+Keep this directory. Your settings and the installed command will
+[point back to it](commands-and-usage.md#move-a-checkout). Using a fork
+or building from source? [Choose how to get the CLI](#using-a-fork) first.
 
 ## 2. Review the configuration
 
-Choose **base** for a terminal setup or **desktop** to add graphical
-applications and settings. Both can install software and change system
-settings. Your [profile and platform](profiles-and-categories.md) select
-entries from the [package list](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml)
-and [home links](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml).
-Review these defaults before using either profile:
+Pick a [profile](profiles-and-categories.md) for the next step:
 
-- **Git identity:** both profiles link `~/.config/git/config`. Check the
-  [name and email](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config) and
-  [HTTPS-to-SSH push rewriting](application-settings.md#git).
-  Also review the [Git templates](application-settings.md#git-templates):
-  new repositories can inherit hooks that delete merged local branches.
-- **Arch packages:** installing one missing package can trigger a full
-  system upgrade. [Recipe preparation](../reference/package-recipes.md)
-  runs PKGBUILD code and replaces your Paru configuration. Back up any
-  existing `paru.conf` before applying, even with the base profile.
-- **Automatic cleanup:** both Linux profiles enable daily
-  [~/tmp cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-home-tmp.service)
-  for files, links, and empty directories whose contents, metadata, and access
-  times are all at least 8 days old. Arch desktops also enable
-  [~/screenshots cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-screenshots.service)
-  for top-level `YYYYMMDD-HHMMSS-PID.png` files last modified at least 31 days ago.
-- **System settings:** either profile can change privileged configuration. Inspect
-  [system files](../reference/system-files.md#configuration),
-  [services](../reference/systemd-units.md#configuration), and Windows
-  [registry settings](windows-and-wsl.md#registry-settings).
-- **Agent content:** packages can install executable integrations, and managed
-  Copilot App workflows run in autopilot mode. Review
-  [deployment targets](agent-configuration.md#deployment-targets).
-- **Git hooks:** the [hooks in this checkout](../reference/git-hooks.md)
-  are separate from Git templates. Back up any conflicting hooks before
-  moving them aside.
+- **Base** sets up the terminal, shell, and editors.
+- **Desktop** includes base and adds graphical applications and settings.
 
-### Inspect one link
+Both can change system settings and install software on Arch Linux and
+Windows. On other Linux distributions, install applications yourself.
+Review the [package list](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml)
+and [home links](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml),
+especially these personal defaults:
 
-From the checkout, run the wrapper as your normal user. Choose Linux or
-Windows (PowerShell) once to switch all the examples on this page.
-This first command can download and verify the CLI. The lookup itself
-doesn't run tasks, execute overlay scripts, write a log, or save a profile.
+| Applies to | Check before installing |
+|---|---|
+| Git | The linked file sets [my name and email](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config) and [rewrites push URLs](application-settings.md#git). [Git templates](application-settings.md#git-templates) can delete merged local branches in new repositories. |
+| Coding agents | [Agent packages](agent-configuration.md#deployment-targets) can install executable integrations. Managed Copilot App workflows run in autopilot mode. |
+| Linux | Review [system files](../reference/system-files.md#configuration) and [services](../reference/systemd-units.md#configuration). Daily cleanup can delete old files in [~/tmp](#automatic-cleanup). |
+| Arch Linux | [Package recipes](../reference/package-recipes.md) run PKGBUILD code and replace Paru settings. Desktop also enables [screenshot cleanup](#automatic-cleanup). |
+| Windows | Review [registry preferences](windows-and-wsl.md#registry-settings) and [Developer Mode](windows-and-wsl.md#developer-mode-and-symlinks). |
 
-<PlatformCommands v-model="platform">
-<template #linux>
-
-```sh
-./dotfiles.sh explain .config/git/config -p base
-```
-
-</template>
-<template #windows>
-
-```powershell
-.\dotfiles.ps1 explain .config/git/config -p base
-```
-
-</template>
-</PlatformCommands>
-
-Compare **Source** (the file Git would read) with **Target** (the path in
-your home directory). If **Update** says `create managed link`, applying
-will link those paths, not copy the file. Future edits to the source will
-affect Git immediately. If it says `blocked`, read the reason before
-changing anything. To use your own identity, review the
-[Git settings](application-settings.md#git) or use a [private overlay](private-overlays.md).
+To see which file would supply your Git settings without running any
+tasks, [inspect one link](#inspect-one-link).
 
 ## 3. Preview the selected work
 
-In an interactive terminal, the CLI asks which profile to use if you haven't
-selected one. It remembers your answer once configuration loads. To try a
-profile just once or [run unattended](commands-and-usage.md#unattended-runs),
-add `-p base` or `-p desktop` instead.
+Choose Linux or Windows below to switch all examples on this page.
+Run the command from the directory you cloned. When prompted, choose
+your profile. The CLI remembers your answer once configuration loads.
 
 ::: warning A preview is not a sandbox
-If you use an overlay, read its scripts first: their check and preview modes
-execute code as your user. The wrapper may download the CLI, and the CLI can
-write a run log and save the selected profile or overlay. It does not apply
-the planned configuration. See [Dry-run scope](commands-and-usage.md#dry-run-scope).
+The wrapper can download the CLI. A preview can write a log, save your
+profile or overlay choice, and [run overlay scripts](commands-and-usage.md#dry-run-scope)
+as your user. Read any scripts first.
 :::
-
-Run from the checkout as your normal user. The wrapper defaults to an
-update. Here `-n` previews it and `--no-git-sync` keeps the checkout and
-overlay at the versions you reviewed.
 
 <PlatformCommands v-model="platform">
 <template #linux>
@@ -151,8 +96,10 @@ overlay at the versions you reviewed.
 </template>
 </PlatformCommands>
 
-Check the header for the profile, platform, and overlay. Here's part of a
-Windows desktop preview with text labels instead of symbols (`--no-symbols`):
+`-n` previews the update without applying it. `--no-git-sync` keeps the
+checkout and overlay at the versions you reviewed. Look for `dry run`
+and the right profile in the header. For example, on Windows with
+`--no-symbols`:
 
 ```text
 Update · dry run · desktop profile · Windows
@@ -163,26 +110,23 @@ PLANNED Symlinks
   link ~/.config/git/config → symlinks/config/git/config
 ```
 
-The Git link is ready to create, but the extensions won't install until
-the VS Code CLI is available. Read the **whole plan**, including
-packages, services, system files, failures, and skips. Add `--verbose` to
-see unchanged tasks. To [narrow the preview](commands-and-usage.md#select-tasks),
-append `-o symlinks`. That still selects every active home link, not just Git.
-
-::: warning Back up existing configuration first
-The Symlinks task leaves conflicting files, directories, and unrelated links in place.
-If you want a managed link at one of those paths, inspect the existing entry,
-[back it up](#back-up-and-restore-a-file), and move it aside. Keep backups
-outside managed paths and cleanup directories. Repeat the preview and confirm
-the planned destination and source before applying.
-:::
+Here the Git link is ready to create, but the extensions need the VS Code
+CLI. Review the whole plan, including packages, services, and skips.
+**If you're just exploring, stop here.**
 
 ## 4. Apply what you reviewed
 
-**The commands below apply the full selected profile.** If you narrowed
-your preview, use your own command and remove only `-n`. Keep any profile,
-overlay, build option, and task filters. The CLI inspects the machine again
-rather than replaying a saved plan.
+::: warning Back up existing configuration first
+Home links won't replace conflicting files, directories, or unrelated links.
+[Back up](#back-up-and-restore-a-file) anything you want to move aside,
+including conflicting [Git hooks](../reference/git-hooks.md). On Arch,
+back up `paru.conf` too. Keep backups outside managed and cleanup paths.
+Preview again after resolving conflicts.
+:::
+
+**These commands apply the full profile.** If you customized the preview,
+repeat your own command without `-n`. Keep all other options. The CLI checks
+current state again.
 
 Installing a missing Arch package can upgrade the whole system. On Windows,
 check [which task needs elevation](windows-and-wsl.md#elevation) before
@@ -211,9 +155,8 @@ before retrying. Completed changes stay in place.
 
 ## 5. Verify the installation
 
-Open a new shell. For a full setup, check which command your shell finds
-and where the Git link points. For a scoped update, check only the
-integrations you selected.
+Open a new shell. Check the launcher and Git link, or just the integrations
+you selected if you [limited the update](commands-and-usage.md#select-tasks).
 
 <PlatformCommands v-model="platform">
 <template #linux>
@@ -234,15 +177,73 @@ Get-Item "$HOME/.config/git/config" | Select-Object FullName, LinkType, Target
 </template>
 </PlatformCommands>
 
-1. The first command should resolve to the [launcher](../reference/launcher.md)
-   in `~/.local/bin`, not Graphviz. If it doesn't, [check command lookup](troubleshooting.md#dot-is-missing-or-runs-graphviz).
-2. The link should point to the source you inspected in the checkout or
-   overlay. In a repository where you'll commit, check
-   `git config --show-origin --get user.email` too. Another Git file can
-   override the linked setting.
-3. Run `dot list` to see tasks for your profile. If you chose a profile on
-   the command line, repeat it here or [save a default](profiles-and-categories.md#resolution-priority).
-   Neither the list nor `dot check` verifies installed state.
+- **Launcher:** look for `dot` in `~/.local/bin`. If it's missing or runs
+  Graphviz, [check command lookup](troubleshooting.md#dot-is-missing-or-runs-graphviz).
+- **Git:** the link should point into your checkout or overlay. Before
+  committing, run `git config --show-origin --get user.email` in the
+  repository where you'll work. Confirm the email is yours.
+
+## After setup: updates and logs
+
+Read the [log of your first update](commands-and-usage.md#logs) while it's
+still the latest run. Look for skipped tasks as well as changes:
+
+```sh
+dot log
+```
+
+Next time, [preview an update](commands-and-usage.md#update) from any directory.
+Review [overlay scripts](commands-and-usage.md#dry-run-scope) first, since
+even a preview can run them.
+
+```sh
+dot update -n
+```
+
+Unlike the setup preview, this checks for new commits. Keep `--no-git-sync`
+if you're testing local edits. Repeat any profile you supplied on the
+command line or [save a default](profiles-and-categories.md#resolution-priority).
+Remove only `-n` when you're ready to apply. To change what the next update
+manages, see [Configuration basics](configuration-basics.md).
+
+## Inspect one link
+
+From the checkout, inspect the Git destination for the base profile.
+The wrapper can download the CLI, but the lookup doesn't run tasks or
+overlay scripts, write a log, or save a profile.
+
+<PlatformCommands v-model="platform">
+<template #linux>
+
+```sh
+./dotfiles.sh explain .config/git/config -p base
+```
+
+</template>
+<template #windows>
+
+```powershell
+.\dotfiles.ps1 explain .config/git/config -p base
+```
+
+</template>
+</PlatformCommands>
+
+Compare **Source** (the file Git would read) with **Target** (the path in
+your home directory). If **Update** says `create managed link`, applying
+will link those paths, not copy the file. Edits to the source will affect
+Git immediately. If it says `blocked`, read the reason before moving anything.
+To use your own identity, review the [Git settings](application-settings.md#git)
+or use a [private overlay](private-overlays.md).
+
+## Automatic cleanup
+
+Both Linux profiles enable daily [~/tmp cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-home-tmp.service)
+for files, links, and empty directories whose modification, metadata change,
+and access times are all at least 8 days old.
+
+Arch desktops also enable [~/screenshots cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-screenshots.service)
+for top-level `YYYYMMDD-HHMMSS-PID.png` files last modified at least 31 days ago.
 
 ## Back up and restore a file
 
@@ -307,11 +308,3 @@ A fork that publishes compatible releases can use its own publisher instead.
 To build from source, install the [build prerequisites](../development/contributing.md#source-builds)
 and try `./dotfiles.sh --build --version` or `.\dotfiles.ps1 --build --version`.
 Build mode isn't saved: include `--build` on each wrapper or launcher command.
-
-## Where to go next
-
-For routine maintenance, `dot` syncs the checkout and applies the
-selected configuration. Commit local edits first, or keep `--no-git-sync`
-while testing them. See [Commands and usage](commands-and-usage.md) for task
-selection and logs, or [Configuration basics](configuration-basics.md) to
-change what your next update will manage.

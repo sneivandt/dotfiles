@@ -38,10 +38,10 @@ flowchart TB
 Only successful, same-repository **push** runs on `main` can publish.
 Pull request runs never publish either output.
 
-Every run executes always-on checks (Markdown links, skill metadata,
-commit-range sensitive-data scan, actionlint with ShellCheck, workflow
-contracts, and classifier tests), while site builds, browser suites, Rust
-builds, and integration jobs run only when their inputs change. The
+Every run checks Markdown links, link and metadata fixtures, skill metadata,
+the commit range for sensitive data, workflow syntax with actionlint and
+ShellCheck, workflow contracts, and classifier tests. Site builds, browser
+suites, Rust builds, and integration jobs run only when their inputs change. The
 `ci-success` gate always runs at the end and verifies that every selected
 gating job succeeded and every unselected job was skipped, failing on missing
 outputs, cancellations, unexpected skips, or classifier errors.
@@ -71,7 +71,7 @@ falls back to full coverage so earlier changes don't slip through untested.
 | Managed application files | Configuration checks and the affected application/script fixtures; Rust-tested files (Git templates, the VS Code wrapper, and the first-login systemd unit) also select Rust checks |
 | Quickshell | Linux Python fixtures, `qmllint` (against mocks and real installed Quickshell), and offscreen QML/session checks |
 | Wrappers | The affected platform's build and wrapper integration |
-| Hooks | Hook and staged-input fixtures; hook-only edits do not request CLI builds |
+| Hooks | Hook and staged-input fixtures; hook-only edits do not request CLI builds. Changes to `check_lint.py` also select staged-input fixtures. |
 | Shell, Zsh, PowerShell, Python, Lua, or structured (`*.json`, `*.toml`, `*.yml`, `*.yaml`, `*.xml`, `fonts.conf`, `nuget.config`) files | The matching linter (`ShellCheck`, `Zsh syntax`, `PSScriptAnalyzer`, `Ruff`, `Luacheck`, or `Structured files`) in addition to other selected work |
 | CI workflow/shared orchestration, manual dispatch, or unknown inputs | Conservative full CI |
 | Release workflow/selection | Publication eligibility without unrelated CI compilation |
@@ -84,6 +84,9 @@ Cargo jobs run with `--locked --profile ci`, and downstream integration jobs
 reuse the uploaded binaries from that run rather than downloading an older
 release. Config-only Linux runs execute `config_drift` instead of the entire
 Rust test suite unless full Rust coverage was also selected.
+The full Linux Rust suite includes the documentation contracts. Only changes
+to published guides or the docs runner without full Rust coverage need the
+separate contract job.
 
 ## Platform coverage
 

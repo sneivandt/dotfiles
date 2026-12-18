@@ -32,23 +32,23 @@ def copy_check_runner(root: Path) -> None:
 
 class PrePushPlanTests(unittest.TestCase):
     def test_native_docs_reuse_keeps_all_implementation_checks(self):
-        selection = classify(["cli/Cargo.toml"])
+        selection = classify(["cli/Cargo.toml", "docs/content/reference/cli-reference.md"])
         commands, deferred = PRE_PUSH["plan"](selection)
         reused, remaining = PRE_PUSH["plan"](selection, docs_checked=True)
-        expected = [
-            (label, directory, [argument for argument in command if argument != "docs"])
-            for label, directory, command in commands
-            if label != "documentation dependencies"
-        ]
+        expected = [item for item in commands if not item[0].startswith("documentation")]
         self.assertEqual(reused, expected)
         self.assertEqual(remaining, deferred)
 
     def test_docs_stay_focused_and_rust_adds_platform_checks(self):
-        commands, deferred = PRE_PUSH["plan"](classify(["README.md"]))
-        self.assertEqual(len(commands), 2)
-        self.assertEqual(commands[0][2], ["npm", "ci", "--no-audit", "--no-fund"])
-        self.assertEqual(commands[1][2][-3:], ["--strict", "docs", "ci"])
-        self.assertEqual(deferred, [])
+        for path in ("README.md", "hooks/pre-commit", SCRIPTS_PREFIX + "check_lint.py"):
+            with self.subTest(path=path):
+                commands, _ = PRE_PUSH["plan"](classify([path]))
+                self.assertEqual(commands[0][2][-2:], [SCRIPTS_PREFIX + "check_docs.py", "links"])
+                args = [arg for _, _, command in commands for arg in command]
+                self.assertNotIn("npm", args)
+                self.assertNotIn("docs", args)
+                if path != "README.md":
+                    self.assertIn("hook-inputs", args)
         commands, deferred = PRE_PUSH["plan"](classify(["cli/src/main.rs"]))
         flattened = [argument for _, _, command in commands for argument in command]
         for argument in ("test", "rustdoc", "msrv", "hook-inputs", "x86_64-pc-windows-gnu"):
@@ -58,6 +58,15 @@ class PrePushPlanTests(unittest.TestCase):
         self.assertFalse(
             any("update" in command or "remove" in command for _, _, command in commands)
         )
+
+    def test_native_site_receipt_preserves_linux_contracts(self):
+        selection = classify(["docs/content/reference/symlinks.md"])
+        commands, _ = PRE_PUSH["plan"](selection)
+        self.assertEqual(commands[0][2], ["npm", "ci", "--no-audit", "--no-fund"])
+        self.assertEqual(commands[1][2][-3:], ["links", "contracts", "site"])
+        reused, _ = PRE_PUSH["plan"](selection, docs_checked=True)
+        self.assertEqual(reused[0][2][-2:], [SCRIPTS_PREFIX + "check_docs.py", "contracts"])
+        self.assertEqual(reused[1:], commands[2:])
 
     def test_config_and_desktop_select_their_regressions(self):
         commands, _ = PRE_PUSH["plan"](classify(["symlinks/config/quickshell/bar/Bar.qml"]))
@@ -198,10 +207,14 @@ class PrePushPlanTests(unittest.TestCase):
 
 class PrePushCoordinatorTests(unittest.TestCase):
     def test_native_docs_only_do_not_run_rust_or_wrappers(self):
-        commands = PRE_PUSH["windows_plan"](classify(["README.md"]))
+        for path in ("README.md", "hooks/pre-commit"):
+            commands = PRE_PUSH["windows_plan"](classify([path]))
+            self.assertEqual(len(commands), 1)
+            self.assertEqual(commands[0][2][-2:], [SCRIPTS_PREFIX + "check_docs.py", "links"])
+        commands = PRE_PUSH["windows_plan"](classify(["docs/content/reference/symlinks.md"]))
         self.assertEqual(len(commands), 2)
         self.assertEqual(commands[0][2], ["npm.cmd", "ci", "--no-audit", "--no-fund"])
-        self.assertEqual(commands[1][2], [sys.executable, "-B", "docs/check.py"])
+        self.assertEqual(commands[1][2][-2:], ["links", "site"])
         self.assertEqual(PRE_PUSH["windows_plan"](classify(["README.md"]), docs_checked=True), [])
 
     def test_native_windows_covers_runtime_without_repeating_linux_only_checks(self):

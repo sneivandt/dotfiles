@@ -100,15 +100,13 @@ fn load_symlink_sections(path: &Path) -> HashMap<String, Vec<String>> {
 fn mirrored_symlink_parser_rejects_unknown_table_fields() {
     let typo = r#"
         [base]
-        symlinks = [{ soruce = "git/.gitconfig", target = "~/.gitconfig" }]
+        symlinks = [{ source = "git/.gitconfig", target = "~/.gitconfig", targett = "typo" }]
     "#;
 
-    let result = toml::from_str::<HashMap<String, SymlinkSection>>(typo);
-
-    assert!(
-        result.is_err(),
-        "misspelled symlink keys must not be ignored"
-    );
+    let error = toml::from_str::<HashMap<String, SymlinkSection>>(typo)
+        .err()
+        .expect("misspelled symlink keys must not be ignored");
+    assert!(error.message().contains("targett"), "{error}");
 }
 
 // ---------------------------------------------------------------------------

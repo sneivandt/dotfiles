@@ -94,8 +94,9 @@ class GateTests(unittest.TestCase):
             CONTRACT["check_results"](needs)
 
     def test_every_selected_job_must_report_success(self):
-        paths = [".github/workflows/ci.yml", "cli/src/main.rs"]
-        for job in self.results(paths):
+        full = [".github/workflows/ci.yml", "cli/src/main.rs"]
+        for job in self.results(full):
+            paths = ["docs/content/development/testing.md"] if job == "docs-contracts" else full
             for result in ("failure", "cancelled", "skipped"):
                 with self.subTest(job=job, result=result):
                     needs = self.results(paths)

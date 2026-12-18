@@ -176,12 +176,20 @@ impl<'a> ApmRun<'a> {
 type AutopilotResultCase = (&'static str, &'static str, Option<(u64, HashSet<String>)>);
 
 fn python_for_script_tests() -> Option<&'static str> {
-    ["python3", "python"].into_iter().find(|candidate| {
+    let python = ["python3", "python"].into_iter().find(|candidate| {
         std::process::Command::new(candidate)
             .arg("--version")
             .output()
             .is_ok_and(|output| output.status.success())
-    })
+    });
+    if python.is_none() {
+        assert!(
+            std::env::var_os("CI").is_none()
+                && std::env::var_os("DOTFILES_CHECK_STRICT").as_deref() != Some("1".as_ref()),
+            "APM workflow tests require python3 or python on PATH"
+        );
+    }
+    python
 }
 
 fn run_python_script_unchecked(python: &str, script: &str, args: &[&str]) -> std::process::Output {

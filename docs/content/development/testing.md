@@ -173,6 +173,9 @@ switching toolchains.
 
 Missing tools normally skip a check. Use `--strict` or set
 `DOTFILES_CHECK_STRICT=1` to fail on missing tools and skipped Python tests.
+The Rust APM workflow tests require `python3` or `python` on PATH in CI and
+strict mode. Without either interpreter, ordinary local Cargo runs can report
+those tests as passed without exercising the scripts.
 Any nonzero exit from an installed tool fails its stage. The runner finishes
 the remaining stages and reports all failures together. See
 [Analyzer prerequisites](#analyzer-prerequisites).

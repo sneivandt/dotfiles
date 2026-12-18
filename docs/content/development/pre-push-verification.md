@@ -27,11 +27,11 @@ runs the full site suite once on a native platform.
 
 ### Implementation and mixed patches
 
-The pre-push coordinator is an optional conservative wrapper that applies CI's
-path classifier locally (note that it can pull in extra work, such as a full
-docs build on a CLI-only patch). Inspect `--plan` first and prefer focused
-commands from [Testing](testing.md) when your coverage is already clear. With
-Python 3.11+, run from the repository root:
+The optional pre-push coordinator applies CI's path classifier locally. It
+checks links and skill metadata without npm. Only site inputs or full checks
+select npm setup, the site build, and browser tests. Inspect `--plan` first
+and prefer focused commands from [Testing](testing.md) when your coverage is
+already clear. With Python 3.11+, run from the repository root:
 
 <PlatformCommands>
 <template #linux>
@@ -58,14 +58,16 @@ a temporary native checkout, then delegates the Linux worker to your default
 WSL distro (storing Linux snapshots in `/tmp` and WSL Cargo artifacts in a
 separate Linux cache so fixtures run on a real Linux filesystem).
 
-The Windows coordinator runs docs once and forwards that exact commit's pass
-to WSL, avoiding duplicate PSScriptAnalyzer and Windows cross-target Clippy
-runs while still running both Linux and Windows Rust tests. A Linux-only run
-keeps Windows cross-target Clippy and notes the native Windows gap.
+The Windows coordinator runs the selected link and site checks once and
+forwards that exact commit's pass to WSL. It avoids duplicate PSScriptAnalyzer
+and Windows cross-target Clippy runs while still running both Linux and Windows
+Rust tests. A Linux-only run keeps Windows cross-target Clippy and notes the
+native Windows gap.
 
 If you already passed `docs/check.py` for this exact commit, pass
-`--docs-checked <commit>` (using the SHA it printed) so the Linux worker skips
-npm setup and the `docs` stage while keeping all CLI and platform checks.
+`--docs-checked <commit>` (using the SHA it printed) to skip link and site
+checks. The Linux worker still runs selected Rust documentation contracts,
+either separately or as part of the full Rust suite.
 
 ### Validation cache
 

@@ -59,6 +59,7 @@ def plan_commands(
                         [sys.executable, "-B", str(scripts_dir / "check-doc-links.py"), str(root)],
                         root,
                     ),
+                    ([sys.executable, "-B", str(docs_root / "tests/test_content.py")], root),
                 ]
             )
         elif name == "contracts":

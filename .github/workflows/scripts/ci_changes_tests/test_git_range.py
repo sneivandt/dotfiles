@@ -352,12 +352,14 @@ class GitRangeTests(unittest.TestCase):
     def test_pre_push_uses_committed_failure_and_rejects_invalid_range(self):
         shutil.copyfile(SCRIPTS / "pre-push.py", self.repo / SCRIPTS_PREFIX / "pre-push.py")
         self.write("cli/Cargo.toml", '[package]\nrust-version = "1.91"\n')
-        self.write("docs/package.json", '{"private":true}\n')
+        self.write(
+            SCRIPTS_PREFIX + "check_docs.py", "import sys\nassert sys.argv[1:] == ['links']\n"
+        )
         self.write("tests/check.py", "import sys\nsys.exit(17)\n")
         tools = self.root / "tools"
         tools.mkdir()
         npm = tools / "npm"
-        npm.write_text('#!/bin/sh\n[ "$*" = "ci --no-audit --no-fund" ] || exit 92\n')
+        npm.write_text("#!/bin/sh\nexit 92\n")
         npm.chmod(0o755)
         self.env["PATH"] = str(tools) + os.pathsep + self.env["PATH"]
         base = self.commit()

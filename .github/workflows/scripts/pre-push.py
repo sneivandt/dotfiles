@@ -22,13 +22,29 @@ GIB = 1024**3
 MIN_CACHE_FREE = 10 * GIB
 
 
+def documentation_commands(selection, docs_checked, meta, *, windows=False):
+    commands = []
+    checks = [] if docs_checked else ["links"]
+    # A native docs receipt covers links and the site, not Linux Rust contracts.
+    if not windows and selection["run_docs_contracts"]:
+        checks.append("contracts")
+    if not docs_checked and selection["run_docs_site"]:
+        npm = "npm.cmd" if windows else "npm"
+        commands.append(("documentation dependencies", "docs", [npm, *meta.DOCS_NPM_CI_ARGS]))
+        checks.append("site")
+    if checks:
+        command = [sys.executable, "-B", ".github/workflows/scripts/check_docs.py", *checks]
+        commands.append(("documentation checks", ".", command))
+    return commands
+
+
 def plan(selection, docs_checked=False, windows_checked=False, linter_stages=None, meta=None):
     """Return safe local commands and selected coverage reserved for CI."""
     if meta is None:
         import ci_metadata as meta
     if linter_stages is None:
         linter_stages = meta.LINTER_STAGES
-    stages = ["ci"] if docs_checked else ["docs", "ci"]
+    stages = ["ci"]
     for flag, stage in meta.PRE_PUSH_FLAG_STAGES:
         if selection["run_" + flag]:
             stages.append(stage)
@@ -57,9 +73,7 @@ def plan(selection, docs_checked=False, windows_checked=False, linter_stages=Non
     if apps & {"vim", "nvim"}:
         stages.append("vim-config")
 
-    commands = []
-    if not docs_checked:
-        commands.append(("documentation dependencies", "docs", ["npm", *meta.DOCS_NPM_CI_ARGS]))
+    commands = documentation_commands(selection, docs_checked, meta)
     commands.append(
         (
             "core checks",
@@ -99,14 +113,7 @@ def windows_plan(selection, docs_checked=False, meta=None):
     """Run native fixtures, leaving platform-independent stages to Linux."""
     if meta is None:
         import ci_metadata as meta
-    commands = []
-    if not docs_checked:
-        commands.extend(
-            [
-                ("documentation dependencies", "docs", ["npm.cmd", *meta.DOCS_NPM_CI_ARGS]),
-                ("native documentation", ".", [sys.executable, "-B", "docs/check.py"]),
-            ]
-        )
+    commands = documentation_commands(selection, docs_checked, meta, windows=True)
     stages = []
     if selection["run_rust_checks"]:
         stages.extend(["clippy", "test"])
@@ -370,7 +377,7 @@ def locked_cache(cache):
 def execute(root, head, commands, selection):
     cache = target_cache(root)
     with ExitStack() as stack:
-        if any(
+        if (sys.platform == "linux" and selection["run_docs_contracts"]) or any(
             selection["run_" + check]
             for check in ("rust_checks", "validate_config", "config_drift")
         ):

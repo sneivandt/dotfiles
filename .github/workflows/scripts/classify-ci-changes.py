@@ -60,8 +60,6 @@ SITE_EXACT_INPUTS = frozenset(
     }
 )
 
-CONTRACT_EXACT_INPUTS = _RELEASE.BUILD_INPUTS | {SCRIPTS + "check_docs.py"}
-
 APM_EXACT_INPUTS = frozenset(
     {
         "cli/src/domains/ai/apm.rs",
@@ -100,7 +98,7 @@ NOOP_EXACT = frozenset(
         LINUX + "install-actionlint.sh",
         # Publishing builds are selected independently of CI builds.
         *_RELEASE.PUBLISHING_INPUTS,
-        # Docs runners are covered via site_input / contract_input / always-on docs links.
+        # Docs runners are covered by site, contract, or always-on link checks.
         SCRIPTS + "check_docs.py",
         SCRIPTS + "check-doc-links.py",
         SCRIPTS + "check-doc-site.py",
@@ -153,7 +151,11 @@ DISPATCH_RULES: tuple[PathRule, ...] = (
     PathRule(exact=frozenset({"tests/shell/Test-Prompt.ps1"}), flags=("prompt",)),
     PathRule(exact=frozenset({"tests/integration/test_apm.py"}), flags=("apm", "apm_windows")),
     PathRule(exact=frozenset({WINDOWS + "Install-Apm.ps1"}), flags=("apm_windows",)),
-    PathRule(exact=frozenset({SCRIPTS + "check_lint.py"}), linters=tuple(LINTERS)),
+    PathRule(
+        exact=frozenset({SCRIPTS + "check_lint.py"}),
+        flags=("hook_inputs",),
+        linters=tuple(LINTERS),
+    ),
     PathRule(
         exact=frozenset({"tests/hooks/test_hook_inputs.py"}),
         prefixes=("tests/hooks/hook_inputs_tests/",),
@@ -380,14 +382,6 @@ def site_input(path: str) -> bool:
     return path.startswith("docs/") or path in SITE_EXACT_INPUTS
 
 
-def contract_input(path: str) -> bool:
-    return (
-        (path.startswith("cli/") and not documentation(path))
-        or path.startswith((".cargo/", "docs/content/"))
-        or path in CONTRACT_EXACT_INPUTS
-    )
-
-
 def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
     flags = dict.fromkeys(FLAGS, False)
     flags["run_docs_checks"] = True  # Links can point to any renamed/deleted file.
@@ -421,8 +415,6 @@ def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
     for path in paths:
         if site_input(path):
             enable("docs_site")
-        if contract_input(path):
-            enable("docs_contracts")
         if shell_script(path):
             linters.add("shell")
         if zsh_script(path):
@@ -498,6 +490,10 @@ def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
         apps.update(APPS)
         linters.update(LINTERS)
 
+    # The full Linux cargo test already runs the library and integration contracts.
+    flags["run_docs_contracts"] = not flags["run_rust_checks"] and any(
+        path.startswith("docs/content/") or path == SCRIPTS + "check_docs.py" for path in paths
+    )
     flags["run_release"] = any(map(_RELEASE.release_input, paths))
     flags["run_app_tests"] = bool(apps)
     flags["run_lint"] = bool(linters)

@@ -107,7 +107,7 @@ class ClassificationTests(unittest.TestCase):
             (LINUX + "install-ruff.sh", {"lint"}),
             (LINUX + "install-luacheck.sh", {"lint"}),
             (SCRIPTS_PREFIX + "check-structured-files.py", {"lint"}),
-            (SCRIPTS_PREFIX + "check_lint.py", {"lint"}),
+            (SCRIPTS_PREFIX + "check_lint.py", {"lint", "hook_inputs"}),
             ("conf/packages.toml", profiles | {"app_tests", "app_windows", "lint"}),
             ("packages/apm/PKGBUILD", config | {"rust_checks", "lint", "apm", "roundtrip_linux"}),
             (
@@ -387,8 +387,6 @@ class ClassificationTests(unittest.TestCase):
             with self.subTest(path=path):
                 outputs = classify([path])
                 selected = {name.removeprefix("run_") for name in POLICY["FLAGS"] if outputs[name]}
-                if path.startswith("cli/") and not path.endswith(".md"):
-                    expected = expected | {"docs_contracts"}
                 self.assertEqual(selected, expected | {"docs_checks"})
 
     def test_site_and_contract_inputs_are_independent(self):
@@ -398,10 +396,10 @@ class ClassificationTests(unittest.TestCase):
             ("docs/content/reference/task-reference.md", True, True),
             ("docs/public/favicon.svg", True, False),
             ("docs/tests/browser/site.spec.ts", True, False),
-            ("cli/src/embedded.md", False, True),
-            ("cli/tests/docs_contracts.rs", False, True),
-            (".cargo/config.toml", False, True),
-            ("rust-toolchain.toml", False, True),
+            ("cli/src/embedded.md", False, False),
+            ("cli/tests/docs_contracts.rs", False, False),
+            (".cargo/config.toml", False, False),
+            ("rust-toolchain.toml", False, False),
             ("conf/packages.toml", False, False),
         ):
             with self.subTest(path=path):
@@ -409,6 +407,16 @@ class ClassificationTests(unittest.TestCase):
                 self.assertEqual(selected["run_docs_site"], site)
                 self.assertEqual(selected["run_docs_contracts"], contracts)
                 self.assertTrue(selected["run_docs_checks"])
+
+    def test_guide_contracts_run_once_even_with_full_rust_coverage(self):
+        guide = "docs/content/reference/task-reference.md"
+        for paths, full in (([guide, "cli/src/main.rs"], False), ([guide], True)):
+            with self.subTest(paths=paths, full=full):
+                selected = classify(paths, full=full)
+                self.assertTrue(selected["run_docs_site"])
+                self.assertTrue(selected["run_build_linux"])
+                self.assertTrue(selected["run_rust_checks"])
+                self.assertFalse(selected["run_docs_contracts"])
 
     def test_full_ci_and_empty_diff(self):
         for path in (
@@ -420,9 +428,8 @@ class ClassificationTests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 outputs = classify([path])
-                self.assertTrue(
-                    all(outputs[name] for name in POLICY["FLAGS"] if name != "run_release")
-                )
+                skipped = {name for name in POLICY["FLAGS"] if not outputs[name]}
+                self.assertEqual(skipped - {"run_release"}, {"run_docs_contracts"})
                 self.assertEqual(outputs["run_release"], path == "unknown-build-input")
         self.assertFalse(classify([], full=True)["run_release"])
         self.assertEqual(

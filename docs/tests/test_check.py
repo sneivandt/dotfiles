@@ -37,21 +37,28 @@ class CheckTests(unittest.TestCase):
         ):
             CHECKER.check(root, {})
             commands = [call.args[0] for call in run.call_args_list]
-            self.assertEqual(len(commands), 8)
-            self.assertIn("test-check-skills.py", commands[0][2])
-            self.assertIn("check-skills.py", commands[1][2])
-            self.assertIn("check-doc-links.py", commands[2][2])
             self.assertEqual(
-                commands[3:6], [["npm", "run", "check"], ["npm", "test"], ["npm", "run", "build"]]
+                [Path(command[2]).name for command in commands[:-5]],
+                [
+                    "test-check-skills.py",
+                    "check-skills.py",
+                    "check-doc-links.py",
+                    "test_content.py",
+                ],
             )
-            self.assertIn("check-doc-site.py", commands[6][2])
-            self.assertEqual(commands[7], ["npm", "run", "test:browser"])
+            self.assertEqual(
+                commands[-5:-2], [["npm", "run", "check"], ["npm", "test"], ["npm", "run", "build"]]
+            )
+            self.assertIn("check-doc-site.py", commands[-2][2])
+            self.assertEqual(commands[-1], ["npm", "run", "test:browser"])
             self.assertFalse(any(command[0] in {"sh", "wsl", "cargo"} for command in commands))
             run.reset_mock()
-            run.side_effect = [None] * 6 + [subprocess.CalledProcessError(2, commands[6])]
+            run.side_effect = [None] * (len(commands) - 2) + [
+                subprocess.CalledProcessError(2, commands[-2])
+            ]
             with self.assertRaises(subprocess.CalledProcessError):
                 CHECKER.check(root, {})
-            self.assertEqual(run.call_count, 7)
+            self.assertEqual(run.call_count, len(commands) - 1)
 
     def test_documentation_scope_excludes_embedded_docs_and_workflows(self):
         for path in (

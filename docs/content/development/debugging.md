@@ -64,16 +64,17 @@ exit-code conventions belong in that tool's domain resource.
 ## Read an existing run without repeating it
 
 Use the log command printed by the failed run instead of repeating the update.
-If you lost the ID, find it with `dot log -l` and use it below:
+Use `dot log -l` to find the parent run ID and the ID of the run that
+executed the failing task. Set `parent_id` and `run_id` to those IDs:
 
 ```sh
-dot log --id <run-id> --tree
-dot log --id <run-id> --task symlinks -v
+dot log --id "$parent_id" --tree
+dot log --id "$run_id" --task symlinks -v
 ```
 
-Start the tree at the parent run to include CLI restarts and Windows elevation.
-Then use the ID of the run that executed the failing task and replace
-`symlinks` with its selector. See
+The tree includes CLI restarts and Windows elevation. If the original run
+executed the task, both IDs are the same. Replace `symlinks` with the
+failing task's selector. See
 [Logs](../guides/commands-and-usage.md#logs) for log layout and retention.
 
 Distinguish genuine failures from skipped, blocked, and inapplicable tasks, and

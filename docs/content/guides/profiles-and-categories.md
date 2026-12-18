@@ -119,7 +119,7 @@ TOML sections match. If something you expected is missing, check the
 
 Dotfiles resolves the active profile in this order:
 
-1. `--profile <name>` on the command line.
+1. `--profile "$profile_name"` on the command line.
 2. A nonempty `DOTFILES_PROFILE` environment variable.
 3. The repository-local Git setting `dotfiles.profile`.
 4. An interactive prompt, when the command supports one.

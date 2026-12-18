@@ -92,6 +92,7 @@ inputs change. Remote CI still runs its complete documentation job.
 Choose the smallest check covering the edit. Commands below run from the
 repository root unless the directory column says otherwise; use native tools
 and `python3` where required. Node commands need the locked dependencies above.
+For a focused browser check, set `test_title` to the title pattern to match.
 
 | Edit | Directory | Focused command |
 |---|---|---|
@@ -106,7 +107,7 @@ and `python3` where required. Node commands need the locked dependencies above.
 | Configuration examples or JSON Lines contract | `cli/` | `cargo test --locked --profile ci --test docs_contracts` |
 | APM YAML examples or selector inventory | `cli/` | `cargo test --locked --profile ci --lib documented_` |
 | Keyboard, focus, contrast, or topic discovery | `docs/` | `npm run build` then `npm run test:browser -- --grep "keyboard|contrast|topic discovery|search puts"` |
-| Other rendered behavior | `docs/` | `npm run build` then `npm run test:browser -- --grep "<test title>"` |
+| Other rendered behavior | `docs/` | `npm run build` then `npm run test:browser -- --grep "$test_title"` |
 
 Rust commands use the pinned toolchain and isolated fixtures, not the live home
 configuration. Unix-only path and symlink transitions run on native Linux;
@@ -130,15 +131,16 @@ python docs/check.py --committed
 This compares `origin/main..HEAD` and checks documentation from the committed
 code in a temporary native checkout. It restores locked npm
 dependencies there and runs the committed checker, ignoring staged, unstaged,
-and untracked work. Use `--base <ref>` with `--committed` for another comparison.
+and untracked work. To compare against another Git ref, set `base_ref` to
+that ref and use `--base "$base_ref"` with `--committed`.
 This also works for mixed patches, but validates only their documentation.
 It is optional when focused checks cover the affected behavior.
 One successful platform is enough. For mixed patches, the coordinated
 [implementation checker](content/development/pre-push-verification.md#implementation-and-mixed-patches)
 can run documentation itself, once on the native platform, alongside the
 selected implementation checks. If you already ran the committed docs checker,
-reuse that exact commit's result with
-`--docs-checked <commit>` in the broader
+set `docs_sha` to the commit SHA it printed and pass
+`--docs-checked "$docs_sha"` to the broader
 implementation checker
 instead of repeating site checks in WSL.
 

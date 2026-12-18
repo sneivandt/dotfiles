@@ -96,7 +96,8 @@ without discarding unrelated keys before
 
 The managed key count covers the whole document, not just the keys that
 changed. Run `dot log --task agent-settings -v` after an update
-to see each key written successfully. Add `--id <run-id>` for an older run.
+to see each key written successfully. For an older run, set `run_id` to
+its ID from `dot log -l` and add `--id "$run_id"`.
 For example, `configured codex:features.memories: false -> true` shows a
 preference that dotfiles restored. `<missing>` marks a new key. The log
 shows boolean values but redacts other values, including strings and arrays.

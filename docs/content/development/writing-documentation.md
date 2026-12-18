@@ -98,8 +98,10 @@ names, a simple Git setting, or a clearly fictional app usually teach faster
 than a custom recipe or machine-specific unit.
 
 Tell readers whether they are looking at a real excerpt (link its source), a
-working example, or a sketch that omits setup. Name any placeholder they must
-replace and any tools or source files the example needs.
+working example, or a sketch that omits setup. Name any tools or source files
+the example needs. For user-supplied command arguments, use quoted shell
+variables such as `"$run_id"` and explain what to set them to. Shells can
+interpret angle brackets as redirection.
 
 For configuration snippets, state which file they belong in and whether to
 extend an existing array rather than duplicating a TOML table header or

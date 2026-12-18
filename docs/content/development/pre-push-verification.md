@@ -64,8 +64,8 @@ and Windows cross-target Clippy runs while still running both Linux and Windows
 Rust tests. A Linux-only run keeps Windows cross-target Clippy and notes the
 native Windows gap.
 
-If you already passed `docs/check.py` for this exact commit, pass
-`--docs-checked <commit>` (using the SHA it printed) to skip link and site
+If you already passed `docs/check.py` for this exact commit, set `docs_sha`
+to the SHA it printed and pass `--docs-checked "$docs_sha"` to skip link and site
 checks. The Linux worker still runs selected Rust documentation contracts,
 either separately or as part of the full Rust suite.
 
@@ -106,10 +106,10 @@ changes stay in scope even when the latest fix only edits tests. API errors,
 missing auth, or a missing successful ancestor fail loudly rather than silently
 narrowing coverage.
 
-For offline work, another destination, or a retry, set the comparison point
-with `--base <original-verified-sha>`. Keep that same baseline throughout
-recovery. Don't replace it with the failed commit. You can also specify
-the target with `--head <commit>`.
+For offline work, another destination, or a retry, set `base_sha` to the
+original verified SHA and pass `--base "$base_sha"`. Keep that same baseline
+throughout recovery. Don't replace it with the failed commit. You can also
+specify the target commit with `--head "$head_sha"`.
 
 Use `--plan` to see the selection without running checks. Use `--full` when
 you need every check.

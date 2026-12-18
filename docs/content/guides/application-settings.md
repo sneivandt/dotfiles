@@ -231,8 +231,8 @@ GNOME libsecret (see
 sign-in fails). During chroot provisioning, extension installation is deferred
 to the first graphical login when the first-login user service is enabled.
 
-If installation fails, use the [failed run ID](troubleshooting.md#read-the-failed-run)
-with `dot log --id <run-id> --task vscode -v`.
+If installation fails, set `run_id` to the [failed run ID](troubleshooting.md#read-the-failed-run)
+and run `dot log --id "$run_id" --task vscode -v`.
 
 ## Vim and Neovim
 
@@ -375,7 +375,7 @@ under `[alias]` in your own Git config after checking for an existing `st`.
 | `git st` | Show concise status and branch information |
 | `git dis` | Review staged changes |
 | `git lo` | Show a compact commit graph |
-| `git gr <pattern>` | Search tracked content |
+| `git gr "$pattern"` | Search tracked content for the given pattern |
 
 With the full aliases file loaded, run `git alias` to see the complete list.
 If you copy `git lo`, take the `compact` format from the `[pretty]` section too.

@@ -7,6 +7,8 @@ description: Look up dot update options and dot log filters, then check task sel
 
 Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command selects update.**
 Use `dot help update` or `dot help log` for the full option lists.
+Square brackets mark optional arguments. Examples assume you've set shell
+variables such as `run_id` to the values you want to use.
 
 ## Update and log
 
@@ -16,7 +18,7 @@ Use `dot help update` or `dot help log` for the full option lists.
 | `dot update` or `dot` | Sync and apply configuration. Installing a missing Arch package can [upgrade the system](packages.md#what-it-does). |
 | `dot log [index]` | [Read a saved run](#logs), newest first |
 | `dot log --list` | Find run IDs, outcomes, and parent runs |
-| `dot log --id <run-id>` | Read the same run even after a retry |
+| `dot log --id "$run_id"` | Read the same run by ID from `dot log --list` even after a retry |
 
 See [update options](#task-selection-and-previews) and [log filters](#logs),
 or follow the [update and log walkthrough](../guides/commands-and-usage.md).
@@ -28,12 +30,9 @@ or follow the [update and log walkthrough](../guides/commands-and-usage.md).
 | `dot remove [-n]` | [Detach managed integrations](task-reference.md#remove-tasks) or preview removal. Does not restore previous settings. |
 | `dot check` | [Validate declarations and sources](task-reference.md#validation-tasks), not installed state |
 | `dot list [--all]` | Find [task selectors](task-reference.md) by command |
-| `dot graph <command>` | Inspect [dependencies](#dependency-graphs) for `update`, `remove`, or `check` |
-| `dot explain <path>` | Inspect one [home link or system file](#explain) by destination |
+| `dot graph "$command"` | Inspect [dependencies](#dependency-graphs) for `update`, `remove`, or `check` |
+| `dot explain "$destination"` | Inspect one [home link or system file](#explain) by destination |
 | `dot help [command]` | Show general usage or one command's flags |
-
-Brackets mark optional arguments. Replace names in angle brackets with
-values.
 
 Examples assume an installed [launcher](launcher.md) and a saved profile.
 `dotfiles` is an alias for `dot`. From a fresh
@@ -61,9 +60,9 @@ Use these options for updates, removals, checks, task listings, graphs, and path
 
 | Option | Purpose |
 |---|---|
-| `-p`, `--profile <name>` | Choose `base` or `desktop` for this run |
-| `--root <path>` | Read configuration from a specific checkout |
-| `--overlay <path>` | Include private or machine-specific configuration |
+| `-p`, `--profile "$profile_name"` | Choose `base` or `desktop` for this run |
+| `--root "$checkout_path"` | Read configuration from a specific checkout |
+| `--overlay "$overlay_path"` | Include private or machine-specific configuration |
 
 Profile and overlay selection have different persistence rules:
 
@@ -83,8 +82,8 @@ for the exact rules.
 
 | Option | Where it applies |
 |---|---|
-| `-o`, `--only <selectors>` | Select tasks for updates, removals, checks, or dependency graphs |
-| `-s`, `--skip <selectors>` | Exclude tasks from those selections |
+| `-o`, `--only "$selectors"` | Select tasks for updates, removals, checks, or dependency graphs |
+| `-s`, `--skip "$selectors"` | Exclude tasks from those selections |
 | `--with-deps` | With `--only`, include required and ordering dependencies in updates or update graphs |
 | `-n`, `--dry-run` | Preview an update or removal |
 | `--no-git-sync` | During updates, skip Git sync for the checkout and overlay without disabling CLI self-update |
@@ -127,7 +126,7 @@ unexplained verification failure rather than bypassing it.
 |---|---|
 | `--format table\|tsv\|json` | Task listing, graphs, or `log --list` |
 | `--format human\|json` | Choose text or JSON for a path lookup |
-| `list --graph <command>` | Older spelling of `graph <command>` |
+| `list --graph "$command"` | Older spelling of `graph "$command"` |
 | `--all` | Include inapplicable tasks in the list (not available for graphs) |
 
 `--format tsv` writes tab-separated rows without a header. The older
@@ -353,10 +352,10 @@ dot log --raw              # original stored records
 | Option | Scope and restrictions |
 |---|---|
 | `-l`, `--list` | Show history. Only this view accepts `--format table\|tsv\|json`. |
-| `-c`, `--command <name>` | Filter history before indexing. Accepts `update`, `remove`, `check` (includes old `test` runs), `install`, or `uninstall`. |
-| `--id <run-id>` | Select a run by exact ID. Cannot combine with an index, `--list`, or `--command`. |
+| `-c`, `--command "$command"` | Filter history before indexing. Accepts `update`, `remove`, `check` (includes old `test` runs), `install`, or `uninstall`. |
+| `--id "$run_id"` | Select a run by exact ID. Cannot combine with an index, `--list`, or `--command`. |
 | `--tree` | With `--id`, show the selected run and its retained descendants. Accepts `--verbose`, but not `--raw` or `--task`. |
-| `--task <selector>` | Filter a single run by selector or stored task identity. |
+| `--task "$selector"` | Filter a single run by selector or stored task identity. |
 | `-v`, `--verbose` | Expand diagnostics for one run. Cannot combine with `--raw`. |
 | `--raw` | Show stored records for one run. |
 
@@ -370,7 +369,7 @@ Routine successful stdout isn't saved in the first place, and oversized
 command output is marked truncated rather than treated as a complete inventory.
 
 Restarted or elevated child processes write their own logs linked to the parent.
-`dot log --id <run-id> --tree` prints an indented outline of IDs and
+`dot log --id "$run_id" --tree` prints an indented outline of IDs and
 outcomes, then the logs in the same order: parent first, each child's branch
 before the next sibling, oldest sibling first. It follows only links through
 logs retained in the same directory. Selecting a child doesn't include its

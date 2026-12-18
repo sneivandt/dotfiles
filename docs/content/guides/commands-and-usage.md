@@ -57,12 +57,12 @@ you want by time and outcome:
 
 ### Find a failed update
 
-Use the exact log command printed after the failure, or replace `<run-id>`
-below with the **ID** from history. Unlike a row number, it still selects
+Use the exact log command printed after the failure, or set `run_id`
+to the **ID** from history. Unlike a row number, it still selects
 the same run after a retry.
 
 ```sh
-dot log --id <run-id>
+dot log --id "$run_id"
 ```
 
 Look for `dry run` in the header to tell whether the run was a preview.
@@ -120,7 +120,7 @@ needed:
 |---|---|
 | `DOTFILES_SKIP_SELF_UPDATE=1` | Keeps the current CLI version; wrapper bootstrap can still download a missing binary |
 | `--no-git-sync` | Skips Git sync for the checkout and overlay; the CLI release check still runs |
-| `--only <selectors>` | Runs only the named tasks without disabling startup checks; add `--with-deps` for prerequisites |
+| `--only "$selectors"` | Runs only the named tasks without disabling startup checks; add `--with-deps` for prerequisites |
 | `--skip apm` | Leaves agent deployments alone; settings fragments and the APM binary are separate |
 | `--skip recipe-versions` | Keeps existing custom package pins; recipe preparation can still use them |
 

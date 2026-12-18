@@ -59,8 +59,8 @@ shared helpers compile once:
 | `integration` (`e2e_apply`) | CLI convergence against controlled state |
 | `integration` (`behavioral_ci`) | Cross-cutting regressions for CI assumptions |
 
-Filter a single module inside the consolidated binary with
-`cargo test --locked --profile ci --test integration <module>::`. Use command
+To filter the consolidated binary, set `module` to the module name and run
+`cargo test --locked --profile ci --test integration "${module}::"`. Use command
 suites to verify task selection and exit status, and keep per-branch resource
 logic in unit tests so failures point straight to the owning module.
 

@@ -90,8 +90,8 @@ installation. [Preserve edits before relinking](../guides/profiles-and-categorie
 
 ## Validation tasks
 
-Checks inspect the checkout and active overlay, not installed state. Use
-`dot check -o <selector>` to run one of these checks:
+Checks inspect the checkout and active overlay, not installed state. Set
+`selector` to a value from the table and run `dot check -o "$selector"`:
 
 | Selector | What it checks |
 |---|---|

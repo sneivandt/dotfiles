@@ -34,11 +34,11 @@ can download or build the CLI before you see any output.
 
 If you didn't save the run ID, use `dot log -l` or narrow the
 history to updates with `dot log -l -c update`. Match the
-time and outcome, then replace `<run-id>` below with the value from the
+time and outcome, then set `run_id` to the value from the
 `ID` column, not the row number. Read the whole run first:
 
 ```sh
-dot log --id <run-id>
+dot log --id "$run_id"
 ```
 
 Update history includes previews. Look for `dry run` in the log header
@@ -46,13 +46,13 @@ and check the profile, overlay, and task selection. For a blocked task,
 start with the prerequisite named in the reason.
 
 If the CLI restarted or delegated elevation, follow the `Parent` column
-in the history back to the original run. Use that ID with
-`dot log --id <run-id> --tree` to read the retained child logs too.
-Once you know which task failed, narrow the output using the ID of the
-run that executed it, for example:
+in the history back to the original run. Set `parent_id` to that ID and use
+`dot log --id "$parent_id" --tree` to read the retained child logs too.
+Once you know which task failed, set `run_id` to the ID of the run that
+executed it and narrow the output, for example:
 
 ```sh
-dot log --id <run-id> --task symlinks -v
+dot log --id "$run_id" --task symlinks -v
 ```
 
 Without an ID, you get the newest run, which may be a later preview. Leave

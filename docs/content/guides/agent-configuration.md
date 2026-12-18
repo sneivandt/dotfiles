@@ -356,7 +356,8 @@ the retained fragment. See [preview behavior](#what-a-preview-can-show).
 | Cowork path/copy failure | Check destination precedence, directory/link conflicts, and the ownership inventory |
 | Package edits did not deploy | Confirm source links and inspect verbose native install output |
 
-Inspect failures with `dot log --id <run-id> --task apm -v`.
+Set `run_id` to the failed run's ID from `dot log -l`, then inspect
+`dot log --id "$run_id" --task apm -v`.
 APM subprocesses cannot open interactive Git credential prompts: recognized
 authentication errors are reported as unmet prerequisites, while other native
 errors fail the task. Keep tokens out of fragments and diagnostic excerpts.

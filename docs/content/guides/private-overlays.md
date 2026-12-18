@@ -162,7 +162,7 @@ the broken target or remove the stale link before retrying.
 
 Dotfiles resolves the overlay path in this order:
 
-1. `--overlay <PATH>` on the command line
+1. `--overlay "$overlay_path"` on the command line
 2. A nonempty `DOTFILES_OVERLAY` environment variable
 3. The repository-local Git setting `dotfiles.overlay`
 

@@ -184,12 +184,12 @@ likewise leaves previously installed packages in place.
 
 ## Logs and troubleshooting
 
-Start by inspecting the failing task's log using the `<run-id>` printed after
-the failure (or listed by `dot log -l`):
+Set `run_id` to the ID printed after the failure or listed by `dot log -l`,
+then inspect the failing task's log:
 
 ```sh
-dot log --id <run-id> --task packages -v
-dot log --id <run-id> --task aur -v
+dot log --id "$run_id" --task packages -v
+dot log --id "$run_id" --task aur -v
 ```
 
 Use `aur` for Arch AUR and custom-recipe installs. Fix the reported

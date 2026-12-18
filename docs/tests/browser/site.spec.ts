@@ -363,6 +363,15 @@ test('search opens the relevant section of the published guide', async ({ page }
   await expect(page.locator('.VPSidebar a')).toHaveText(referenceTitles);
 });
 
+for (const command of ['dot update', 'dot log']) {
+  test(`search puts Commands and usage first for ${command}`, async ({ page }) => {
+    await page.goto('/');
+    await openSearch(page);
+    await page.locator('#pagefind-search-input').fill(command);
+    await expect(page.locator('.pf-group-title').first()).toHaveAttribute('href', '/commands-and-usage');
+  });
+}
+
 test('topic discovery uses reader terminology, page descriptions, and section filters', async ({ page }) => {
   await page.goto('/getting-started');
   for (const [query, route, title] of [

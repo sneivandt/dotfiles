@@ -180,6 +180,14 @@ export function usePagefindSearch(
       const loaded = await Promise.all(activeResponse.results.slice(0, 12).map((result) => result.data()));
       if (sequence !== searchSequence) return;
 
+      // Pagefind also matches prefixes, so "dot log" can otherwise lead to "Login shell".
+      if (/^dot [a-z-]+$/i.test(text)) {
+        const command = new RegExp(`\\b${text}\\b`, 'i');
+        const isGuide = ({ meta }: PagefindResultData) =>
+          meta.section === 'Guides' && command.test(meta.description ?? '');
+        loaded.sort((a, b) => Number(isGuide(b)) - Number(isGuide(a)));
+      }
+
       sectionCounts.value = { All: unfiltered.results.length, ...(unfiltered.filters.section ?? {}) };
       totalMatches.value = activeResponse.results.length;
       groups.value = loaded.map(buildDisplayGroup);

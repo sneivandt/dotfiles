@@ -105,7 +105,7 @@ and `python3` where required. Node commands need the locked dependencies above.
 | Search indexing or metadata renderer | `docs/` | `node --test tests/search.test.mjs` |
 | Configuration examples or JSON Lines contract | `cli/` | `cargo test --locked --profile ci --test docs_contracts` |
 | APM YAML examples or selector inventory | `cli/` | `cargo test --locked --profile ci --lib documented_` |
-| Keyboard, focus, contrast, or topic discovery | `docs/` | `npm run build` then `npm run test:browser -- --grep "keyboard|contrast|topic discovery"` |
+| Keyboard, focus, contrast, or topic discovery | `docs/` | `npm run build` then `npm run test:browser -- --grep "keyboard|contrast|topic discovery|search puts"` |
 | Other rendered behavior | `docs/` | `npm run build` then `npm run test:browser -- --grep "<test title>"` |
 
 Rust commands use the pinned toolchain and isolated fixtures, not the live home
@@ -254,6 +254,8 @@ introduction, tags section filters (`Guides`, `Reference`, `Development`),
 weights reader guides above development docs, and respects the `search: false`
 opt-out (including `404.md`). Section headings and body content remain in the
 index, and results group by page with highlighted excerpts and heading anchors.
+For a command such as `dot log`, search puts guides whose descriptions name
+the exact command ahead of prefix matches such as “Login shell”.
 Frontmatter descriptions also feed HTML and Open Graph summaries; title,
 canonical, sitemap, and robots metadata continue to identify the public page.
 Write metadata using

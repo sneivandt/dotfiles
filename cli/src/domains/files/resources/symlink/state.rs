@@ -1,7 +1,7 @@
 use anyhow::Context as _;
 use std::path::{Path, PathBuf};
 
-use super::{SymlinkAction, SymlinkPlan, SymlinkResource};
+use super::SymlinkResource;
 use crate::domains::files::config::symlinks::InspectedSource;
 use crate::engine::{PlannedState, ResourceResult};
 use crate::infra::fs::{link_points_to_source, paths_equal, same_entry};
@@ -9,7 +9,7 @@ use crate::infra::fs::{link_points_to_source, paths_equal, same_entry};
 pub(super) fn discover_state(
     resource: &SymlinkResource,
     target: &Path,
-) -> ResourceResult<PlannedState<SymlinkPlan>> {
+) -> ResourceResult<PlannedState<PathBuf>> {
     discover_state_with(resource, target, |path| std::fs::read_link(path))
 }
 
@@ -17,31 +17,18 @@ fn discover_state_with(
     resource: &SymlinkResource,
     target: &Path,
     read_link: impl FnOnce(&Path) -> std::io::Result<PathBuf>,
-) -> ResourceResult<PlannedState<SymlinkPlan>> {
+) -> ResourceResult<PlannedState<PathBuf>> {
     if let Some(reason) = invalid_source_reason(resource, target)? {
         return Ok(PlannedState::Invalid { reason });
     }
 
     let Some(meta) = crate::infra::fs::symlink_metadata_optional(target, "stat target")? else {
-        return Ok(PlannedState::Missing(SymlinkPlan {
-            target: target.to_path_buf(),
-            action: SymlinkAction::Create,
-        }));
+        return Ok(PlannedState::Missing(target.to_path_buf()));
     };
 
     if let Some(existing) = read_link_if_link_like(target, &meta, read_link)? {
         if link_points_to_source(target, &existing, &resource.source)? {
             Ok(PlannedState::Correct)
-        } else if let Some(legacy) = resource.legacy_link(target, &existing)? {
-            Ok(PlannedState::Incorrect {
-                current: format!("historical managed link to {}", existing.display()),
-                plan: SymlinkPlan {
-                    target: target.to_path_buf(),
-                    action: SymlinkAction::MigrateLegacy {
-                        legacy_source: legacy.to_path_buf(),
-                    },
-                },
-            })
         } else {
             Ok(PlannedState::Invalid {
                 reason: format!(

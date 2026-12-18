@@ -24,38 +24,6 @@ use materialize::copy_into_place;
 use platform::{create_symlink, is_link_like};
 use state::discover_state;
 
-/// Convergence action planned by [`SymlinkResource::discover`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum SymlinkAction {
-    /// Create a new managed symlink at the absent target path.
-    Create,
-    /// Atomically replace a retired historical managed symlink with the new
-    /// managed symlink.
-    MigrateLegacy {
-        /// Historical managed source that the existing target link points to.
-        legacy_source: PathBuf,
-    },
-}
-
-/// Immutable convergence plan produced once by [`SymlinkResource::discover`]
-/// and consumed by warnings, dry-run preview, and [`PlannedResource::apply_plan`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SymlinkPlan {
-    pub(super) target: PathBuf,
-    pub(super) action: SymlinkAction,
-}
-
-#[cfg(all(test, unix))]
-impl SymlinkPlan {
-    pub(crate) fn target(&self) -> &Path {
-        &self.target
-    }
-
-    pub(crate) const fn action(&self) -> &SymlinkAction {
-        &self.action
-    }
-}
-
 /// A symlink resource that can be checked and applied.
 #[derive(Debug, Clone)]
 pub struct SymlinkResource {
@@ -75,7 +43,6 @@ pub struct SymlinkResource {
     source_directory: Option<PathBuf>,
     other_root: Option<PathBuf>,
     restore_missing: bool,
-    legacy_source: Option<PathBuf>,
 }
 
 impl SymlinkResource {
@@ -89,12 +56,8 @@ impl SymlinkResource {
         if !is_link_like(&target, &metadata) {
             return Ok(false);
         }
-        let linked_source = std::fs::read_link(&target)?;
-        Ok(
-            link_points_to_source(&target, &linked_source, &self.source)?
-                && crate::infra::fs::symlink_metadata_optional(&self.source, "stat source")?
-                    .is_none(),
-        )
+        Ok(self.points_to_source(&target)?
+            && crate::infra::fs::symlink_metadata_optional(&self.source, "stat source")?.is_none())
     }
 
     /// Create a new symlink resource.
@@ -115,7 +78,6 @@ impl SymlinkResource {
             source_directory: None,
             other_root: None,
             restore_missing: false,
-            legacy_source: None,
         }
     }
 
@@ -164,30 +126,10 @@ impl SymlinkResource {
         self
     }
 
-    pub(crate) fn with_legacy_source(mut self, source: Option<PathBuf>) -> Self {
-        self.legacy_source = source;
-        self
-    }
-
-    fn legacy_link(&self, target: &Path, existing: &Path) -> ResourceResult<Option<&Path>> {
-        let Some(source) = self.legacy_source.as_deref() else {
-            return Ok(None);
-        };
-        if link_points_to_source(target, existing, source)?
-            && crate::infra::fs::symlink_metadata_optional(source, "stat legacy source")?.is_none()
-        {
-            return Ok(Some(source));
-        }
-        Ok(None)
-    }
-
-    fn managed_source(&self, target: &Path) -> ResourceResult<Option<&Path>> {
+    fn points_to_source(&self, target: &Path) -> anyhow::Result<bool> {
         let existing = std::fs::read_link(target)
             .with_context(|| format!("read link: {}", target.display()))?;
-        if link_points_to_source(target, &existing, &self.source)? {
-            return Ok(Some(&self.source));
-        }
-        self.legacy_link(target, &existing)
+        link_points_to_source(target, &existing, &self.source)
     }
 
     fn checkout_roots(&self) -> Vec<&Path> {
@@ -272,42 +214,6 @@ impl SymlinkResource {
             .with_context(|| format!("create link: {}", target.display()))?;
         Ok(ResourceChange::Applied)
     }
-
-    fn apply_migrate_legacy(
-        &self,
-        target: &Path,
-        legacy_source: &Path,
-    ) -> ResourceResult<ResourceChange> {
-        let Some(meta) = crate::infra::fs::symlink_metadata_optional(target, "stat target")? else {
-            return Err(crate::engine::resource::ResourceError::conflicting_state(
-                target.display().to_string(),
-                "a historical managed link",
-                "historical link disappeared before migration",
-            ));
-        };
-        let Some(existing) = state::read_link_target(target, &meta)? else {
-            return Err(crate::engine::resource::ResourceError::conflicting_state(
-                target.display().to_string(),
-                "a historical managed link",
-                "target is no longer a symlink; move it aside before installing the link",
-            ));
-        };
-        if link_points_to_source(target, &existing, &self.source)? {
-            return Ok(ResourceChange::AlreadyCorrect);
-        }
-        if self.legacy_link(target, &existing)? != Some(legacy_source) {
-            return Err(crate::engine::resource::ResourceError::conflicting_state(
-                target.display().to_string(),
-                "a retired historical managed link",
-                format!(
-                    "historical link changed while inspecting {}",
-                    target.display()
-                ),
-            ));
-        }
-        materialize::replace_link(&self.source, target, legacy_source, &*self.executor)?;
-        Ok(ResourceChange::Applied)
-    }
 }
 
 impl Resource for SymlinkResource {
@@ -331,9 +237,9 @@ impl Resource for SymlinkResource {
 }
 
 impl PlannedResource for SymlinkResource {
-    type Plan = SymlinkPlan;
+    type Plan = PathBuf;
 
-    fn discover(&self) -> ResourceResult<PlannedState<SymlinkPlan>> {
+    fn discover(&self) -> ResourceResult<PlannedState<Self::Plan>> {
         match self.checked_target() {
             Ok(target) => {
                 if let Err(error) = materialize::check_recovery(&target) {
@@ -349,12 +255,12 @@ impl PlannedResource for SymlinkResource {
         }
     }
 
-    fn apply_plan(&self, plan: SymlinkPlan) -> ResourceResult<ResourceChange> {
+    fn apply_plan(&self, planned_target: Self::Plan) -> ResourceResult<ResourceChange> {
         let target = self.checked_target()?;
-        if target != plan.target {
+        if target != planned_target {
             return Err(crate::engine::resource::ResourceError::conflicting_state(
                 target.display().to_string(),
-                plan.target.display().to_string(),
+                planned_target.display().to_string(),
                 "target path resolution changed since discovery",
             ));
         }
@@ -367,12 +273,7 @@ impl PlannedResource for SymlinkResource {
             ));
         }
 
-        match plan.action {
-            SymlinkAction::Create => self.apply_create(&target),
-            SymlinkAction::MigrateLegacy { legacy_source } => {
-                self.apply_migrate_legacy(&target, &legacy_source)
-            }
-        }
+        self.apply_create(&target)
     }
 }
 
@@ -395,7 +296,7 @@ impl RemovableResource for SymlinkResource {
         if let Some(meta) = &metadata {
             let managed = is_link_like(&target, meta)
                 && !same_entry(&self.source, &target)?
-                && self.managed_source(&target)?.is_some();
+                && self.points_to_source(&target)?;
             if !managed {
                 return Ok(ResourceState::Incorrect {
                     current: "target is not a managed link".into(),
@@ -428,17 +329,15 @@ impl RemovableResource for SymlinkResource {
                 "invalid symlink will not be replaced with a copy",
             ));
         }
-        let managed_source = match crate::infra::fs::symlink_metadata_optional(
-            &target,
-            "stat target",
-        )? {
+        match crate::infra::fs::symlink_metadata_optional(&target, "stat target")? {
             Some(meta) if is_link_like(&target, &meta) => {
-                self.managed_source(&target)?.with_context(|| {
-                    format!(
+                if !self.points_to_source(&target)? {
+                    return Err(anyhow::anyhow!(
                         "refusing to replace link that no longer points to the managed source: {}",
                         target.display()
                     )
-                })?
+                    .into());
+                }
             }
             Some(_) => {
                 return Ok(ResourceChange::skipped(format!(
@@ -447,8 +346,8 @@ impl RemovableResource for SymlinkResource {
                 )));
             }
             None if !self.restore_missing => return Ok(ResourceChange::AlreadyCorrect),
-            None => &self.source,
-        };
+            None => {}
+        }
 
         // Stage source content before replacing the managed link.
         let roots = self.checkout_roots();
@@ -459,14 +358,8 @@ impl RemovableResource for SymlinkResource {
             }
         };
         materialize::validate_source(&source, &roots)?;
-        copy_into_place(
-            &source,
-            &target,
-            managed_source,
-            &roots,
-            self.restore_missing,
-        )
-        .with_context(|| format!("copy {} to {}", self.source.display(), target.display()))?;
+        copy_into_place(&source, &target, &self.source, &roots, self.restore_missing)
+            .with_context(|| format!("copy {} to {}", self.source.display(), target.display()))?;
         Ok(ResourceChange::Applied)
     }
 }

@@ -56,10 +56,6 @@ ShellPopup {
             network.connectNetwork(accessPoint, "", "");
     }
 
-    function submitCredentials() {
-        credentialsForm.submit();
-    }
-
     onEscapePressed: clearCredentials()
     onVisibleChanged: clearCredentials()
     onClosingChanged: {

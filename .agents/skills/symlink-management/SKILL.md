@@ -31,10 +31,9 @@ Sources live in [symlinks.rs](../../../cli/src/domains/files/config/symlinks.rs)
 
 ## Install and removal invariants
 
-- `SymlinkResource` uses strict processing. Existing non-link files/dirs and
-  unrelated symlinks are preserved as conflicts (`Invalid`). The **only**
-  permitted occupied-target replacement is a recognized historical managed link
-  (`legacy_link`), rechecked immediately before replacing.
+- `SymlinkResource` only creates missing links. Preserve occupied targets as
+  conflicts (`Invalid`) unless they already point to the declared source.
+  Recheck the resolved target and source before creating a link.
 - Check where existing target parents resolve: external destinations require
   `allow_external_target` for both install and removal.
 - Uninstall materializes managed links into real files/directories rather than

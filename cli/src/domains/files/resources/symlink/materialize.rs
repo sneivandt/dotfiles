@@ -1,8 +1,7 @@
 use anyhow::{Context as _, Result};
 use std::path::{Component, Path};
 
-use super::platform::{create_symlink, is_link_like};
-use crate::infra::exec::Executor;
+use super::platform::is_link_like;
 use crate::infra::fs::{TempGuard, create_staged_file, ensure_parent_dir, rename_noreplace};
 use crate::infra::fs::{link_points_to_source, resolve_directory, same_entry};
 
@@ -21,25 +20,6 @@ pub(super) fn copy_into_place(
     } else {
         copy_file_into_place(source, target, managed_source, allow_missing)
     }
-}
-
-/// Stage the new link before moving the historical entry out of the way.
-pub(super) fn replace_link(
-    source: &Path,
-    target: &Path,
-    legacy_source: &Path,
-    executor: &dyn Executor,
-) -> Result<()> {
-    let parent = target.parent().unwrap_or_else(|| Path::new("."));
-    let staging =
-        TempGuard::create_unique_dir_with_mode(parent, ".dotfiles-migrate-link", "tmp", 0o700)
-            .with_context(|| format!("stage replacement link beside {}", target.display()))?;
-    let staged = staging.path().join("link");
-    // The replacement moves out of the staging directory, so its referent
-    // must be absolute.
-    let source = std::path::absolute(source)?;
-    create_symlink(&source, &staged, executor)?;
-    publish(legacy_source, &staged, target, false, rename_noreplace)
 }
 
 fn recovery_directory(target: &Path) -> std::path::PathBuf {

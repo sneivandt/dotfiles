@@ -346,7 +346,7 @@ fn install_run_skips_source_symlink_outside_root() {
 
 #[cfg(unix)]
 #[test]
-fn historical_editor_migration_rechecks_a_retargeted_source_and_can_retry() {
+fn removal_rechecks_a_retargeted_source_and_can_retry() {
     let fixture = tempfile::tempdir().unwrap();
     let root = fixture.path().canonicalize().unwrap();
     let home = root.join("home");
@@ -354,24 +354,19 @@ fn historical_editor_migration_rechecks_a_retargeted_source_and_can_retry() {
     let editor = sources.join("vim");
     let managed = sources.join("managed-editor");
     let outside = root.join("user-editor");
-    let historical = sources.join("config/nvim");
     let installed = home.join(".config/nvim");
-    std::fs::create_dir_all(historical.parent().unwrap()).unwrap();
-    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    std::fs::create_dir(&sources).unwrap();
+    std::fs::create_dir(&home).unwrap();
     for (dir, text) in [(&managed, "managed"), (&outside, "custom")] {
         std::fs::create_dir(dir).unwrap();
         std::fs::write(dir.join("init.vim"), text).unwrap();
     }
     std::os::unix::fs::symlink(&managed, &editor).unwrap();
-    std::os::unix::fs::symlink(&historical, &installed).unwrap();
     let ctx = make_linux_context(root, None).with_home(home);
     let resource = build_resources(&ctx, &[symlink("vim", Some(".config/nvim"))])
         .pop()
         .unwrap();
-    assert!(matches!(
-        resource.current_state().unwrap(),
-        ResourceState::Incorrect { .. }
-    ));
+    assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
     assert_eq!(resource.removal_state().unwrap(), ResourceState::Correct);
 
     // A checkout edit between planning and mutation is not authorization
@@ -380,7 +375,7 @@ fn historical_editor_migration_rechecks_a_retargeted_source_and_can_retry() {
     std::os::unix::fs::symlink(&outside, &editor).unwrap();
     for result in [resource.apply(), resource.remove()] {
         assert!(format!("{:#}", result.unwrap_err()).contains("outside its symlinks directory"));
-        assert_eq!(std::fs::read_link(&installed).unwrap(), historical);
+        assert_eq!(std::fs::read_link(&installed).unwrap(), editor);
     }
     assert_eq!(
         std::fs::read_to_string(outside.join("init.vim")).unwrap(),
@@ -395,8 +390,6 @@ fn historical_editor_migration_rechecks_a_retargeted_source_and_can_retry() {
 
     std::fs::remove_file(&editor).unwrap();
     std::os::unix::fs::symlink(&managed, &editor).unwrap();
-    assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
-    assert_eq!(std::fs::read_link(&installed).unwrap(), editor);
     assert_eq!(resource.apply().unwrap(), ResourceChange::AlreadyCorrect);
     assert_eq!(resource.remove().unwrap(), ResourceChange::Applied);
     assert!(!installed.is_symlink());

@@ -154,17 +154,6 @@
     "rust-analyzer.inlayHints.lifetimeElisionHints.useParameterNames": true,
     "rust-analyzer.inlayHints.typeHints.hideClosureInitialization": false,
     "security.promptForLocalFileProtocolHandling": false,
-    "search.exclude": {
-        "**/.git": true,
-        "**/.mypy_cache": true,
-        "**/.pytest_cache": true,
-        "**/.ruff_cache": true,
-        "**/.venv": true,
-        "**/__pycache__": true,
-        "**/node_modules": true,
-        "**/obj": true,
-        "**/target": true
-    },
     "search.showLineNumbers": true,
     "search.smartCase": true,
     "search.useGlobalIgnoreFiles": true,

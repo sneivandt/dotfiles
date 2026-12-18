@@ -26,7 +26,6 @@ AbstractButton {
     property color accentBackground: danger ? Theme.redSoft : Theme.blueSoft
     property alias trailingItem: trailingSlot.data
     readonly property bool labelTruncated: labelText.truncated
-    readonly property bool detailTruncated: detailText.truncated
 
     signal triggered()
 
@@ -126,8 +125,6 @@ AbstractButton {
             }
 
             Text {
-                id: detailText
-
                 visible: root.detail.length > 0
                 Layout.fillWidth: true
                 text: root.detail

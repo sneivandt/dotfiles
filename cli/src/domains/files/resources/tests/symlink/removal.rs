@@ -271,16 +271,14 @@ fn remove_does_not_overwrite_user_files_or_directories() {
 
 #[cfg(unix)]
 #[test]
-fn missing_managed_source_legacy_source_and_removal_description_contracts() {
+fn missing_managed_source_and_removal_description_contracts() {
     let fixture = tempfile::tempdir().unwrap();
     let root = fixture.path();
     let source = root.join("source");
-    let legacy = root.join("legacy");
     let other = root.join("other");
     let target = root.join("target");
 
-    let resource = SymlinkResource::new(&source, &target, system_executor())
-        .with_legacy_source(Some(legacy.clone()));
+    let resource = SymlinkResource::new(&source, &target, system_executor());
     assert_eq!(
         resource.removal_description(),
         format!("{} from {}", target.display(), source.display())
@@ -307,41 +305,17 @@ fn missing_managed_source_legacy_source_and_removal_description_contracts() {
     // 5. Managed source disappears while target still points to it -> true.
     std::fs::remove_file(&source).unwrap();
     assert!(resource.has_missing_managed_source().unwrap());
-    std::fs::remove_file(&target).unwrap();
-
-    // 6. Legacy link is NOT retired while the legacy source still exists on disk.
-    std::fs::write(&source, "new").unwrap();
-    std::fs::write(&legacy, "still-here").unwrap();
-    std::os::unix::fs::symlink(&legacy, &target).unwrap();
-    assert!(
-        matches!(
-            resource.current_state().unwrap(),
-            ResourceState::Invalid { .. }
-        ),
-        "existing legacy source must not be treated as a retired link"
-    );
-
-    // Once the legacy source is gone, the link is recognized as a retired legacy link.
-    std::fs::remove_file(&legacy).unwrap();
-    assert!(
-        matches!(
-            resource.current_state().unwrap(),
-            ResourceState::Incorrect { .. }
-        ),
-        "removed legacy source should be eligible for migration"
-    );
 }
 
 #[cfg(unix)]
 #[test]
-fn symlink_removal_state_and_remove_enforce_validation_recovery_and_legacy_boundaries() {
+fn symlink_removal_state_and_remove_enforce_validation_and_recovery_boundaries() {
     use base64::Engine as _;
     use sha2::{Digest as _, Sha256};
 
     let fixture = tempfile::tempdir_in(".").unwrap();
     let root = fixture.path().canonicalize().unwrap();
     let source = root.join("source");
-    let legacy = root.join("legacy");
     let other = root.join("other");
     let target = root.join("target");
     std::fs::write(&source, "managed").unwrap();
@@ -362,8 +336,7 @@ fn symlink_removal_state_and_remove_enforce_validation_recovery_and_legacy_bound
     std::fs::remove_file(&target).unwrap();
 
     // 2. removal_state() rejects a regular file and an unmanaged symlink as Incorrect.
-    let resource = SymlinkResource::new(source, target.clone(), system_executor())
-        .with_legacy_source(Some(legacy.clone()));
+    let resource = SymlinkResource::new(source, target.clone(), system_executor());
     std::fs::write(&target, "user file").unwrap();
     assert!(matches!(
         resource.removal_state().unwrap(),
@@ -376,20 +349,8 @@ fn symlink_removal_state_and_remove_enforce_validation_recovery_and_legacy_bound
         resource.removal_state().unwrap(),
         ResourceState::Incorrect { ref current } if current == "target is not a managed link"
     ));
-    std::fs::remove_file(&target).unwrap();
 
-    // 3. removal_state() treats a retired legacy link as Correct (removable),
-    //    but rejects it when the legacy source still exists.
-    std::fs::write(&legacy, "old").unwrap();
-    std::os::unix::fs::symlink(&legacy, &target).unwrap();
-    assert!(matches!(
-        resource.removal_state().unwrap(),
-        ResourceState::Incorrect { ref current } if current == "target is not a managed link"
-    ));
-    std::fs::remove_file(&legacy).unwrap();
-    assert_eq!(resource.removal_state().unwrap(), ResourceState::Correct);
-
-    // 4. removal_state() and direct remove() both fail closed when a leftover
+    // 3. removal_state() and direct remove() both fail closed when a leftover
     //    recovery directory exists (even if the target itself is already absent).
     let name = target.file_name().unwrap();
     let digest = base64::engine::general_purpose::URL_SAFE_NO_PAD

@@ -1,6 +1,5 @@
 // Smoked surfaces preserve the wallpaper while keeping light text readable.
 // QML's eight-digit color notation is AARRGGBB.
-var background = "transparent"
 var backgroundSolid = "#1a1b26"
 var barSurfaceTop = "#781f2333"
 var barSurfaceBottom = "#70171a26"
@@ -16,7 +15,6 @@ var borderSubtle = "#54565f89"
 var border = "#80565f89"
 var panelBorder = "#a0414868"
 var shadow = "#40000000"
-var highlight = "#38c0caf5"
 var foreground = "#e6e9ff"
 var muted = "#565f89"
 var mutedStrong = "#b6bee0"
@@ -31,7 +29,6 @@ var yellowSoft = "#26e0af68"
 var red = "#f7768e"
 var redSoft = "#26f7768e"
 var cyan = "#7dcfff"
-var cyanSoft = "#267dcfff"
 
 var menuRadius = 12
 var itemRadius = 10

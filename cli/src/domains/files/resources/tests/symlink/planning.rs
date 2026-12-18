@@ -1,17 +1,15 @@
 use super::*;
 
 #[test]
-fn discover_classifies_create_and_migrate_legacy_plans_and_hooks() {
+fn discover_plans_creation_without_touching_the_target() {
     use crate::engine::{PlannedResource as _, PlannedState};
 
     let fixture = tempfile::tempdir_in(".").unwrap();
     let root = fixture.path().canonicalize().unwrap();
     let source = root.join("source");
-    let legacy = root.join("legacy");
     let target = root.join("target");
     std::fs::write(&source, "managed content").unwrap();
 
-    // 1. Missing target discovers a Create plan; hooks are read-only and apply_plan creates the link.
     let create_resource = SymlinkResource::new(
         source.clone(),
         target.clone(),
@@ -20,8 +18,7 @@ fn discover_classifies_create_and_migrate_legacy_plans_and_hooks() {
     let PlannedState::Missing(create_plan) = create_resource.discover().unwrap() else {
         panic!("expected Missing state with Create plan");
     };
-    assert_eq!(create_plan.target(), target.as_path());
-    assert_eq!(create_plan.action(), &SymlinkAction::Create);
+    assert_eq!(create_plan, target);
     assert_eq!(
         create_resource
             .pre_apply_warning_plan(&create_plan)
@@ -37,52 +34,6 @@ fn discover_classifies_create_and_migrate_legacy_plans_and_hooks() {
     );
     assert_eq!(std::fs::read_link(&target).unwrap(), source);
     assert_eq!(create_resource.discover().unwrap(), PlannedState::Correct);
-
-    // 2. Retired historical managed link discovers a MigrateLegacy plan and atomically migrates it.
-    std::fs::remove_file(&target).unwrap();
-    std::os::unix::fs::symlink(&legacy, &target).unwrap();
-    let migrate_resource = SymlinkResource::new(
-        source.clone(),
-        target.clone(),
-        Arc::new(crate::infra::exec::MockExecutor::new()),
-    )
-    .with_legacy_source(Some(legacy.clone()));
-    let PlannedState::Incorrect {
-        current,
-        plan: migrate_plan,
-    } = migrate_resource.discover().unwrap()
-    else {
-        panic!("expected Incorrect state with MigrateLegacy plan");
-    };
-    assert!(
-        current.contains("historical managed link"),
-        "unexpected current description: {current}"
-    );
-    assert_eq!(migrate_plan.target(), target.as_path());
-    assert_eq!(
-        migrate_plan.action(),
-        &SymlinkAction::MigrateLegacy {
-            legacy_source: legacy,
-        }
-    );
-    assert_eq!(
-        migrate_resource
-            .pre_apply_warning_plan(&migrate_plan)
-            .unwrap(),
-        None
-    );
-    assert_eq!(migrate_resource.dry_run_preview_plan(&migrate_plan), None);
-
-    assert_eq!(
-        migrate_resource.apply_plan(migrate_plan).unwrap(),
-        ResourceChange::Applied
-    );
-    assert_eq!(std::fs::read_link(&target).unwrap(), source);
-    assert_eq!(
-        std::fs::read_dir(&root).unwrap().count(),
-        2,
-        "migration must leave no staging or recovery directories behind"
-    );
 }
 
 #[test]
@@ -186,102 +137,7 @@ fn apply_plan_rejects_stale_create_plan_when_destination_or_source_changes() {
 }
 
 #[test]
-fn apply_plan_rejects_stale_migrate_legacy_plan_when_destination_or_legacy_source_changes() {
-    use crate::engine::{PlannedResource as _, PlannedState};
-
-    let fixture = tempfile::tempdir_in(".").unwrap();
-    let root = fixture.path().canonicalize().unwrap();
-    let sources = root.join("symlinks");
-    let outside = root.join("outside");
-    let source = sources.join("current");
-    let legacy = sources.join("retired");
-    let target = root.join("target");
-    std::fs::create_dir_all(&sources).unwrap();
-    std::fs::create_dir_all(&outside).unwrap();
-    std::fs::write(&source, "managed").unwrap();
-    std::fs::write(outside.join("other"), "other").unwrap();
-
-    let resource = SymlinkResource::new(
-        source.clone(),
-        target.clone(),
-        Arc::new(crate::infra::exec::MockExecutor::new()),
-    )
-    .with_source_directory(sources)
-    .with_legacy_source(Some(legacy.clone()));
-
-    let discover_migrate = || {
-        if target.symlink_metadata().is_ok() {
-            std::fs::remove_file(&target).unwrap();
-        }
-        std::os::unix::fs::symlink(&legacy, &target).unwrap();
-        let state = resource.discover().unwrap();
-        let PlannedState::Incorrect { plan, .. } = state else {
-            panic!("expected Incorrect MigrateLegacy plan, got {state:?}");
-        };
-        plan
-    };
-
-    // 1. Target replaced by unmanaged regular file before apply_plan.
-    let file_plan = discover_migrate();
-    std::fs::remove_file(&target).unwrap();
-    std::fs::write(&target, "user edit").unwrap();
-    let file_err = resource.apply_plan(file_plan).unwrap_err();
-    assert_eq!(file_err.category(), "conflicting_state");
-    assert_eq!(std::fs::read_to_string(&target).unwrap(), "user edit");
-    assert_eq!(
-        std::fs::read_dir(&root).unwrap().count(),
-        3,
-        "rejected stale migration must not leave staging directories behind"
-    );
-
-    // 2. Target retargeted to an unrelated file before apply_plan.
-    let other_link_plan = discover_migrate();
-    std::fs::remove_file(&target).unwrap();
-    std::os::unix::fs::symlink(outside.join("other"), &target).unwrap();
-    let other_err = resource.apply_plan(other_link_plan).unwrap_err();
-    assert_eq!(other_err.category(), "conflicting_state");
-    assert_eq!(std::fs::read_link(&target).unwrap(), outside.join("other"));
-
-    // 3. Target disappeared before apply_plan.
-    let missing_plan = discover_migrate();
-    std::fs::remove_file(&target).unwrap();
-    let missing_err = resource.apply_plan(missing_plan).unwrap_err();
-    assert_eq!(missing_err.category(), "conflicting_state");
-    assert!(target.symlink_metadata().is_err());
-
-    // 4. Legacy source reappeared on disk (no longer retired) before apply_plan.
-    let unretired_plan = discover_migrate();
-    std::fs::write(&legacy, "recreated legacy content").unwrap();
-    let unretired_err = resource.apply_plan(unretired_plan).unwrap_err();
-    assert_eq!(unretired_err.category(), "conflicting_state");
-    assert_eq!(std::fs::read_link(&target).unwrap(), legacy);
-    std::fs::remove_file(&legacy).unwrap();
-
-    // 5. Target was already migrated concurrently to the desired source -> AlreadyCorrect.
-    let converged_plan = discover_migrate();
-    std::fs::remove_file(&target).unwrap();
-    std::os::unix::fs::symlink(&source, &target).unwrap();
-    assert_eq!(
-        resource.apply_plan(converged_plan).unwrap(),
-        ResourceChange::AlreadyCorrect
-    );
-    assert_eq!(std::fs::read_link(&target).unwrap(), source);
-
-    // 6. Source was retargeted outside the symlinks directory after discovery.
-    let escaped_source_plan = discover_migrate();
-    std::fs::remove_file(&source).unwrap();
-    std::os::unix::fs::symlink(outside.join("other"), &source).unwrap();
-    let escaped_err = resource.apply_plan(escaped_source_plan).unwrap_err();
-    assert_eq!(escaped_err.category(), "conflicting_state");
-    assert!(
-        format!("{escaped_err:#}").contains("outside its symlinks directory"),
-        "{escaped_err:#}"
-    );
-    assert_eq!(std::fs::read_link(&target).unwrap(), legacy);
-}
-
-#[test]
-fn process_planned_resources_installs_migrates_and_preserves_conflicts() {
+fn process_planned_resources_installs_and_preserves_conflicts() {
     use crate::engine::{ProcessOpts, process_planned_resources};
     use crate::test_helpers::{ContextBuilder, task_batch};
 
@@ -293,19 +149,15 @@ fn process_planned_resources_installs_migrates_and_preserves_conflicts() {
     std::fs::create_dir_all(&home).unwrap();
 
     let src_create = sources.join("create");
-    let src_migrate = sources.join("migrate");
     let src_ok = sources.join("ok");
     let src_conflict = sources.join("conflict");
-    for path in [&src_create, &src_migrate, &src_ok, &src_conflict] {
+    for path in [&src_create, &src_ok, &src_conflict] {
         std::fs::write(path, "managed").unwrap();
     }
 
     let tgt_create = home.join(".create");
-    let tgt_migrate = home.join(".migrate");
     let tgt_ok = home.join(".ok");
     let tgt_conflict = home.join(".conflict");
-    let legacy = sources.join("retired");
-    std::os::unix::fs::symlink(&legacy, &tgt_migrate).unwrap();
     std::os::unix::fs::symlink(&src_ok, &tgt_ok).unwrap();
     std::fs::write(&tgt_conflict, "keep user file").unwrap();
 
@@ -314,10 +166,6 @@ fn process_planned_resources_installs_migrates_and_preserves_conflicts() {
         vec![
             SymlinkResource::new(&src_create, &tgt_create, Arc::clone(&exec))
                 .with_source_directory(sources.clone())
-                .with_display_roots(&home, &root),
-            SymlinkResource::new(&src_migrate, &tgt_migrate, Arc::clone(&exec))
-                .with_source_directory(sources.clone())
-                .with_legacy_source(Some(legacy.clone()))
                 .with_display_roots(&home, &root),
             SymlinkResource::new(&src_ok, &tgt_ok, Arc::clone(&exec))
                 .with_source_directory(sources.clone())
@@ -333,7 +181,6 @@ fn process_planned_resources_installs_migrates_and_preserves_conflicts() {
         .build()
         .with_home(home.clone());
 
-    // Dry-run plans Create + MigrateLegacy without touching the filesystem.
     let dry = process_planned_resources(
         &ctx.with_dry_run(true),
         resources(),
@@ -341,20 +188,17 @@ fn process_planned_resources_installs_migrates_and_preserves_conflicts() {
     )
     .unwrap();
     let dry_stats = task_batch(&dry);
-    assert_eq!(dry_stats.changed_count(), 2);
+    assert_eq!(dry_stats.changed_count(), 1);
     assert_eq!(dry_stats.already_ok_count(), 1);
     assert_eq!(dry_stats.failed_count(), 1);
     assert!(tgt_create.symlink_metadata().is_err());
-    assert_eq!(std::fs::read_link(&tgt_migrate).unwrap(), legacy);
 
-    // Real run applies Create + MigrateLegacy, leaves ok alone, and preserves conflict.
     let real = process_planned_resources(&ctx, resources(), &ProcessOpts::strict("link")).unwrap();
     let real_stats = task_batch(&real);
-    assert_eq!(real_stats.changed_count(), 2);
+    assert_eq!(real_stats.changed_count(), 1);
     assert_eq!(real_stats.already_ok_count(), 1);
     assert_eq!(real_stats.failed_count(), 1);
     assert_eq!(std::fs::read_link(&tgt_create).unwrap(), src_create);
-    assert_eq!(std::fs::read_link(&tgt_migrate).unwrap(), src_migrate);
     assert_eq!(std::fs::read_link(&tgt_ok).unwrap(), src_ok);
     assert_eq!(
         std::fs::read_to_string(&tgt_conflict).unwrap(),

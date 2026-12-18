@@ -302,11 +302,7 @@ const HISTORICAL_EDITOR_LINKS: &[(&str, &str, &str, Option<&str>)] = &[
 ];
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "cover the complete lifecycle and ownership of historical links"
-)]
-fn historical_editor_links_migrate_or_materialize_without_claiming_unrelated_entries() {
+fn historical_editor_links_are_preserved_even_when_the_old_source_is_missing() {
     fn link(source: &Path, target: &Path, directory: bool) {
         #[cfg(unix)]
         {
@@ -334,96 +330,27 @@ fn historical_editor_links_migrate_or_materialize_without_claiming_unrelated_ent
             .build();
         let cli = LifecycleCli::new(repo.root_path());
         let target = cli.home.path().join(target);
-        // The CLI loads the canonical checkout root. Keep the historical
-        // referent in its original spelling so the test exercises both.
-        let canonical_root = dunce::canonicalize(repo.root_path()).unwrap();
-        let source = canonical_root.join("symlinks").join(source);
-        #[cfg(windows)]
-        let old = repo.root_path().join("symlinks").join(old);
-        #[cfg(unix)]
-        let old = {
-            // Older direct invocations used DOTFILES_ROOT without normalizing it.
-            let existing = repo.root_path().join("legacy-root-spelling");
-            std::fs::create_dir(&existing).unwrap();
-            existing.join("../symlinks").join(old)
-        };
-        let directory = config_file.is_some();
-        let target_file = config_file.map_or_else(|| target.clone(), |file| target.join(file));
-        let run = |verb| cli.command(None, verb, "symlinks");
-        let assert_link = |referent: &Path| {
-            let actual = std::fs::read_link(&target).unwrap();
-            assert_eq!(dunce::simplified(&actual), dunce::simplified(referent));
-        };
+        let old = dunce::canonicalize(repo.root_path())
+            .unwrap()
+            .join("symlinks")
+            .join(old);
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-
-        // A currently existing legacy path might contain user data.
-        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
-        if directory {
-            std::fs::create_dir(&old).unwrap();
-        } else {
-            std::fs::write(&old, "user data").unwrap();
-        }
-        link(&old, &target, directory);
-        output(&mut run("update"), false);
-        output(&mut run("remove"), true);
-        assert_link(&old);
-        if directory {
-            std::fs::remove_dir(&old).unwrap();
-        } else {
-            std::fs::remove_file(&old).unwrap();
-        }
-        std::fs::remove_dir(old.parent().unwrap()).unwrap();
+        link(&old, &target, config_file.is_some());
         assert!(!target.exists());
 
-        output(run("update").arg("--dry-run"), true);
-        assert_link(&old);
-        output(&mut run("update"), true);
-        assert_link(&source);
-        assert_eq!(std::fs::read_to_string(&target_file).unwrap(), content);
-        output(&mut run("update"), true);
-        assert_link(&source);
-        output(&mut run("remove"), true);
-        assert!(!target.is_symlink());
-        assert_eq!(std::fs::read_to_string(&target_file).unwrap(), content);
-
-        if directory {
-            std::fs::remove_dir_all(&target).unwrap();
-        } else {
-            std::fs::remove_file(&target).unwrap();
-        }
-        link(&old, &target, directory);
-        output(run("remove").arg("--dry-run"), true);
-        assert_link(&old);
-        output(&mut run("remove"), true);
-        assert!(!target.is_symlink());
-        assert_eq!(std::fs::read_to_string(&target_file).unwrap(), content);
-        output(&mut run("remove"), true);
-        assert_eq!(std::fs::read_to_string(&target_file).unwrap(), content);
-        output(&mut run("update"), false);
-        assert_eq!(std::fs::read_to_string(&target_file).unwrap(), content);
-
-        if directory {
-            std::fs::remove_dir_all(&target).unwrap();
-        } else {
-            std::fs::remove_file(&target).unwrap();
-        }
-        let unrelated = old.with_extension("user");
-        link(&unrelated, &target, directory);
-        output(&mut run("update"), false);
-        output(&mut run("remove"), true);
-        assert_link(&unrelated);
-
-        #[cfg(unix)]
-        {
-            // A symlink invented outside the checkout does not establish ownership.
-            let alias = cli.home.path().join("checkout-alias");
-            std::os::unix::fs::symlink(repo.root_path(), &alias).unwrap();
-            let aliased_referent = alias.join(old.strip_prefix(repo.root_path()).unwrap());
-            std::fs::remove_file(&target).unwrap();
-            link(&aliased_referent, &target, directory);
-            output(&mut run("update"), false);
-            output(&mut run("remove"), true);
-            assert_link(&aliased_referent);
+        for dry_run in [true, false] {
+            for (verb, success) in [("update", false), ("remove", true)] {
+                let mut command = cli.command(None, verb, "symlinks");
+                if dry_run {
+                    command.arg("--dry-run");
+                }
+                let text = output(&mut command, success);
+                if verb == "update" {
+                    assert!(text.contains("target already points to"), "{text}");
+                }
+                let actual = std::fs::read_link(&target).unwrap();
+                assert_eq!(dunce::simplified(&actual), dunce::simplified(&old));
+            }
         }
     }
 }

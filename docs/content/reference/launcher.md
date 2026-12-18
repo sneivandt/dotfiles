@@ -46,17 +46,24 @@ shows how to verify the installed command.
 ## Preview and apply
 
 If `dot` isn't found, run the wrapper from the checkout you want the
-launcher to use. On Linux:
+launcher to use:
+
+<PlatformCommands>
+<template #linux>
 
 ```sh
 ./dotfiles.sh -n -o launcher
 ```
 
-On Windows:
+</template>
+<template #windows>
 
 ```powershell
 .\dotfiles.ps1 -n -o launcher
 ```
+
+</template>
+</PlatformCommands>
 
 Confirm that the destination is this user's `.local/bin`. If an existing launcher
 is reported as foreign or modified, back it up and move it aside rather than

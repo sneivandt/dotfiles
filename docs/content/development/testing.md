@@ -88,10 +88,24 @@ and still exit `0`. To require at least one passing test, run a focused
 check from the repository root. It targets the library by default or a single
 integration binary with `--test-target`:
 
+<PlatformCommands>
+<template #linux>
+
 ```sh
 python3 -B tests/check.py test --filter domains::files::resources::tests::symlink::
 python3 -B tests/check.py test --test-target integration --filter check_command::
 ```
+
+</template>
+<template #windows>
+
+```powershell
+python -B tests/check.py test --filter domains::files::resources::tests::symlink::
+python -B tests/check.py test --test-target integration --filter check_command::
+```
+
+</template>
+</PlatformCommands>
 
 An ignored-only selection also fails. See the
 [suite inventory](writing-tests.md#integration-test-suites) to locate a target,
@@ -104,6 +118,9 @@ from the repository root. Name one or more stages, or choose a single
 group. Don't add stage names to a group or to the list command. The runner
 requires the checkout's [CI metadata](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/scripts/ci_metadata.py).
 
+<PlatformCommands>
+<template #linux>
+
 ```sh
 python3 -B tests/check.py --list
 python3 -B tests/check.py --strict fmt clippy test config
@@ -111,13 +128,18 @@ python3 -B tests/check.py --tests
 python3 -B tests/check.py --lint
 ```
 
-On Windows, use `python` instead of `python3`:
+</template>
+<template #windows>
 
 ```powershell
 python -B tests/check.py --list
 python -B tests/check.py --strict fmt clippy test config
 python -B tests/check.py --tests
+python -B tests/check.py --lint
 ```
+
+</template>
+</PlatformCommands>
 
 Omitting stage names runs the default set (every core check, linter, and fast
 host-safe isolated test suite for the current platform):
@@ -257,26 +279,40 @@ a missing module unless you enable strict mode.
 ### Wrapper and hook tests
 
 These isolated fixtures stub out external tools instead of downloading or
-installing the real CLI (for full commit-hook integration, see
+installing the real CLI. On Linux, check the staged hook guards (for full
+commit-hook integration, see
 [Full commit-hook suite](pre-push-verification.md#full-commit-hook-suite)):
 
 ```sh
 python3 -B tests/hooks/test_hook_inputs.py \
   test_staged_ci_guards test_staged_ci_guard_deletions
-python3 -B tests/wrapper/test_shell_wrapper_linux.py --isolated \
-  test_wrapper_preserves_runtime_context test_wrapper_uses_cargo_artifact
 ```
 
 Omitting test names runs every case in `test_hook_inputs.py` (its build
 metadata case needs the pinned Rust toolchain and skips otherwise).
 
-On Windows, dot-source the wrapper suite to invoke individual isolated cases:
+To run individual wrapper cases, use the isolated runner on Linux or
+dot-source the suite in PowerShell:
+
+<PlatformCommands>
+<template #linux>
+
+```sh
+python3 -B tests/wrapper/test_shell_wrapper_linux.py --isolated \
+  test_wrapper_preserves_runtime_context test_wrapper_uses_cargo_artifact
+```
+
+</template>
+<template #windows>
 
 ```powershell
 . .\tests\wrapper\Test-ShellWrapper.ps1
 Test-IsolatedWrapperPath
 Test-CargoArtifactPath
 ```
+
+</template>
+</PlatformCommands>
 
 Full wrapper suites can build or copy binaries or read `BINARY_PATH`, so read
 their setup before running every case.

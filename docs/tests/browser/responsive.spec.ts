@@ -233,21 +233,60 @@ test('setup platform tabs switch together without hiding safety guidance', async
   await expect(commands).toHaveText([
     './dotfiles.sh -n --no-git-sync', './dotfiles.sh --no-git-sync',
     /^command -v dot\n/, './dotfiles.sh explain .config/git/config -p base',
-    /^export DOTFILES_RELEASE_REPO=/,
+    /^export DOTFILES_RELEASE_REPO=/, './dotfiles.sh --build --version',
   ]);
   await groups.first().getByText('Windows', { exact: true }).click();
   await expect(commands).toHaveText([
     '.\\dotfiles.ps1 -n --no-git-sync', '.\\dotfiles.ps1 --no-git-sync',
     /^Get-Command dot -All/, '.\\dotfiles.ps1 explain .config/git/config -p base',
-    /^\$env:DOTFILES_RELEASE_REPO =/,
+    /^\$env:DOTFILES_RELEASE_REPO =/, '.\\dotfiles.ps1 --build --version',
   ]);
   await expect(page.getByText('A preview is not a sandbox', { exact: true })).toBeVisible();
   await expect(page.getByText('Back up existing configuration first', { exact: true })).toBeVisible();
   expect(await commands.evaluateAll((blocks) => blocks.every((block) => block.scrollWidth <= block.clientWidth))).toBe(true);
   await groups.last().getByRole('radio', { name: 'Windows' }).press('ArrowLeft');
   await expect(commands.first()).toHaveText('./dotfiles.sh -n --no-git-sync');
-  await expect(groups.getByRole('radio', { name: 'Linux', checked: true })).toHaveCount(5);
+  await expect(groups.getByRole('radio', { name: 'Linux', checked: true })).toHaveCount(6);
   await assertNoPageOverflow(page);
+});
+
+test('platform tabs remember the last choice across pages and reloads', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 667 });
+  const groups = page.getByRole('group', { name: 'Command platform' });
+  const commands = groups.locator('pre:visible');
+  await page.goto('/getting-started', { waitUntil: 'networkidle' });
+  await groups.first().getByText('Windows', { exact: true }).click();
+  await page.getByRole('link', { name: 'point back to it' }).click();
+  await expect(commands).toHaveText(/^\.\\dotfiles\.ps1 -n --no-git-sync -o launcher,/);
+  await assertNoPageOverflow(page);
+
+  await page.goto('/contributing');
+  await expect(commands).toHaveText([/^\$previousDebug =/, '.\\dotfiles.ps1 --build --version']);
+  await page.reload();
+  await expect(commands.last()).toHaveText('.\\dotfiles.ps1 --build --version');
+  await groups.last().getByRole('radio', { name: 'Windows' }).press('ArrowLeft');
+  await expect(commands.first()).toHaveText(/^CARGO_PROFILE_CI_DEBUG=2/);
+  await page.goto('/launcher', { waitUntil: 'networkidle' });
+  await expect(commands).toHaveText('./dotfiles.sh -n -o launcher');
+});
+
+test('platform tabs still switch during navigation when storage is blocked', async ({ page }) => {
+  await page.addInitScript(() => {
+    const { getItem, setItem } = Storage.prototype;
+    Storage.prototype.getItem = function (key) {
+      if (key === 'dotfiles-command-platform') throw new DOMException('Blocked', 'SecurityError');
+      return getItem.call(this, key);
+    };
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'dotfiles-command-platform') throw new DOMException('Blocked', 'SecurityError');
+      setItem.call(this, key, value);
+    };
+  });
+  await page.goto('/launcher', { waitUntil: 'networkidle' });
+  const group = page.getByRole('group', { name: 'Command platform' });
+  await group.getByText('Windows', { exact: true }).click();
+  await page.getByRole('link', { name: 'PATH task' }).click();
+  await expect(group.locator('pre:visible')).toHaveText('.\\dotfiles.ps1 -n -o path');
 });
 
 test('header sections replace the sidebar, including direct links and search destinations', async ({ page, isMobile }) => {

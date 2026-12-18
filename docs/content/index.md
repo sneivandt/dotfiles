@@ -26,7 +26,7 @@ hero:
 ## About this project
 
 I'm Stuart Neivandt. I've kept my dotfiles here since 2014. I use the same
-Git shortcuts and editor settings on Arch Linux and Windows, with a Hyprland
+Git aliases and editor settings on Arch Linux and Windows, with a Hyprland
 desktop on my Arch workstation.
 
 Most of the settings are plain files. The CLI links them into my home
@@ -34,10 +34,10 @@ directory, so changing a file in this checkout changes what the application
 reads. Profiles let me choose between terminal basics and the full desktop.
 I keep work and machine-specific settings in a separate private overlay.
 
-To borrow a prompt, shortcut, or theme, follow the links below to the source
-files. You don't need to install dotfiles. To try the whole setup, review
-the defaults, preview the changes, and back up your files before applying.
-The defaults are mine, right down to the Git identity.
+You can use individual settings without installing dotfiles. The guides
+below link to the source files. Before trying the whole setup, review my
+defaults (including my Git identity), preview the changes, and back up
+your files.
 
 </section>
 
@@ -50,7 +50,7 @@ The defaults are mine, right down to the Git identity.
 - [Read the logs](guides/commands-and-usage.md#logs)
   Use `dot log` to see what changed, find an earlier update, or trace a failure.
 - [Application settings](guides/application-settings.md)
-  Find the files behind shell prompts, tmux shortcuts, Git aliases, and editor preferences.
+  Find the files behind shell prompts, tmux key bindings, Git aliases, and editor preferences.
 - [Arch desktop](guides/arch-desktop.md)
   Tour the Hyprland desktop, customize the Quickshell bar, or change how the screen locks.
 - [Windows and WSL](guides/windows-and-wsl.md)

@@ -3,21 +3,14 @@ title: Getting started
 description: Set up dotfiles on Arch Linux, Windows, or WSL. Choose a profile, preview your first update, and check the result with dot log.
 ---
 
-<script setup>
-import { ref } from 'vue';
-import PlatformCommands from '../../.vitepress/theme/PlatformCommands.vue';
-
-const platform = ref('linux');
-</script>
-
 # Getting started
 
 To try this personal setup, **stop after the preview in step 3**.
 Steps 4 and 5 apply the changes and show you how to check the result.
 
-Just want a prompt, shortcut, or theme? Browse [Application settings](application-settings.md)
-or [Arch desktop](arch-desktop.md) without running setup. Already installed?
-Skip to [updates and logs](#after-setup-updates-and-logs).
+To use individual settings without running setup, see
+[Application settings](application-settings.md) or [Arch desktop](arch-desktop.md).
+Already installed? Skip to [updates and logs](#after-setup-updates-and-logs).
 
 ## 1. Clone into a permanent directory
 
@@ -69,7 +62,9 @@ tasks, [inspect one link](#inspect-one-link).
 
 ## 3. Preview the selected work
 
-Choose Linux or Windows below to switch all examples on this page.
+Choose Linux or Windows below. This browser remembers your choice across
+the documentation.
+
 Run the command from the directory you cloned. When prompted, choose
 your profile. The CLI remembers your answer once configuration loads.
 
@@ -79,7 +74,7 @@ profile or overlay choice, and [run overlay scripts](commands-and-usage.md#dry-r
 as your user. Read any scripts first.
 :::
 
-<PlatformCommands v-model="platform">
+<PlatformCommands>
 <template #linux>
 
 ```sh
@@ -132,7 +127,7 @@ Installing a missing Arch package can upgrade the whole system. On Windows,
 check [which task needs elevation](windows-and-wsl.md#elevation) before
 approving a prompt. Removal won't uninstall packages or restore old settings.
 
-<PlatformCommands v-model="platform">
+<PlatformCommands>
 <template #linux>
 
 ```sh
@@ -158,7 +153,7 @@ before retrying. Completed changes stay in place.
 Open a new shell. Check the launcher and Git link, or just the integrations
 you selected if you [limited the update](commands-and-usage.md#select-tasks).
 
-<PlatformCommands v-model="platform">
+<PlatformCommands>
 <template #linux>
 
 ```sh
@@ -212,7 +207,7 @@ From the checkout, inspect the Git destination for the base profile.
 The wrapper can download the CLI, but the lookup doesn't run tasks or
 overlay scripts, write a log, or save a profile.
 
-<PlatformCommands v-model="platform">
+<PlatformCommands>
 <template #linux>
 
 ```sh
@@ -284,7 +279,7 @@ The configuration comes from your fork, but a new fork has no release binaries.
 If you trust this project's CLI to apply your fork's configuration, set the
 release publisher in the terminal you'll use for setup:
 
-<PlatformCommands v-model="platform">
+<PlatformCommands>
 <template #linux>
 
 ```sh
@@ -306,5 +301,23 @@ your shell configuration if you want future wrapper downloads to use it too.
 A fork that publishes compatible releases can use its own publisher instead.
 
 To build from source, install the [build prerequisites](../development/contributing.md#source-builds)
-and try `./dotfiles.sh --build --version` or `.\dotfiles.ps1 --build --version`.
+and check the version from the checkout:
+
+<PlatformCommands>
+<template #linux>
+
+```sh
+./dotfiles.sh --build --version
+```
+
+</template>
+<template #windows>
+
+```powershell
+.\dotfiles.ps1 --build --version
+```
+
+</template>
+</PlatformCommands>
+
 Build mode isn't saved: include `--build` on each wrapper or launcher command.

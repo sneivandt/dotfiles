@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://dotfiles.stuartneivandt.com/">Documentation</a>
+  <a href="https://dotfiles.stuartneivandt.com/">Wiki</a>
   &nbsp;&nbsp;
   <a href="https://dotfiles.stuartneivandt.com/getting-started">Getting started</a>
   &nbsp;&nbsp;

@@ -100,19 +100,24 @@ Both programs use the name `dot`. Check which one your shell finds, then
 ask the installed launcher for its version **by path**. Even a version
 check can download a missing CLI through the checkout's wrapper.
 
-On Linux:
+<PlatformCommands>
+<template #linux>
 
 ```sh
 command -v dot
 ~/.local/bin/dot --version
 ```
 
-In PowerShell:
+</template>
+<template #windows>
 
 ```powershell
 Get-Command dot -All
 & "$HOME\.local\bin\dot.cmd" --version
 ```
+
+</template>
+</PlatformCommands>
 
 - **The direct path prints a version starting with `dotfiles`:** the
   launcher works. Open a new login shell and check [PATH](../reference/path.md)

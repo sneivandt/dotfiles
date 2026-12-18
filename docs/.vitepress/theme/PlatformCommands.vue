@@ -1,15 +1,41 @@
-<script setup lang="ts">
-import { useId } from 'vue';
+<script lang="ts">
+import { onMounted, ref, useId } from 'vue';
 
-const platform = defineModel<'linux' | 'windows'>({ required: true });
+type Platform = 'linux' | 'windows';
+const storageKey = 'dotfiles-command-platform';
+const platform = ref<Platform>('linux');
+let restored = false;
+
+function selectPlatform(value: Platform) {
+  platform.value = value;
+  try {
+    localStorage.setItem(storageKey, value);
+  } catch (error) {
+    // Keep the choice during navigation even when the browser blocks storage.
+    if (!(error instanceof DOMException)) throw error;
+  }
+}
+</script>
+
+<script setup lang="ts">
 const id = useId();
+
+onMounted(() => {
+  if (restored) return;
+  restored = true;
+  try {
+    if (localStorage.getItem(storageKey) === 'windows') platform.value = 'windows';
+  } catch (error) {
+    if (!(error instanceof DOMException)) throw error;
+  }
+});
 </script>
 
 <template>
   <div class="platform-commands" role="group" aria-label="Command platform">
-    <input :id="`${id}-linux`" v-model="platform" :name="id" type="radio" value="linux">
+    <input :id="`${id}-linux`" :checked="platform === 'linux'" :name="id" type="radio" value="linux" @change="selectPlatform('linux')">
     <label :for="`${id}-linux`">Linux</label>
-    <input :id="`${id}-windows`" v-model="platform" :name="id" type="radio" value="windows">
+    <input :id="`${id}-windows`" :checked="platform === 'windows'" :name="id" type="radio" value="windows" @change="selectPlatform('windows')">
     <label :for="`${id}-windows`">Windows</label>
     <div class="linux"><slot name="linux" /></div>
     <div class="windows"><slot name="windows" /></div>

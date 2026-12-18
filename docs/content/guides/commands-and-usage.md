@@ -32,8 +32,8 @@ one missing package can upgrade the system.
 dot update
 ```
 
-The shortcuts are `dot -n` for preview and `dot` for apply. Read the
-[summary](#console-output) even on success: the CLI may have skipped tasks.
+Read the [summary](#console-output) even on success: the CLI may have
+skipped tasks.
 
 ## Logs
 
@@ -382,17 +382,24 @@ already-configured machine with its tools, profile, and overlay still intact:
    overlay selection or `DOTFILES_OVERLAY` if the overlay moved too). Use the
    new checkout's wrapper rather than the old launcher.
 3. Preview the path-dependent tasks with the same profile and overlay you used
-   previously. On Linux:
+   previously:
+
+   <PlatformCommands>
+   <template #linux>
 
    ```sh
    ./dotfiles.sh -n --no-git-sync -o launcher,symlinks,git-hooks,completions
    ```
 
-   On Windows:
+   </template>
+   <template #windows>
 
    ```powershell
    .\dotfiles.ps1 -n --no-git-sync -o launcher,symlinks,git-hooks,completions
    ```
+
+   </template>
+   </PlatformCommands>
 
 4. Review each reported conflict before touching it. The symlinks task leaves
    links pointing to old locations alone rather than overwriting them. Confirm

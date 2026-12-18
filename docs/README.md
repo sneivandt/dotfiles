@@ -267,9 +267,12 @@ Guides sidebar. The landing page uses VitePress's native `home` layout with a
 hero logo, personal introduction, guide list, and footer aligned to a shared
 column width. Keep the three actions on one row at 375px.
 The Guides header link opens Getting started, which owns
-the setup walkthrough. Its tabbed examples share a platform choice for the
-current page. Keep warnings outside the tabs and commands in Markdown fences
-so both platforms remain searchable. Guides have a heading outline through
+the setup walkthrough. Use `<PlatformCommands>` with `<template #linux>` and
+`<template #windows>` for two ways to run the same command. The tabs share
+the reader's last choice across pages and save it in browser storage for
+later visits. Linux is the default. Keep warnings outside the tabs and
+commands in Markdown fences so both platforms remain searchable.
+Guides have a heading outline through
 level three, source edit links, and previous/next navigation within the current
 section.
 

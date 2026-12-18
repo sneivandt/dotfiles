@@ -155,13 +155,22 @@ another overlay.
 The repository wrappers fetch or locate the CLI binary and forward your
 arguments:
 
+<PlatformCommands>
+<template #linux>
+
 ```bash
 ./dotfiles.sh --version
 ```
 
+</template>
+<template #windows>
+
 ```powershell
 .\dotfiles.ps1 --version
 ```
+
+</template>
+</PlatformCommands>
 
 Both print the version without requiring a profile. If the wrapper needs to
 download a binary, it checks the SHA-256 checksum, verifies build provenance

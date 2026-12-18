@@ -31,19 +31,26 @@ The pre-push coordinator is an optional conservative wrapper that applies CI's
 path classifier locally (note that it can pull in extra work, such as a full
 docs build on a CLI-only patch). Inspect `--plan` first and prefer focused
 commands from [Testing](testing.md) when your coverage is already clear. With
-Python 3.11+, run on Windows:
+Python 3.11+, run from the repository root:
+
+<PlatformCommands>
+<template #linux>
+
+```sh
+python3 -B .github/workflows/scripts/pre-push.py --plan
+python3 -B .github/workflows/scripts/pre-push.py
+```
+
+</template>
+<template #windows>
 
 ```powershell
 python .github\workflows\scripts\pre-push.py --plan
 python .github\workflows\scripts\pre-push.py
 ```
 
-Or on Linux:
-
-```sh
-python3 -B .github/workflows/scripts/pre-push.py --plan
-python3 -B .github/workflows/scripts/pre-push.py
-```
+</template>
+</PlatformCommands>
 
 This cross-platform entrypoint supports both OSes. On Windows it runs docs
 plus selected native Rust, config, PowerShell wrapper, and prompt fixtures in
@@ -66,11 +73,24 @@ The coordinator stores a per-checkout, per-platform Cargo cache under
 `~/.cache/dotfiles-pre-push/`. Inspect its path, size, and free disk space
 without changing anything:
 
+<PlatformCommands>
+<template #linux>
+
 ```sh
 python3 -B .github/workflows/scripts/pre-push.py --cache-status
 ```
 
-Use `python` on Windows, or run from WSL to inspect the Linux cache. Before
+</template>
+<template #windows>
+
+```powershell
+python .github\workflows\scripts\pre-push.py --cache-status
+```
+
+</template>
+</PlatformCommands>
+
+To inspect the Linux cache from Windows, run the Linux command in WSL. Before
 compiling Rust, the coordinator locks its cache and clears its own build output
 if free space is under 10 GiB (stopping if free space stays below 10 GiB).
 Ordinary Cargo commands still use the checkout's own build directory.

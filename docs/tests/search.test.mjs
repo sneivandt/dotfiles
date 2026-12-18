@@ -36,6 +36,17 @@ test('cross-section Markdown links retain flat clean routes, anchors, and extern
   }
 });
 
+test('PowerShell highlights whole commands, switches, and paths without splitting them at operators', () => {
+  const html = md.render('```powershell\n.\\dotfiles.ps1 -n --no-git-sync -o git-hooks\nGet-Item -LiteralPath .config/git/config\n```');
+  const tokens = [...html.matchAll(/<span style="([^"]+)">([^<]+)<\/span>/g)]
+    .map(([, style, text]) => [text.trim(), style]);
+  assert.deepEqual(tokens.map(([text]) => text), [
+    '.\\dotfiles.ps1', '-n', '--no-git-sync', '-o', 'git-hooks', 'Get-Item', '-LiteralPath', '.config/git/config',
+  ]);
+  assert.notEqual(tokens[0][1], tokens[1][1]);
+  assert.equal(tokens[1][1], tokens[2][1]);
+});
+
 test('Pagefind preparation indexes escaped descriptions in the introduction with section metadata', () => {
   const rendered = '<html><body><nav>Nav</nav><main class="main"><div class="vp-doc"><h1 id="guide">Guide</h1><p>Intro.</p><h2 id="details">Details</h2><p>Section.</p></div></main></body></html>';
   const html = preparePagefindHtml(rendered, {

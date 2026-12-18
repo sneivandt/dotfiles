@@ -51,9 +51,22 @@ From the repository root, select the affected mutants using the recorded full
 `ORIGINAL_BASE_SHA` (or `--all-source` if the hosted report noted no passing
 baseline):
 
+<PlatformCommands>
+<template #linux>
+
 ```sh
 python3 -B .github/workflows/scripts/select-mutations.py --base ORIGINAL_BASE_SHA
 ```
+
+</template>
+<template #windows>
+
+```powershell
+python -B .github/workflows/scripts/select-mutations.py --base ORIGINAL_BASE_SHA
+```
+
+</template>
+</PlatformCommands>
 
 On Linux, paste the focused replay command from the report to check one mutant,
 or drop `--exact` and its argument to replay the whole slice. For example, to
@@ -67,15 +80,27 @@ For an `AccessRegistry::try_acquire` mutation that always returns `None`,
 use `run registry` rather than `run liveness`. The registry test checks
 acquisition directly, without waiting for a nested scope that can never start.
 
-Use `run linux` for the full Linux slice, or `run linux-lib` / `run linux-app`
-for just the library (`--lib`) or CLI/integration slice.
+To run the full platform slice, use the native filesystem for that platform:
 
-On Windows, use `python` for selection and run the native Windows suite on a
-Windows filesystem:
+<PlatformCommands>
+<template #linux>
+
+```sh
+python3 -B .github/workflows/scripts/run-mutations.py run linux
+```
+
+</template>
+<template #windows>
 
 ```powershell
 python -B .github/workflows/scripts/run-mutations.py run windows
 ```
+
+</template>
+</PlatformCommands>
+
+On Linux, use `run linux-lib` or `run linux-app` for just the library
+(`--lib`) or CLI/integration slice.
 
 Because replay commands mutate files in place, inspect `cli/mutants.out` for
 survivors, timeouts, and tool errors and copy out anything you want to keep

@@ -96,18 +96,25 @@ dot -n --overlay ../dotfiles-private -o symlinks
 This preview saves the overlay path once configuration loads. Check the
 header and review every planned link. If the Git destination is vacant,
 expect a new link. If it still points to the main checkout, expect a
-conflict. Inspect the existing destination before touching it. On Linux:
+conflict. Inspect the existing destination before touching it:
+
+<PlatformCommands>
+<template #linux>
 
 ```sh
 readlink "$HOME/.config/git/config"
 ```
 
-In PowerShell:
+</template>
+<template #windows>
 
 ```powershell
 Get-Item -LiteralPath "$HOME/.config/git/config" |
     Select-Object FullName, LinkType, Target
 ```
+
+</template>
+</PlatformCommands>
 
 Confirm it is the old link you intend to replace. Back up its resolved contents
 and recorded target using the

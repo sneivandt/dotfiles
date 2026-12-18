@@ -3,6 +3,7 @@ import { useData, type Theme } from 'vitepress';
 import { defineComponent, h } from 'vue';
 import MermaidDiagram from './MermaidDiagram.vue';
 import PagefindSearch from './PagefindSearch.vue';
+import PlatformCommands from './PlatformCommands.vue';
 import './style.css';
 
 const renderSiteFooter = (className: string) => h('div', { class: className }, [
@@ -25,5 +26,6 @@ export default {
   }),
   enhanceApp({ app }) {
     app.component('MermaidDiagram', MermaidDiagram);
+    app.component('PlatformCommands', PlatformCommands);
   },
 } satisfies Theme;

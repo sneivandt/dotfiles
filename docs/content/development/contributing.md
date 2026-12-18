@@ -159,14 +159,18 @@ Match the environment variable to Cargo's active profile:
 `CARGO_PROFILE_TEST_DEBUG` for plain `cargo test`, or
 `CARGO_PROFILE_CI_DEBUG` for the `--profile ci` commands shown in
 [Panics and debugger builds](debugging.md#panics-and-debugger-builds). From
-`cli/`, enable debug info for a single CI-profile test run in a POSIX shell:
+`cli/`, enable debug info for a single CI-profile test run. The PowerShell
+example restores the previous value so later commands don't inherit it:
+
+<PlatformCommands>
+<template #linux>
 
 ```sh
 CARGO_PROFILE_CI_DEBUG=2 cargo test --locked --profile ci --test integration update_command::
 ```
 
-In PowerShell, restore the previous value afterward so later commands don't
-inherit it:
+</template>
+<template #windows>
 
 ```powershell
 $previousDebug = $env:CARGO_PROFILE_CI_DEBUG
@@ -178,6 +182,9 @@ try {
 }
 ```
 
+</template>
+</PlatformCommands>
+
 Use `line-tables-only` instead of `2` if you only need file and line numbers
 in backtraces. Changing debug settings rebuilds affected crates.
 
@@ -187,19 +194,27 @@ Install optional analyzers only for the checks you plan to run; see the
 ### Source builds
 
 To build and run the local checkout through a wrapper instead of downloading a
-release, pass `--build`. These commands compile and print the version without
-applying any configuration:
+release, pass `--build`. After installing the build prerequisites, run this
+from the repository root to print the version without applying any configuration:
+
+<PlatformCommands>
+<template #linux>
 
 ```sh
 ./dotfiles.sh --build --version
 ```
 
+</template>
+<template #windows>
+
 ```powershell
 .\dotfiles.ps1 --build --version
 ```
 
-Run these commands from the repository root after installing the build
-prerequisites. The wrapper uses the `dev-opt` profile and runs Cargo's
+</template>
+</PlatformCommands>
+
+The wrapper uses the `dev-opt` profile and runs Cargo's
 output directly, even with a custom target directory. It doesn't replace
 your downloaded binary.
 

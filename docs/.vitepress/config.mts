@@ -223,6 +223,34 @@ export default defineConfig({
   markdown: {
     headers: { level: [2, 3] },
     anchor: { slugify: slug },
+    // Shiki's PowerShell grammar treats dashes and slashes in CLI arguments as operators.
+    languages: [{
+      name: 'powershell-commands',
+      scopeName: 'powershell.commands',
+      injectTo: ['source.powershell'],
+      injectionSelector: 'L:source.powershell -string -comment',
+      repository: {},
+      patterns: [
+        {
+          match: String.raw`(?:^|(?<=[|=]))\s*(?:\.[\\/][\w.\\/-]+\.ps1|[A-Za-z]+-[\w-]+|cargo|git|python|wsl)(?=\s|$)`,
+          name: 'entity.name.function.powershell',
+        },
+        {
+          match: String.raw`(?<=\s)-(?:-[\w-]*|[A-Z][\w-]*|[a-z]\b)`,
+          name: 'constant.other.option.powershell',
+        },
+        {
+          match: String.raw`(?<=\s)[\w.][\w.:]*[\\/,-][\w.\\/:,-]+`,
+          name: 'string.unquoted.argument.powershell',
+        },
+      ],
+    }],
+    codeTransformers: [{
+      preprocess(_, options) {
+        // GitHub Light's operator red falls below 4.5:1 on the gray code background.
+        if (options.lang === 'powershell') options.colorReplacements = { '#d73a49': '#cf222e' };
+      },
+    }],
     config(md) {
       const linkOpen = md.renderer.rules.link_open!;
       md.renderer.rules.link_open = (tokens, index, options, env, self) => {

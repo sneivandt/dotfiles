@@ -47,17 +47,24 @@ this task. Put application-specific PATH additions in your
 
 Use the wrapper from the checkout root if your shell can't find `dot`.
 If the launcher itself is missing, [install it alongside PATH](launcher.md#preview-and-apply).
-To preview just the PATH change on Linux:
+To preview just the PATH change:
+
+<PlatformCommands>
+<template #linux>
 
 ```sh
 ./dotfiles.sh -n -o path
 ```
 
-On Windows:
+</template>
+<template #windows>
 
 ```powershell
 .\dotfiles.ps1 -n -o path
 ```
+
+</template>
+</PlatformCommands>
 
 Confirm that the directory is `~/.local/bin`, not the checkout or its
 binary directory. Resolve any errors reading the profile or saved PATH

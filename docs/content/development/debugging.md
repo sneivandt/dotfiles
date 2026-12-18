@@ -107,11 +107,15 @@ behind.
 
 For panics, enable backtraces for that single command:
 
+<PlatformCommands>
+<template #linux>
+
 ```sh
 RUST_BACKTRACE=1 cargo test --locked --profile ci --test integration update_command
 ```
 
-In PowerShell:
+</template>
+<template #windows>
 
 ```powershell
 $previous = $env:RUST_BACKTRACE
@@ -122,6 +126,9 @@ try {
     $env:RUST_BACKTRACE = $previous
 }
 ```
+
+</template>
+</PlatformCommands>
 
 Backtraces help diagnose panics. Returned errors still need context.
 If stack frames lack symbols, enable debug info for the Cargo profile you

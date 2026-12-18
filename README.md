@@ -35,10 +35,10 @@ own machine.
 
 | Area | Included |
 |---|---|
-| Shells and terminals | Zsh, Bash, and PowerShell setups, plus tmux, Alacritty, and Windows Terminal |
-| Editors | Shared Vim and Neovim configuration, plus VS Code settings, keybindings, and extensions |
-| Arch desktop | Hyprland window management, a custom Quickshell bar and menus, fuzzel, mako notifications, and screen locking |
-| Coding agents | Copilot and Codex preferences, plus skills and plugins managed through Agent Package Manager |
-| Packages | Arch packages through pacman, AUR packages through paru, custom Arch recipes, and Windows packages through winget |
-| Git | Shared Git settings, aliases, delta diffs, and lazygit |
-| System settings | Arch systemd services and `/etc` config merges, plus Windows registry preferences for File Explorer, the taskbar, and the console |
+| Shells and terminals | [Zsh, Bash, and PowerShell prompts](https://dotfiles.stuartneivandt.com/application-settings#prompts), plus tmux, Alacritty, and Windows Terminal |
+| Editors | [Shared Vim and Neovim configuration](https://dotfiles.stuartneivandt.com/application-settings#vim-and-neovim), plus VS Code settings, keybindings, and extensions |
+| Arch desktop | [Hyprland desktop](https://dotfiles.stuartneivandt.com/arch-desktop), a custom [Quickshell bar and menus](https://dotfiles.stuartneivandt.com/arch-desktop#bar-and-menus), fuzzel, mako notifications, and screen locking |
+| Coding agents | Copilot and Codex preferences, plus [skills and plugins](https://dotfiles.stuartneivandt.com/agent-configuration#what-is-in-this-setup) managed through Agent Package Manager |
+| Packages | Arch packages through pacman, AUR packages through paru, [custom Arch recipes](https://dotfiles.stuartneivandt.com/package-management#custom-arch-packages), and Windows packages through winget |
+| Git | Shared Git settings, [aliases](https://dotfiles.stuartneivandt.com/application-settings#try-a-git-alias-without-installing-dotfiles), delta diffs, and lazygit |
+| System settings | Arch [systemd services](conf/systemd-units.toml) and [`/etc` config merges](conf/system-files.toml), plus [Windows registry preferences](https://dotfiles.stuartneivandt.com/windows-and-wsl#registry-settings) for File Explorer, the taskbar, and the console |

@@ -6,14 +6,17 @@ import re
 
 HEADING_ORDER = (
     ("task-reference", "catalog-overview", "scheduling-model"),
-    ("configuration-basics", "files", "making-a-configuration-change"),
+    ("configuration-basics", "making-a-configuration-change", "files"),
+    ("profiles-and-categories", "preview-a-different-profile", "automatic-categories"),
+    ("cli-reference", "logs", "wrapper-bootstrap"),
     ("contributing", "2-find-the-owning-files", "development-setup"),
     ("testing", "fast-local-sequence", "specialized-checks"),
     ("agent-configuration", "deployment-targets", "validate-preview-and-apply"),
     ("agent-configuration", "what-a-preview-can-show", "configuration-fragments"),
     ("package-management", "logs-and-troubleshooting", "custom-arch-packages"),
     ("contributing", "contribution-workflow", "git-hooks"),
-    ("commands-and-usage", "update-lifecycle", "select-tasks"),
+    ("commands-and-usage", "discover-tasks", "select-tasks"),
+    ("commands-and-usage", "select-tasks", "update-lifecycle"),
     ("commands-and-usage", "control-what-advances", "move-a-checkout"),
     ("pre-push-verification", "baseline-and-prerequisites", "local-npm-tls-failures"),
 )

@@ -13,7 +13,7 @@ on Windows. For community builds and custom Arch recipes, use
 | Task detail | Value |
 |---|---|
 | Selector | `packages` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Configured non-AUR packages |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | None |

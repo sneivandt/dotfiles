@@ -19,13 +19,8 @@ fn ambiguous_copilot_members_survive_preview_apply_and_retry() {
     let original = r#"{"model":"old","footer":{"note":"first","n\u006fte":"second"}}"#;
     std::fs::write(&path, original).unwrap();
     let run = |preview| {
-        let mut command = common::cli_command(
-            repo.root_path(),
-            home.path(),
-            None,
-            "update",
-            "agent-settings",
-        );
+        let mut command =
+            common::cli_command(repo.root_path(), home.path(), None, "up", "agent-settings");
         if preview {
             command.arg("--dry-run");
         }
@@ -77,7 +72,7 @@ fn agent_settings_overlay_preview_and_repeat_preserve_unmanaged_values() {
                 test.root_path(),
                 home.path(),
                 overlay_path,
-                "update",
+                "up",
                 "agent-settings",
             );
             if dry_run {
@@ -141,7 +136,7 @@ mod unix_e2e {
 
         for dry_run in [true, false] {
             let mut command =
-                common::cli_command(test.root_path(), home.path(), None, "remove", "symlinks");
+                common::cli_command(test.root_path(), home.path(), None, "rm", "symlinks");
             command.arg("--fail-on-skip");
             if dry_run {
                 command.arg("--dry-run");

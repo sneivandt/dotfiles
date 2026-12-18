@@ -14,8 +14,8 @@ fn complete(words: &[&str], index: usize) -> Vec<String> {
 #[test]
 fn format_candidates_follow_the_command_before_and_after_options() {
     for (command, expected) in [
-        ("update", vec!["human", "jsonl"]),
-        ("remove", vec!["human", "jsonl"]),
+        ("up", vec!["human", "jsonl"]),
+        ("rm", vec!["human", "jsonl"]),
         ("check", vec!["human", "jsonl"]),
         ("list", vec!["table", "tsv", "json"]),
     ] {
@@ -62,7 +62,7 @@ fn assert_flags(words: &[&str], forbidden: &[&str], allowed: &str) {
 fn completion_respects_conflicts_and_required_flags() {
     for (words, forbidden, allowed) in [
         (
-            vec!["dotfiles", "update", "--quiet", "--"],
+            vec!["dotfiles", "up", "--quiet", "--"],
             vec!["--verbose", "--format"],
             "--dry-run",
         ),
@@ -91,13 +91,9 @@ fn completion_respects_conflicts_and_required_flags() {
             vec!["--all"],
             "--only",
         ),
+        (vec!["dotfiles", "up", "--"], vec!["--with-deps"], "--only"),
         (
-            vec!["dotfiles", "update", "--"],
-            vec!["--with-deps"],
-            "--only",
-        ),
-        (
-            vec!["dotfiles", "update", "--only", "symlinks", "--"],
+            vec!["dotfiles", "up", "--only", "symlinks", "--"],
             vec![],
             "--with-deps",
         ),
@@ -105,7 +101,7 @@ fn completion_respects_conflicts_and_required_flags() {
         assert_flags(&words, &forbidden, allowed);
     }
     assert!(complete(&["dotfiles", "log", "--format", ""], 3).is_empty());
-    assert!(complete(&["dotfiles", "update", "--quiet", "--format", ""], 4).is_empty());
+    assert!(complete(&["dotfiles", "up", "--quiet", "--format", ""], 4).is_empty());
 }
 
 #[test]
@@ -117,17 +113,17 @@ fn completion_handles_repeated_options_short_flags_and_positionals() {
             "--raw",
         ),
         (
-            vec!["dotfiles", "update", "-q", "--"],
+            vec!["dotfiles", "up", "-q", "--"],
             vec!["--format", "--verbose", "--quiet"],
             "--dry-run",
         ),
         (
-            vec!["dotfiles", "update", "--profile=base", "-q", "--"],
+            vec!["dotfiles", "up", "--profile=base", "-q", "--"],
             vec!["--format", "--verbose"],
             "--dry-run",
         ),
         (
-            vec!["dotfiles", "update", "--profile", "base", "--"],
+            vec!["dotfiles", "up", "--profile", "base", "--"],
             vec!["--profile"],
             "--only",
         ),
@@ -145,7 +141,7 @@ fn graph_dependency_completion_requires_an_update_graph() {
             "--skip",
         ),
         (
-            vec!["dotfiles", "graph", "update", "-o", "symlinks", "--"],
+            vec!["dotfiles", "graph", "up", "-o", "symlinks", "--"],
             vec!["--graph"],
             "--with-deps",
         ),
@@ -163,20 +159,13 @@ fn graph_dependency_completion_requires_an_update_graph() {
             "--skip",
         ),
         (
-            vec![
-                "dotfiles",
-                "list",
-                "--graph=remove",
-                "--only",
-                "symlinks",
-                "--",
-            ],
+            vec!["dotfiles", "list", "--graph=rm", "--only", "symlinks", "--"],
             vec!["--with-deps"],
             "--skip",
         ),
         (
             vec![
-                "dotfiles", "list", "--graph", "update", "--only", "symlinks", "--",
+                "dotfiles", "list", "--graph", "up", "--only", "symlinks", "--",
             ],
             vec![],
             "--with-deps",
@@ -197,7 +186,7 @@ fn graph_dependency_completion_requires_an_update_graph() {
             ],
             6
         ),
-        ["update"]
+        ["up"]
     );
 }
 
@@ -209,7 +198,7 @@ fn graph_commands_and_options_offer_their_own_values() {
     ] {
         let mut commands = complete(&words, words.len() - 1);
         commands.retain(|candidate| !candidate.starts_with('-'));
-        assert_eq!(commands, ["update", "remove", "check"]);
+        assert_eq!(commands, ["up", "rm", "check"]);
     }
     assert_eq!(
         complete(
@@ -217,7 +206,7 @@ fn graph_commands_and_options_offer_their_own_values() {
                 "dotfiles",
                 "list",
                 "--graph",
-                "update",
+                "up",
                 "--only",
                 "symlinks",
                 "--with-deps",
@@ -234,7 +223,7 @@ fn graph_commands_and_options_offer_their_own_values() {
                 "dotfiles",
                 "list",
                 "--graph",
-                "update",
+                "up",
                 "--only",
                 "symlinks",
                 "--with-deps",
@@ -253,10 +242,10 @@ fn command_names_used_as_values_do_not_change_completion_context() {
         "log",
         "list",
         "graph",
-        "explain",
+        "why",
         "check",
-        "remove",
-        "update",
+        "rm",
+        "up",
         "completions",
         "help",
     ] {
@@ -279,10 +268,10 @@ fn command_names_used_as_values_do_not_change_completion_context() {
             "root named {name}"
         );
     }
-    let update_after_explain_root = complete(&["dotfiles", "update", "--root", "explain", "--"], 4);
+    let update_after_why_root = complete(&["dotfiles", "up", "--root", "why", "--"], 4);
     assert!(
-        update_after_explain_root.contains(&"--dry-run".to_owned()),
-        "expected update options after --root explain: {update_after_explain_root:?}"
+        update_after_why_root.contains(&"--dry-run".to_owned()),
+        "expected update options after --root why: {update_after_why_root:?}"
     );
     assert_eq!(
         complete(&["dotfiles", "--root", "log", "list", "--format", ""], 5),
@@ -295,7 +284,7 @@ fn command_names_used_as_values_do_not_change_completion_context() {
 
 #[test]
 fn graph_selector_membership_matches_the_selected_graph() {
-    for command in ["update", "remove", "check"] {
+    for command in ["up", "rm", "check"] {
         for graph in [vec!["--graph", command], vec![]] {
             let mut words = vec!["dotfiles", "list"];
             if graph.is_empty() {
@@ -323,12 +312,12 @@ fn prefix_options_do_not_change_task_completion_membership() {
             &["check"][..],
         ),
         (
-            vec!["dotfiles", "--root=update", "remove", "--only", ""],
-            &["remove"][..],
+            vec!["dotfiles", "--root=up", "rm", "--only", ""],
+            &["rm"][..],
         ),
         (
             vec!["dotfiles", "--profile", "check", "--only", ""],
-            &["update"][..],
+            &["up"][..],
         ),
         (
             vec!["dotfiles", "-vpbase", "check", "--only", ""],
@@ -370,7 +359,7 @@ fn profile_candidates_have_descriptions() {
 fn repository_options_are_forwarded_to_task_discovery() {
     let words = [
         "dotfiles",
-        "update",
+        "up",
         "--profile=desktop",
         "--root",
         "/repo",
@@ -429,17 +418,17 @@ fn repository_options_preserve_value_boundaries() {
 
 #[test]
 fn subcommands_with_required_positionals_complete_options_and_values() {
-    let explain_options = complete(&["dotfiles", "explain", "--"], 2);
+    let why_options = complete(&["dotfiles", "why", "--"], 2);
     assert!(
-        explain_options.contains(&"--profile".to_owned()),
-        "expected explain options before required positional: {explain_options:?}"
+        why_options.contains(&"--profile".to_owned()),
+        "expected why options before required positional: {why_options:?}"
     );
     assert!(
-        explain_options.contains(&"--root".to_owned()),
-        "expected --root on explain: {explain_options:?}"
+        why_options.contains(&"--root".to_owned()),
+        "expected --root on why: {why_options:?}"
     );
     assert_eq!(
-        complete(&["dotfiles", "explain", "--profile", ""], 3),
+        complete(&["dotfiles", "why", "--profile", ""], 3),
         ["base", "desktop"]
     );
 
@@ -476,7 +465,7 @@ fn top_level_option_completions_have_no_duplicates_and_hide_used_globals() {
 fn repository_args_preserve_hyphen_prefixed_paths_when_reparsed() {
     let words = [
         "dotfiles",
-        "update",
+        "up",
         "--root=-repo",
         "--overlay=--private",
         "--only",
@@ -586,8 +575,8 @@ fn graph_values_respect_other_options_and_the_end_of_options() {
     use clap::CommandFactory as _;
     let command = super::super::cli::Cli::command();
     for words in [
-        vec!["dotfiles", "list", "--root", "--graph=update"],
-        vec!["dotfiles", "list", "--", "--graph=update"],
+        vec!["dotfiles", "list", "--root", "--graph=up"],
+        vec!["dotfiles", "list", "--", "--graph=up"],
     ] {
         let words = words.into_iter().map(OsString::from).collect::<Vec<_>>();
         assert_eq!(
@@ -662,19 +651,19 @@ fn non_unicode_repository_paths_preserve_graph_and_discovery_options() {
 
 #[test]
 fn update_modes_complete_normal_and_update_only_tasks() {
-    for words in [vec!["dotfiles", "update"], vec!["dotfiles", "--dry-run"]] {
+    for words in [vec!["dotfiles", "up"], vec!["dotfiles", "--dry-run"]] {
         let words = words.into_iter().map(OsString::from).collect::<Vec<_>>();
-        assert_eq!(task_memberships(&words), ["update"]);
+        assert_eq!(task_memberships(&words), ["up"]);
     }
 }
 
 #[test]
 fn remove_completes_remove_tasks() {
-    let words = ["dotfiles", "remove"]
+    let words = ["dotfiles", "rm"]
         .into_iter()
         .map(OsString::from)
         .collect::<Vec<_>>();
-    assert_eq!(task_memberships(&words), ["remove"]);
+    assert_eq!(task_memberships(&words), ["rm"]);
 }
 
 #[test]
@@ -695,7 +684,7 @@ fn task_candidates_follow_command_membership() {
             TaskListing {
                 selector: "symlinks".into(),
                 task: "Home symlinks".into(),
-                commands: vec![TaskGraphCommand::Update, TaskGraphCommand::Remove],
+                commands: vec![TaskGraphCommand::Up, TaskGraphCommand::Rm],
             },
             TaskListing {
                 selector: "apm-plugins".into(),
@@ -705,12 +694,12 @@ fn task_candidates_follow_command_membership() {
             TaskListing {
                 selector: "pin-only".into(),
                 task: "Pin updater".into(),
-                commands: vec![TaskGraphCommand::Update],
+                commands: vec![TaskGraphCommand::Up],
             },
         ]
     };
 
-    let update = task_candidates_from_listings(listings(), &["update"]);
+    let update = task_candidates_from_listings(listings(), &["up"]);
     assert_eq!(update.len(), 2);
     assert_eq!(update[0].get_value(), "symlinks");
     assert_eq!(update[1].get_value(), "pin-only");

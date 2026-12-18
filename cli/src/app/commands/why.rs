@@ -7,7 +7,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result};
 use serde::Serialize;
 
-use crate::app::cli::{ExplainFormat, ExplainOpts};
+use crate::app::cli::{WhyFormat, WhyOpts};
 use crate::app::config::Config;
 use crate::domains::files::config::{chmod::ChmodEntry, symlinks as config};
 use crate::domains::files::resources::symlink::SymlinkResource;
@@ -41,18 +41,18 @@ struct Explanation {
     merge_strategy: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     permissions: Vec<String>,
-    update: String,
+    up: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    remove: Option<String>,
+    rm: Option<String>,
 }
 
 struct RenderedExplanation {
     data: Explanation,
-    update_tone: TextStyle,
-    remove_tone: TextStyle,
+    up_tone: TextStyle,
+    rm_tone: TextStyle,
 }
 
-pub(crate) fn run(opts: &ExplainOpts, color: ColorMode) -> Result<()> {
+pub(crate) fn run(opts: &WhyOpts, color: ColorMode) -> Result<()> {
     let env = crate::infra::env::system();
     let platform = Platform::detect();
     let config = super::list::load_discovery_config(&opts.repository, env.as_ref(), platform)?;
@@ -74,11 +74,11 @@ pub(crate) fn run(opts: &ExplainOpts, color: ColorMode) -> Result<()> {
 
     let mut output = std::io::stdout().lock();
     match opts.format {
-        ExplainFormat::Json => {
+        WhyFormat::Json => {
             writeln!(output, "{}", serde_json::to_string_pretty(&rendered.data)?)?;
             Ok(())
         }
-        ExplainFormat::Human => {
+        WhyFormat::Human => {
             let style = stdout_style_for(color);
             let rows = build_human_rows(&rendered, style);
             write_explanation_rows(&rows, style, &mut output)
@@ -171,13 +171,13 @@ fn build_active_symlink_explanation(
         Ok(path) => (Some(path.display().to_string()), None),
         Err(error) => (None, Some(format!("{error:#}"))),
     };
-    let (update, update_tone) =
+    let (up, up_tone) =
         if let Err(error) = symlinks::check_install_config_home(&config.symlinks, home, env) {
             (format!("blocked ({error})"), TextStyle::Yellow)
         } else {
             format_update_action(resource.current_state())
         };
-    let (remove, remove_tone) = match resource.removal_state() {
+    let (rm, rm_tone) = match resource.removal_state() {
         Ok(state) => match RemoveOperation::from_state(&state, "copy") {
             RemoveOperation::Remove { .. } => (
                 "replace link with an independent copy".into(),
@@ -209,11 +209,11 @@ fn build_active_symlink_explanation(
             target_blocked,
             merge_strategy: None,
             permissions,
-            update,
-            remove: Some(remove),
+            up,
+            rm: Some(rm),
         },
-        update_tone,
-        remove_tone,
+        up_tone,
+        rm_tone,
     })
 }
 
@@ -273,11 +273,11 @@ fn explain_inactive_symlink(
             target_blocked: None,
             merge_strategy: None,
             permissions,
-            update: "inactive for this profile".into(),
-            remove: Some("inactive for this profile".into()),
+            up: "inactive for this profile".into(),
+            rm: Some("inactive for this profile".into()),
         },
-        update_tone: TextStyle::Dim,
-        remove_tone: TextStyle::Dim,
+        up_tone: TextStyle::Dim,
+        rm_tone: TextStyle::Dim,
     }))
 }
 
@@ -301,7 +301,7 @@ fn explain_system_file(
         .context("could not identify the declaring system file section")?;
         let declaration = origin.join("conf").join(system_files::SYSTEM_FILES_TOML);
         let resource = SystemFileResource::new(entry.clone(), Arc::clone(executor));
-        let (update, update_tone) =
+        let (up, up_tone) =
             format_system_file_update_action(resource.inspect_state(), entry.merge.as_str());
         return Ok(RenderedExplanation {
             data: Explanation {
@@ -317,11 +317,11 @@ fn explain_system_file(
                 target_blocked: None,
                 merge_strategy: Some(entry.merge.as_str().to_string()),
                 permissions: Vec::new(),
-                update,
-                remove: Some("not removed by dot remove".into()),
+                up,
+                rm: Some("not removed by dot rm".into()),
             },
-            update_tone,
-            remove_tone: TextStyle::Dim,
+            up_tone,
+            rm_tone: TextStyle::Dim,
         });
     }
 
@@ -348,11 +348,11 @@ fn explain_system_file(
                 target_blocked: None,
                 merge_strategy: Some(entry.merge.as_str().to_string()),
                 permissions: Vec::new(),
-                update: "inactive for this profile".into(),
-                remove: Some("not removed by dot remove".into()),
+                up: "inactive for this profile".into(),
+                rm: Some("not removed by dot rm".into()),
             },
-            update_tone: TextStyle::Dim,
-            remove_tone: TextStyle::Dim,
+            up_tone: TextStyle::Dim,
+            rm_tone: TextStyle::Dim,
         });
     }
 
@@ -419,9 +419,9 @@ fn build_human_rows(
     if !data.permissions.is_empty() {
         rows.push(("Permissions:", data.permissions.join(", ")));
     }
-    rows.push(("Update:", style.paint(rendered.update_tone, &data.update)));
-    if let Some(remove) = &data.remove {
-        rows.push(("Remove:", style.paint(rendered.remove_tone, remove)));
+    rows.push(("Up:", style.paint(rendered.up_tone, &data.up)));
+    if let Some(rm) = &data.rm {
+        rows.push(("Rm:", style.paint(rendered.rm_tone, rm)));
     }
     rows
 }

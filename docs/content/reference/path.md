@@ -12,7 +12,7 @@ launcher or choose your login shell.
 | Task detail | Value |
 |---|---|
 | Selector | `path` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Linux or Windows |
 | [Requires success](task-reference.md#scheduling-model) | [Launcher](launcher.md) |
 | [Runs after](task-reference.md#scheduling-model) | None |

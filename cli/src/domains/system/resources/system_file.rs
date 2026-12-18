@@ -592,7 +592,7 @@ impl PlannedResource for SystemFileResource {
 impl SystemFileResource {
     /// Read-only inspection of the target state without escalating privileges.
     ///
-    /// Used by `explain` and `ConfigureSystemFiles::needs_elevation`: unreadable
+    /// Used by `why` and `ConfigureSystemFiles::needs_elevation`: unreadable
     /// privileged targets report [`ResourceState::Unknown`] and `CreateOnly`
     /// conflicts report [`ResourceState::Invalid`], whereas [`PlannedResource::discover`]
     /// plans privileged convergence or halts sequential batches with a conflict error.

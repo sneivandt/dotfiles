@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034
-# Maintained here; dotfiles update generates ignored version.sh release pins.
+# Maintained here; dotfiles up generates ignored version.sh release pins.
 pkgname=powershell-dotfiles
 pkgrel=2
 pkgdesc='Cross-platform task automation and configuration shell (official binary)'

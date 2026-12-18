@@ -31,18 +31,18 @@ fn top_level_help_fits_one_screen_and_uses_canonical_commands() {
 
     let normalized = help.split_whitespace().collect::<Vec<_>>().join(" ");
     for text in [
-        "Usage: dot [OPTIONS] [COMMAND] Default command: update",
-        "update Sync the repository and apply configuration",
-        "remove Remove managed links and integrations",
+        "Usage: dot [OPTIONS] [COMMAND] Default command: up",
+        "up Sync the repository and apply configuration",
+        "rm Remove managed links and integrations",
         "check Validate configuration and repository files",
         "list Find task selectors for --only and --skip",
-        "graph Show task dependencies for update, remove, or check",
-        "explain Show how a home symlink or system file is managed",
+        "graph Show task dependencies for up, rm, or check",
+        "why Show how a home symlink or system file is managed",
         "log Inspect previous runs and task diagnostics",
         "help Print this message or the help of the given subcommand(s)",
         "dot -n Preview an update",
         "dot -n --only symlinks Preview changes to home symlinks only",
-        "dot help update Show all update options",
+        "dot help up Show all update options",
     ] {
         assert!(
             normalized.contains(text),
@@ -96,7 +96,7 @@ fn top_level_help_and_version_preserve_global_color_option() {
     ] {
         let update_help = display_output(args, ErrorKind::DisplayHelp);
         assert!(
-            update_help.contains("Usage: dot update"),
+            update_help.contains("Usage: dot up"),
             "subcommand option {args:?} must still route to update:\n{update_help}"
         );
     }
@@ -113,13 +113,13 @@ fn top_level_help_and_version_preserve_global_color_option() {
 
 #[test]
 fn mutation_help_explains_package_and_file_preservation_scope() {
-    let update = display_output(&["dotfiles", "update", "--help"], ErrorKind::DisplayHelp);
+    let update = display_output(&["dotfiles", "up", "--help"], ErrorKind::DisplayHelp);
     assert!(
         update.contains("On Arch, installing one can also upgrade the system."),
         "{update}"
     );
     assert!(update.contains("Changes and safety:"), "{update}");
-    let remove = display_output(&["dotfiles", "remove", "--help"], ErrorKind::DisplayHelp);
+    let remove = display_output(&["dotfiles", "rm", "--help"], ErrorKind::DisplayHelp);
     assert!(
         remove.contains("independent copies of their source contents"),
         "{remove}"
@@ -133,9 +133,9 @@ fn mutation_help_explains_package_and_file_preservation_scope() {
 
 #[test]
 fn update_help_documents_equivalence_and_shared_options() {
-    let help = display_output(&["dotfiles", "update", "--help"], ErrorKind::DisplayHelp);
+    let help = display_output(&["dotfiles", "up", "--help"], ErrorKind::DisplayHelp);
     for text in [
-        "Usage: dot update",
+        "Usage: dot up",
         "--dry-run",
         "--only",
         "--with-deps",
@@ -148,7 +148,7 @@ fn update_help_documents_equivalence_and_shared_options() {
 
 #[test]
 fn execution_help_groups_options_and_explains_side_effects() {
-    for name in ["update", "remove", "check"] {
+    for name in ["up", "rm", "check"] {
         let help = display_output(&["dotfiles", name, "--help"], ErrorKind::DisplayHelp);
         let mut previous = 0;
         for heading in ["Repository:", "Execution and output:", "Task selection:"] {
@@ -195,7 +195,7 @@ fn standalone_short_flags_and_scoped_help_keep_the_explicit_command() {
         panic!("expected check");
     };
     assert!(check_opts.execution.verbose);
-    let Command::Remove(remove_opts) = Cli::try_parse_from(["dotfiles", "-n", "remove"])
+    let Command::Rm(remove_opts) = Cli::try_parse_from(["dotfiles", "-n", "rm"])
         .expect("valid short flag before remove")
         .command
     else {
@@ -203,13 +203,13 @@ fn standalone_short_flags_and_scoped_help_keep_the_explicit_command() {
     };
     assert!(remove_opts.dry_run);
     let help = display_output(&["dotfiles", "--dry-run", "--help"], ErrorKind::DisplayHelp);
-    assert!(help.contains("Usage: dot update [OPTIONS]"), "{help}");
+    assert!(help.contains("Usage: dot up [OPTIONS]"), "{help}");
     assert!(help.contains("--dry-run"), "{help}");
 }
 
 #[test]
 fn remove_help_states_what_remains() {
-    let help = display_output(&["dotfiles", "remove", "--help"], ErrorKind::DisplayHelp);
+    let help = display_output(&["dotfiles", "rm", "--help"], ErrorKind::DisplayHelp);
     assert!(help.contains("Preserves packages, services, registry values"));
     assert!(help.contains("-n, --dry-run"));
     assert!(help.contains("--only <SELECTOR>"));
@@ -227,8 +227,8 @@ fn log_help_distinguishes_history_index_from_run_id() {
 
 #[test]
 fn help_subcommand_uses_conventional_clap_behavior() {
-    let help = display_output(&["dotfiles", "help", "update"], ErrorKind::DisplayHelp);
-    assert!(help.contains("Usage: dot update [OPTIONS]"));
+    let help = display_output(&["dotfiles", "help", "up"], ErrorKind::DisplayHelp);
+    assert!(help.contains("Usage: dot up [OPTIONS]"));
 }
 
 #[test]

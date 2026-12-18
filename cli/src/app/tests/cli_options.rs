@@ -5,8 +5,8 @@ fn historical_log_filters_remain_available() {
     for (name, stored) in [
         ("install", "install"),
         ("uninstall", "uninstall"),
-        ("remove", "remove"),
-        ("update", "update"),
+        ("rm", "rm"),
+        ("up", "up"),
     ] {
         let parsed = Cli::parse_from(["dotfiles", "log", "--command", name]);
         let Command::Log(opts) = parsed.command else {
@@ -18,7 +18,7 @@ fn historical_log_filters_remain_available() {
 
 #[test]
 fn output_modes_validate_conflicts_and_convert_to_runtime_policy() {
-    for name in ["update", "remove", "check"] {
+    for name in ["up", "rm", "check"] {
         for (flag, value, expected) in [
             ("--quiet", None, crate::infra::logging::OutputMode::Quiet),
             (
@@ -32,12 +32,12 @@ fn output_modes_validate_conflicts_and_convert_to_runtime_policy() {
             let parsed = Cli::parse_from(args);
             let color = parsed.color.into_color_mode();
             let global = match parsed.command {
-                Command::Update(opts) => opts.into_engine_parts(color).0,
-                Command::Remove(opts) => opts.into_engine_parts(color).0,
+                Command::Up(opts) => opts.into_engine_parts(color).0,
+                Command::Rm(opts) => opts.into_engine_parts(color).0,
                 Command::Check(opts) => opts.into_engine_parts(color).0,
                 Command::List(_)
                 | Command::Graph(_)
-                | Command::Explain(_)
+                | Command::Why(_)
                 | Command::Log(_)
                 | Command::SystemFileHelper(_)
                 | Command::Completions(_) => {
@@ -62,12 +62,12 @@ fn output_modes_validate_conflicts_and_convert_to_runtime_policy() {
 
 #[test]
 fn log_only_accepts_log_output_options() {
-    let cli = Cli::parse_from(["dotfiles", "log", "2", "-c", "update", "-v"]);
+    let cli = Cli::parse_from(["dotfiles", "log", "2", "-c", "up", "-v"]);
     let Command::Log(opts) = cli.command else {
         panic!("expected log command");
     };
     assert_eq!(opts.run, Some(2));
-    assert_eq!(opts.command, Some(LogCommand::Update));
+    assert_eq!(opts.command, Some(LogCommand::Up));
     assert!(opts.verbose);
 }
 
@@ -79,7 +79,7 @@ fn log_selection_modes_and_output_options_reject_ignored_combinations() {
             ErrorKind::ArgumentConflict,
         ),
         (
-            &["dotfiles", "log", "--id", "run-id", "--command", "update"][..],
+            &["dotfiles", "log", "--id", "run-id", "--command", "up"][..],
             ErrorKind::ArgumentConflict,
         ),
         (
@@ -138,15 +138,15 @@ fn log_selection_modes_and_output_options_reject_ignored_combinations() {
         assert_eq!(error.kind(), expected, "{args:?}");
     }
 
-    let Command::Log(opts) = Cli::parse_from(["dotfiles", "log", "-c", "update"]).command else {
+    let Command::Log(opts) = Cli::parse_from(["dotfiles", "log", "-c", "up"]).command else {
         panic!("expected log command");
     };
-    assert_eq!(opts.command, Some(LogCommand::Update));
+    assert_eq!(opts.command, Some(LogCommand::Up));
 }
 
 #[test]
 fn engine_option_conversion_preserves_command_and_output_flags() {
-    for name in ["update", "remove", "check"] {
+    for name in ["up", "rm", "check"] {
         let mut args = vec![
             "dotfiles",
             name,
@@ -162,22 +162,22 @@ fn engine_option_conversion_preserves_command_and_output_flags() {
             "--non-interactive",
             "--no-symbols",
         ];
-        let mutating = matches!(name, "update" | "remove");
+        let mutating = matches!(name, "up" | "rm");
         if mutating {
             args.extend(["--dry-run", "--skip-attestation", "--elevated-child"]);
         }
-        if matches!(name, "update") {
+        if matches!(name, "up") {
             args.push("--no-git-sync");
         }
         let parsed = Cli::parse_from(args);
         let color = parsed.color.into_color_mode();
         let (global, verbose) = match parsed.command {
-            Command::Update(opts) => {
+            Command::Up(opts) => {
                 let (global, _, verbose) = opts.into_engine_parts(color);
                 assert!(global.no_repo_update);
                 (global, verbose)
             }
-            Command::Remove(opts) => {
+            Command::Rm(opts) => {
                 let (global, _, verbose) = opts.into_engine_parts(color);
                 assert!(!global.no_repo_update);
                 (global, verbose)
@@ -189,7 +189,7 @@ fn engine_option_conversion_preserves_command_and_output_flags() {
             }
             Command::List(_)
             | Command::Graph(_)
-            | Command::Explain(_)
+            | Command::Why(_)
             | Command::Log(_)
             | Command::SystemFileHelper(_)
             | Command::Completions(_) => {
@@ -225,7 +225,7 @@ fn color_flag_applies_globally_before_or_after_subcommands() {
     use crate::infra::logging::ColorMode;
 
     for (args, expected) in [
-        (&["dotfiles", "update"][..], ColorMode::Auto),
+        (&["dotfiles", "up"][..], ColorMode::Auto),
         (&["dotfiles", "--color", "always"][..], ColorMode::Always),
         (
             &["dotfiles", "--color", "never", "list"][..],
@@ -240,7 +240,7 @@ fn color_flag_applies_globally_before_or_after_subcommands() {
             ColorMode::Never,
         ),
         (
-            &["dotfiles", "explain", "~/.zshrc", "--color", "always"][..],
+            &["dotfiles", "why", "~/.zshrc", "--color", "always"][..],
             ColorMode::Always,
         ),
     ] {

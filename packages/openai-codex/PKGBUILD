@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034
-# Maintained here; dotfiles update generates ignored version.sh release pins.
+# Maintained here; dotfiles up generates ignored version.sh release pins.
 pkgname=openai-codex-dotfiles
 pkgrel=1
 pkgdesc='OpenAI coding agent for the terminal (official binary)'

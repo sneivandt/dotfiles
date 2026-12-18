@@ -13,7 +13,7 @@ For Copilot or Codex preferences, see [Agent settings](agent-settings.md).
 | Task detail | Value |
 |---|---|
 | Selector | `apm` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Selected fragments or additional home fragments |
 | [Requires success](task-reference.md#scheduling-model) | [Symlinks](symlinks.md) |
 | [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md), [AUR packages](aur-packages.md), conditional on readiness |
@@ -188,7 +188,7 @@ in your target harnesses.
 
 ## Removal
 
-`dot remove` doesn't uninstall APM deployments. Removing symlinks can
+`dot rm` doesn't uninstall APM deployments. Removing symlinks can
 leave ordinary YAML copies in `~/.apm/config/` that still contribute to the
 next deployment. Removing the last fragment, on the other hand, can prevent
 APM's stale-file cleanup from running. Follow

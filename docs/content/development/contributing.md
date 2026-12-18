@@ -41,7 +41,7 @@ can affect running applications right away. Always edit tracked sources rather
 than installed copies.
 
 Verify changes with isolated test fixtures rather than running a real
-`dot update` or `dot remove` against your development machine, since
+`dot up` or `dot rm` against your development machine, since
 those commands modify real home files, packages, Git config, registry values,
 and system files.
 
@@ -166,7 +166,7 @@ example restores the previous value so later commands don't inherit it:
 <template #linux>
 
 ```sh
-CARGO_PROFILE_CI_DEBUG=2 cargo test --locked --profile ci --test integration update_command::
+CARGO_PROFILE_CI_DEBUG=2 cargo test --locked --profile ci --test integration up_command::
 ```
 
 </template>
@@ -176,7 +176,7 @@ CARGO_PROFILE_CI_DEBUG=2 cargo test --locked --profile ci --test integration upd
 $previousDebug = $env:CARGO_PROFILE_CI_DEBUG
 try {
     $env:CARGO_PROFILE_CI_DEBUG = '2'
-    cargo test --locked --profile ci --test integration update_command::
+    cargo test --locked --profile ci --test integration up_command::
 } finally {
     $env:CARGO_PROFILE_CI_DEBUG = $previousDebug
 }

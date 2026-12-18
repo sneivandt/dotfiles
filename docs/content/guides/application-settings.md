@@ -33,10 +33,10 @@ editing. For example, to change the `ll` shortcut in Bash and Zsh, run
 this on Linux with a saved profile:
 
 ```sh
-dot explain .config/shell/aliases.sh
+dot why .config/shell/aliases.sh
 ```
 
-If the result says `Update: already linked`, edit the file on the Source
+If the result says `Up: already linked`, edit the file on the Source
 line. It may be in a private overlay. Open a new Bash or Zsh session and
 run `type ll` to check which listing command the alias uses. No update is
 needed. Editing through a home link changes the source too, so review

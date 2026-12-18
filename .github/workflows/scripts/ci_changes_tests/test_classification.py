@@ -571,7 +571,7 @@ class ClassificationTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(classify([path])["run_release"])
         for path in (
-            "cli/tests/integration/update_command.rs",
+            "cli/tests/integration/up_command.rs",
             "cli/benches/fixture.json",
             "cli/deny.toml",
             "cli/rustfmt.toml",

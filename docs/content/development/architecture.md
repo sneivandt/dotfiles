@@ -127,7 +127,7 @@ logs, taking run locks, or saving selections.
 | Command | What it inspects |
 |---|---|
 | `list`, `graph` | Task metadata, platform, and configuration. The graph shows selection, not whether runtime prerequisites are ready. |
-| `explain` | The requested destination and its declaration. For home paths it also checks active symlink targets for collisions. |
+| `why` | The requested destination and its declaration. For home paths it also checks active symlink targets for collisions. |
 
 ## Configuration flow
 
@@ -175,7 +175,7 @@ repository work skips the split and runs a single graph.
 
 This reload boundary is built into the coordinator rather than exposed as a
 selectable task. See
-[update.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/update.rs)
+[up.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/up.rs)
 and [execution.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/execution.rs).
 
 ## Task engine

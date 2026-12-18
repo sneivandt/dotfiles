@@ -256,7 +256,7 @@ test('guides link to the owning command and application references', async ({ pa
   await expect(page.locator('#using-a-fork')).toBeVisible();
 
   await page.goto('/cli-reference');
-  await expect(page.locator('#explain')).toBeAttached();
+  await expect(page.locator('#why')).toBeAttached();
   await expect(page.locator('#log-locations')).toBeAttached();
   await expect(page.locator('#execution-output-for-scripts')).toBeAttached();
 
@@ -363,7 +363,7 @@ test('search opens the relevant section of the published guide', async ({ page }
   await expect(page.locator('.VPSidebar a')).toHaveText(referenceTitles);
 });
 
-for (const command of ['dot update', 'dot log']) {
+for (const command of ['dot up', 'dot log']) {
   test(`search puts Commands and usage first for ${command}`, async ({ page }) => {
     await page.goto('/');
     await openSearch(page);

@@ -68,7 +68,7 @@ pub(super) struct PhaseProgress {
 #[derive(Debug)]
 pub struct Logger {
     pub(in crate::infra::logging) console: Arc<super::console::Console>,
-    /// Command currently being executed (`install`, `update`, etc.).
+    /// Command currently being executed (`install`, `up`, etc.).
     pub(super) command: String,
     pub(super) tasks: Mutex<Vec<TaskEntry>>,
     /// Serializes console output from parallel task flushes.

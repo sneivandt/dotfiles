@@ -17,13 +17,13 @@ fn broken_hook_directory_is_not_an_empty_or_retired_source() {
         }
         output(&mut command, success)
     };
-    run("update", false, true);
+    run("up", false, true);
     let owner = installed.with_extension("dotfiles-owned");
     let record = std::fs::read(&owner).unwrap();
     std::fs::rename(&hooks, &saved).unwrap();
     for destination in ["missing", "hooks"] {
         std::os::unix::fs::symlink(destination, &hooks).unwrap();
-        for verb in ["update", "remove"] {
+        for verb in ["up", "rm"] {
             for preview in [true, false] {
                 let message = run(verb, preview, false);
                 assert!(message.contains("reading hooks directory"), "{message}");
@@ -35,9 +35,9 @@ fn broken_hook_directory_is_not_an_empty_or_retired_source() {
     }
     std::fs::rename(saved, &hooks).unwrap();
     std::fs::write(hooks.join("pre-commit"), "updated version\n").unwrap();
-    run("update", false, true);
+    run("up", false, true);
     assert_eq!(std::fs::read(&installed).unwrap(), b"updated version\n");
-    run("remove", false, true);
+    run("rm", false, true);
     assert!(!installed.exists() && !owner.exists());
 }
 
@@ -54,7 +54,7 @@ fn missing_overlay_cannot_replace_the_saved_selection_or_apply_base_settings() {
         "[base]\ncore.editor = 'nano'\n",
     )
     .unwrap();
-    let run = |selected_overlay, success| cli.run(selected_overlay, "update", "git", success);
+    let run = |selected_overlay, success| cli.run(selected_overlay, "up", "git", success);
     run(Some(overlay.path()), true);
     let message = run(Some(&overlay.path().join("missing")), false);
     assert!(
@@ -87,7 +87,7 @@ fn dangling_optional_overlay_config_cannot_revert_an_installed_preference() {
     let active = overlay.path().join("active.toml");
     std::fs::write(&active, "[base.copilot]\nmodel = 'overlay'\n").unwrap();
     std::os::unix::fs::symlink("../active.toml", conf.join("agent-settings.toml")).unwrap();
-    let update = |selection| cli.command(selection, "update", "agent-settings");
+    let update = |selection| cli.command(selection, "up", "agent-settings");
     output(&mut update(Some(overlay.path())), true);
     let document = cli.home.path().join(".copilot/settings.json");
     let installed = std::fs::read(&document).unwrap();

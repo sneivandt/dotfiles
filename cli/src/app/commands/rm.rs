@@ -3,18 +3,18 @@ use anyhow::Result;
 use std::sync::Arc;
 
 use super::{InterruptInstaller, RuntimePolicy};
-use crate::app::cli::RemoveOpts;
+use crate::app::cli::RmOpts;
 use crate::app::filter::apply_task_filters;
 use crate::infra::logging::Logger;
 
-/// Run the remove command.
+/// Run the rm command.
 ///
 /// # Errors
 ///
 /// Returns an error if profile resolution, configuration loading, or task execution fails.
 pub(crate) fn run(
     runtime: &RuntimePolicy<'_>,
-    opts: &RemoveOpts,
+    opts: &RmOpts,
     log: &Arc<Logger>,
     token: &crate::engine::CancellationToken,
     interrupts: &mut InterruptInstaller<'_>,

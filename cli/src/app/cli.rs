@@ -6,9 +6,9 @@ use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueEn
 #[cfg(test)]
 pub(crate) use super::cli_opts::LogCommand;
 pub(crate) use super::cli_opts::{
-    CheckCommandOpts, CheckOpts, CompletionsOpts, DiscoveryFormat, ExplainFormat, ExplainOpts,
-    GlobalOpts, GraphOpts, ListOpts, LogOpts, RemoveCommandOpts, RemoveOpts, RepositoryOpts,
-    SystemFileHelperOpts, TaskFilters, TaskGraphCommand, UpdateCommandOpts, UpdateOpts,
+    CheckCommandOpts, CheckOpts, CompletionsOpts, DiscoveryFormat, GlobalOpts, GraphOpts, ListOpts,
+    LogOpts, RepositoryOpts, RmCommandOpts, RmOpts, SystemFileHelperOpts, TaskFilters,
+    TaskGraphCommand, UpCommandOpts, UpOpts, WhyFormat, WhyOpts,
 };
 
 fn cli_styles() -> Styles {
@@ -62,12 +62,12 @@ impl ColorChoice {
 Examples:
   dot -n                  Preview an update
   dot -n --only symlinks  Preview changes to home symlinks only
-  dot help update         Show all update options
+  dot help up             Show all update options
 
 Documentation: https://dotfiles.stuartneivandt.com/",
     help_template = "\
 {about}
-{usage-heading} {usage}    Default command: update
+{usage-heading} {usage}    Default command: up
 
 {all-args}{after-help}
 "
@@ -143,7 +143,7 @@ pub(super) fn normalize_command_position(
         return;
     }
     if !is_top_level_display(args, command) {
-        args.insert(1.min(args.len()), "update".into());
+        args.insert(1.min(args.len()), "up".into());
     }
 }
 
@@ -199,7 +199,7 @@ They can also save logs, caches, or selections.
 Use 'dot list' to find tasks without running them.
 JSON Lines output disables prompts."
     )]
-    Update(UpdateCommandOpts),
+    Up(UpCommandOpts),
 
     /// Remove managed links and integrations
     #[command(after_help = "\
@@ -211,7 +211,7 @@ Startup may check for CLI updates before running tasks.
 Dry runs may execute overlay scripts and query tools.
 They can also save logs, caches, or selections.
 JSON Lines output disables prompts.")]
-    Remove(RemoveCommandOpts),
+    Rm(RmCommandOpts),
 
     /// Validate configuration and repository files
     #[command(
@@ -224,11 +224,11 @@ JSON Lines output disables prompts."
     /// Find task selectors for --only and --skip
     List(ListOpts),
 
-    /// Show task dependencies for update, remove, or check
+    /// Show task dependencies for up, rm, or check
     Graph(GraphOpts),
 
     /// Show how a home symlink or system file is managed
-    Explain(ExplainOpts),
+    Why(WhyOpts),
 
     /// Inspect previous runs and task diagnostics
     Log(LogOpts),
@@ -246,20 +246,20 @@ JSON Lines output disables prompts."
 #[derive(Debug)]
 pub(crate) enum EngineCommand {
     /// Apply dotfiles and system configuration.
-    Update {
+    Up {
         /// Shared task-engine options.
         global: GlobalOpts,
         /// Task selectors.
-        opts: UpdateOpts,
+        opts: UpOpts,
         /// Whether diagnostic output is enabled.
         verbose: bool,
     },
     /// Remove managed integrations.
-    Remove {
+    Rm {
         /// Shared task-engine options.
         global: GlobalOpts,
         /// Remove options.
-        opts: RemoveOpts,
+        opts: RmOpts,
         /// Whether diagnostic output is enabled.
         verbose: bool,
     },
@@ -279,8 +279,8 @@ impl EngineCommand {
     #[must_use]
     pub(crate) const fn name(&self) -> &'static str {
         match self {
-            Self::Update { .. } => "update",
-            Self::Remove { .. } => "remove",
+            Self::Up { .. } => "up",
+            Self::Rm { .. } => "rm",
             Self::Check { .. } => "check",
         }
     }
@@ -289,9 +289,9 @@ impl EngineCommand {
     #[must_use]
     pub(crate) const fn global(&self) -> &GlobalOpts {
         match self {
-            Self::Update { global, .. }
-            | Self::Remove { global, .. }
-            | Self::Check { global, .. } => global,
+            Self::Up { global, .. } | Self::Rm { global, .. } | Self::Check { global, .. } => {
+                global
+            }
         }
     }
 
@@ -299,9 +299,9 @@ impl EngineCommand {
     #[must_use]
     pub(crate) const fn verbose(&self) -> bool {
         match self {
-            Self::Update { verbose, .. }
-            | Self::Remove { verbose, .. }
-            | Self::Check { verbose, .. } => *verbose,
+            Self::Up { verbose, .. } | Self::Rm { verbose, .. } | Self::Check { verbose, .. } => {
+                *verbose
+            }
         }
     }
 }

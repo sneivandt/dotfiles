@@ -10,7 +10,7 @@ fn shell_path_migrates_the_legacy_export_before_an_early_return() {
     let export = "export PATH=\"$HOME/.local/bin:$PATH\"";
     let legacy = format!("{original}\n# Added by dotfiles\n{export}\n");
     std::fs::write(&profile, &legacy).unwrap();
-    let update = || cli.command(None, "update", "launcher,path");
+    let update = || cli.command(None, "up", "launcher,path");
     output(update().arg("--dry-run"), true);
     assert_eq!(std::fs::read_to_string(&profile).unwrap(), legacy);
     output(&mut update(), true);
@@ -44,7 +44,7 @@ fn shell_path_recovers_from_a_fresh_shell_without_doubling_the_guard_or_entry() 
     let cli = LifecycleCli::new(repo.root_path());
     let root = repo.root_path();
     let profile = cli.home.path().join(".profile");
-    let update = |only| cli.command(None, "update", only);
+    let update = |only| cli.command(None, "up", only);
     std::fs::copy(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../dotfiles.sh"),
         root.join("dotfiles.sh"),
@@ -143,7 +143,7 @@ fn extension_deferral_requires_a_configured_enabled_consumer_and_records_the_pro
     let directory = cli.home.path().join(".config/systemd/user");
     let run = |success| {
         output(
-            cli.command(None, "update", "vscode")
+            cli.command(None, "up", "vscode")
                 .env("DOTFILES_PROVISIONING", "arch-chroot"),
             success,
         )
@@ -212,7 +212,7 @@ fn first_login_replays_the_overlay_and_extensions_recorded_in_its_marker() {
     .unwrap();
     std::os::unix::fs::symlink(unit_dir.join(unit), wants.join(unit)).unwrap();
 
-    let update = || cli.command(None, "update", "vscode");
+    let update = || cli.command(None, "up", "vscode");
     output(
         update()
             .env("DOTFILES_PROVISIONING", "arch-chroot")
@@ -291,7 +291,7 @@ fn non_interactive_login_shell_never_calls_an_authentication_prompt() {
         std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    let mut command = cli.command(None, "update", "login-shell");
+    let mut command = cli.command(None, "up", "login-shell");
     command
         .env("PATH", &bin)
         .env("USER", "fixture")
@@ -319,7 +319,7 @@ fn launcher_preserves_user_files_and_modified_installations() {
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
     std::fs::write(&target, "user launcher").unwrap();
     for preview in [true, false] {
-        let mut command = cli.command(None, "update", "launcher");
+        let mut command = cli.command(None, "up", "launcher");
         command.arg("--fail-on-skip");
         if preview {
             command.arg("--dry-run");
@@ -328,26 +328,23 @@ fn launcher_preserves_user_files_and_modified_installations() {
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "user launcher");
     }
     std::fs::remove_file(&target).unwrap();
-    output(
-        cli.command(None, "update", "launcher").arg("--dry-run"),
-        true,
-    );
+    output(cli.command(None, "up", "launcher").arg("--dry-run"), true);
     assert!(!target.exists(), "preview must not install a launcher");
     output(
-        cli.command(None, "update", "launcher").env(
+        cli.command(None, "up", "launcher").env(
             "DOTFILES_WRAPPER",
             if cfg!(windows) { "sh" } else { "pwsh" },
         ),
         true,
     );
     let installed = std::fs::read(&target).unwrap();
-    let text = cli.run(None, "update", "launcher", true);
+    let text = cli.run(None, "up", "launcher", true);
     assert!(text.contains("Tasks · 1 unchanged"), "{text}");
     assert_eq!(std::fs::read(&target).unwrap(), installed);
     std::fs::write(&target, "user edit").unwrap();
-    cli.run(None, "remove", "launcher", true);
+    cli.run(None, "rm", "launcher", true);
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "user edit");
     std::fs::write(&target, &installed).unwrap();
-    cli.run(None, "remove", "launcher", true);
+    cli.run(None, "rm", "launcher", true);
     assert!(!target.exists());
 }

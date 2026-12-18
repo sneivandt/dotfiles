@@ -13,7 +13,7 @@ to its upstream without discarding local work; it does not update the CLI binary
 | Task detail | Value |
 |---|---|
 | Selector | `repo` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Eligible Git checkout |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | None |

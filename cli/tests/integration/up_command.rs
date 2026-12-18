@@ -1,4 +1,4 @@
-//! Integration tests for the `update` command.
+//! Integration tests for the `up` command.
 //!
 //! These tests exercise the full task list produced by [`all_update_tasks`],
 //! the task-selector filtering applied by the `--skip` and `--only` CLI
@@ -136,13 +136,13 @@ fn git_fixture_ignores_inherited_configuration_and_repository_paths() {
     assert_eq!(std::fs::read_dir(unrelated.path()).unwrap().count(), 0);
 }
 
-#[path = "update_command/history.rs"]
+#[path = "up_command/history.rs"]
 mod history;
-#[path = "update_command/repository_refresh.rs"]
+#[path = "up_command/repository_refresh.rs"]
 mod repository_refresh;
-#[path = "update_command/restart.rs"]
+#[path = "up_command/restart.rs"]
 mod restart;
-#[path = "update_command/selection.rs"]
+#[path = "up_command/selection.rs"]
 mod selection;
-#[path = "update_command/startup.rs"]
+#[path = "up_command/startup.rs"]
 mod startup;

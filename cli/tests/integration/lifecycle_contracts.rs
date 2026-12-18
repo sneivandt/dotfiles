@@ -599,8 +599,7 @@ fn inherited_hooks_path_blocks_installation_without_changing_shared_files() {
         .unwrap()
         .set_str("core.hooksPath", shared.to_str().unwrap())
         .unwrap();
-    let mut command =
-        common::cli_command(&fixture.repo, &fixture.home, None, "update", "git-hooks");
+    let mut command = common::cli_command(&fixture.repo, &fixture.home, None, "up", "git-hooks");
     git2::Repository::open(&fixture.repo)
         .unwrap()
         .config()

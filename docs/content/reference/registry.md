@@ -13,7 +13,7 @@ or set machine policy.
 | Task detail | Value |
 |---|---|
 | Selector | `registry` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Windows with configured values |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | None |
@@ -90,6 +90,6 @@ scope.
 
 ## Removal
 
-Registry values stay in place after their declarations are removed or `dot remove`
+Registry values stay in place after their declarations are removed or `dot rm`
 runs, because dotfiles does not record prior values. Restore settings manually from
 your notes or Windows configuration tools.

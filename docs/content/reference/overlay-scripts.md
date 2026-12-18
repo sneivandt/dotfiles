@@ -12,7 +12,7 @@ even the code that checks your machine runs with your account's privileges.
 | Task detail | Value |
 |---|---|
 | Selector | `script-<normalized-name>` for each active declaration |
-| Commands | `update`, `remove` |
+| Commands | `up`, `rm` |
 | Availability | Active private overlay script declarations |
 | Task dependencies | None |
 | Implementation | [overlay/scripts.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/overlay/scripts.rs) |
@@ -86,7 +86,7 @@ selector produced by the declaration above:
 
 ```sh
 dot -n -o script-configure-private-workstation
-dot remove -n -o script-configure-private-workstation
+dot rm -n -o script-configure-private-workstation
 ```
 
 Check that the reported work matches the intended scope. After you

@@ -200,7 +200,7 @@ sys.exit(7)
         if (Test-Path Variable:PSNativeCommandArgumentPassing) {
             Set-Variable -Name PSNativeCommandArgumentPassing -Value Legacy -Scope Local
         }
-        $arguments = @('update', '--dry-run', '--root', '.', '--overlay', '../overlay "dir"', '', '--BUILD', '--', 'literal value', '--build', '')
+        $arguments = @('up', '--dry-run', '--root', '.', '--overlay', '../overlay "dir"', '', '--BUILD', '--', 'literal value', '--build', '')
         $modes = @('cached', 'build', 'bootstrap', 'empty-cache')
         if ($IsLinux) { $modes += @('non-executable', 'legacy-backup') }
         foreach ($mode in $modes) {

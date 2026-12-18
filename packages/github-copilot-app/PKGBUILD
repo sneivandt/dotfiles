@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034
-# Maintained here; dotfiles update generates ignored version.sh release pins.
+# Maintained here; dotfiles up generates ignored version.sh release pins.
 pkgname=github-copilot-app-dotfiles
 pkgrel=3
 pkgdesc='GitHub Copilot desktop application (official binary)'

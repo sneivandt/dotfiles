@@ -2,12 +2,10 @@ use super::*;
 
 pub(super) fn global(args: &[&str]) -> crate::app::cli::GlobalOpts {
     let cli = crate::app::cli::Cli::parse_from(
-        ["dotfiles", "update"]
-            .into_iter()
-            .chain(args.iter().copied()),
+        ["dotfiles", "up"].into_iter().chain(args.iter().copied()),
     );
     let color = cli.color.into_color_mode();
-    let crate::app::cli::Command::Update(opts) = cli.command else {
+    let crate::app::cli::Command::Up(opts) = cli.command else {
         panic!("expected update command");
     };
     opts.into_engine_parts(color).0
@@ -37,7 +35,7 @@ mod reexec_tests {
         };
         use crate::infra::env::MapEnv;
 
-        let args = ["update", "--profile", "desktop"].map(std::ffi::OsString::from);
+        let args = ["up", "--profile", "desktop"].map(std::ffi::OsString::from);
         let command = build_reexec_command(
             Path::new("/repo/bin/dotfiles"),
             &args,
@@ -134,7 +132,7 @@ mod startup_log_tests {
         use std::ffi::{OsStr, OsString};
 
         let exe = Path::new("/tmp/dotfiles");
-        let args = vec![OsString::from("update")];
+        let args = vec![OsString::from("up")];
         for (profile, expected_name, expected_prompted) in [
             (None, None, None),
             (

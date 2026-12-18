@@ -59,7 +59,7 @@ fn check_reloaded_script_selection(retire_selected: bool) {
         &root,
         &home,
         Some(&overlay),
-        "update",
+        "up",
         "repo,script-script-cleanup",
         true,
     )
@@ -164,7 +164,7 @@ fn check_reloaded_exclusion(also_include_retired: bool) {
         &root,
         &home,
         Some(&overlay),
-        "update",
+        "up",
         if also_include_retired {
             "repo,launcher,script-retire-fixture"
         } else {
@@ -250,7 +250,7 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
         &root,
         &home,
         Some(&overlay),
-        "update",
+        "up",
         "repo,script-hold-fixture",
         true,
     )
@@ -275,20 +275,14 @@ test -f "$HOME/proceed" && cat revision > "$HOME/result"
     git(&publisher, &["push", "origin", "main"]);
 
     let sync_overlay = || {
-        common::isolated_cli_command(&other, &other_home, Some(&overlay), "update", "repo", true)
+        common::isolated_cli_command(&other, &other_home, Some(&overlay), "up", "repo", true)
             .output()
             .unwrap()
     };
     let remove_script = || {
-        common::cli_command(
-            &root,
-            &home,
-            Some(&overlay),
-            "remove",
-            "script-hold-fixture",
-        )
-        .output()
-        .unwrap()
+        common::cli_command(&root, &home, Some(&overlay), "rm", "script-hold-fixture")
+            .output()
+            .unwrap()
     };
     let locked_paths = [
         root.join(".git/dotfiles-run.lock"),
@@ -376,7 +370,7 @@ fn repository_reload_preserves_non_unicode_paths_and_loads_new_configuration() {
     git(&root, &["push", "origin", "main"]);
     git(&root, &["reset", "--hard", &initial]);
     let run_update = || {
-        common::isolated_cli_command(&root, &home, None, "update", "repo,symlinks", true)
+        common::isolated_cli_command(&root, &home, None, "up", "repo,symlinks", true)
             .env("NO_COLOR", "1")
             .output()
             .unwrap()
@@ -435,7 +429,7 @@ fn repository_reload_stops_cleanly_when_synced_configuration_is_invalid() {
     git(&publisher, &["commit", "-am", "break symlinks config"]);
     git(&publisher, &["push", "origin", "main"]);
 
-    let output = common::isolated_cli_command(&root, &home, None, "update", "repo,launcher", true)
+    let output = common::isolated_cli_command(&root, &home, None, "up", "repo,launcher", true)
         .env("NO_COLOR", "1")
         .output()
         .unwrap();

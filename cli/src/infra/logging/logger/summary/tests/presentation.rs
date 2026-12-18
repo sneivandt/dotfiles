@@ -48,7 +48,7 @@ fn print_summary_clears_visible_progress() {
 
 #[test]
 fn no_op_update_summary_reuses_the_startup_separator() {
-    let (log, _tmp, _guard) = crate::infra::logging::isolated_logger_for("update");
+    let (log, _tmp, _guard) = crate::infra::logging::isolated_logger_for("up");
     log.startup("Update · desktop profile · Arch Linux");
     log.separate_from_startup();
 

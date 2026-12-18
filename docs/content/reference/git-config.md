@@ -13,7 +13,7 @@ that run when you commit in this checkout, see [Git hooks](git-hooks.md).
 | Task detail | Value |
 |---|---|
 | Selector | `git` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | All platforms |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | None |

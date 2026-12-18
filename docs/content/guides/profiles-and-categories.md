@@ -34,8 +34,8 @@ on Arch, but only the desktop profile links the Hyprland configuration.
 To compare one path without applying changes, run:
 
 ```sh
-dot explain .config/hypr/hyprland.lua -p base
-dot explain .config/hypr/hyprland.lua -p desktop
+dot why .config/hypr/hyprland.lua -p base
+dot why .config/hypr/hyprland.lua -p desktop
 ```
 
 On Arch with the tracked defaults, the first reports an inactive declaration.
@@ -179,7 +179,7 @@ before changing the saved profile:
    declarations. Save open work before stopping services tied to your live
    session.
 2. If you want to detach the links, run
-   `dot remove -n -p desktop -o symlinks`. This selects
+   `dot rm -n -p desktop -o symlinks`. This selects
    **shared links as well as desktop-only links**. Review which links would
    become standalone copies of their current sources. If that's what you
    want, repeat without `-n`. Keep the sources in place.

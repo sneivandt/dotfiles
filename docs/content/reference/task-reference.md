@@ -1,16 +1,16 @@
 ---
 title: Task reference
-description: Look up task selectors for update, remove, and check. Find what each task changes and read the dependency graph before expanding a selection.
+description: Look up task selectors for dot up, dot rm, and dot check. Find what each task changes and read the dependency graph before expanding a selection.
 ---
 
 # Task reference
 
-Use the [update catalog](#catalog-overview) to narrow `dot update` or
+Use the [update catalog](#catalog-overview) to narrow `dot up` or
 find a task in `dot log`. For example, read just the home link actions
 from the latest update:
 
 ```sh
-dot log -c update --task symlinks
+dot log -c up --task symlinks
 ```
 
 The latest update might be a preview. To investigate a specific failure,
@@ -19,15 +19,15 @@ The latest update might be a preview. To investigate a specific failure,
 ## Find the right task
 
 Run `dot list` and use the **Selector** column with `--only` to include a
-whole task or `--skip` to exclude it. [Remove](#remove-tasks) and
-[check](#validation-tasks) have their own sets of selectors. If you haven't saved a
+whole task or `--skip` to exclude it. [dot rm](#remove-tasks) and
+[dot check](#validation-tasks) have their own sets of selectors. If you haven't saved a
 profile yet, use `dot list -p base` or `dot list -p desktop`. Add `--all`
 to include tasks ruled out by platform or configuration. Listing doesn't
 test tools, so a listed task can still skip at runtime.
 
 For example, `dot -n -o symlinks` previews **all active home links**.
-To inspect just the Git link, [look up its destination](cli-reference.md#explain)
-with `dot explain .config/git/config`. To validate the sources instead,
+To inspect just the Git link, [look up its destination](cli-reference.md#why)
+with `dot why .config/git/config`. To validate the sources instead,
 use the [Symlink sources check](symlink-sources.md).
 
 ## Catalog overview
@@ -143,8 +143,8 @@ recipes doesn't automatically block it: that's an ordering wait.
 Compare a PATH-only update with one that includes its prerequisites:
 
 ```sh
-dot graph update -o path
-dot graph update -o path --with-deps
+dot graph up -o path
+dot graph up -o path --with-deps
 ```
 
 In the first graph, Launcher is `filtered`. In the second, look for these
@@ -163,7 +163,7 @@ in package installs or repository sync. `--skip` wins even after expansion.
 The [graph labels](cli-reference.md#dependency-graphs) show excluded tasks
 too. A graph isn't a preview of changes.
 
-Use `dot graph remove` or `dot graph check` for the other commands.
+Use `dot graph rm` or `dot graph check` for the other commands.
 Neither supports dependency expansion.
 
 ### When tasks run

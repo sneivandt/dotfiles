@@ -7,7 +7,7 @@ fn args(values: &[&str]) -> Vec<String> {
 #[test]
 fn elevated_child_args_scope_the_run_to_the_elevating_selectors() {
     let built = build_elevated_child_args(
-        &args(&["update"]),
+        &args(&["up"]),
         &["developer-mode"],
         std::path::Path::new("fixture-root"),
         None,
@@ -17,7 +17,7 @@ fn elevated_child_args_scope_the_run_to_the_elevating_selectors() {
     assert_eq!(
         built,
         args(&[
-            "update",
+            "up",
             "--only",
             "developer-mode",
             "--serial",
@@ -32,7 +32,7 @@ fn elevated_child_args_scope_the_run_to_the_elevating_selectors() {
 fn elevated_child_args_preserve_configuration_flags() {
     let built = build_elevated_child_args(
         &args(&[
-            "update",
+            "up",
             "--profile",
             "desktop",
             "--root",
@@ -71,13 +71,13 @@ fn elevated_child_args_preserve_configuration_flags() {
 #[test]
 fn elevated_child_args_inject_and_replace_resolved_profile() {
     for (input, expect_dry_run) in [
-        (args(&["update"]), false),
-        (args(&["update", "-p", "old"]), false),
-        (args(&["update", "-p=old"]), false),
-        (args(&["update", "-pold"]), false),
-        (args(&["update", "-np", "old"]), true),
-        (args(&["update", "--profile", "old"]), false),
-        (args(&["update", "--profile=old"]), false),
+        (args(&["up"]), false),
+        (args(&["up", "-p", "old"]), false),
+        (args(&["up", "-p=old"]), false),
+        (args(&["up", "-pold"]), false),
+        (args(&["up", "-np", "old"]), true),
+        (args(&["up", "--profile", "old"]), false),
+        (args(&["up", "--profile=old"]), false),
     ] {
         let built = build_elevated_child_args(
             &input,
@@ -113,10 +113,10 @@ fn elevated_child_args_inject_and_replace_resolved_profile() {
 #[test]
 fn elevated_child_args_drop_inherited_task_filters() {
     for filters in [
-        args(&["update", "-o", "packages", "-s=registry"]),
-        args(&["update", "-opackages", "-s", "registry"]),
+        args(&["up", "-o", "packages", "-s=registry"]),
+        args(&["up", "-opackages", "-s", "registry"]),
         args(&[
-            "update",
+            "up",
             "--only",
             "packages",
             "--skip",
@@ -127,7 +127,7 @@ fn elevated_child_args_drop_inherited_task_filters() {
             "relative-overlay",
         ]),
         args(&[
-            "update",
+            "up",
             "--only=packages",
             "--skip=registry",
             "--root=relative-root",
@@ -154,7 +154,7 @@ fn elevated_child_args_drop_inherited_task_filters() {
 fn elevated_child_preserves_flags_before_short_filters_and_replaces_serial() {
     let built = build_elevated_child_args(
         &args(&[
-            "update",
+            "up",
             "-vopackages",
             "-ns",
             "symlinks",
@@ -168,7 +168,7 @@ fn elevated_child_preserves_flags_before_short_filters_and_replaces_serial() {
     );
     let parsed =
         crate::app::cli::Cli::parse_from(std::iter::once("dotfiles".to_string()).chain(built));
-    let crate::app::cli::Command::Update(opts) = parsed.command else {
+    let crate::app::cli::Command::Up(opts) = parsed.command else {
         panic!("expected update");
     };
     assert!(opts.dry_run && opts.execution.verbose && !opts.execution.parallel);
@@ -181,7 +181,7 @@ fn elevated_child_preserves_flags_before_short_filters_and_replaces_serial() {
 fn elevated_child_selection_does_not_expand_the_parents_dependency_closure() {
     let built = build_elevated_child_args(
         &args(&[
-            "update",
+            "up",
             "--only",
             "developer-mode",
             "--with-deps",
@@ -196,7 +196,7 @@ fn elevated_child_selection_does_not_expand_the_parents_dependency_closure() {
     let parsed =
         crate::app::cli::Cli::try_parse_from(std::iter::once("dotfiles".to_string()).chain(built))
             .expect("elevated arguments must remain valid CLI input");
-    let crate::app::cli::Command::Update(opts) = parsed.command else {
+    let crate::app::cli::Command::Up(opts) = parsed.command else {
         panic!("elevation must preserve the install command");
     };
     assert!(
@@ -231,7 +231,7 @@ fn elevated_child_selection_does_not_expand_the_parents_dependency_closure() {
 #[test]
 fn elevated_child_args_do_not_duplicate_repeated_flags() {
     let built = build_elevated_child_args(
-        &args(&["update", "--no-parallel", "--elevated-child"]),
+        &args(&["up", "--no-parallel", "--elevated-child"]),
         &["developer-mode"],
         std::path::Path::new("fixture-root"),
         None,
@@ -991,7 +991,7 @@ fn windows_elevation_broker_distinguishes_parent_cancel_from_failure() {
 #[test]
 fn elevated_child_args_place_injected_flags_before_double_dash_terminator() {
     let built = build_elevated_child_args(
-        &args(&["update", "--"]),
+        &args(&["up", "--"]),
         &["developer-mode"],
         std::path::Path::new("fixture-root"),
         Some(std::path::Path::new("fixture-overlay")),
@@ -1037,7 +1037,7 @@ fn elevated_child_args_place_injected_flags_before_double_dash_terminator() {
         crate::app::cli::Cli::try_parse_from(std::iter::once("dotfiles".to_string()).chain(linked))
             .expect("elevated child args with trailing `--` must remain valid CLI input");
     assert_eq!(parsed.parent_run_id.as_deref(), Some("parent-run"));
-    let crate::app::cli::Command::Update(opts) = parsed.command else {
+    let crate::app::cli::Command::Up(opts) = parsed.command else {
         panic!("expected Update command");
     };
     assert_eq!(opts.repository.profile.as_deref(), Some("desktop"));

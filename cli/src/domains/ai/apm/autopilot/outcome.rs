@@ -32,14 +32,14 @@ pub(super) fn report_fixup_execution(ctx: &Context, execution: FixupExecution) {
         FixupExecution::Failed(FixupFailure::DatabaseLocked) => {
             ctx.log().warn(
                 "autopilot fixup: ~/.copilot/data.db is locked -- close the Copilot App and \
-                 re-run `dot update`, or enable the apm workflows \
+                 re-run `dot up`, or enable the apm workflows \
                  manually from the Workflows tab",
             );
         }
         FixupExecution::Failed(FixupFailure::WorkflowsTableMissing) => {
             ctx.log().warn(
                 "autopilot fixup: the workflows table is missing from ~/.copilot/data.db; open \
-                 the Copilot App once to initialize it, then re-run `dot update`",
+                 the Copilot App once to initialize it, then re-run `dot up`",
             );
         }
         FixupExecution::Failed(FixupFailure::SchemaDrift(stderr)) => {

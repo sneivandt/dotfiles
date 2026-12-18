@@ -15,18 +15,25 @@ fn omitted_command_is_update_with_the_same_options() {
         vec!["dotfiles", "--parent-run-id", "run-id", "--dry-run"],
     ] {
         let parsed = Cli::try_parse_from(args).unwrap();
-        let Command::Update(_) = parsed.command else {
+        let Command::Up(_) = parsed.command else {
             panic!("expected update")
         };
     }
-    for old in ["install", "uninstall", "tasks"] {
+    for old in [
+        "install",
+        "uninstall",
+        "tasks",
+        "update",
+        "remove",
+        "explain",
+    ] {
         assert_eq!(
             Cli::try_parse_from(["dotfiles", old]).unwrap_err().kind(),
             ErrorKind::InvalidSubcommand
         );
     }
     assert_eq!(
-        Cli::try_parse_from(["dotfiles", "update", "--update"])
+        Cli::try_parse_from(["dotfiles", "up", "--update"])
             .unwrap_err()
             .kind(),
         ErrorKind::UnknownArgument
@@ -42,13 +49,13 @@ fn version_aliases_and_verbose_remains_lowercase_v() {
 
     for args in [
         &["dotfiles", "-V"][..],
-        &["dotfiles", "update", "--version"][..],
+        &["dotfiles", "up", "--version"][..],
     ] {
         assert!(display_output(args, ErrorKind::DisplayVersion).contains(expected));
     }
 
-    let cli = Cli::parse_from(["dotfiles", "update", "-v"]);
-    let Command::Update(opts) = cli.command else {
+    let cli = Cli::parse_from(["dotfiles", "up", "-v"]);
+    let Command::Up(opts) = cli.command else {
         panic!("expected update command");
     };
     assert!(opts.execution.verbose);
@@ -58,7 +65,7 @@ fn version_aliases_and_verbose_remains_lowercase_v() {
 fn update_accepts_scoped_options_and_new_names() {
     let cli = Cli::parse_from([
         "dotfiles",
-        "update",
+        "up",
         "-p",
         "desktop",
         "-n",
@@ -68,7 +75,7 @@ fn update_accepts_scoped_options_and_new_names() {
         "symlinks,git-hooks",
         "--with-deps",
     ]);
-    let Command::Update(opts) = cli.command else {
+    let Command::Up(opts) = cli.command else {
         panic!("expected update command");
     };
     assert_eq!(opts.repository.profile.as_deref(), Some("desktop"));
@@ -81,15 +88,14 @@ fn update_accepts_scoped_options_and_new_names() {
 
 #[test]
 fn legacy_flags_and_format_select_the_same_options() {
-    let Command::Update(update) =
+    let Command::Up(update) =
         Cli::parse_from(["dotfiles", "--no-repo-update", "--no-parallel"]).command
     else {
         panic!("expected default update");
     };
     assert!(update.no_repo_update);
     assert!(!update.execution.parallel);
-    let Command::Remove(remove) =
-        Cli::parse_from(["dotfiles", "--restore-missing", "remove"]).command
+    let Command::Rm(remove) = Cli::parse_from(["dotfiles", "--restore-missing", "rm"]).command
     else {
         panic!("expected remove");
     };
@@ -116,8 +122,8 @@ fn update_rejects_removed_option_names() {
         "--retry-failed",
         "--update-pins",
     ] {
-        let error = Cli::try_parse_from(["dotfiles", "update", old])
-            .expect_err("removed option should fail");
+        let error =
+            Cli::try_parse_from(["dotfiles", "up", old]).expect_err("removed option should fail");
         assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{old}");
     }
 }
@@ -171,7 +177,7 @@ fn tasks_have_discovery_options() {
     assert!(!opts.all);
     let all = Cli::parse_from(["dotfiles", "list", "--all"]);
     assert!(matches!(all.command, Command::List(all_opts) if all_opts.all));
-    assert!(Cli::try_parse_from(["dotfiles", "list", "--all", "--graph", "update"]).is_err());
+    assert!(Cli::try_parse_from(["dotfiles", "list", "--all", "--graph", "up"]).is_err());
 }
 
 #[test]
@@ -180,7 +186,7 @@ fn tasks_accept_graph_command() {
         "dotfiles",
         "list",
         "--graph",
-        "update",
+        "up",
         "--format",
         "json",
         "--only",
@@ -190,7 +196,7 @@ fn tasks_accept_graph_command() {
     let Command::List(opts) = cli.command else {
         panic!("expected tasks command");
     };
-    assert_eq!(opts.graph, Some(TaskGraphCommand::Update));
+    assert_eq!(opts.graph, Some(TaskGraphCommand::Up));
     assert_eq!(opts.options.format, DiscoveryFormat::Json);
     assert_eq!(opts.options.only, ["symlinks"]);
     assert!(opts.options.with_deps);
@@ -198,7 +204,7 @@ fn tasks_accept_graph_command() {
 
 #[test]
 fn short_filters_keep_command_names_as_values() {
-    let Command::Update(opts) =
+    let Command::Up(opts) =
         Cli::parse_from(["dotfiles", "-n", "-o", "symlinks", "-s", "graph"]).command
     else {
         panic!("expected default update");
@@ -207,29 +213,26 @@ fn short_filters_keep_command_names_as_values() {
     assert_eq!(opts.tasks.filters.only, ["symlinks"]);
     assert_eq!(opts.tasks.filters.skip, ["graph"]);
     let Command::Graph(graph) =
-        Cli::parse_from(["dotfiles", "-o", "check", "graph", "update", "-srepo"]).command
+        Cli::parse_from(["dotfiles", "-o", "check", "graph", "up", "-srepo"]).command
     else {
         panic!("expected graph");
     };
-    assert_eq!(graph.graph, TaskGraphCommand::Update);
+    assert_eq!(graph.graph, TaskGraphCommand::Up);
     assert_eq!(graph.options.only, ["check"]);
     assert_eq!(graph.options.skip, ["repo"]);
     assert!(Cli::try_parse_from(["dotfiles", "graph"]).is_err());
-    assert!(Cli::try_parse_from(["dotfiles", "graph", "update", "--all"]).is_err());
+    assert!(Cli::try_parse_from(["dotfiles", "graph", "up", "--all"]).is_err());
 }
 
 #[test]
 fn selection_options_enforce_their_required_companions() {
     for (args, required) in [
-        (
-            &["dotfiles", "graph", "update", "--with-deps"][..],
-            "--only",
-        ),
-        (&["dotfiles", "update", "--with-deps"][..], "--only"),
+        (&["dotfiles", "graph", "up", "--with-deps"][..], "--only"),
+        (&["dotfiles", "up", "--with-deps"][..], "--only"),
         (&["dotfiles", "list", "--only", "symlinks"][..], "--graph"),
         (&["dotfiles", "list", "--skip", "symlinks"][..], "--graph"),
         (
-            &["dotfiles", "list", "--graph", "update", "--with-deps"][..],
+            &["dotfiles", "list", "--graph", "up", "--with-deps"][..],
             "--only",
         ),
     ] {
@@ -241,7 +244,7 @@ fn selection_options_enforce_their_required_companions() {
 
 #[test]
 fn repeated_and_comma_delimited_selectors_are_all_preserved() {
-    for name in ["update", "check", "remove"] {
+    for name in ["up", "check", "rm"] {
         let cli = Cli::parse_from([
             "dotfiles",
             name,
@@ -255,12 +258,12 @@ fn repeated_and_comma_delimited_selectors_are_all_preserved() {
             "permissions",
         ]);
         let (only, skip) = match cli.command {
-            Command::Update(opts) => (opts.tasks.filters.only, opts.tasks.filters.skip),
+            Command::Up(opts) => (opts.tasks.filters.only, opts.tasks.filters.skip),
             Command::Check(opts) => (opts.tasks.only, opts.tasks.skip),
-            Command::Remove(opts) => (opts.tasks.filters.only, opts.tasks.filters.skip),
+            Command::Rm(opts) => (opts.tasks.filters.only, opts.tasks.filters.skip),
             Command::List(_)
             | Command::Graph(_)
-            | Command::Explain(_)
+            | Command::Why(_)
             | Command::Log(_)
             | Command::SystemFileHelper(_)
             | Command::Completions(_) => {
@@ -274,7 +277,7 @@ fn repeated_and_comma_delimited_selectors_are_all_preserved() {
 
 #[test]
 fn execution_commands_keep_dependency_expansion_scoped_to_update() {
-    for name in ["update", "check", "remove"] {
+    for name in ["up", "check", "rm"] {
         for selected in [false, true] {
             let mut args = vec!["dotfiles", name, "--with-deps"];
             if selected {
@@ -282,14 +285,14 @@ fn execution_commands_keep_dependency_expansion_scoped_to_update() {
             }
             let result = Cli::try_parse_from(args);
             match (name, selected) {
-                ("update", true) => {
-                    let Command::Update(opts) = result.unwrap().command else {
+                ("up", true) => {
+                    let Command::Up(opts) = result.unwrap().command else {
                         panic!("expected update");
                     };
                     assert!(opts.tasks.with_deps, "{name}");
                     assert_eq!(opts.tasks.filters.only, ["symlinks"], "{name}");
                 }
-                ("update", false) => {
+                ("up", false) => {
                     let error = result.unwrap_err();
                     assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument, "{name}");
                     assert!(error.to_string().contains("--only"), "{name}: {error}");
@@ -308,7 +311,7 @@ fn execution_commands_keep_dependency_expansion_scoped_to_update() {
 fn execution_selector_arguments_keep_ids_completion_and_group_membership() {
     let mut command = Cli::command();
     command.build();
-    for name in ["update", "check", "remove"] {
+    for name in ["up", "check", "rm"] {
         let command = command.find_subcommand(name).unwrap();
         for id in ["skip", "only"] {
             let argument = command
@@ -329,8 +332,8 @@ fn execution_selector_arguments_keep_ids_completion_and_group_membership() {
                 "{name}: {id} must retain task completion"
             );
         }
-        let (id, expected) = if matches!(name, "update") {
-            ("UpdateOpts", vec!["skip", "only", "with_deps"])
+        let (id, expected) = if matches!(name, "up") {
+            ("UpOpts", vec!["skip", "only", "with_deps"])
         } else {
             ("CheckOpts", vec!["skip", "only"])
         };
@@ -372,7 +375,7 @@ fn options_before_commands_preserve_values_and_command_scope() {
         vec!["dotfiles", "--profile", "list"],
         vec!["dotfiles", "--root", "check", "--profile", "log"],
     ] {
-        assert!(matches!(Cli::parse_from(args).command, Command::Update(_)));
+        assert!(matches!(Cli::parse_from(args).command, Command::Up(_)));
     }
     for args in [
         vec!["dotfiles", "--profile", "base", "log"],

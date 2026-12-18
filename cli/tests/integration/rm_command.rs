@@ -1,4 +1,4 @@
-//! Integration tests for the `remove` command.
+//! Integration tests for the `rm` command.
 //!
 //! These tests verify the structure and naming of the remove task list
 //! returned by [`all_remove_tasks`].
@@ -29,7 +29,7 @@ fn remove_tasks_for_platform(platform: Platform) -> Vec<tasks::RegisteredTask> {
 #[test]
 fn remove_task_catalog_satisfies_structural_contract() {
     let tasks = remove_tasks();
-    common::assert_task_catalog_contract("remove", &tasks);
+    common::assert_task_catalog_contract("rm", &tasks);
 }
 
 // ---------------------------------------------------------------------------
@@ -123,8 +123,7 @@ fn invalid_remove_selection_fails_without_removing_managed_hooks() {
             .join("pre-commit");
         std::fs::write(&hook, "#!/bin/sh\nexit 0\n").unwrap();
         let home = tempfile::tempdir().unwrap();
-        let mut command =
-            common::cli_command(repo.root_path(), home.path(), None, "remove", selector);
+        let mut command = common::cli_command(repo.root_path(), home.path(), None, "rm", selector);
         if let Some(skip) = skip {
             command.args(["--skip", skip]);
         }
@@ -170,10 +169,10 @@ fn update_and_remove_leave_inactive_profile_links_untouched() {
         let inactive = home_path.join(".inactive");
 
         for (verb, dry_run, materialized) in [
-            ("update", false, false),
-            ("remove", true, false),
-            ("remove", false, true),
-            ("remove", false, true),
+            ("up", false, false),
+            ("rm", true, false),
+            ("rm", false, true),
+            ("rm", false, true),
         ] {
             let mut command =
                 common::cli_command(repo.root_path(), &home_path, None, verb, "symlinks");
@@ -260,7 +259,7 @@ fn remove_removes_active_overlay_script_state_by_default() {
             repo.root_path(),
             home.path(),
             Some(overlay.path()),
-            "remove",
+            "rm",
             "script-private-tools",
         );
         if dry_run {
@@ -305,7 +304,7 @@ fn missing_symlink_targets_are_only_materialized_on_request() {
     for restore in [false, true] {
         for preview in [true, false] {
             let mut command =
-                common::cli_command(repo.root_path(), home.path(), None, "remove", "symlinks");
+                common::cli_command(repo.root_path(), home.path(), None, "rm", "symlinks");
             command.arg("--no-symbols");
             if restore {
                 command.arg("--copy-missing");
@@ -359,14 +358,14 @@ fn removal_only_plans_and_copies_links_directly_to_the_checkout() {
         std::os::windows::fs::symlink_dir(".first", &third).unwrap();
     }
 
-    let update = common::cli_command(repo.root_path(), home.path(), None, "update", "symlinks")
+    let update = common::cli_command(repo.root_path(), home.path(), None, "up", "symlinks")
         .arg("--dry-run")
         .output()
         .unwrap();
     assert!(!update.status.success(), "{update:?}");
     for (preview, copies) in [(true, true), (false, true), (false, false)] {
         let mut command =
-            common::cli_command(repo.root_path(), home.path(), None, "remove", "symlinks");
+            common::cli_command(repo.root_path(), home.path(), None, "rm", "symlinks");
         command.args(["--no-parallel", "--verbose"]);
         if preview {
             command.arg("--dry-run");
@@ -408,7 +407,7 @@ fn removal_preserves_hard_links_within_the_copy_and_severs_source_identity() {
     std::os::unix::fs::symlink(&source, &target).unwrap();
     #[cfg(windows)]
     std::os::windows::fs::symlink_dir(&source, &target).unwrap();
-    let output = common::cli_command(repo.root_path(), home.path(), None, "remove", "symlinks")
+    let output = common::cli_command(repo.root_path(), home.path(), None, "rm", "symlinks")
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
@@ -449,7 +448,7 @@ fn removal_preserves_sparse_extents_in_top_level_and_nested_files() {
     }
     symlink(sources.join("sparse"), home.path().join(".sparse")).unwrap();
     symlink(sources.join("directory"), home.path().join(".directory")).unwrap();
-    let result = common::cli_command(repo.root_path(), home.path(), None, "remove", "symlinks")
+    let result = common::cli_command(repo.root_path(), home.path(), None, "rm", "symlinks")
         .output()
         .unwrap();
     assert!(result.status.success(), "{result:?}");
@@ -526,7 +525,7 @@ fn materialization_preserves_linux_acls_and_extended_attributes() {
     symlink(source.join("single"), home.path().join(".single")).unwrap();
     symlink(&directory, home.path().join(".directory")).unwrap();
     symlink(source.join("plain"), home.path().join(".plain")).unwrap();
-    let output = common::cli_command(repo.root_path(), home.path(), None, "remove", "symlinks")
+    let output = common::cli_command(repo.root_path(), home.path(), None, "rm", "symlinks")
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
@@ -580,7 +579,7 @@ fn materialization_refuses_nested_absolute_links_to_the_active_overlay() {
             repo.root_path(),
             home.path(),
             Some(overlay.path()),
-            "remove",
+            "rm",
             "symlinks",
         );
         if preview {

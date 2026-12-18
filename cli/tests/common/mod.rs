@@ -88,7 +88,7 @@ pub(crate) fn isolated_cli_command(
         // falling through to that checkout's profile, hooks, or run lock.
         initialize_git_repo(repo);
         command.args(["--profile", "base", "--root"]).arg(repo);
-        if !matches!(verb, "list" | "graph" | "explain") {
+        if !matches!(verb, "list" | "graph" | "why") {
             command.arg("--non-interactive");
         }
         if !selector.is_empty() {
@@ -98,7 +98,7 @@ pub(crate) fn isolated_cli_command(
             command.arg("--overlay").arg(overlay);
         }
     }
-    if verb == "update" && !sync_repositories {
+    if verb == "up" && !sync_repositories {
         command.arg("--no-git-sync");
     }
     command
@@ -420,7 +420,7 @@ impl IntegrationTestContext {
     }
 }
 
-/// Run the `update` command in dry-run mode against a fresh minimal repository.
+/// Run the `up` command in dry-run mode against a fresh minimal repository.
 ///
 /// Builds an isolated Git repository so the profile and repository-scoped run
 /// state stay inside the fixture, then invokes the CLI offline with explicit
@@ -436,13 +436,7 @@ pub(crate) fn run_update_dry_run(
     assert!(!only.is_empty(), "select fixture-safe tasks explicitly");
     let repo = TestContextBuilder::new().with_git_hooks_dir().build();
     let home = tempfile::tempdir().expect("create home");
-    let mut command = cli_command(
-        repo.root_path(),
-        home.path(),
-        None,
-        "update",
-        &only.join(","),
-    );
+    let mut command = cli_command(repo.root_path(), home.path(), None, "up", &only.join(","));
     command.arg("--dry-run");
     if !parallel {
         command.arg("--no-parallel");

@@ -32,7 +32,7 @@ For a task-selection bug, inspect the graph. This example uses the base
 profile from the parent checkout:
 
 ```sh
-cargo run --locked --profile ci -- graph update --root .. -p base -o symlinks --with-deps
+cargo run --locked --profile ci -- graph up --root .. -p base -o symlinks --with-deps
 ```
 
 The graph shows selected tasks and declared dependencies.
@@ -95,11 +95,11 @@ unreadable, regular file vs. symlink, or managed vs. foreign target.
 Run the targeted test binary from `cli/`:
 
 ```sh
-cargo test --locked --profile ci --test integration update_command -- --list
-cargo test --locked --profile ci --test integration update_command::repository -- --nocapture
+cargo test --locked --profile ci --test integration up_command -- --list
+cargo test --locked --profile ci --test integration up_command::repository -- --nocapture
 ```
 
-Replace `update_command::repository` with a test name from the listing and verify the filter
+Replace `up_command::repository` with a test name from the listing and verify the filter
 actually matches tests. Assert on filesystem state, executed commands, task
 results, and visible diagnostics rather than leaving temporary print debugging
 behind.
@@ -112,7 +112,7 @@ For panics, enable backtraces for that single command:
 <template #linux>
 
 ```sh
-RUST_BACKTRACE=1 cargo test --locked --profile ci --test integration update_command
+RUST_BACKTRACE=1 cargo test --locked --profile ci --test integration up_command
 ```
 
 </template>
@@ -122,7 +122,7 @@ RUST_BACKTRACE=1 cargo test --locked --profile ci --test integration update_comm
 $previous = $env:RUST_BACKTRACE
 try {
     $env:RUST_BACKTRACE = '1'
-    cargo test --locked --profile ci --test integration update_command
+    cargo test --locked --profile ci --test integration up_command
 } finally {
     $env:RUST_BACKTRACE = $previous
 }

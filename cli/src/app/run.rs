@@ -69,13 +69,13 @@ pub(crate) fn run() -> ExitCode {
             };
             return standalone(commands::list::run(&listing, color), color);
         }
-        cli::Command::Explain(opts) => {
-            return standalone(commands::explain::run(&opts, color), color);
+        cli::Command::Why(opts) => {
+            return standalone(commands::why::run(&opts, color), color);
         }
-        cli::Command::Update(opts) => update_command(opts, color),
-        cli::Command::Remove(opts) => {
+        cli::Command::Up(opts) => up_command(opts, color),
+        cli::Command::Rm(opts) => {
             let (global, opts, verbose) = opts.into_engine_parts(color);
-            cli::EngineCommand::Remove {
+            cli::EngineCommand::Rm {
                 global,
                 opts,
                 verbose,
@@ -94,9 +94,9 @@ pub(crate) fn run() -> ExitCode {
     run_engine(&command, args.parent_run_id.as_deref())
 }
 
-fn update_command(opts: cli::UpdateCommandOpts, color: logging::ColorMode) -> cli::EngineCommand {
+fn up_command(opts: cli::UpCommandOpts, color: logging::ColorMode) -> cli::EngineCommand {
     let (global, opts, verbose) = opts.into_engine_parts(color);
-    cli::EngineCommand::Update {
+    cli::EngineCommand::Up {
         global,
         opts,
         verbose,
@@ -179,11 +179,11 @@ fn run_engine(command: &cli::EngineCommand, parent_run_id: Option<&str>) -> Exit
 
     let progress = log.start_progress();
     let result = match command {
-        cli::EngineCommand::Update { opts, .. } => {
-            commands::update::run(&runtime, opts, &log, &token, &mut interrupts)
+        cli::EngineCommand::Up { opts, .. } => {
+            commands::up::run(&runtime, opts, &log, &token, &mut interrupts)
         }
-        cli::EngineCommand::Remove { opts, .. } => {
-            commands::remove::run(&runtime, opts, &log, &token, &mut interrupts)
+        cli::EngineCommand::Rm { opts, .. } => {
+            commands::rm::run(&runtime, opts, &log, &token, &mut interrupts)
         }
         cli::EngineCommand::Check { opts, .. } => {
             commands::check::run(&runtime, opts, &log, &token, &mut interrupts)
@@ -298,22 +298,22 @@ mod tests {
 
     #[test]
     fn default_and_explicit_update_select_the_same_pipeline() {
-        for args in [vec!["dotfiles"], vec!["dotfiles", "update"]] {
+        for args in [vec!["dotfiles"], vec!["dotfiles", "up"]] {
             let mut invocation = args.clone();
             invocation.extend(["--only", "apm", "--with-deps", "--dry-run", "--no-git-sync"]);
             let command = match cli::Cli::parse_from(invocation).command {
-                cli::Command::Update(opts) => update_command(opts, logging::ColorMode::Auto),
-                cli::Command::Remove(_)
+                cli::Command::Up(opts) => up_command(opts, logging::ColorMode::Auto),
+                cli::Command::Rm(_)
                 | cli::Command::Check(_)
                 | cli::Command::List(_)
                 | cli::Command::Graph(_)
-                | cli::Command::Explain(_)
+                | cli::Command::Why(_)
                 | cli::Command::Log(_)
                 | cli::Command::SystemFileHelper(_)
                 | cli::Command::Completions(_) => panic!("expected update"),
             };
-            assert_eq!(command.name(), "update");
-            let cli::EngineCommand::Update { global, opts, .. } = command else {
+            assert_eq!(command.name(), "up");
+            let cli::EngineCommand::Up { global, opts, .. } = command else {
                 panic!("expected shared update pipeline");
             };
             assert!(global.dry_run, "{args:?}");
@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn default_output_identity_uses_the_retained_log_for_child_linkage() {
         let tmp = tempfile::tempdir().unwrap();
-        let logger = logging::Logger::new_in("update", tmp.path());
+        let logger = logging::Logger::new_in("up", tmp.path());
         let id = logger.run_log().unwrap().id();
         let log = CapturingOutput::with_logger(logger);
         assert_eq!(log.run_id(), Some(id));
@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn aggregate_task_failure_only_prints_recovery_hint() {
         let tmp = tempfile::tempdir().unwrap();
-        let logger = logging::Logger::new_in("update", tmp.path());
+        let logger = logging::Logger::new_in("up", tmp.path());
         let id = logger.run_log().unwrap().id();
         let log = CapturingOutput::with_logger(logger);
         let error = anyhow::Error::from(commands::error::TaskFailures::new(2));
@@ -359,7 +359,7 @@ mod tests {
     #[test]
     fn unexpected_failure_still_prints_error_and_recovery_hint() {
         let tmp = tempfile::tempdir().unwrap();
-        let logger = logging::Logger::new_in("update", tmp.path());
+        let logger = logging::Logger::new_in("up", tmp.path());
         let id = logger.run_log().unwrap().id();
         let log = CapturingOutput::with_logger(logger);
         let error = anyhow::anyhow!("configuration failed");
@@ -445,9 +445,9 @@ mod tests {
             ),
         ] {
             let root = tempfile::tempdir_in(".").unwrap();
-            let log = CapturingOutput::with_logger(logging::Logger::new_in("update", root.path()));
+            let log = CapturingOutput::with_logger(logging::Logger::new_in("up", root.path()));
             let run = log.run_log().unwrap();
-            run.start_run("update", None);
+            run.start_run("up", None);
 
             let actual = finish_engine_run(&result, cancelled, &log);
 

@@ -13,7 +13,7 @@ those snapshots. It doesn't create a pacman repository of binary packages.
 | Task detail | Value |
 |---|---|
 | Selector | `recipes` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Arch/AUR support |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Recipe versions](recipe-versions.md) |
@@ -104,7 +104,7 @@ PKGBUILD code for all tracked recipes.
 
 ## Removal
 
-`dot remove` does not touch this task. Retiring a recipe and uninstalling
+`dot rm` does not touch this task. Retiring a recipe and uninstalling
 packages built from it are separate steps; investigate cache ownership conflicts
 before touching cache directories rather than deleting unfamiliar folders or
 falling back to the remote AUR.

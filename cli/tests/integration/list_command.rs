@@ -11,7 +11,7 @@ fn list_and_graph_display_apm_packages_with_its_selector() {
             let mut command =
                 common::cli_command(repo.root_path(), home.path(), None, "list", selector);
             if !selector.is_empty() {
-                command.args(["--graph", "update"]);
+                command.args(["--graph", "up"]);
             }
             let output = command.args(["--format", format]).output().unwrap();
             assert!(
@@ -200,8 +200,8 @@ fn graph_dependency_expansion_is_available_only_for_update() {
     let repo = common::IntegrationTestContext::new();
     let home = tempfile::tempdir().unwrap();
     for (graph, selector) in [
-        ("update", "symlinks"),
-        ("remove", "symlinks"),
+        ("up", "symlinks"),
+        ("rm", "symlinks"),
         ("check", "diagnostics"),
     ] {
         for with_deps in [false, true] {
@@ -221,7 +221,7 @@ fn graph_dependency_expansion_is_available_only_for_update() {
             assert_eq!(output.status, previous.status);
             assert_eq!(output.stdout, previous.stdout);
             let stderr = String::from_utf8_lossy(&output.stderr);
-            let allowed = graph == "update" || !with_deps;
+            let allowed = graph == "up" || !with_deps;
             assert_eq!(
                 output.status.success(),
                 allowed,
@@ -233,12 +233,12 @@ fn graph_dependency_expansion_is_available_only_for_update() {
                     rows.iter()
                         .any(|row| row["selector"] == selector && row["selection"] == "requested")
                 );
-                if graph == "update" && with_deps {
+                if graph == "up" && with_deps {
                     assert!(rows.iter().any(|row| row["selection"] == "dependency"));
                 }
             } else {
                 assert!(
-                    stderr.contains("--with-deps is only available for update graphs"),
+                    stderr.contains("--with-deps is only available for the 'up' graph"),
                     "{stderr}"
                 );
             }
@@ -259,9 +259,9 @@ fn graph_filters_reject_retired_selectors_and_display_names() {
     let repo = common::IntegrationTestContext::new();
     let home = tempfile::tempdir().unwrap();
     for (graph, name) in [
-        ("update", "repository"),
-        ("update", "file-permissions"),
-        ("remove", "Home symlinks"),
+        ("up", "repository"),
+        ("up", "file-permissions"),
+        ("rm", "Home symlinks"),
         ("check", "config-warnings"),
     ] {
         for flag in ["--only", "--skip"] {
@@ -307,7 +307,7 @@ fn explain_uses_the_active_overlay_declaration_without_writing_state() {
         repo.root_path(),
         home.path(),
         Some(overlay.path()),
-        "explain",
+        "why",
         "",
     )
     .arg(actual.join("settings"))
@@ -325,13 +325,9 @@ fn explain_uses_the_active_overlay_declaration_without_writing_state() {
         text.contains(&format!("symlinks.toml [base-{platform}]")),
         "{text}"
     );
+    assert_eq!(explain_field("Up:"), Some("create managed link"), "{text}");
     assert_eq!(
-        explain_field("Update:"),
-        Some("create managed link"),
-        "{text}"
-    );
-    assert_eq!(
-        explain_field("Remove:"),
+        explain_field("Rm:"),
         Some("leave target as it is"),
         "{text}"
     );
@@ -363,7 +359,7 @@ fn explain_rechecks_aliases_and_rejects_collisions_after_a_match() {
     std::fs::create_dir(&second).unwrap();
     link_dir(&first, &alias).unwrap();
     let explain = |path: &str| {
-        common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+        common::cli_command(repo.root_path(), home.path(), None, "why", "")
             .arg(path)
             .output()
             .unwrap()
@@ -426,7 +422,7 @@ fn explain_reports_install_config_home_guard_but_still_explains_removal() {
         (".other", "replace link with an independent copy"),
         (".config/probe", "leave target as it is"),
     ] {
-        let result = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+        let result = common::cli_command(repo.root_path(), home.path(), None, "why", "")
             .env("XDG_CONFIG_HOME", home.path().join("elsewhere"))
             .arg(path)
             .output()
@@ -438,11 +434,11 @@ fn explain_reports_install_config_home_guard_but_still_explains_removal() {
                 .find_map(|line| line.strip_prefix(label).map(str::trim))
         };
         assert!(
-            field("Update:")
+            field("Up:")
                 .is_some_and(|value| value.starts_with("blocked (symlink.unsupported-config-home:")),
             "{text}"
         );
-        assert_eq!(field("Remove:"), Some(removal), "{text}");
+        assert_eq!(field("Rm:"), Some(removal), "{text}");
     }
     assert_eq!(std::fs::read_link(target).unwrap(), source);
     assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 1);
@@ -472,7 +468,7 @@ fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
     let home = tempfile::tempdir().unwrap();
 
     // Active symlink with chmod permission in JSON format
-    let active = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+    let active = common::cli_command(repo.root_path(), home.path(), None, "why", "")
         .args(["--format", "json", ".secret"])
         .output()
         .unwrap();
@@ -484,7 +480,7 @@ fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
     assert_eq!(json["permissions"], serde_json::json!(["600"]));
 
     // An unmatched sibling glob must not hide the inactive link's declaration.
-    let inactive = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+    let inactive = common::cli_command(repo.root_path(), home.path(), None, "why", "")
         .args(["--format", "json", ".desktop-only"])
         .output()
         .unwrap();
@@ -493,10 +489,10 @@ fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
     assert_eq!(inactive_json["kind"], "symlink");
     assert_eq!(inactive_json["active"], false);
     assert_eq!(inactive_json["section"], "desktop");
-    assert_eq!(inactive_json["update"], "inactive for this profile");
+    assert_eq!(inactive_json["up"], "inactive for this profile");
 
     // Inactive /etc system file
-    let sys_out = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+    let sys_out = common::cli_command(repo.root_path(), home.path(), None, "why", "")
         .args(["--format", "json", "/etc/dotfiles-explain-probe.conf"])
         .output()
         .unwrap();
@@ -520,7 +516,7 @@ fn explain_reports_inactive_glob_inspection_errors_instead_of_claiming_no_match(
     let apps = repo.root_path().join("symlinks/apps");
     std::fs::write(apps.join(std::ffi::OsStr::from_bytes(b"\xff")), "fixture").unwrap();
     let home = tempfile::tempdir().unwrap();
-    let result = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+    let result = common::cli_command(repo.root_path(), home.path(), None, "why", "")
         .arg(".apps/unknown")
         .output()
         .unwrap();
@@ -554,7 +550,7 @@ fn explain_human_output_identifies_status_permissions_and_active_system_declarat
     std::os::unix::fs::symlink("real", home.path().join("alias")).unwrap();
 
     let explain = |path: &str| {
-        let output = common::cli_command(repo.root_path(), home.path(), None, "explain", "")
+        let output = common::cli_command(repo.root_path(), home.path(), None, "why", "")
             .args(["--color", "never", path])
             .output()
             .unwrap();

@@ -36,7 +36,7 @@ class MutationSelectionTests(unittest.TestCase):
             (["cli/src/tests.rs"], ["cli/src"], True),
             (["cli/src/app/test_helpers/fixture.rs"], ["cli/src"], True),
             (["cli/src/domains/ai/apm/test_fixture.rs"], ["cli/src"], True),
-            (["cli/tests/integration/update_command.rs"], ["cli/src"], True),
+            (["cli/tests/integration/up_command.rs"], ["cli/src"], True),
             (
                 ["cli/src/domains/ai/apm/autopilot/tests/schedules.rs", "cli/src/feature.rs"],
                 [

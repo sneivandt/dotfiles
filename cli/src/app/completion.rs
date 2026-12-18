@@ -25,8 +25,8 @@ fn command_for_words(words: &[OsString]) -> clap::Command {
     canonical.build();
     let explicit = normalized.get(1).and_then(|word| word.to_str());
     let Some(selected) = canonical
-        .find_subcommand(explicit.unwrap_or("update"))
-        .or_else(|| canonical.find_subcommand("update"))
+        .find_subcommand(explicit.unwrap_or("up"))
+        .or_else(|| canonical.find_subcommand("up"))
     else {
         return canonical;
     };
@@ -42,14 +42,14 @@ fn command_for_words(words: &[OsString]) -> clap::Command {
                 && present.iter().any(|id| id == "with_deps")
             {
                 arg.add(clap_complete::ArgValueCandidates::new(|| {
-                    vec![CompletionCandidate::new("update")]
+                    vec![CompletionCandidate::new("up")]
                 }))
             } else {
                 arg
             };
             let graph_expansion_unavailable = is_graph
                 && arg.get_id() == "with_deps"
-                && graph_value(&raw, &canonical, selected.get_name()) != Some("update");
+                && graph_value(&raw, &canonical, selected.get_name()) != Some("up");
             if !graph_expansion_unavailable && argument_available(selected, &present, &arg) {
                 if present.contains(arg.get_id())
                     && !matches!(arg.get_action(), clap::ArgAction::Append)
@@ -254,13 +254,13 @@ fn task_memberships(words: &[OsString]) -> &'static [&'static str] {
     let mut normalized = words.to_vec();
     super::cli::normalize_command_position(&mut normalized, &cli);
     match normalized.get(1).and_then(|word| word.to_str()) {
-        Some("update") | None => &["update"],
-        Some("remove") => &["remove"],
+        Some("up") | None => &["up"],
+        Some("rm") => &["rm"],
         Some("check") => &["check"],
         Some(name @ ("list" | "graph")) => {
             match graph_value(&RawArgs::new(normalized.iter().skip(2)), &cli, name) {
-                Some("update") => &["update"],
-                Some("remove") => &["remove"],
+                Some("up") => &["up"],
+                Some("rm") => &["rm"],
                 Some("check") => &["check"],
                 _ => &[],
             }

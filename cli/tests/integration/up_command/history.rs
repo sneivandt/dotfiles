@@ -19,13 +19,8 @@ fn agent_settings_history_only_reports_published_changes() {
     .unwrap();
     for phase in ["preview", "apply", "repeat"] {
         let logs = home.path().join(phase);
-        let mut command = common::cli_command(
-            repo.root_path(),
-            home.path(),
-            None,
-            "update",
-            "agent-settings",
-        );
+        let mut command =
+            common::cli_command(repo.root_path(), home.path(), None, "up", "agent-settings");
         command
             .env("CODEX_HOME", &codex)
             .env("DOTFILES_LOG_DIR", &logs);
@@ -75,7 +70,7 @@ fn retained_history_selects_exact_runs_and_preserves_parent_and_actions() {
         repo.root_path(),
         home.path(),
         Some(overlay.path()),
-        "update",
+        "up",
         "symlinks",
     );
     command.arg("--dry-run");
@@ -175,7 +170,7 @@ fn retained_actions_appear_once_for_update_and_remove() {
         .build();
     let home = tempfile::tempdir().unwrap();
     let logs = home.path().join("logs");
-    for (verb, attempt) in [("update", "resource_apply"), ("remove", "resource_remove")] {
+    for (verb, attempt) in [("up", "resource_apply"), ("rm", "resource_remove")] {
         let result = common::cli_command(repo.root_path(), home.path(), None, verb, "symlinks")
             .output()
             .unwrap();
@@ -210,7 +205,7 @@ fn startup_failure_writes_finished_history_and_an_exact_diagnostic_hint() {
         repo.root_path(),
         home.path(),
         Some(overlay.path()),
-        "update",
+        "up",
         "symlinks",
     )
     .arg("--dry-run")
@@ -276,7 +271,7 @@ else
 fi
 "#,
     );
-    let output = common::isolated_cli_command(&root, &home, Some(&overlay), "update", "repo", true)
+    let output = common::isolated_cli_command(&root, &home, Some(&overlay), "up", "repo", true)
         .envs(wrapper)
         .output()
         .unwrap();

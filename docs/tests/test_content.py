@@ -143,7 +143,7 @@ class FrontmatterTests(unittest.TestCase):
             task_doc = root / "docs/content/reference/agent-settings.md"
             task_doc.write_text(
                 "---\ntitle: Agent settings\ndescription: Manage.\n---\n"
-                "| Selector | `agent-settings` |\n| Commands | `update` |\n",
+                "| Selector | `agent-settings` |\n| Commands | `up` |\n",
                 encoding="utf-8",
             )
             pages = {

@@ -50,7 +50,7 @@ shared helpers compile once:
 | `config_drift` | Real configuration, source, and category invariants |
 | `docs_contracts` | Configuration examples and state transitions in human documentation |
 | `domain_boundaries` | Architectural dependencies and platform/environment boundaries |
-| `integration` (`update_command`, `remove_command`, `list_command`, `check_command`) | Command membership, selection, loading, and outcomes |
+| `integration` (`up_command`, `rm_command`, `list_command`, `check_command`) | Command membership, selection, loading, and outcomes |
 | `integration` (`completion_contracts`) | Runtime shell completion, parsing parity, and read-only task discovery |
 | `integration` (`task_execution`) | Task/resource convergence and dry-run |
 | `integration` (`task_output`) | Statuses, reasons, logs, and exit behavior |

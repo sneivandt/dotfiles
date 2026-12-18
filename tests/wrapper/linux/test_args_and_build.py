@@ -66,12 +66,12 @@ class WrapperArgsAndBuildTests(unittest.TestCase):
             )
             env = dict(os.environ, PATH=f"{tmp / 'fake-bin'}:{os.environ.get('PATH', '')}")
             res = run(
-                [str(wrapper), "--build", "update", "-p", "desktop", "-n", "-v"], cwd=tmp, env=env
+                [str(wrapper), "--build", "up", "-p", "desktop", "-n", "-v"], cwd=tmp, env=env
             )
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(
                 (tmp / "forwarded-args.txt").read_text(encoding="utf-8").splitlines(),
-                ["update", "-p", "desktop", "-n", "-v"],
+                ["up", "-p", "desktop", "-n", "-v"],
             )
 
     def test_wrapper_forwards_advanced_flags(self) -> None:
@@ -88,7 +88,7 @@ class WrapperArgsAndBuildTests(unittest.TestCase):
                 [
                     str(wrapper),
                     "--build",
-                    "update",
+                    "up",
                     "--skip",
                     "symlinks",
                     "--only",
@@ -101,7 +101,7 @@ class WrapperArgsAndBuildTests(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(
                 (tmp / "forwarded-advanced-args.txt").read_text(encoding="utf-8").splitlines(),
-                ["update", "--skip", "symlinks", "--only", "packages", "--no-parallel"],
+                ["up", "--skip", "symlinks", "--only", "packages", "--no-parallel"],
             )
 
     def test_wrapper_preserves_runtime_context(self) -> None:
@@ -143,7 +143,7 @@ class WrapperArgsAndBuildTests(unittest.TestCase):
                 DOTFILES_REEXEC_GUARD="1",
             )
             complex_args = [
-                "update",
+                "up",
                 "--dry-run",
                 "--root",
                 ".",

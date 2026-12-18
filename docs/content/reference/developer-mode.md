@@ -12,7 +12,7 @@ as Administrator. Enabling it affects the whole machine, not just your account.
 | Task detail | Value |
 |---|---|
 | Selector | `developer-mode` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Windows |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | None |

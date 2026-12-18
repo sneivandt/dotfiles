@@ -101,17 +101,17 @@ fn elevated_child_scope_result(command_args: &[&str], marker: bool) -> anyhow::R
     .unwrap();
     let color = parsed.color.into_color_mode();
     let command = match parsed.command {
-        Command::Update(opts) => {
+        Command::Up(opts) => {
             let (global, opts, verbose) = opts.into_engine_parts(color);
-            EngineCommand::Update {
+            EngineCommand::Up {
                 global,
                 opts,
                 verbose,
             }
         }
-        Command::Remove(opts) => {
+        Command::Rm(opts) => {
             let (global, opts, verbose) = opts.into_engine_parts(color);
-            EngineCommand::Remove {
+            EngineCommand::Rm {
                 global,
                 opts,
                 verbose,
@@ -127,7 +127,7 @@ fn elevated_child_scope_result(command_args: &[&str], marker: bool) -> anyhow::R
         }
         Command::List(_)
         | Command::Graph(_)
-        | Command::Explain(_)
+        | Command::Why(_)
         | Command::Log(_)
         | Command::Completions(_)
         | Command::SystemFileHelper(_) => panic!("scope fixture must use an engine command"),
@@ -149,8 +149,8 @@ fn elevated_child_scope_result(command_args: &[&str], marker: bool) -> anyhow::R
 #[test]
 fn elevated_child_scope_accepts_machine_children_and_normal_user_runs() {
     for command_args in [
-        vec!["update", "--elevated-child", "--only", "developer-mode"],
-        vec!["update", "--only", "symlinks"],
+        vec!["up", "--elevated-child", "--only", "developer-mode"],
+        vec!["up", "--only", "symlinks"],
     ] {
         elevated_child_scope_result(&command_args, false).unwrap();
     }
@@ -159,21 +159,21 @@ fn elevated_child_scope_accepts_machine_children_and_normal_user_runs() {
 #[test]
 fn elevated_child_scope_rejects_user_work_before_startup() {
     for (name, command_args, marker) in [
-        ("unscoped child", vec!["update", "--elevated-child"], false),
+        ("unscoped child", vec!["up", "--elevated-child"], false),
         (
             "home child",
-            vec!["update", "--elevated-child", "--only", "symlinks"],
+            vec!["up", "--elevated-child", "--only", "symlinks"],
             false,
         ),
         (
             "HKCU child",
-            vec!["update", "--elevated-child", "--only", "registry"],
+            vec!["up", "--elevated-child", "--only", "registry"],
             false,
         ),
         (
             "mixed child",
             vec![
-                "update",
+                "up",
                 "--elevated-child",
                 "--only",
                 "developer-mode,symlinks",
@@ -183,7 +183,7 @@ fn elevated_child_scope_rejects_user_work_before_startup() {
         (
             "dependency expansion",
             vec![
-                "update",
+                "up",
                 "--elevated-child",
                 "--only",
                 "developer-mode",
@@ -194,7 +194,7 @@ fn elevated_child_scope_rejects_user_work_before_startup() {
         (
             "skip filter",
             vec![
-                "update",
+                "up",
                 "--elevated-child",
                 "--only",
                 "developer-mode",
@@ -205,14 +205,10 @@ fn elevated_child_scope_rejects_user_work_before_startup() {
         ),
         (
             "remove child",
-            vec!["remove", "--elevated-child", "--only", "symlinks"],
+            vec!["rm", "--elevated-child", "--only", "symlinks"],
             false,
         ),
-        (
-            "inherited marker",
-            vec!["update", "--only", "registry"],
-            true,
-        ),
+        ("inherited marker", vec!["up", "--only", "registry"], true),
         ("inherited marker on check", vec!["check"], true),
     ] {
         assert!(
@@ -247,10 +243,10 @@ fn elevated_child_scope_requires_resolved_absolute_paths() {
             true,
         ),
     ] {
-        let Command::Update(opts) = Cli::try_parse_from(
+        let Command::Up(opts) = Cli::try_parse_from(
             [
                 "dotfiles",
-                "update",
+                "up",
                 "--elevated-child",
                 "--only",
                 "developer-mode",
@@ -265,7 +261,7 @@ fn elevated_child_scope_requires_resolved_absolute_paths() {
         };
         let (global, opts, verbose) =
             opts.into_engine_parts(crate::infra::logging::ColorMode::Auto);
-        let command = EngineCommand::Update {
+        let command = EngineCommand::Up {
             global,
             opts,
             verbose,
@@ -595,7 +591,7 @@ fn collect_utf8_args_rejects_non_utf8_without_panicking() {
     use std::os::unix::ffi::OsStringExt as _;
 
     let invalid = OsString::from_vec(vec![b'b', b'a', b'd', 0xff]);
-    let err = collect_utf8_args([OsString::from("update"), invalid.clone()]).unwrap_err();
+    let err = collect_utf8_args([OsString::from("up"), invalid.clone()]).unwrap_err();
     assert_eq!(err, invalid);
 }
 

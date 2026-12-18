@@ -9,11 +9,11 @@
     binary is present, then runs it. The binary handles its own updates.
     --build: builds the Rust binary from source (requires cargo).
 .EXAMPLE
-    PS> .\dotfiles.ps1 update --profile base --dry-run --only symlinks
+    PS> .\dotfiles.ps1 up --profile base --dry-run --only symlinks
 .EXAMPLE
-    PS> .\dotfiles.ps1 update --profile desktop
+    PS> .\dotfiles.ps1 up --profile desktop
 .EXAMPLE
-    PS> .\dotfiles.ps1 --build update --profile desktop
+    PS> .\dotfiles.ps1 --build up --profile desktop
 #>
 
 $ErrorActionPreference = 'Stop'

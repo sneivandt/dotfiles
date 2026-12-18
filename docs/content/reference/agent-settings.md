@@ -12,7 +12,7 @@ use [APM packages](apm-packages.md).
 | Task detail | Value |
 |---|---|
 | Selector | `agent-settings` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Configured harness settings |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | None |

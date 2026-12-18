@@ -147,7 +147,7 @@ Hyprland, or automatically disable `dhcpcd.service`.
 
 ### One broad update by default
 
-**Decision:** `dot update` syncs the checkout (and active Git overlay) and
+**Decision:** `dot up` syncs the checkout (and active Git overlay) and
 applies the selected profile's full configuration in one command. When sync
 pulls new commits, the CLI reloads the updated configuration before running the
 remaining tasks. See [Update](../guides/commands-and-usage.md#update) and the
@@ -236,7 +236,7 @@ install packages, set up the AUR helper, or sync a repository.
 knowing the host state, so the CLI warns when required predecessors are
 excluded and continues as though they succeeded. Do not make `--only`
 auto-expand dependencies by default, and keep `--with-deps` explicit and
-inspectable with `dot graph update`.
+inspectable with `dot graph up`.
 
 ### Ordering-only cross-domain edges and no transactional rollback
 
@@ -382,7 +382,7 @@ manifests or scheduled freshness bots:
   [lazy-bootstrap.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lazy-bootstrap.lua)
   are updated manually rather than by scheduled freshness checks.
 - By contrast, dotfiles-managed Arch package recipes under `packages/`
-  intentionally check upstream release pins during `dot update`
+  intentionally check upstream release pins during `dot up`
   (`recipe-versions`) because they maintain installed workstation packages
   rather than CI-only tooling.
 
@@ -426,7 +426,7 @@ selection to diff only against the prior commit.
 ### Isolated fixture testing, lightweight hooks, and change-aware CI
 
 **Decision:** Verify changes against isolated temporary fixtures rather than
-running `dot update` or `dot remove` against the live host. Keep
+running `dot up` or `dot rm` against the live host. Keep
 local [Git hooks](contributing.md#git-hooks) fast and scoped to the staged
 index, and let [change-aware CI](ci-and-releases.md#change-aware-scheduling)
 select heavy builds, browser suites, and container integration jobs behind an

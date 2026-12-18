@@ -267,7 +267,7 @@ its symlink category does. Dotfiles reads selected sources directly, even
 before you install their links.
 
 Check the home directory too. Other YAML files there can add dependencies
-and targets, including ordinary copies left by `dot remove`. To take
+and targets, including ordinary copies left by `dot rm`. To take
 a backup out of the merge, keep it **outside** `~/.apm/config/`.
 
 Fragments merge in filename order rather than giving private overlays special

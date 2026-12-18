@@ -13,7 +13,7 @@ edit the unit files themselves.
 | Task detail | Value |
 |---|---|
 | Selector | `systemd` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Supported systemd platform with configured units, outside CI |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Symlinks](symlinks.md); [Packages](packages.md) and [AUR packages](aur-packages.md) (conditional); [Launcher](launcher.md) (first-login unit) |
@@ -177,4 +177,4 @@ above (and check offline user enablement again after a real login).
 
 To stop a managed unit, set `enabled = false` and apply the reviewed change while the
 declaration is still active. Deleting the entry alone does not disable or stop the
-unit, and `dot remove` never changes service state.
+unit, and `dot rm` never changes service state.

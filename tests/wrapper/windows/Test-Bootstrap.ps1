@@ -163,7 +163,7 @@ function Test-UpdateArgumentForwarding {
     try {
         $originalSkipSelfUpdate = $env:DOTFILES_SKIP_SELF_UPDATE
         $env:DOTFILES_SKIP_SELF_UPDATE = '1'
-        $output = & $wrapper update --no-git-sync -p base -n --skip 'apm,vscode' 2>&1
+        $output = & $wrapper up --no-git-sync -p base -n --skip 'apm,vscode' 2>&1
         $text = ($output | Out-String)
         $plain = $text -replace "$([char]27)\[[0-9;]*m", ''
 
@@ -193,7 +193,7 @@ function Test-AdvancedFlagForwarding {
     try {
         $originalSkipSelfUpdate = $env:DOTFILES_SKIP_SELF_UPDATE
         $env:DOTFILES_SKIP_SELF_UPDATE = '1'
-        $output = & $wrapper update -p base -n --skip symlinks --only packages --no-parallel 2>&1
+        $output = & $wrapper up -p base -n --skip symlinks --only packages --no-parallel 2>&1
         $text = ($output | Out-String)
         $plain = $text -replace "$([char]27)\[[0-9;]*m", ''
 

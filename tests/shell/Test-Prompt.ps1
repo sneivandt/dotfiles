@@ -709,14 +709,14 @@ foreach ($case in $cases)
 
     Set-Item Function:dot -Value { , $args }
     Set-Alias -Name dotfiles -Value dot
-    $actual = dotfiles update -v
-    if (($actual | ConvertTo-Json -Compress) -cne '["update","-v"]')
+    $actual = dotfiles up -v
+    if (($actual | ConvertTo-Json -Compress) -cne '["up","-v"]')
     {
         throw 'dotfiles must not consume -v as a PowerShell common parameter.'
     }
     foreach ($arguments in @(
-            @('update', '-v'),
-            @('update', '--verbose', '--dry-run'),
+            @('up', '-v'),
+            @('up', '--verbose', '--dry-run'),
             @('-d', '--', '--help', 'two words', '"quoted"', '', [string][char]0x03BB)
         ))
     {
@@ -751,9 +751,9 @@ foreach ($case in $cases)
     Register-ArgumentCompleter -Native -CommandName dot -ScriptBlock {
         param($wordToComplete)
 
-        if ($wordToComplete -eq '' -or $wordToComplete -like 'upd*')
+        if ($wordToComplete -eq '' -or $wordToComplete -like 'u*')
         {
-            [Management.Automation.CompletionResult]::new('update', 'update', 'ParameterValue', 'Mock update')
+            [Management.Automation.CompletionResult]::new('up', 'up', 'ParameterValue', 'Mock up')
         }
         if ($wordToComplete -like '--on*')
         {
@@ -765,12 +765,12 @@ foreach ($case in $cases)
         }
     }
     foreach ($case in @(
-            @{ Text = 'dot upd'; Expected = 'update' }
-            @{ Text = 'dotfiles update --on'; Expected = '--only' }
-            @{ Text = 'dotfiles update --ver'; Expected = '--verbose' }
-            @{ Text = 'Write-Output ignored; dotfiles upd'; Expected = 'update' }
-            @{ Text = 'dotfiles upd trailing'; Cursor = 'dotfiles upd'.Length; Expected = 'update' }
-            @{ Text = 'dotfiles '; Expected = 'update' }
+            @{ Text = 'dot u'; Expected = 'up' }
+            @{ Text = 'dotfiles up --on'; Expected = '--only' }
+            @{ Text = 'dotfiles up --ver'; Expected = '--verbose' }
+            @{ Text = 'Write-Output ignored; dotfiles u'; Expected = 'up' }
+            @{ Text = 'dotfiles u trailing'; Cursor = 'dotfiles u'.Length; Expected = 'up' }
+            @{ Text = 'dotfiles '; Expected = 'up' }
         ))
     {
         $cursorColumn = if ($case.ContainsKey('Cursor')) { $case.Cursor } else { $case.Text.Length }

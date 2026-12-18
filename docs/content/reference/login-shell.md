@@ -13,7 +13,7 @@ For prompts, plugins, and startup files, see
 | Task detail | Value |
 |---|---|
 | Selector | `login-shell` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Linux with an active declaration, outside CI |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) |

@@ -82,7 +82,7 @@ With a saved profile and installed launcher, inspect the source from the main
 checkout before changing your saved overlay:
 
 ```sh
-dot explain .config/git/config --overlay ../dotfiles-private
+dot why .config/git/config --overlay ../dotfiles-private
 ```
 
 Look for the private copy on the Source line. The update may still be
@@ -124,8 +124,8 @@ ordinary files or unrelated links instead of assuming they are managed). Re-run
 the preview until it plans the overlay link cleanly, then drop `-n` to
 apply. Verify both parts afterward:
 
-1. Run `dot explain .config/git/config` to confirm the source is in the
-   overlay and the result says `Update: already linked`.
+1. Run `dot why .config/git/config` to confirm the source is in the
+   overlay and the result says `Up: already linked`.
 2. In a repository that uses this identity, run
    `git config --show-origin --get user.name` and check both the **value** and
    origin (Git may display the home symlink path rather than its resolved
@@ -276,7 +276,7 @@ git config --local --unset dotfiles.overlay
 Unset `DOTFILES_OVERLAY` as well if it is set, since the environment variable
 overrides the saved Git value.
 
-For the Git example, run `dot explain .config/git/config` without
+For the Git example, run `dot why .config/git/config` without
 `--overlay` to verify the main source is selected again. Detaching links
 leaves copies that block new links, including any shared links you detached.
 Preserve your edits, move aside only the copies you intend to replace, and

@@ -49,7 +49,7 @@ def _check_task_reference_catalog(source_texts, pages, errors: list[str]) -> Non
         for stem, text in source_texts.items()
         if stem not in {"task-reference", "overlay-scripts"}
         and re.search(r"^\| Selector \|", text, re.M)
-        and re.search(r"^\| Commands \|.*`update`", text, re.M)
+        and re.search(r"^\| Commands \|.*`up`", text, re.M)
     )
     catalog_tasks: list[tuple[str, str]] = []
     for row in catalog["rows"]:

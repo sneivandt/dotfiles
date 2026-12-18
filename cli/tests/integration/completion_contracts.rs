@@ -51,10 +51,10 @@ fn runtime_formats_and_flag_constraints_match_the_parser() {
         );
     }
     for (words, forbidden, allowed) in [
-        (vec!["update", "--"], "--no-repo-update", "--no-git-sync"),
-        (vec!["update", "--"], "--no-parallel", "--serial"),
-        (vec!["remove", "--"], "--restore-missing", "--copy-missing"),
-        (vec!["update", "--quiet", "--"], "--format", "--dry-run"),
+        (vec!["up", "--"], "--no-repo-update", "--no-git-sync"),
+        (vec!["up", "--"], "--no-parallel", "--serial"),
+        (vec!["rm", "--"], "--restore-missing", "--copy-missing"),
+        (vec!["up", "--quiet", "--"], "--format", "--dry-run"),
         (vec!["log", "--list", "--"], "--raw", "--format"),
         (vec!["log", "--"], "--format", "--list"),
     ] {
@@ -78,7 +78,7 @@ fn graph_selectors_use_read_only_discovery_and_graph_membership() {
     let home = tempfile::tempdir().unwrap();
     let root = repo.root_path().to_str().unwrap();
     for flag in ["--only", "--skip", "-o", "-s"] {
-        for graph in ["check", "update", "remove"] {
+        for graph in ["check", "up", "rm"] {
             let words = if flag.starts_with("--") {
                 vec!["list", "--root", root, "-pbase", "--graph", graph, flag, ""]
             } else {
@@ -88,7 +88,7 @@ fn graph_selectors_use_read_only_discovery_and_graph_membership() {
             assert!(!values.is_empty(), "{graph} {flag}");
             assert_eq!(values.contains(&"apm-plugins".to_owned()), graph == "check");
             assert_eq!(values.contains(&"launcher".to_owned()), graph != "check");
-            assert_eq!(values.contains(&"repo".to_owned()), graph == "update");
+            assert_eq!(values.contains(&"repo".to_owned()), graph == "up");
             assert!(!home.path().join("logs").exists());
             assert!(!repo.root_path().join(".git/dotfiles-run.lock").exists());
         }

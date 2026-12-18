@@ -70,7 +70,7 @@ save a profile during bootstrap, specify one on both commands, for example
 `--profile base`. Listing tasks won't prompt you.
 
 ```powershell
-.\dotfiles.ps1 graph update -o symlinks --with-deps
+.\dotfiles.ps1 graph up -o symlinks --with-deps
 .\dotfiles.ps1 -n -o symlinks --with-deps
 ```
 
@@ -311,7 +311,7 @@ source files are still intact. Review [overlay scripts](security-and-trust.md#pr
 first, just as for an update.
 
 ```powershell
-.\dotfiles.ps1 remove -n
+.\dotfiles.ps1 rm -n
 ```
 
 If your saved choices have changed, specify the original profile and overlay

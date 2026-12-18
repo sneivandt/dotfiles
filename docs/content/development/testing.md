@@ -79,8 +79,8 @@ the commands above would silently filter out the configuration drift tests.
 To narrow down one failure, list the target's tests from `cli/`:
 
 ```sh
-cargo test --locked --profile ci --test integration update_command -- --list
-cargo test --locked --profile ci --test integration update_command::
+cargo test --locked --profile ci --test integration up_command -- --list
+cargo test --locked --profile ci --test integration up_command::
 ```
 
 Cargo filters match test-name substrings, and a typo can match zero tests

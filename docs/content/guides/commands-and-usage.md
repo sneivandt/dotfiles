@@ -1,11 +1,11 @@
 ---
 title: Commands and usage
-description: Preview and apply changes with dot update, then use dot log to see what changed, find previous updates, and diagnose a failed run.
+description: Preview and apply changes with dot up, then use dot log to see what changed, find previous updates, and diagnose a failed run.
 ---
 
 # Commands and usage
 
-Use [dot update](#update) to sync the checkout and apply your profile, and
+Use [dot up](#update) to sync the checkout and apply your profile, and
 [dot log](#logs) to see what happened. **Running `dot` alone applies an
 update.** If your last run failed, read its log before trying again.
 
@@ -16,7 +16,7 @@ even a preview can run them. If you haven't installed the launcher yet,
 use the [checkout wrapper](getting-started.md#3-preview-the-selected-work).
 
 ```sh
-dot update -n
+dot up -n
 ```
 
 Check the profile and overlay in the header, then read the planned changes,
@@ -29,7 +29,7 @@ overlay, or [task filters](#select-tasks) you used. On Arch, installing
 one missing package can upgrade the system.
 
 ```sh
-dot update
+dot up
 ```
 
 Read the [summary](#console-output) even on success: the CLI may have
@@ -51,8 +51,8 @@ you want by time and outcome:
 | What to read | Command |
 |---|---|
 | Latest run with detailed diagnostics | `dot log -v` |
-| Latest update, even after a check | `dot log -c update` |
-| Recent updates, including previews | `dot log -l -c update` |
+| Latest update, even after a check | `dot log -c up` |
+| Recent updates, including previews | `dot log -l -c up` |
 | All retained runs and their IDs | `dot log -l` |
 
 ### Find a failed update
@@ -154,7 +154,7 @@ both required tasks and tasks that normally run first, inspect the
 [expanded graph](../reference/task-reference.md#scheduling-model) before previewing:
 
 ```sh
-dot graph update -o systemd --with-deps
+dot graph up -o systemd --with-deps
 dot -n -o systemd --with-deps
 ```
 
@@ -214,7 +214,7 @@ Here is an illustrative update that upgraded the CLI and synced the repository,
 with all configured tasks already up to date:
 
 ```text
-Update · desktop profile · Arch Linux
+Up · desktop profile · Arch Linux
 
 CLI upgraded · v2026.01.01-1 → v2026.01.01-2
 Repository synced · reloading configuration
@@ -246,7 +246,7 @@ column to [narrow a run](#select-tasks).
 ```sh
 dot list          # tasks for this profile and platform
 dot list --all    # include inactive tasks
-dot graph update  # see which tasks wait for others
+dot graph up  # see which tasks wait for others
 ```
 
 Neither listing tasks nor viewing a graph tests installed tools or predicts
@@ -259,17 +259,17 @@ for what each task owns.
 
 If you changed a file an application already reads through a home link,
 reload the application instead of running another update. To check which
-source is linked, give `dot explain` the destination relative to your home
+source is linked, give `dot why` the destination relative to your home
 directory or as an absolute path:
 
 ```sh
-dot explain .config/git/config
+dot why .config/git/config
 ```
 
 Use the same profile and overlay as the update you're investigating.
-Read **Source** to find the file to edit and **Update** to decide what to do next.
+Read **Source** to find the file to edit and **Up** to decide what to do next.
 
-| Update says | What to do |
+| Up says | What to do |
 |---|---|
 | `already linked` | Edit the source. If Git ignores a setting, [check which value wins](../reference/git-config.md#check-which-value-wins). |
 | `create managed link` | [Preview the Symlinks task](#select-tasks) to see every link it would create. |
@@ -278,8 +278,8 @@ Read **Source** to find the file to edit and **Update** to decide what to do nex
 An inactive declaration belongs to another profile or platform. For a
 linked directory, look up the directory itself, such as `.config/nvim`,
 not a file inside it. On Linux you can also inspect a system file with
-`dot explain /etc/pacman.conf`. A lookup doesn't start tasks or write a
-run log. See [Explain](../reference/cli-reference.md#explain) for JSON
+`dot why /etc/pacman.conf`. A lookup doesn't start tasks or write a
+run log. See [Why](../reference/cli-reference.md#why) for JSON
 output and path resolution.
 
 ### Check configuration
@@ -333,7 +333,7 @@ Review any [overlay scripts](private-overlays.md#overlay-scripts) first:
 even a removal preview can execute them.
 
 ```sh
-dot remove -n
+dot rm -n
 ```
 
 If your saved choices have changed, specify the original profile and overlay
@@ -369,7 +369,7 @@ aside before previewing again.
 
 Keep your checkout in a permanent directory whenever possible. Moving the
 folder does not automatically retarget existing home symlinks or the launcher,
-and `dot remove` is not a relocation tool. The steps below assume an
+and `dot rm` is not a relocation tool. The steps below assume an
 already-configured machine with its tools, profile, and overlay still intact:
 
 1. Stop any running dotfiles commands and save work in applications that read

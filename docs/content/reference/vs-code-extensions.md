@@ -12,7 +12,7 @@ Both editions can still share [editor settings](../guides/application-settings.m
 | Task detail | Value |
 |---|---|
 | Selector | `vscode` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Configured extensions |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) and [AUR packages](aur-packages.md) (conditional); [Systemd units](systemd-units.md) (first-login setup) |
@@ -77,6 +77,6 @@ after first graphical login when provisioning inside a chroot).
 
 ## Removal
 
-Installed extensions stay put when you remove declarations or run `dot remove`.
+Installed extensions stay put when you remove declarations or run `dot rm`.
 Use the editor's Extensions view to uninstall or update extensions; this file declares
 extensions to ensure are installed, not an uninstall list.

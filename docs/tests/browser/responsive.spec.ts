@@ -232,13 +232,13 @@ test('setup platform tabs switch together without hiding safety guidance', async
   const commands = groups.locator('pre:visible');
   await expect(commands).toHaveText([
     './dotfiles.sh -n --no-git-sync', './dotfiles.sh --no-git-sync',
-    /^command -v dot\n/, './dotfiles.sh explain .config/git/config -p base',
+    /^command -v dot\n/, './dotfiles.sh why .config/git/config -p base',
     /^export DOTFILES_RELEASE_REPO=/, './dotfiles.sh --build --version',
   ]);
   await groups.first().getByText('Windows', { exact: true }).click();
   await expect(commands).toHaveText([
     '.\\dotfiles.ps1 -n --no-git-sync', '.\\dotfiles.ps1 --no-git-sync',
-    /^Get-Command dot -All/, '.\\dotfiles.ps1 explain .config/git/config -p base',
+    /^Get-Command dot -All/, '.\\dotfiles.ps1 why .config/git/config -p base',
     /^\$env:DOTFILES_RELEASE_REPO =/, '.\\dotfiles.ps1 --build --version',
   ]);
   await expect(page.getByText('A preview is not a sandbox', { exact: true })).toBeVisible();

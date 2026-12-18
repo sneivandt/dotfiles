@@ -26,7 +26,7 @@ fn restart_child() {
     if matches!(role.as_str(), "output" | "output-tail") {
         let global = super::super::tests::global(&[]);
         let runtime = RuntimePolicy::new(&global, false, crate::infra::env::system(), false, false);
-        let mut log = crate::infra::logging::Logger::new_in("update", &root.join(&role));
+        let mut log = crate::infra::logging::Logger::new_in("up", &root.join(&role));
         runtime.restore_output(&mut log).unwrap();
         if role == "output" {
             log.startup("Update · fixture");
@@ -53,7 +53,7 @@ fn restart_child() {
             .parse()
             .expect("numeric parent PID");
         let log = std::sync::Arc::new(crate::infra::logging::Logger::new_in(
-            "update",
+            "up",
             &root.join("child"),
         ));
         let token = crate::engine::CancellationToken::new();
@@ -86,7 +86,7 @@ fn restart_child() {
             }
         }
     }
-    let mut log = crate::infra::logging::Logger::new_in("update", &root);
+    let mut log = crate::infra::logging::Logger::new_in("up", &root);
     if matches!(role.as_str(), "parent-output" | "missing") {
         log.set_invocation_start(log.invocation_start() - std::time::Duration::from_secs(60))
             .unwrap();
@@ -97,7 +97,7 @@ fn restart_child() {
         crate::app::interrupt::install(&crate::engine::CancellationToken::new(), &log, true);
     }
     let run = log.run_log().unwrap();
-    run.start_run("update", None);
+    run.start_run("up", None);
     std::fs::write(root.join("run-path"), run.path().to_str().unwrap()).unwrap();
     let mut command = if role == "missing" {
         std::process::Command::new(root.join("missing-executable"))
@@ -212,7 +212,7 @@ fn cancelled_restart_drops_lease_and_clears_status_line() {
     let fixture = tempfile::tempdir().unwrap();
     let root = fixture.path().join("repo");
     git2::Repository::init(&root).unwrap();
-    let log = crate::infra::logging::Logger::new_in("update", &fixture.path().join("logs"));
+    let log = crate::infra::logging::Logger::new_in("up", &fixture.path().join("logs"));
     log.set_phase_status("Updating CLI");
 
     let command = std::process::Command::new(root.join("unused-executable"));

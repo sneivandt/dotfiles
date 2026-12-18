@@ -27,7 +27,7 @@ pub(crate) fn validate_elevated_child_command(
     if !runtime.elevation.elevated_child {
         return Ok(());
     }
-    let crate::app::cli::EngineCommand::Update { opts, global, .. } = command else {
+    let crate::app::cli::EngineCommand::Up { opts, global, .. } = command else {
         anyhow::bail!("elevated children may only update machine-scoped tasks");
     };
     anyhow::ensure!(

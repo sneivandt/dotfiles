@@ -12,7 +12,7 @@ so there's no separate list of task names to maintain.
 | Task detail | Value |
 |---|---|
 | Selector | `completions` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Linux (zsh) or Windows (PowerShell) |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Repository](repository.md) |

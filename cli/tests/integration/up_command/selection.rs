@@ -14,7 +14,7 @@ fn update_tasks_for_platform(platform: Platform) -> Vec<tasks::RegisteredTask> {
 #[test]
 fn update_task_catalog_satisfies_structural_contract() {
     let tasks = update_tasks();
-    common::assert_task_catalog_contract("update", &tasks);
+    common::assert_task_catalog_contract("up", &tasks);
 }
 
 #[test]
@@ -68,8 +68,7 @@ fn update_filters_preview_exactly_the_selected_tasks_without_mutation() {
                 .with_git_hooks_dir()
                 .build();
             let home = tempfile::tempdir().unwrap();
-            let mut command =
-                common::cli_command(repo.root_path(), home.path(), None, "update", only);
+            let mut command = common::cli_command(repo.root_path(), home.path(), None, "up", only);
             command.args(["--dry-run", "--format", "jsonl"]);
             if !skip.is_empty() {
                 command.args(["--skip", skip]);
@@ -193,7 +192,7 @@ fn update_run_unknown_filters_return_actionable_errors() {
     let cases: &[(&str, &[&str], &[&str])] = &[
         ("--only", &[], &["zzznomatch"]),
         ("--only", &[], &["symlinks", "zzznomatch"]),
-        ("--only", &[], &["update"]),
+        ("--only", &[], &["up"]),
         ("--only", &[], &["report"]),
         ("--skip", &["zzznomatch"], &["symlinks"]),
     ];

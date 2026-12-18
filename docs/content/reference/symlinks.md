@@ -13,7 +13,7 @@ update. Some applications reload immediately. Others need a restart.
 | Task detail | Value |
 |---|---|
 | Selector | `symlinks` |
-| Commands | `update`, `remove` |
+| Commands | `up`, `rm` |
 | Availability | Configured links |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Developer Mode](developer-mode.md) during update |
@@ -150,7 +150,7 @@ explicit targets do not receive an extra leading dot.
 
 ## Preview and apply
 
-To inspect **one** destination, use `dot explain .config/git/config`
+To inspect **one** destination, use `dot why .config/git/config`
 with the home-relative path you want to check. For a linked directory,
 use the directory itself. To preview **all** active links:
 
@@ -164,7 +164,7 @@ paths redirected by parent links. If the destination is occupied,
 only the conflicting entry aside, and preview again. Changing a declaration
 doesn't retarget an existing link, even if its old source is gone.
 After [applying](task-reference.md#preview-and-apply),
-repeat the lookup and confirm the intended source and `Update: already linked`.
+repeat the lookup and confirm the intended source and `Up: already linked`.
 
 ## Removal
 
@@ -197,7 +197,7 @@ Copy and safety behavior:
   target stays absent on refusal. Do not loosen source permissions to force removal.
 
 ```sh
-dot remove -n -o symlinks
+dot rm -n -o symlinks
 ```
 
 Review the preview before re-running without `-n`. Add `--copy-missing`

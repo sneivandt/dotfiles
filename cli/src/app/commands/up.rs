@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::execution::BoundaryAction;
 use super::{CommandRunner, InterruptInstaller, RuntimePolicy};
-use crate::app::cli::UpdateOpts;
+use crate::app::cli::UpOpts;
 use crate::app::filter::{
     filter_owned_tasks, log_selection, resolve_selection, task_matches_filter,
 };
@@ -15,7 +15,7 @@ use crate::engine::{RegisteredTask, TaskId};
 use crate::infra::logging::Logger;
 use crate::infra::logging::OutputExt as _;
 
-/// Run the update command.
+/// Run the up command.
 ///
 /// Converges the system to the declared state and advances eligible locked
 /// dependency versions.
@@ -25,7 +25,7 @@ use crate::infra::logging::OutputExt as _;
 /// Returns an error if profile resolution, configuration loading, or task execution fails.
 pub(crate) fn run(
     runtime: &RuntimePolicy<'_>,
-    opts: &UpdateOpts,
+    opts: &UpOpts,
     log: &Arc<Logger>,
     token: &crate::engine::CancellationToken,
     interrupts: &mut InterruptInstaller<'_>,
@@ -106,7 +106,7 @@ pub(crate) fn run(
 fn select_update_tasks(
     known_owned: &mut Vec<RegisteredTask>,
     repository_task: &TaskId,
-    opts: &UpdateOpts,
+    opts: &UpOpts,
     no_repo_update: bool,
     log: &Logger,
 ) -> Result<(Vec<String>, Vec<String>)> {
@@ -217,7 +217,7 @@ fn reloaded_selection<'a>(
     })
 }
 
-fn is_repository_only_selected(opts: &UpdateOpts, repository_only: &RegisteredTask) -> bool {
+fn is_repository_only_selected(opts: &UpOpts, repository_only: &RegisteredTask) -> bool {
     !opts.filters.only.is_empty()
         && opts.filters.skip.is_empty()
         && opts

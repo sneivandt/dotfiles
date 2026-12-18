@@ -71,8 +71,8 @@ pub(crate) fn run(list: &ListOpts, color: ColorMode) -> Result<()> {
     let stdout = std::io::stdout();
     let style = stdout_style_for(color);
     if let Some(command) = list.graph {
-        if opts.with_deps && !matches!(command, TaskGraphCommand::Update) {
-            bail!("--with-deps is only available for update graphs");
+        if opts.with_deps && !matches!(command, TaskGraphCommand::Up) {
+            bail!("--with-deps is only available for the 'up' graph");
         }
         let tasks = command_tasks(&store, overlay.as_deref(), command);
         let listings = collect_graph(&tasks, &opts.only, &opts.skip, opts.with_deps)?;
@@ -173,7 +173,7 @@ fn command_tasks(
     command: TaskGraphCommand,
 ) -> Vec<RegisteredTask> {
     match command {
-        TaskGraphCommand::Update => {
+        TaskGraphCommand::Up => {
             let mode = ApmPackageMode::UpdatePins;
             let mut tasks = crate::app::catalog::update_tasks_for_run(
                 store,
@@ -188,7 +188,7 @@ fn command_tasks(
             }
             tasks
         }
-        TaskGraphCommand::Remove => {
+        TaskGraphCommand::Rm => {
             let mut tasks = crate::app::catalog::all_remove_tasks(store, false);
             if let Some(root) = overlay {
                 tasks.extend(
@@ -396,8 +396,8 @@ fn collect_listings(
 
     // Keying by selector merges command membership and keeps public output sorted.
     for command in [
-        TaskGraphCommand::Update,
-        TaskGraphCommand::Remove,
+        TaskGraphCommand::Up,
+        TaskGraphCommand::Rm,
         TaskGraphCommand::Check,
     ] {
         let tasks = command_tasks(store, overlay, command);
@@ -477,8 +477,8 @@ fn write_table(
         .max("Selector".len());
     let mut first = true;
     for command in [
-        TaskGraphCommand::Update,
-        TaskGraphCommand::Remove,
+        TaskGraphCommand::Up,
+        TaskGraphCommand::Rm,
         TaskGraphCommand::Check,
     ] {
         let rows = listings
@@ -493,8 +493,8 @@ fn write_table(
         }
         first = false;
         let heading = match command {
-            TaskGraphCommand::Update => "Update tasks",
-            TaskGraphCommand::Remove => "Remove tasks",
+            TaskGraphCommand::Up => "Up tasks",
+            TaskGraphCommand::Rm => "Rm tasks",
             TaskGraphCommand::Check => "Check tasks",
         };
         writeln!(out, "{}", style.bold(heading))?;

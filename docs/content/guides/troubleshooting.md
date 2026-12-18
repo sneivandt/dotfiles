@@ -33,7 +33,7 @@ launcher might be the problem, use a trusted cached binary directly:
 can download or build the CLI before you see any output.
 
 If you didn't save the run ID, use `dot log -l` or narrow the
-history to updates with `dot log -l -c update`. Match the
+history to updates with `dot log -l -c up`. Match the
 time and outcome, then set `run_id` to the value from the
 `ID` column, not the row number. Read the whole run first:
 
@@ -79,7 +79,7 @@ On an already-configured machine, inspect the expanded selection, then
 preview it without syncing the checkout:
 
 ```sh
-dot graph update -o systemd --with-deps -s repo
+dot graph up -o systemd --with-deps -s repo
 dot -n -o systemd --with-deps --no-git-sync
 ```
 
@@ -257,10 +257,10 @@ Ask which source owns the home path. For example, with your usual profile
 and overlay selected:
 
 ```sh
-dot explain .config/git/config
+dot why .config/git/config
 ```
 
-Read the **Source** and **Update** lines, not just the exit code.
+Read the **Source** and **Up** lines, not just the exit code.
 
 - **Already linked:** edit the reported source, which may be in an overlay.
   Reload the app and check for overrides. For Git, [check the effective
@@ -282,7 +282,7 @@ task's selector for `systemd`):
 
 ```sh
 dot list
-dot graph update -o systemd
+dot graph up -o systemd
 ```
 
 | What you see | What to check |

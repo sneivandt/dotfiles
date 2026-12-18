@@ -152,13 +152,13 @@ fn check_summary_uses_check_vocabulary_and_omits_not_run() {
 
 #[test]
 fn no_op_mutation_commands_skip_extra_blank() {
-    for command in ["install", "update", "uninstall", "remove"] {
+    for command in ["install", "up", "uninstall", "rm"] {
         assert!(
             !should_space_before_totals(command, false),
             "{command} no-op runs should not add an extra separator"
         );
     }
-    assert!(should_space_before_totals("update", true));
+    assert!(should_space_before_totals("up", true));
     assert!(should_space_before_totals("check", false));
 }
 

@@ -136,9 +136,9 @@ fn check_and_update_reject_conflicting_system_file_paths_before_tasks_run() {
     std::fs::write(system.join("child"), "child\n").unwrap();
     let home = tempfile::tempdir().unwrap();
 
-    for (verb, task) in [("check", "diagnostics"), ("update", "system-files")] {
+    for (verb, task) in [("check", "diagnostics"), ("up", "system-files")] {
         let mut command = common::cli_command(ctx.root_path(), home.path(), None, verb, task);
-        if verb == "update" {
+        if verb == "up" {
             command.arg("--dry-run");
         }
         let output = command.output().unwrap();

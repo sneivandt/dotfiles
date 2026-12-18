@@ -150,12 +150,12 @@ fn documented_selectors_match_catalog() {
 fn task_membership_merges_by_selector() {
     let tasks = vec![RegisteredTask::new(VisibleTask)];
     let mut listings = BTreeMap::new();
-    add_tasks(&mut listings, &tasks, TaskGraphCommand::Remove).expect("uninstall membership");
-    add_tasks(&mut listings, &tasks, TaskGraphCommand::Update).expect("install membership");
-    add_tasks(&mut listings, &tasks, TaskGraphCommand::Update).expect("repeated membership");
+    add_tasks(&mut listings, &tasks, TaskGraphCommand::Rm).expect("uninstall membership");
+    add_tasks(&mut listings, &tasks, TaskGraphCommand::Up).expect("install membership");
+    add_tasks(&mut listings, &tasks, TaskGraphCommand::Up).expect("repeated membership");
 
     assert_eq!(listings.len(), 1);
-    assert_eq!(command_membership(&listings["visible"]), "update, remove");
+    assert_eq!(command_membership(&listings["visible"]), "up, rm");
 }
 
 #[test]
@@ -167,12 +167,12 @@ fn apm_lists_install_and_update_membership() {
         .find(|listing| listing.selector == "apm")
         .expect("APM task listing");
 
-    assert_eq!(command_membership(apm), "update");
+    assert_eq!(command_membership(apm), "up");
     let symlinks = listings
         .iter()
         .find(|listing| listing.selector == "symlinks")
         .expect("symlink task listing");
-    assert_eq!(command_membership(symlinks), "update, remove");
+    assert_eq!(command_membership(symlinks), "up, rm");
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
         .iter()
         .find(|listing| listing.selector == "script-private-tools")
         .expect("overlay script listing");
-    assert_eq!(command_membership(script), "update, remove");
+    assert_eq!(command_membership(script), "up, rm");
 
     assert!(
         listings
@@ -200,8 +200,8 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
         "public selectors must be unique and alphabetical, including overlay scripts"
     );
     for command in [
-        TaskGraphCommand::Update,
-        TaskGraphCommand::Remove,
+        TaskGraphCommand::Up,
+        TaskGraphCommand::Rm,
         TaskGraphCommand::Check,
     ] {
         let graph = command_tasks(&store, Some(overlay), command);
@@ -221,7 +221,7 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
         );
     }
 
-    let graph = command_tasks(&store, Some(overlay), TaskGraphCommand::Remove);
+    let graph = command_tasks(&store, Some(overlay), TaskGraphCommand::Rm);
     assert!(
         graph
             .iter()
@@ -233,7 +233,7 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
 fn internal_tasks_are_hidden() {
     let tasks = vec![RegisteredTask::new(InternalTask)];
     let mut listings = BTreeMap::new();
-    add_tasks(&mut listings, &tasks, TaskGraphCommand::Update).expect("task discovery");
+    add_tasks(&mut listings, &tasks, TaskGraphCommand::Up).expect("task discovery");
     assert!(listings.is_empty());
 }
 
@@ -243,12 +243,12 @@ fn output_formats_are_stable() {
         TaskListing {
             selector: "git".to_string(),
             task: "Git config".to_string(),
-            commands: vec![TaskGraphCommand::Update],
+            commands: vec![TaskGraphCommand::Up],
         },
         TaskListing {
             selector: "visible".to_string(),
             task: "Visible task".to_string(),
-            commands: vec![TaskGraphCommand::Update],
+            commands: vec![TaskGraphCommand::Up],
         },
     ];
 
@@ -262,7 +262,7 @@ fn output_formats_are_stable() {
     .expect("table output");
     assert_eq!(
         String::from_utf8(table).unwrap(),
-        "Update tasks\nSelector  Task\ngit       Git config\nvisible   Visible task\n"
+        "Up tasks\nSelector  Task\ngit       Git config\nvisible   Visible task\n"
     );
 
     let mut colored_table = Vec::new();
@@ -275,7 +275,7 @@ fn output_formats_are_stable() {
     .expect("colored table output");
     assert_eq!(
         String::from_utf8(colored_table).unwrap(),
-        "\x1b[1mUpdate tasks\x1b[0m\n\x1b[2mSelector  Task\x1b[0m\n\x1b[36mgit\x1b[0m       Git config\n\x1b[36mvisible\x1b[0m   Visible task\n"
+        "\x1b[1mUp tasks\x1b[0m\n\x1b[2mSelector  Task\x1b[0m\n\x1b[36mgit\x1b[0m       Git config\n\x1b[36mvisible\x1b[0m   Visible task\n"
     );
 
     let mut plain = Vec::new();
@@ -288,7 +288,7 @@ fn output_formats_are_stable() {
     .expect("plain output");
     assert_eq!(
         String::from_utf8(plain).unwrap(),
-        "git\tGit config\tupdate\nvisible\tVisible task\tupdate\n"
+        "git\tGit config\tup\nvisible\tVisible task\tup\n"
     );
 
     let mut json = Vec::new();
@@ -306,12 +306,12 @@ fn output_formats_are_stable() {
             {
                 "selector": "git",
                 "task": "Git config",
-                "commands": ["update"],
+                "commands": ["up"],
             },
             {
                 "selector": "visible",
                 "task": "Visible task",
-                "commands": ["update"],
+                "commands": ["up"],
             },
         ])
     );
@@ -326,8 +326,8 @@ fn table_groups_shared_tasks_under_each_command_alphabetically() {
     let output = String::from_utf8(output).unwrap();
     let mut sections = output.split("\n\n");
     for (command, heading) in [
-        (TaskGraphCommand::Update, "Update tasks"),
-        (TaskGraphCommand::Remove, "Remove tasks"),
+        (TaskGraphCommand::Up, "Up tasks"),
+        (TaskGraphCommand::Rm, "Rm tasks"),
         (TaskGraphCommand::Check, "Check tasks"),
     ] {
         let section = sections.next().unwrap();
@@ -428,7 +428,7 @@ fn reused_selector_with_a_different_label_is_rejected() {
     add_tasks(
         &mut listings,
         &[RegisteredTask::new(VisibleTask)],
-        TaskGraphCommand::Update,
+        TaskGraphCommand::Up,
     )
     .unwrap();
     let error = add_tasks(
@@ -442,7 +442,7 @@ fn reused_selector_with_a_different_label_is_rejected() {
         "task selector 'visible' is shared by 'Visible task' and 'Different task'"
     );
     assert_eq!(listings.len(), 1);
-    assert_eq!(listings["visible"].commands, [TaskGraphCommand::Update]);
+    assert_eq!(listings["visible"].commands, [TaskGraphCommand::Up]);
 }
 
 #[test]

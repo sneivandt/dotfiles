@@ -6,7 +6,7 @@ use crate::common;
 fn explicitly_selected_inapplicable_work_is_not_reported_as_unchanged() {
     let repo = common::TestContextBuilder::new().build();
     let home = tempfile::tempdir().unwrap();
-    let output = common::cli_command(repo.root_path(), home.path(), None, "update", "symlinks")
+    let output = common::cli_command(repo.root_path(), home.path(), None, "up", "symlinks")
         .arg("--no-symbols")
         .output()
         .unwrap();
@@ -77,7 +77,7 @@ fn assert_restart_output(mode: RestartMode, stdout: &str) {
                 "{mode:?}: expected single separator after parent transition: {stdout:?}"
             );
             assert!(
-                !stdout.contains("Update · base profile · "),
+                !stdout.contains("Up · base profile · "),
                 "{mode:?}: must not repeat startup header: {stdout}"
             );
             assert!(
@@ -88,10 +88,7 @@ fn assert_restart_output(mode: RestartMode, stdout: &str) {
         RestartMode::LegacySelfUpdateChild => {
             let blocks: Vec<_> = stdout.trim().split("\n\n").collect();
             assert!(
-                blocks
-                    .first()
-                    .unwrap()
-                    .starts_with("Update · base profile · "),
+                blocks.first().unwrap().starts_with("Up · base profile · "),
                 "{stdout}"
             );
             assert_eq!(blocks.get(1), Some(&"CLI upgraded · old → new"), "{stdout}");
@@ -116,7 +113,7 @@ fn completions_report_changes_then_current() {
             repo.root_path(),
             home.path(),
             Some(overlay.path()),
-            "update",
+            "up",
             "completions",
         );
         command.arg("--no-symbols");
@@ -187,7 +184,7 @@ fn color_flag_and_clicolor_force_control_ansi_in_non_tty_output() {
     );
 
     let list_always = common::cli_command(repo.root_path(), home.path(), None, "list", "symlinks")
-        .args(["--graph", "update", "--color", "always"])
+        .args(["--graph", "up", "--color", "always"])
         .env("NO_COLOR", "1")
         .output()
         .unwrap();
@@ -251,7 +248,7 @@ fn overlay_check_failures_are_visible_in_both_schedulers() {
                 repo.root_path(),
                 home.path(),
                 Some(overlay.path()),
-                "update",
+                "up",
                 "script-audit-script",
             );
             command.args(["--no-symbols", "--fail-on-skip"]);
@@ -337,10 +334,10 @@ fn unavailable_check_tools_explain_skips_and_fail_when_required() {
 #[test]
 fn structured_runs_report_success_preview_and_failure_without_human_output() {
     for (verb, selector, dry_run, expected_status) in [
-        ("update", "completions", false, "changed"),
-        ("update", "completions", true, "dry_run"),
+        ("up", "completions", false, "changed"),
+        ("up", "completions", true, "dry_run"),
         ("check", "diagnostics", false, "passed"),
-        ("remove", "completions", false, "error"),
+        ("rm", "completions", false, "error"),
     ] {
         let repo = common::TestContextBuilder::new().build();
         let home = tempfile::tempdir().unwrap();
@@ -430,7 +427,7 @@ fn structured_output_survives_unavailable_persistent_logging_and_startup_errors(
     let blocked = home.path().join("not-a-directory");
     std::fs::write(&blocked, "fixture").unwrap();
     std::fs::write(repo.root_path().join("conf/packages.toml"), "[").unwrap();
-    let output = common::cli_command(repo.root_path(), home.path(), None, "update", "completions")
+    let output = common::cli_command(repo.root_path(), home.path(), None, "up", "completions")
         .args(["--format", "jsonl"])
         .env("DOTFILES_LOG_DIR", &blocked)
         .output()
@@ -451,7 +448,7 @@ fn quiet_output_retains_failures_and_persistent_records() {
     for selector in ["completions", "unknown-fixture-task"] {
         let repo = common::TestContextBuilder::new().build();
         let home = tempfile::tempdir().unwrap();
-        let output = common::cli_command(repo.root_path(), home.path(), None, "update", selector)
+        let output = common::cli_command(repo.root_path(), home.path(), None, "up", selector)
             .arg("--quiet")
             .output()
             .unwrap();
@@ -487,7 +484,7 @@ fn quiet_output_retains_failures_and_persistent_records() {
 #[test]
 fn discovery_and_execution_tolerate_consumers_closing_stdout() {
     use std::os::fd::OwnedFd;
-    for verb in ["list", "update"] {
+    for verb in ["list", "up"] {
         let repo = common::TestContextBuilder::new().build();
         let home = tempfile::tempdir().unwrap();
         let (reader, writer) = std::os::unix::net::UnixStream::pair().unwrap();
@@ -497,7 +494,7 @@ fn discovery_and_execution_tolerate_consumers_closing_stdout() {
             home.path(),
             None,
             verb,
-            if verb == "update" { "completions" } else { "" },
+            if verb == "up" { "completions" } else { "" },
         );
         if verb == "list" {
             command.args(["--format", "json"]);
@@ -527,7 +524,7 @@ fn execution_output_errors_fail_the_run_and_are_recorded() {
             .open("/dev/full")
             .unwrap();
         let mut command =
-            common::cli_command(repo.root_path(), home.path(), None, "update", "completions");
+            common::cli_command(repo.root_path(), home.path(), None, "up", "completions");
         if structured {
             command.args(["--format", "jsonl"]);
         }
@@ -564,7 +561,7 @@ fn quiet_and_structured_modes_preserve_real_task_failures() {
             repo.root_path(),
             home.path(),
             Some(overlay.path()),
-            "update",
+            "up",
             "script-audit-script",
         );
         if quiet {
@@ -641,7 +638,7 @@ fn human_transcripts_show_home_overlay_and_completion_disposition() {
                     repo.root_path(),
                     home.path(),
                     Some(&overlay),
-                    "update",
+                    "up",
                     "completions",
                 );
                 command.env("NO_COLOR", "1");
@@ -713,7 +710,7 @@ fn quantified_symlink_actions_have_badges_without_capping_details() {
                 .build();
             let home = tempfile::tempdir().unwrap();
             let mut command =
-                common::cli_command(repo.root_path(), home.path(), None, "update", "symlinks");
+                common::cli_command(repo.root_path(), home.path(), None, "up", "symlinks");
             if preview {
                 command.arg("--dry-run");
             }

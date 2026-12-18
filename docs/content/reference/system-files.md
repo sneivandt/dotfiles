@@ -13,7 +13,7 @@ rules change. Unrelated settings stay in place.
 | Task detail | Value |
 |---|---|
 | Selector | `system-files` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Linux with configured fragments, outside CI |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) |

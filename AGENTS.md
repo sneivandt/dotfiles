@@ -8,8 +8,8 @@ one, explain the problem it causes and what changing it would cost.
 
 - Home symlinks may point into this checkout. Edit tracked sources and account
   for automatic reloads. Use isolated fixtures for verification.
-- A code change alone does not authorize running `dotfiles update` or
-  `dotfiles remove` on the host, changing packages, deploying plugins,
+- A code change alone does not authorize running `dotfiles up` or
+  `dotfiles rm` on the host, changing packages, deploying plugins,
   restarting the desktop, or performing privileged operations.
 - Even dry-run can inspect the host, write logs, persist profile and overlay
   selections, and execute private overlay scripts.

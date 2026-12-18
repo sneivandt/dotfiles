@@ -97,7 +97,7 @@ and the right profile in the header. For example, on Windows with
 `--no-symbols`:
 
 ```text
-Update · dry run · desktop profile · Windows
+Up · dry run · desktop profile · Windows
 
 SKIPPED VS Code extensions · VS Code CLI not found
 
@@ -192,7 +192,7 @@ Review [overlay scripts](commands-and-usage.md#dry-run-scope) first, since
 even a preview can run them.
 
 ```sh
-dot update -n
+dot up -n
 ```
 
 Unlike the setup preview, this checks for new commits. Keep `--no-git-sync`
@@ -211,21 +211,21 @@ overlay scripts, write a log, or save a profile.
 <template #linux>
 
 ```sh
-./dotfiles.sh explain .config/git/config -p base
+./dotfiles.sh why .config/git/config -p base
 ```
 
 </template>
 <template #windows>
 
 ```powershell
-.\dotfiles.ps1 explain .config/git/config -p base
+.\dotfiles.ps1 why .config/git/config -p base
 ```
 
 </template>
 </PlatformCommands>
 
 Compare **Source** (the file Git would read) with **Target** (the path in
-your home directory). If **Update** says `create managed link`, applying
+your home directory). If **Up** says `create managed link`, applying
 will link those paths, not copy the file. Edits to the source will affect
 Git immediately. If it says `blocked`, read the reason before moving anything.
 To use your own identity, review the [Git settings](application-settings.md#git)
@@ -263,7 +263,7 @@ symlink target.
 To restore the original later:
 
 1. Stop selecting the link in `conf/symlinks.toml` and any contributing
-   overlay. `dot remove` would copy the **current managed contents**, not
+   overlay. `dot rm` would copy the **current managed contents**, not
    recover the original.
 2. Check where the installed link points and move the link itself aside.
    **Do not copy a backup onto an active symlink**: that overwrites the

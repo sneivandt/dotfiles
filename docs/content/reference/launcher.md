@@ -12,7 +12,7 @@ Keep the checkout in place so the launcher can find it.
 | Task detail | Value |
 |---|---|
 | Selector | `launcher` |
-| Commands | `update`, `remove` |
+| Commands | `up`, `rm` |
 | Availability | Linux or Windows |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | None |
@@ -75,4 +75,4 @@ checkout. To set up command lookup at the same time, select
 
 Removal checks both names independently. It deletes managed launchers,
 preserves modified files, and leaves the PATH entry in place. Preview with
-`dot remove -n -o launcher` before applying.
+`dot rm -n -o launcher` before applying.

@@ -65,10 +65,10 @@ class CompletionAndToolsTests(ShellConfigTestCase):
             "zmodload zsh/zpty || exit $?\n"
             "zpty fixture zsh -di || exit $?\n"
             'zpty -r fixture output "*READY>*" || exit $?\n'
-            "zpty -w -n fixture $'dot explain ~/.bash\\t\\x07' || exit $?\n"
+            "zpty -w -n fixture $'dot why ~/.bash\\t\\x07' || exit $?\n"
             "while zpty -r fixture output; do :; done\n"
         )
-        self.assertEqual((self.home / "completed").read_text(), "dot explain ~/.bashrc \n")
+        self.assertEqual((self.home / "completed").read_text(), "dot why ~/.bashrc \n")
 
     def test_completion_without_generated_file(self):
         self.prepare_completion()

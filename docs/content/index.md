@@ -46,7 +46,7 @@ your files.
 ## What's inside
 
 - [Update your machine](guides/commands-and-usage.md#update)
-  Preview changes with `dot update -n` before syncing and applying your profile.
+  Preview changes with `dot up -n` before syncing and applying your profile.
 - [Read the logs](guides/commands-and-usage.md#logs)
   Use `dot log` to see what changed, find an earlier update, or trace a failure.
 - [Application settings](guides/application-settings.md)

@@ -73,7 +73,7 @@ dot -n -o symlinks
 
 Look under Symlinks for the destination you intended, including the
 [leading dot](#path-conventions). If the preview doesn't mention it, inspect
-the home path with `dot explain .config/git/config` (substitute your
+the home path with `dot why .config/git/config` (substitute your
 destination). It may already be linked or belong to another profile.
 Back up and move aside any conflicting file
 you want to replace, then preview again. Resolve failed checks and understand

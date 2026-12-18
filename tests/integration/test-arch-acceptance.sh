@@ -28,7 +28,7 @@ runuser -u smoke -- git init -q "$fixture"
 run_update() {
   runuser -u smoke -- env HOME=/home/smoke XDG_STATE_HOME=/home/smoke/state \
     DOTFILES_LOG_DIR=/home/smoke/logs DOTFILES_SKIP_SELF_UPDATE=1 \
-    dotfiles update --root "$fixture" --profile base --non-interactive \
+    dotfiles up --root "$fixture" --profile base --non-interactive \
       --fail-on-skip --no-git-sync --only "$1"
 }
 
@@ -73,7 +73,7 @@ run_offline_systemd() {
   runuser -u smoke -- env -u CI HOME=/home/smoke XDG_STATE_HOME=/home/smoke/state \
     DOTFILES_LOG_DIR=/home/smoke/logs DOTFILES_SKIP_SELF_UPDATE=1 \
     DOTFILES_PROVISIONING=arch-chroot \
-    dotfiles update --root "$fixture" --profile base --non-interactive \
+    dotfiles up --root "$fixture" --profile base --non-interactive \
       --fail-on-skip --no-git-sync --only systemd "$@"
 }
 run_offline_systemd --dry-run
@@ -136,7 +136,7 @@ chmod 0755 /home/smoke/fixture-bin/mv
 if runuser -u smoke -- env HOME=/home/smoke XDG_STATE_HOME=/home/smoke/state \
   DOTFILES_LOG_DIR=/home/smoke/logs DOTFILES_SKIP_SELF_UPDATE=1 \
   PATH=/home/smoke/fixture-bin:/usr/local/bin:/usr/bin \
-  dotfiles update --root "$fixture" --profile base --non-interactive \
+  dotfiles up --root "$fixture" --profile base --non-interactive \
     --fail-on-skip --no-git-sync --only system-files; then
   echo "injected publication failure unexpectedly succeeded" >&2
   exit 1

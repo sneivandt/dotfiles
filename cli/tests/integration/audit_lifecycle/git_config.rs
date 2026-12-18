@@ -18,7 +18,7 @@ fn global_git_update_creates_local_config_without_writing_through_xdg_symlink() 
     symlink(&shared_config, &xdg_config).unwrap();
 
     let update = || {
-        let mut command = cli.command(None, "update", "git");
+        let mut command = cli.command(None, "up", "git");
         command
             .env_remove("GIT_CONFIG_GLOBAL")
             .env("XDG_CONFIG_HOME", &xdg);
@@ -83,7 +83,7 @@ fn rewriting_global_git_config_preserves_linux_access_metadata() {
     for (name, value) in attributes {
         setxattr(&config, name, value, XattrFlags::empty()).unwrap();
     }
-    cli.run(None, "update", "git", true);
+    cli.run(None, "up", "git", true);
     assert!(std::fs::read_to_string(&config).unwrap().contains("vim"));
     for (name, value) in attributes {
         let mut observed = vec![0; value.len()];
@@ -119,7 +119,7 @@ fn global_git_update_honors_the_selected_file_and_later_conditional_includes() {
     )
     .unwrap();
     let git_update = || {
-        let mut command = cli.command(None, "update", "git");
+        let mut command = cli.command(None, "up", "git");
         command.env("GIT_CONFIG_GLOBAL", &selected).arg("--verbose");
         command
     };
@@ -176,11 +176,11 @@ fn included_git_settings_converge_without_modifying_included_files() {
     .unwrap();
     std::fs::write(&included, "[core]\n autocrlf = true\n").unwrap();
     let before = std::fs::read(&config).unwrap();
-    output(cli.command(None, "update", "git").arg("--dry-run"), true);
+    output(cli.command(None, "up", "git").arg("--dry-run"), true);
     assert_eq!(std::fs::read(&config).unwrap(), before);
-    cli.run(None, "update", "git", true);
+    cli.run(None, "up", "git", true);
     let after = std::fs::read(&config).unwrap();
-    let text = cli.run(None, "update", "git", true);
+    let text = cli.run(None, "up", "git", true);
     assert!(text.contains("Tasks · 1 unchanged"), "{text}");
     assert_eq!(std::fs::read(&config).unwrap(), after);
     assert_eq!(
@@ -222,7 +222,7 @@ fn git_update_lock_contention_retry_and_fresh_home_converge() {
             }
         }
         std::fs::write(&lock, "foreign writer").unwrap();
-        cli.run(None, "update", "git", false);
+        cli.run(None, "up", "git", false);
         assert_eq!(std::fs::read_to_string(&lock).unwrap(), "foreign writer");
         assert_eq!(
             path.exists(),
@@ -230,7 +230,7 @@ fn git_update_lock_contention_retry_and_fresh_home_converge() {
             "a failed first install must leave the config absent"
         );
         std::fs::remove_file(&lock).unwrap();
-        cli.run(None, "update", "git", true);
+        cli.run(None, "up", "git", true);
         let after = std::fs::read(&path).unwrap();
         assert_eq!(
             git2::Config::open(&path)
@@ -244,7 +244,7 @@ fn git_update_lock_contention_retry_and_fresh_home_converge() {
             use std::os::unix::fs::PermissionsExt as _;
             assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
         }
-        cli.run(None, "update", "git", true);
+        cli.run(None, "up", "git", true);
         assert_eq!(std::fs::read(&path).unwrap(), after);
         assert!(!lock.exists());
     }

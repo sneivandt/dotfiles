@@ -3,10 +3,10 @@ use super::*;
 #[test]
 fn unsafe_elevated_child_scope_is_rejected_before_startup_writes() {
     for (verb, selector, inherited_marker) in [
-        ("update", "symlinks", false),
-        ("update", "registry", false),
-        ("remove", "symlinks", false),
-        ("update", "launcher", true),
+        ("up", "symlinks", false),
+        ("up", "registry", false),
+        ("rm", "symlinks", false),
+        ("up", "launcher", true),
         ("check", "config-files", true),
     ] {
         let fixture = common::IntegrationTestContext::new();
@@ -67,7 +67,7 @@ fn selected_overlay_marker_precedes_config_and_blocks_managed_removal() {
     // Even an empty marker is evidence of an unfinished update.
     std::fs::write(&marker, "").unwrap();
     let run = |verb, only| common::cli_command(root, home.path(), None, verb, only);
-    let install = run("update", "launcher").output().unwrap();
+    let install = run("up", "launcher").output().unwrap();
     assert!(install.status.success(), "unselected marker: {install:?}");
     let launcher =
         home.path()
@@ -89,11 +89,7 @@ fn selected_overlay_marker_precedes_config_and_blocks_managed_removal() {
         assert_eq!(std::fs::read(&launcher).unwrap(), original);
         assert!(marker.is_file());
     };
-    blocked(
-        run("remove", "launcher")
-            .arg("--overlay")
-            .arg(overlay.path()),
-    );
+    blocked(run("rm", "launcher").arg("--overlay").arg(overlay.path()));
     assert_eq!(
         std::fs::read(&repo_config).unwrap(),
         original_config,
@@ -117,10 +113,9 @@ fn selected_overlay_marker_precedes_config_and_blocks_managed_removal() {
     assert!(marker.is_file());
     std::fs::write(root.join("conf/symlinks.toml"), "[broken").unwrap();
     blocked(&mut run("check", "diagnostics"));
-    blocked(&mut run("update", "symlinks"));
+    blocked(&mut run("up", "symlinks"));
     blocked(
-        common::isolated_cli_command(root, home.path(), None, "update", "repo", true)
-            .arg("--dry-run"),
+        common::isolated_cli_command(root, home.path(), None, "up", "repo", true).arg("--dry-run"),
     );
 }
 
@@ -153,8 +148,8 @@ fn shared_home_lock_blocks_other_checkouts_before_configuration_mutations() {
 
     for repo in [&first, &second] {
         for (verb, selector) in [
-            ("update", "launcher"),
-            ("remove", "launcher"),
+            ("up", "launcher"),
+            ("rm", "launcher"),
             ("check", "config-files"),
         ] {
             let mut command =
@@ -181,7 +176,7 @@ fn shared_home_lock_blocks_other_checkouts_before_configuration_mutations() {
     lock.read_exact(&mut owner).unwrap();
     assert_eq!(owner, contents, "contenders must preserve lock metadata");
     drop(lock);
-    let result = common::cli_command(second.root_path(), home.path(), None, "update", "launcher")
+    let result = common::cli_command(second.root_path(), home.path(), None, "up", "launcher")
         .output()
         .unwrap();
     assert!(
@@ -240,7 +235,7 @@ fn nested_cli_fixture_preserves_ancestor_settings_and_run_lock() {
             &root,
             home.path(),
             Some(overlay.path()),
-            "update",
+            "up",
             "completions",
         )
         .output()
@@ -313,7 +308,7 @@ fn update_console_separates_tasks_and_keeps_no_op_compact() {
                 repo.root_path(),
                 home.path(),
                 Some(overlay.path()),
-                "update",
+                "up",
                 "symlinks,permissions",
             );
             if verbose {
@@ -401,7 +396,7 @@ fn conflicting_overlay_desired_state_stops_update_before_selected_tasks_run() {
                 repo.root_path(),
                 home.path(),
                 Some(overlay.path()),
-                "update",
+                "up",
                 "symlinks",
             );
             let git_config = git2::Repository::open(repo.root_path())

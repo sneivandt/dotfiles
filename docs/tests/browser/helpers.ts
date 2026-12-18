@@ -20,7 +20,7 @@ const sortedTitles = (items: typeof taskDocuments) => items
   .sort((left, right) => left.localeCompare(right, 'en'));
 
 export const updateTaskTitles = sortedTitles(
-  taskDocuments.filter(({ source }) => /^\| Commands \|.*`update`/m.test(source)),
+  taskDocuments.filter(({ source }) => /^\| Commands \|.*`up`/m.test(source)),
 );
 export const validationTaskTitles = sortedTitles(
   taskDocuments.filter(({ source }) => /^\| Commands \|.*`check`/m.test(source)),

@@ -105,9 +105,9 @@ impl Default for ExecutionOpts {
     }
 }
 
-/// Options for the `update` command.
+/// Options for the `up` command.
 #[derive(Args, Debug, Clone)]
-pub(crate) struct UpdateCommandOpts {
+pub(crate) struct UpCommandOpts {
     /// Repository and profile selection.
     #[command(flatten, next_help_heading = "Repository")]
     pub repository: RepositoryOpts,
@@ -118,7 +118,7 @@ pub(crate) struct UpdateCommandOpts {
 
     /// Task selection.
     #[command(flatten, next_help_heading = "Task selection")]
-    pub tasks: UpdateOpts,
+    pub tasks: UpOpts,
 
     /// Preview changes without applying them
     #[arg(short = 'n', long, help_heading = "Changes and safety")]
@@ -158,10 +158,10 @@ pub(crate) struct CheckCommandOpts {
     pub tasks: CheckOpts,
 }
 
-/// Options for the `remove` command.
+/// Options for the `rm` command.
 #[derive(Args, Debug, Clone)]
 #[command(group(clap::ArgGroup::new("CheckOpts").args(["skip", "only"]).multiple(true)))]
-pub(crate) struct RemoveCommandOpts {
+pub(crate) struct RmCommandOpts {
     /// Repository and profile selection.
     #[command(flatten, next_help_heading = "Repository")]
     pub repository: RepositoryOpts,
@@ -172,7 +172,7 @@ pub(crate) struct RemoveCommandOpts {
 
     /// Task selection.
     #[command(flatten, next_help_heading = "Task selection")]
-    pub tasks: RemoveOpts,
+    pub tasks: RmOpts,
 
     /// Preview changes without applying them
     #[arg(short = 'n', long, help_heading = "Changes and safety")]
@@ -205,9 +205,9 @@ pub(crate) enum DiscoveryFormat {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TaskGraphCommand {
     /// Configuration and dependency updates.
-    Update,
+    Up,
     /// Removal of managed integrations.
-    Remove,
+    Rm,
     /// Repository validation.
     Check,
 }
@@ -215,16 +215,16 @@ pub(crate) enum TaskGraphCommand {
 impl TaskGraphCommand {
     pub(crate) const fn label(self) -> &'static str {
         match self {
-            Self::Update => "update",
-            Self::Remove => "remove",
+            Self::Up => "up",
+            Self::Rm => "rm",
             Self::Check => "check",
         }
     }
 }
 
-/// Output format for the `explain` command.
+/// Output format for the `why` command.
 #[derive(ValueEnum, Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum ExplainFormat {
+pub(crate) enum WhyFormat {
     /// Human-readable aligned summary.
     #[default]
     Human,
@@ -234,14 +234,14 @@ pub(crate) enum ExplainFormat {
 
 /// Options for inspecting one managed target.
 #[derive(Args, Debug, Clone)]
-pub(crate) struct ExplainOpts {
+pub(crate) struct WhyOpts {
     /// Repository and profile selection.
     #[command(flatten)]
     pub repository: RepositoryOpts,
 
     /// Choose human or json output
     #[arg(long, value_enum, default_value_t)]
-    pub format: ExplainFormat,
+    pub format: WhyFormat,
 
     /// Absolute, `/etc`, or home-relative target path.
     pub path: std::path::PathBuf,
@@ -302,7 +302,7 @@ pub(crate) struct DiscoveryOpts {
     )]
     pub skip: Vec<String>,
 
-    /// Include dependencies of selected tasks (update graphs only)
+    /// Include dependencies of selected tasks (only for the 'up' graph)
     #[arg(long, requires = "only")]
     pub with_deps: bool,
 
@@ -372,13 +372,13 @@ impl GlobalOpts {
     }
 }
 
-impl UpdateCommandOpts {
+impl UpCommandOpts {
     /// Split parsed options into engine context, task filters, and output policy.
     #[must_use]
     pub(crate) fn into_engine_parts(
         self,
         color: crate::infra::logging::ColorMode,
-    ) -> (GlobalOpts, UpdateOpts, bool) {
+    ) -> (GlobalOpts, UpOpts, bool) {
         let verbose = self.execution.verbose;
         let global = GlobalOpts {
             dry_run: self.dry_run,
@@ -404,13 +404,13 @@ impl CheckCommandOpts {
     }
 }
 
-impl RemoveCommandOpts {
+impl RmCommandOpts {
     /// Split parsed options into engine context and output policy.
     #[must_use]
     pub(crate) fn into_engine_parts(
         self,
         color: crate::infra::logging::ColorMode,
-    ) -> (GlobalOpts, RemoveOpts, bool) {
+    ) -> (GlobalOpts, RmOpts, bool) {
         let verbose = self.execution.verbose;
         let global = GlobalOpts {
             dry_run: self.dry_run,
@@ -422,10 +422,10 @@ impl RemoveCommandOpts {
     }
 }
 
-/// Task selection for `update`.
+/// Task selection for `up`.
 #[derive(Args, Debug, Clone, Default)]
 #[group(args = ["skip", "only", "with_deps"])]
-pub(crate) struct UpdateOpts {
+pub(crate) struct UpOpts {
     /// Shared task selectors.
     #[command(flatten)]
     pub filters: TaskFilters,
@@ -464,9 +464,9 @@ pub(crate) struct TaskFilters {
 /// Options for the `check` task set.
 pub(crate) type CheckOpts = TaskFilters;
 
-/// Options for the `remove` task set.
+/// Options for the `rm` task set.
 #[derive(Args, Debug, Clone)]
-pub(crate) struct RemoveOpts {
+pub(crate) struct RmOpts {
     /// Select removal tasks.
     #[command(flatten)]
     pub filters: TaskFilters,
@@ -482,9 +482,9 @@ pub(crate) enum LogCommand {
     /// Installation runs.
     Install,
     /// Configuration and dependency update runs.
-    Update,
+    Up,
     /// Managed integration removal runs.
-    Remove,
+    Rm,
     /// Historical uninstallation runs.
     Uninstall,
     /// Validation runs, including legacy `test` runs.
@@ -497,8 +497,8 @@ impl LogCommand {
     pub(crate) fn matches(self, stored: &str) -> bool {
         match self {
             Self::Install => stored == "install",
-            Self::Update => stored == "update",
-            Self::Remove => stored == "remove",
+            Self::Up => matches!(stored, "up" | "update"),
+            Self::Rm => matches!(stored, "rm" | "remove"),
             Self::Uninstall => stored == "uninstall",
             Self::Check => matches!(stored, "check" | "test"),
         }

@@ -1,6 +1,6 @@
 //! Integration tests that exercise task execution against a real filesystem.
 //!
-//! Unlike the structural tests in `update_command.rs` (which verify task lists,
+//! Unlike the structural tests in `up_command.rs` (which verify task lists,
 //! names, and dependency graphs), these tests call `task.run(&ctx)` and
 //! `tasks::execute()` to validate that the full config-load → task-execution →
 //! filesystem-outcome pipeline works correctly.

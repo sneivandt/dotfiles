@@ -13,7 +13,7 @@ local recipes, so choosing Paru doesn't mean a package comes from the AUR.
 | Task detail | Value |
 |---|---|
 | Selector | `aur` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Arch/AUR support with AUR entries |
 | [Requires success](task-reference.md#scheduling-model) | [Paru](paru.md) |
 | [Runs after](task-reference.md#scheduling-model) | [Package recipes](package-recipes.md) |

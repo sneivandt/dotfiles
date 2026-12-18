@@ -23,7 +23,7 @@ def create_fixture_home(runner_temp: Path, *, is_windows: bool) -> Path:
         return Path(tempfile.mkdtemp(prefix="dotfiles-home.", dir=runner_temp))
 
     # Python 3.13+ tempfile.mkdtemp() passes mode 0o700 on Windows, which applies
-    # a protected DACL that breaks `dotfiles remove` materialization's ACL check.
+    # a protected DACL that breaks `dotfiles rm` materialization's ACL check.
     for _ in range(100):
         candidate = runner_temp / f"dotfiles-home.{secrets.token_hex(6)}"
         if _try_mkdir(candidate):

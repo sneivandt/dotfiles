@@ -12,7 +12,7 @@ descriptors and refreshes those values. It doesn't install or upgrade software.
 | Task detail | Value |
 |---|---|
 | Selector | `recipe-versions` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Arch/AUR support; work depends on managed recipes |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) |

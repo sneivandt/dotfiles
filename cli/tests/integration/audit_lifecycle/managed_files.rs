@@ -10,7 +10,7 @@ fn nonregular_log_entries_cannot_block_update() {
     let fifo = logs.join("20250101T010101Z-update-7.log");
     rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, rustix::fs::Mode::RUSR).unwrap();
     let mut update = cli
-        .command(None, "update", "git")
+        .command(None, "up", "git")
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
@@ -99,7 +99,7 @@ fn default_linux_modes_preserve_local_zsh_files_and_restrict_ssh_config() {
         std::fs::write(&target, "fixture").unwrap();
         std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode)).unwrap();
     }
-    cli.run(None, "update", "permissions", true);
+    cli.run(None, "up", "permissions", true);
     for (path, _, expected) in files {
         let mode = cli
             .home
@@ -132,7 +132,7 @@ fn redirected_chmod_is_blocked_until_explicitly_allowed() {
     )
     .unwrap();
     for preview in [true, false] {
-        let mut command = cli.command(None, "update", "permissions");
+        let mut command = cli.command(None, "up", "permissions");
         command.arg("--fail-on-skip");
         if preview {
             command.arg("--dry-run");
@@ -146,19 +146,19 @@ fn redirected_chmod_is_blocked_until_explicitly_allowed() {
     }
     std::fs::write(&config, "[base]\npermissions = [{ mode = '755', path = 'redirect', allow_external_target = true }]\n").unwrap();
     output(
-        cli.command(None, "update", "permissions").arg("--dry-run"),
+        cli.command(None, "up", "permissions").arg("--dry-run"),
         true,
     );
     assert_eq!(
         private.metadata().unwrap().permissions().mode() & 0o777,
         0o600
     );
-    cli.run(None, "update", "permissions", true);
+    cli.run(None, "up", "permissions", true);
     assert_eq!(
         private.metadata().unwrap().permissions().mode() & 0o777,
         0o644
     );
-    let text = cli.run(None, "update", "permissions", true);
+    let text = cli.run(None, "up", "permissions", true);
     assert!(text.contains("Tasks · 1 unchanged"), "{text}");
 }
 
@@ -191,7 +191,7 @@ fn chmod_managed_source_links_converge_in_public_and_overlay_trees() {
         let cli = LifecycleCli::new(repo.root_path());
         let overlay_path = use_overlay.then_some(overlay.path());
         output(
-            cli.command(overlay_path, "update", "symlinks,permissions")
+            cli.command(overlay_path, "up", "symlinks,permissions")
                 .arg("--fail-on-skip"),
             true,
         );
@@ -210,7 +210,7 @@ fn chmod_managed_source_links_converge_in_public_and_overlay_trees() {
             0o755
         );
         let text = output(
-            cli.command(overlay_path, "update", "symlinks,permissions")
+            cli.command(overlay_path, "up", "symlinks,permissions")
                 .arg("--fail-on-skip"),
             true,
         );
@@ -339,13 +339,13 @@ fn historical_editor_links_are_preserved_even_when_the_old_source_is_missing() {
         assert!(!target.exists());
 
         for dry_run in [true, false] {
-            for (verb, success) in [("update", false), ("remove", true)] {
+            for (verb, success) in [("up", false), ("rm", true)] {
                 let mut command = cli.command(None, verb, "symlinks");
                 if dry_run {
                     command.arg("--dry-run");
                 }
                 let text = output(&mut command, success);
-                if verb == "update" {
+                if verb == "up" {
                     assert!(text.contains("target already points to"), "{text}");
                 }
                 let actual = std::fs::read_link(&target).unwrap();

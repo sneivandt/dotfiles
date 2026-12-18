@@ -1,11 +1,11 @@
 //! Top-level command handlers and shared command orchestration.
 
 pub(crate) mod check;
-pub(crate) mod explain;
 pub(crate) mod list;
 pub(crate) mod log;
-pub(crate) mod remove;
-pub(crate) mod update;
+pub(crate) mod rm;
+pub(crate) mod up;
+pub(crate) mod why;
 
 pub(crate) mod error;
 mod execution;

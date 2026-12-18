@@ -311,9 +311,9 @@ mod tests {
     #[ignore = "subprocess fixture launched by the interrupt lifecycle test"]
     fn interrupt_child() {
         let root = std::path::PathBuf::from(std::env::var_os(CHILD_ROOT).unwrap());
-        let log = Arc::new(crate::infra::logging::Logger::new_in("update", &root));
+        let log = Arc::new(crate::infra::logging::Logger::new_in("up", &root));
         let run = log.run_log().unwrap();
-        run.start_run("update", None);
+        run.start_run("up", None);
         std::fs::write(root.join("run-path"), run.path().to_str().unwrap()).unwrap();
         let token = CancellationToken::new();
         #[cfg(unix)]

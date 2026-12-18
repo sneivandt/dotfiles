@@ -76,7 +76,7 @@ For AUR or custom packages, selecting `aur` alone assumes Paru and local
 recipes are ready. To include their preparation, inspect the graph first:
 
 ```sh
-dot graph update -o aur --with-deps
+dot graph up -o aur --with-deps
 dot -n -o aur --with-deps
 ```
 
@@ -168,7 +168,7 @@ install Linux equivalents inside WSL; manage each environment separately.
 ## Remove a package
 
 Removing a line from `conf/packages.toml` tells dotfiles to stop ensuring that
-package is installed; neither deleting the entry nor running `dot remove`
+package is installed; neither deleting the entry nor running `dot rm`
 uninstalls software.
 
 1. Remove the declaration from every contributing source, including any private

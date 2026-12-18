@@ -12,7 +12,7 @@ see [Git templates](../guides/application-settings.md#git-templates).
 | Task detail | Value |
 |---|---|
 | Selector | `git-hooks` |
-| Commands | `update`, `remove` |
+| Commands | `up`, `rm` |
 | Availability | Git checkout with hook sources |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Repository](repository.md) during update |
@@ -74,7 +74,7 @@ when committing.
 
 Removal deletes only hooks whose ownership can be verified, leaving modified hooks,
 unrelated filenames, and a destination pointing at the tracked source itself intact.
-Preview with `dot remove -n -o git-hooks` before applying.
+Preview with `dot rm -n -o git-hooks` before applying.
 
 A missing `hooks/` directory does not block removal of recorded copies, whereas a
 broken link or unreadable directory stops removal until you fix the directory error.

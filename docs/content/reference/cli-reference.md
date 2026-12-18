@@ -1,12 +1,12 @@
 ---
 title: CLI reference
-description: Look up dot update options and dot log filters, then check task selectors, wrapper behavior, configuration paths, and JSON Lines output.
+description: Look up dot up options and dot log filters, then check task selectors, wrapper behavior, configuration paths, and JSON Lines output.
 ---
 
 # CLI reference
 
-Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command selects update.**
-Use `dot help update` or `dot help log` for the full option lists.
+Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command selects `up`.**
+Use `dot help up` or `dot help log` for the full option lists.
 Square brackets mark optional arguments. Examples assume you've set shell
 variables such as `run_id` to the values you want to use.
 
@@ -14,8 +14,8 @@ variables such as `run_id` to the values you want to use.
 
 | Command | Effect |
 |---|---|
-| `dot update -n` or `dot -n` | [Preview changes](../guides/commands-and-usage.md#dry-run-scope). Overlay scripts can still run. |
-| `dot update` or `dot` | Sync and apply configuration. Installing a missing Arch package can [upgrade the system](packages.md#what-it-does). |
+| `dot up -n` or `dot -n` | [Preview changes](../guides/commands-and-usage.md#dry-run-scope). Overlay scripts can still run. |
+| `dot up` or `dot` | Sync and apply configuration. Installing a missing Arch package can [upgrade the system](packages.md#what-it-does). |
 | `dot log [index]` | [Read a saved run](#logs), newest first |
 | `dot log --list` | Find run IDs, outcomes, and parent runs |
 | `dot log --id "$run_id"` | Read the same run by ID from `dot log --list` even after a retry |
@@ -27,11 +27,11 @@ or follow the [update and log walkthrough](../guides/commands-and-usage.md).
 
 | Command syntax | Purpose |
 |---|---|
-| `dot remove [-n]` | [Detach managed integrations](task-reference.md#remove-tasks) or preview removal. Does not restore previous settings. |
+| `dot rm [-n]` | [Detach managed integrations](task-reference.md#remove-tasks) or preview removal. Does not restore previous settings. |
 | `dot check` | [Validate declarations and sources](task-reference.md#validation-tasks), not installed state |
 | `dot list [--all]` | Find [task selectors](task-reference.md) by command |
-| `dot graph "$command"` | Inspect [dependencies](#dependency-graphs) for `update`, `remove`, or `check` |
-| `dot explain "$destination"` | Inspect one [home link or system file](#explain) by destination |
+| `dot graph "$command"` | Inspect [dependencies](#dependency-graphs) for `up`, `rm`, or `check` |
+| `dot why "$destination"` | Inspect one [home link or system file](#why) by destination |
 | `dot help [command]` | Show general usage or one command's flags |
 
 Examples assume an installed [launcher](launcher.md) and a saved profile.
@@ -225,7 +225,7 @@ interrupted replacement, see [CLI does not self-update](../guides/troubleshootin
 ```sh
 dot list
 dot list --all
-dot graph update
+dot graph up
 dot list --format json
 ```
 
@@ -245,7 +245,7 @@ with an update that skips Git sync, exclude the repository task from the
 graph too:
 
 ```sh
-dot graph update -o git-hooks --with-deps -s repo
+dot graph up -o git-hooks --with-deps -s repo
 dot -n -o git-hooks --with-deps --no-git-sync
 ```
 
@@ -276,13 +276,13 @@ your choices. Explicitly selecting a linked Git worktree as an overlay still
 requires confirmation. The CLI declines that choice in CI or without an
 interactive terminal.
 
-## Explain
+## Why
 
 ```sh
-dot explain .bashrc
-dot explain ~/.config/git/config
-dot explain /etc/pacman.conf
-dot explain .bashrc --format json
+dot why .bashrc
+dot why ~/.config/git/config
+dot why /etc/pacman.conf
+dot why .bashrc --format json
 ```
 
 The lookup shows which declaration owns a home link or system file and
@@ -311,8 +311,8 @@ Update and Remove lines for any reason the action is blocked.
 | Resolved target / Target blocked | Verified destination for an active home link, or why it couldn't be resolved |
 | Merge strategy | How the [system file](system-files.md#configuration) will be updated |
 | Permissions | Declared home file mode, if any |
-| Update | Current state, proposed action, inactive selection, or reason the update is blocked |
-| Remove | Whether removal would copy the source, leave the target alone, or be blocked |
+| Up | Current state, proposed action, inactive selection, or reason the update is blocked |
+| Rm | Whether removal would copy the source, leave the target alone, or be blocked |
 
 JSON output is one object, not JSON Lines. Read the boolean `active`
 instead of parsing the status label. Optional fields are omitted when absent.
@@ -323,7 +323,7 @@ instead of parsing the status label. Optional fields are omitted when absent.
 | `profile`, `overlay` | Profile and optional overlay |
 | `declaration`, `section` | File and section as separate strings |
 | `source`, `target` | Declared paths |
-| `update`, `remove` | Actions for the current state |
+| `up`, `rm` | Actions for the current state |
 | `resolved_target`, `target_blocked` | Optional resolved path or reason resolution failed |
 | `merge_strategy`, `permissions` | Optional merge strategy or array of permission rules |
 
@@ -352,7 +352,7 @@ dot log --raw              # original stored records
 | Option | Scope and restrictions |
 |---|---|
 | `-l`, `--list` | Show history. Only this view accepts `--format table\|tsv\|json`. |
-| `-c`, `--command "$command"` | Filter history before indexing. Accepts `update`, `remove`, `check` (includes old `test` runs), `install`, or `uninstall`. |
+| `-c`, `--command "$command"` | Filter history before indexing. Accepts `up`, `rm`, `check` (includes old `test` runs), `install`, or `uninstall`. |
 | `--id "$run_id"` | Select a run by exact ID. Cannot combine with an index, `--list`, or `--command`. |
 | `--tree` | With `--id`, show the selected run and its retained descendants. Accepts `--verbose`, but not `--raw` or `--task`. |
 | `--task "$selector"` | Filter a single run by selector or stored task identity. |

@@ -31,7 +31,7 @@ fn repository_only_warns_when_sync_retires_a_managed_symlink_source() {
     git(&publisher, &["commit", "-am", "retire managed source"]);
     git(&publisher, &["push"]);
 
-    let run = || common::isolated_cli_command(&root, &home, None, "update", "repo", true);
+    let run = || common::isolated_cli_command(&root, &home, None, "up", "repo", true);
     let preview = run().arg("--dry-run").output().unwrap();
     assert!(preview.status.success(), "{preview:?}");
     assert!(!common::combined_output(&preview).contains("points to a missing source"));
@@ -108,7 +108,7 @@ fi
 exec "$FIXTURE_GIT" "$@"
 "#,
     );
-    let run = |tasks| common::isolated_cli_command(&repo, &home, None, "update", tasks, true);
+    let run = |tasks| common::isolated_cli_command(&repo, &home, None, "up", tasks, true);
     let failed = run("repo,symlinks,launcher")
         .envs(wrapper)
         .output()
@@ -187,7 +187,7 @@ else
 fi
 "#,
     );
-    let run = || common::isolated_cli_command(&root, &home, None, "update", "repo,launcher", true);
+    let run = || common::isolated_cli_command(&root, &home, None, "up", "repo,launcher", true);
     let output = run().envs(&wrapper).output().unwrap();
     let text = common::combined_output(&output);
     assert!(
@@ -222,10 +222,9 @@ fn assert_partial_checkout_not_applied(repo: &std::path::Path, home: &std::path:
         ("symlinks", true),
         ("symlinks", false),
     ] {
-        let retry =
-            common::isolated_cli_command(repo, home, None, "update", only, sync_repositories)
-                .output()
-                .unwrap();
+        let retry = common::isolated_cli_command(repo, home, None, "up", only, sync_repositories)
+            .output()
+            .unwrap();
         assert!(!retry.status.success(), "{retry:?}");
         assert!(
             String::from_utf8_lossy(&retry.stderr).contains("recovery marker"),
@@ -288,7 +287,7 @@ exec "$FIXTURE_GIT" "$@"
                 &root,
                 &home,
                 Some(&overlay),
-                "update",
+                "up",
                 if sync { "repo,symlinks" } else { "symlinks" },
                 sync,
             )
@@ -375,7 +374,7 @@ exec "$FIXTURE_GIT" "$@"
             .env("DOTFILES_SKIP_SELF_UPDATE", "1")
             .current_dir(repo)
             .args([
-                "update",
+                "up",
                 "--non-interactive",
                 "--profile",
                 "base",
@@ -474,7 +473,7 @@ fn check_partial_repository_refresh(ignored: bool) {
 
     if ignored {
         let preview =
-            common::isolated_cli_command(&root, &home, Some(&overlay), "update", "repo", true)
+            common::isolated_cli_command(&root, &home, Some(&overlay), "up", "repo", true)
                 .arg("--dry-run")
                 .output()
                 .unwrap();
@@ -492,16 +491,10 @@ fn check_partial_repository_refresh(ignored: bool) {
     }
 
     let update = || {
-        let output = common::isolated_cli_command(
-            &root,
-            &home,
-            Some(&overlay),
-            "update",
-            "repo,symlinks",
-            true,
-        )
-        .output()
-        .unwrap();
+        let output =
+            common::isolated_cli_command(&root, &home, Some(&overlay), "up", "repo,symlinks", true)
+                .output()
+                .unwrap();
         let text = common::combined_output(&output);
         (output.status, text)
     };
@@ -579,7 +572,7 @@ fn check_partial_repository_refresh(ignored: bool) {
     git(&root, &["commit", "--allow-empty", "-m", "local only"]);
     let local_head = git(&root, &["rev-parse", "HEAD"]);
     let check_status = |expected: &str, dry_run| {
-        let mut command = common::isolated_cli_command(&root, &home, None, "update", "repo", true);
+        let mut command = common::isolated_cli_command(&root, &home, None, "up", "repo", true);
         if dry_run {
             command.arg("--dry-run");
         }
@@ -679,7 +672,7 @@ fn repository_update_isolates_checkout_and_honors_system_git_configuration() {
     let unrelated_index = unrelated.join(".git/index");
     let original_index = std::fs::read(&unrelated_index).unwrap();
     for dry_run in [true, false] {
-        let mut command = common::isolated_cli_command(&root, &home, None, "update", "repo", true);
+        let mut command = common::isolated_cli_command(&root, &home, None, "up", "repo", true);
         command
             .env("GIT_CONFIG_SYSTEM", &system_config)
             .env("GIT_CONFIG_NOSYSTEM", "0")
@@ -757,7 +750,7 @@ fn repository_only_update_recovers_bad_config_and_refuses_a_deleted_upstream() {
 
     let overlay = tempfile::tempdir().unwrap();
     let update = |selector| {
-        common::isolated_cli_command(&root, &home, Some(overlay.path()), "update", selector, true)
+        common::isolated_cli_command(&root, &home, Some(overlay.path()), "up", selector, true)
     };
     let config_file = std::fs::File::options().write(true).open(&config).unwrap();
     config_file

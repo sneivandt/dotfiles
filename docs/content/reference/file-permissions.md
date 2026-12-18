@@ -12,7 +12,7 @@ Unix permissions, not file ownership or Windows access-control lists.
 | Task detail | Value |
 |---|---|
 | Selector | `permissions` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Supported Unix modes and configured paths |
 | [Requires success](task-reference.md#scheduling-model) | [Symlinks](symlinks.md) |
 | [Runs after](task-reference.md#scheduling-model) | None |
@@ -114,6 +114,6 @@ any missing target still needs its content created separately.
 
 ## Removal
 
-Permission changes remain after `dot remove` because dotfiles does not record
+Permission changes remain after `dot rm` because dotfiles does not record
 previous modes. Restore permissions deliberately from your own records rather than
 expecting a declaration removal to undo an earlier change.

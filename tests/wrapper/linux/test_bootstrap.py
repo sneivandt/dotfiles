@@ -146,7 +146,7 @@ class WrapperBootstrapTests(unittest.TestCase):
                 lock_path.parent.mkdir(parents=True, exist_ok=True)
                 with lock_path.open("a+b") as lock_file:
                     fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    res = run([str(wrapper), "update", "-p", "desktop", "-n"], cwd=tmpdir, env=env)
+                    res = run([str(wrapper), "up", "-p", "desktop", "-n"], cwd=tmpdir, env=env)
                 self.assertEqual(
                     res.returncode, 1, "Bootstrap published while update lock was held"
                 )
@@ -154,7 +154,7 @@ class WrapperBootstrapTests(unittest.TestCase):
                 self.assertFalse((tmpdir / "bin" / "dotfiles").exists())
                 return
 
-            res = run([str(wrapper), "update", "-p", "desktop", "-n"], cwd=tmpdir, env=env)
+            res = run([str(wrapper), "up", "-p", "desktop", "-n"], cwd=tmpdir, env=env)
             if expect_release_error:
                 self.assertNotEqual(
                     res.returncode, 0, "Wrapper accepted unsuccessful release lookup"
@@ -170,7 +170,7 @@ class WrapperBootstrapTests(unittest.TestCase):
             self.assertRegex(res.stderr, r"(?m)^Downloaded ·")
             self.assertEqual(
                 (tmpdir / "args.txt").read_text(encoding="utf-8").splitlines(),
-                ["update", "-p", "desktop", "-n"],
+                ["up", "-p", "desktop", "-n"],
             )
             self.assertEqual((tmpdir / "root.txt").read_text(encoding="utf-8").strip(), str(tmpdir))
             self.assertEqual((tmpdir / "wrapper.txt").read_text(encoding="utf-8").strip(), "sh")

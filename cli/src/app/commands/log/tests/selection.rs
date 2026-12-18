@@ -165,7 +165,7 @@ fn empty_history_preserves_machine_readable_formats() {
                 &LogOpts {
                     list: true,
                     format: Some(format),
-                    command: Some(crate::app::cli::LogCommand::Update),
+                    command: Some(crate::app::cli::LogCommand::Up),
                     ..opts()
                 },
                 false,
@@ -336,7 +336,7 @@ fn install_and_update_have_separate_command_filters() {
     };
     assert_eq!(capture(dir, &install, false), "install run\n");
     let update = LogOpts {
-        command: Some(crate::app::cli::LogCommand::Update),
+        command: Some(crate::app::cli::LogCommand::Up),
         ..opts()
     };
     assert_eq!(capture(dir, &update, false), "update run\n");

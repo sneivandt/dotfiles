@@ -56,7 +56,7 @@ class PrePushPlanTests(unittest.TestCase):
         self.assertNotIn("mutation", deferred)
         self.assertIn("roundtrip_windows", deferred)
         self.assertFalse(
-            any("update" in command or "remove" in command for _, _, command in commands)
+            any("up" in command or "rm" in command for _, _, command in commands)
         )
 
     def test_native_site_receipt_preserves_linux_contracts(self):

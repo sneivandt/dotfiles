@@ -12,7 +12,7 @@ The [AUR packages](aur-packages.md) task uses it to install applications.
 | Task detail | Value |
 |---|---|
 | Selector | `paru` |
-| Commands | `update` |
+| Commands | `up` |
 | Availability | Pacman platform |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) |

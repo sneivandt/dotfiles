@@ -172,7 +172,7 @@ def test_posix_round_trip(binary: Path) -> None:
     ]
     install_cmd = [
         str(binary),
-        "update",
+        "up",
         "--no-git-sync",
         "--root",
         str(REPO_ROOT),
@@ -195,7 +195,7 @@ def test_posix_round_trip(binary: Path) -> None:
 
     print("Running uninstall...")
     run_checked(
-        [str(binary), "remove", "--root", str(REPO_ROOT), "-p", "base"],
+        [str(binary), "rm", "--root", str(REPO_ROOT), "-p", "base"],
         description="Uninstall command",
     )
     for dest, source, digest, _ in snapshots:
@@ -260,7 +260,7 @@ def test_windows_round_trip(binary: Path) -> None:
 
     install_cmd = [
         str(binary),
-        "update",
+        "up",
         "--no-git-sync",
         "--root",
         str(REPO_ROOT),
@@ -332,7 +332,7 @@ def test_windows_round_trip(binary: Path) -> None:
     run_checked(
         [
             str(binary),
-            "update",
+            "up",
             "--no-git-sync",
             "--root",
             str(REPO_ROOT),
@@ -351,7 +351,7 @@ def test_windows_round_trip(binary: Path) -> None:
 
     print("Running uninstall...")
     run_checked(
-        [str(binary), "remove", "--root", str(REPO_ROOT), "-p", "base"],
+        [str(binary), "rm", "--root", str(REPO_ROOT), "-p", "base"],
         description="Uninstall command",
     )
     assert_materialized(git_config, git_config_source, git_config_hash)
@@ -364,7 +364,7 @@ def test_windows_round_trip(binary: Path) -> None:
     run_checked(
         [
             str(binary),
-            "remove",
+            "rm",
             "--root",
             str(REPO_ROOT),
             "-p",

@@ -54,8 +54,8 @@ especially these personal defaults:
 |---|---|
 | Git | The linked file sets [my name and email](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config) and [rewrites push URLs](application-settings.md#git). [Git templates](application-settings.md#git-templates) can delete merged local branches in new repositories. |
 | Coding agents | [Agent packages](agent-configuration.md#deployment-targets) can install executable integrations. Managed Copilot App workflows run in autopilot mode. |
-| Linux | Review [system files](../reference/system-files.md#configuration) and [services](../reference/systemd-units.md#configuration). Daily cleanup can delete old files in [~/tmp](#automatic-cleanup). |
-| Arch Linux | [Package recipes](../reference/package-recipes.md) run PKGBUILD code and replace Paru settings. Desktop also enables [screenshot cleanup](#automatic-cleanup). |
+| Linux | Review [system files](../reference/system-files.md#configuration) and [services](../reference/systemd-units.md#configuration). |
+| Arch Linux | [Package recipes](../reference/package-recipes.md) run PKGBUILD code and replace Paru settings. |
 | Windows | Review [registry preferences](windows-and-wsl.md#registry-settings) and [Developer Mode](windows-and-wsl.md#developer-mode-and-symlinks). |
 
 To see which file would supply your Git settings without running any
@@ -114,7 +114,7 @@ CLI. Review the whole plan, including packages, services, and skips.
 Home links won't replace conflicting files, directories, or unrelated links.
 [Back up](#back-up-and-restore-a-file) anything you want to move aside,
 including conflicting [Git hooks](../reference/git-hooks.md). On Arch,
-back up `paru.conf` too. Keep backups outside managed and cleanup paths.
+back up `paru.conf` too. Keep backups outside managed and temporary directories.
 Preview again after resolving conflicts.
 :::
 
@@ -220,15 +220,6 @@ will link those paths, not copy the file. Edits to the source will affect
 Git immediately. If it says `blocked`, read the reason before moving anything.
 To use your own identity, review the [Git settings](application-settings.md#git)
 or use a [private overlay](private-overlays.md).
-
-## Automatic cleanup
-
-Both Linux profiles enable daily [~/tmp cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-home-tmp.service)
-for files, links, and empty directories whose modification, metadata change,
-and access times are all at least 8 days old.
-
-Arch desktops also enable [~/screenshots cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-screenshots.service)
-for top-level `YYYYMMDD-HHMMSS-PID.png` files last modified at least 31 days ago.
 
 ## Back up and restore a file
 

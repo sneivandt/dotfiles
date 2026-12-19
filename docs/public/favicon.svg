@@ -1,19 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
   <title id="title">Dotfiles: Slipstream home tilde, slash, and leading dot</title>
   <defs>
-    <linearGradient id="tile-bg" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#23283d"/>
-      <stop offset="100%" stop-color="#131520"/>
-    </linearGradient>
-    <linearGradient id="tile-rim" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#7aa2f7" stop-opacity="0.45"/>
-      <stop offset="45%" stop-color="#565f89" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#414868" stop-opacity="0.18"/>
-    </linearGradient>
-    <radialGradient id="tile-glow" cx="55%" cy="30%" r="65%">
-      <stop offset="0%" stop-color="#7aa2f7" stop-opacity="0.20"/>
-      <stop offset="100%" stop-color="#7aa2f7" stop-opacity="0"/>
-    </radialGradient>
     <linearGradient id="slash" gradientUnits="userSpaceOnUse" x1="46" y1="7" x2="24" y2="56">
       <stop offset="0%" stop-color="#8be1ff"/>
       <stop offset="55%" stop-color="#668ef9"/>
@@ -30,9 +17,7 @@
       <stop offset="100%" stop-color="#82c557"/>
     </linearGradient>
   </defs>
-  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#tile-bg)" stroke="url(#tile-rim)" stroke-width="1.5"/>
-  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#tile-glow)"/>
-  <g transform="translate(9.5 8) scale(0.75)">
+  <g transform="translate(2 0)">
     <path fill="none" stroke="url(#slash)" stroke-width="10" stroke-linecap="round" d="M46 10 26 54"/>
     <path fill="none" stroke="url(#wave)" stroke-width="10" stroke-linecap="round" d="M7 32 C18 7 25 56.2 40 23.2 L46 10"/>
     <circle fill="url(#dot)" cx="50" cy="47" r="8"/>

@@ -288,9 +288,9 @@ The site uses VitePress's default theme with Tokyo Night accents in
 wordmark mask in [.vitepress/theme/wordmark.svg](.vitepress/theme/wordmark.svg),
 and theme-matched header wordmark assets in
 [public/assets/logo-dark.svg](public/assets/logo-dark.svg) and
-[public/assets/logo-light.svg](public/assets/logo-light.svg) (the root
-`README.md` uses [public/assets/logo-readme.svg](public/assets/logo-readme.svg)
-so contrast holds regardless of OS/GitHub theme mismatches). New visits default
+[public/assets/logo-light.svg](public/assets/logo-light.svg). The root README
+shares these transparent logos, selecting the dark version with
+`prefers-color-scheme` and falling back to the light version. New site visits default
 to dark mode; the native theme switch retains a reader's light/dark choice.
 VitePress also supports following the system preference through its saved `auto`
 setting.

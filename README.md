@@ -1,6 +1,9 @@
-<h1 align="center">
-  <img src="docs/public/assets/logo-readme.svg" height="64" alt="Dotfiles">
-</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/public/assets/logo-dark.svg">
+    <img src="docs/public/assets/logo-light.svg" height="64" alt="Dotfiles">
+  </picture>
+</p>
 
 <p align="center">
   My personal Arch Linux and Windows setup, managed with a Rust CLI.

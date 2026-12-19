@@ -16,7 +16,7 @@ const wordmarkPaths = (relativePath) => {
 test('hero wordmark mask keeps the exact glyph paths used in the README and navbar logos', () => {
   const heroWordmark = wordmarkPaths('../.vitepress/theme/wordmark.svg');
   assert.equal(heroWordmark.length, 8);
-  for (const logo of ['logo-dark.svg', 'logo-light.svg', 'logo-readme.svg']) {
+  for (const logo of ['logo-dark.svg', 'logo-light.svg']) {
     assert.deepEqual(
       heroWordmark,
       wordmarkPaths(`../public/assets/${logo}`),

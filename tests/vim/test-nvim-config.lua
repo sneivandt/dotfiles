@@ -43,6 +43,16 @@ assert(specs_by_name["tpope/vim-fugitive"].cmd ~= nil, "vim-fugitive should lazy
 assert(specs_by_name["junegunn/fzf.vim"].cmd ~= nil, "fzf.vim should lazy-load on commands")
 assert(specs_by_name["junegunn/fzf.vim"].dependencies ~= nil, "fzf.vim must declare junegunn/fzf dependency")
 
+local fzf = specs_by_name["junegunn/fzf.vim"]
+vim.env.FZF_DEFAULT_COMMAND = "custom-search"
+fzf.init()
+assert(vim.env.FZF_DEFAULT_COMMAND == "custom-search", "FZF must preserve the shell's search command")
+for _, key in ipairs(fzf.keys) do
+  local command = key[2]:match("^<cmd>(%a+)<cr>$")
+  assert(vim.startswith(command, vim.g.fzf_command_prefix) and vim.tbl_contains(fzf.cmd, command),
+    "FZF mappings must invoke registered prefixed commands")
+end
+
 local tmux_nav = specs_by_name["christoomey/vim-tmux-navigator"]
 assert(tmux_nav and tmux_nav.keys and #tmux_nav.keys == 5, "vim-tmux-navigator must define 5 lazy keys")
 for _, key in ipairs(tmux_nav.keys) do

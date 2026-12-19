@@ -2,27 +2,33 @@ $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..'))
 $profilePath = [IO.Path]::Combine($repositoryRoot, 'symlinks', 'config', 'powershell', 'Microsoft.PowerShell_profile.ps1')
+$promptPath = Join-Path (Split-Path -Parent $profilePath) 'prompt.ps1'
 $tokens = $null
 $parseErrors = $null
-$ast = [Management.Automation.Language.Parser]::ParseFile($profilePath, [ref]$tokens, [ref]$parseErrors)
-if ($parseErrors.Count -gt 0)
-{
-    throw "Profile parse errors: $parseErrors"
-}
 $definitions = @{}
-foreach ($name in @('Prompt', 'Format-PromptPath', 'Test-PromptRoot', 'Get-PromptHostPrefix', 'Add-PathEntry', 'Resolve-ExecutablePath', 'Test-CodeInsidersAvailable'))
+$promptFunctions = @('Format-PromptPath', 'Test-PromptRoot', 'Get-PromptHostPrefix', 'Prompt')
+foreach ($source in @($profilePath, $promptPath))
 {
-    $definition = $ast.Find({
-            param($node)
-            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
-        }, $true)
-    if ($null -eq $definition)
+    $ast = [Management.Automation.Language.Parser]::ParseFile($source, [ref]$tokens, [ref]$parseErrors)
+    if ($parseErrors.Count -gt 0)
     {
-        throw "The profile must define $name."
+        throw "Parse errors in ${source}: $parseErrors"
     }
-    $definitions[$name] = $definition.Extent.Text
+    $names = if ($source -eq $promptPath) { $promptFunctions } else { @('Add-PathEntry', 'Resolve-ExecutablePath', 'Test-CodeInsidersAvailable') }
+    foreach ($name in $names)
+    {
+        $definition = $ast.Find({
+                param($node)
+                $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+            }, $true)
+        if ($null -eq $definition)
+        {
+            throw "$source must define $name."
+        }
+        $definitions[$name] = $definition.Extent.Text
+    }
 }
-$promptSetup = @('Format-PromptPath', 'Test-PromptRoot', 'Get-PromptHostPrefix', 'Prompt') |
+$promptSetup = $promptFunctions |
     ForEach-Object { $definitions[$_] }
 if (-not (Get-Command git -ErrorAction SilentlyContinue))
 {
@@ -569,7 +575,8 @@ foreach ($case in $cases)
                     [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute)
             }
         }
-        [IO.File]::WriteAllText((Join-Path $extensions '20-second.ps1'), '$script:ExtensionOrder += "second"')
+        [IO.File]::Copy($promptPath, (Join-Path $fixtureHome '.config\powershell\prompt.ps1'))
+        [IO.File]::WriteAllText((Join-Path $extensions '20-second.ps1'), '$script:ExtensionOrder += "second"; function Prompt { "local" }')
         [IO.File]::WriteAllText((Join-Path $extensions '10-first.ps1'), '$script:ExtensionOrder += "first"')
         [IO.File]::WriteAllText((Join-Path $extensions '15-completion.ps1'), 'dot')
         $startupTest = {
@@ -593,6 +600,10 @@ foreach ($case in $cases)
             Import-Module $legacyReadLine
             $script:ExtensionOrder = @()
             $warnings = @(. $env:PROFILE_TEST_SOURCE 3>&1)
+            if (-not (Get-Command Format-PromptPath) -or (Prompt) -cne 'local')
+            {
+                throw 'The managed prompt must load before local profile overrides.'
+            }
             if ($legacyReadLine.SessionState.PSVariable.GetValue('FixtureHistoryLimit') -ne 100000)
             {
                 throw 'A legacy PSReadLine must still receive its supported history settings.'

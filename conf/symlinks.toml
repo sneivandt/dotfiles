@@ -29,6 +29,7 @@ symlinks = [
   { source = "config/nuget/nuget.config", target = ".nuget/config/dotfiles.config" },
   "config/powershell/Microsoft.PowerShell_profile.ps1",
   "config/powershell/complete-script.ps1",
+  "config/powershell/prompt.ps1",
   "config/readline/inputrc",
   "config/shell/aliases.sh",
   "config/shell/clipboard.sh",
@@ -134,6 +135,7 @@ symlinks = [
 [windows]
 symlinks = [
   "config/git/windows",
+  "config/powershell/prompt.ps1",
   { source = "config/nuget/nuget.config", target = "AppData/Roaming/NuGet/nuget.config" },
   { source = "config/powershell/Microsoft.PowerShell_profile.ps1", target = "Documents/PowerShell/Microsoft.PowerShell_profile.ps1" },
   { source = "config/powershell/Microsoft.PowerShell_profile.ps1", target = "Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1" },

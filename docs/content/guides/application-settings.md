@@ -250,7 +250,7 @@ updates appear in `git diff`.
 | [nvimrc](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/nvimrc) | Neovim mappings and terminal behavior |
 | [lsp.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lsp.lua) | Native Neovim 0.11+ LSP server setup and diagnostics |
 | [lazy-bootstrap.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lazy-bootstrap.lua) | Plugin-manager installation, recovery, and bootstrap pin |
-| [lazy-config.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lazy-config.lua) | Plugin declarations, configuration, and lazy.nvim options |
+| [lazy-config.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lazy-config.lua) | Plugin settings and mappings, including FZF, Dispatch, and vim-go, plus lazy.nvim options |
 | [lazy-lock.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lazy-lock.json) | Recorded plugin revisions |
 
 The leader key is comma. Shared mappings include `,w` (toggle wrapping), `,k`

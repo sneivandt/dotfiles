@@ -588,10 +588,9 @@ class VimConfigTests(unittest.TestCase):
         self.check_grep_configuration("nvim")
 
     def test_go_fmt_command_falls_back_to_gofmt_without_goimports(self):
-        executable = shutil.which("nvim") or shutil.which("vim")
+        executable = shutil.which("nvim")
         if executable is None:
-            self.skipTest("neither nvim nor vim is available")
-        is_nvim = Path(executable).name == "nvim"
+            self.skipTest("nvim is not available")
         for with_goimports in (True, False):
             with (
                 self.subTest(with_goimports=with_goimports),
@@ -611,18 +610,22 @@ class VimConfigTests(unittest.TestCase):
                     "LC_ALL": "C.UTF-8",
                     "HOME": str(home),
                     "TMPDIR": str(root),
-                    "DOTFILES_VIM_CONFIG": str(CONFIG / "vimrc"),
+                    "DOTFILES_VIM_CONFIG": str(CONFIG / "lua" / "lazy-config.lua"),
                 }
                 expected = "goimports" if with_goimports else "gofmt"
-                base = [executable, "-u", "NONE", "-i", "NONE", "-n", "--noplugin"]
-                base += ["--headless"] if is_nvim else ["-N", "-es"]
                 result = subprocess.run(
                     [
-                        *base,
+                        executable, "-u", "NONE", "-i", "NONE", "-n", "--noplugin", "--headless",
                         "-c",
-                        "execute 'source ' . fnameescape($DOTFILES_VIM_CONFIG)",
+                        "lua for _, spec in ipairs(dofile(vim.env.DOTFILES_VIM_CONFIG).plugins) do "
+                        "if spec[1] == 'fatih/vim-go' then spec.init() end end",
                         "-c",
-                        f"if g:go_fmt_command !=# '{expected}' | cquit | endif",
+                        f"if get(g:, 'go_fmt_command', '') !=# '{expected}' | cquit | endif",
+                        "-c",
+                        "for opt in ['go_gopls_enabled', 'go_def_mapping_enabled', "
+                        "'go_doc_keywordprg_enabled', 'go_code_completion_enabled'] | "
+                        "  if get(g:, opt, 1) != 0 | cquit | endif | "
+                        "endfor",
                         "-c",
                         "qa!",
                     ],
@@ -681,13 +684,6 @@ class VimConfigTests(unittest.TestCase):
                         "for [k, w] in [['<C-h>', '<C-w>h'], ['<C-j>', '<C-w>j'], "
                         "['<C-k>', '<C-w>k'], ['<C-l>', '<C-w>l']] | "
                         "  if tolower(maparg(k, 'n')) !=# tolower(w) | cquit | endif | "
-                        "endfor"
-                    )
-                else:
-                    checks.append(
-                        "for opt in ['go_gopls_enabled', 'go_def_mapping_enabled', "
-                        "'go_doc_keywordprg_enabled', 'go_code_completion_enabled'] | "
-                        "  if get(g:, opt, 1) != 0 | cquit | endif | "
                         "endfor"
                     )
                 args = [arg for cmd in checks for arg in ("-c", cmd)]

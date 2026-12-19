@@ -7,13 +7,6 @@ let mapleader=','
 filetype plugin indent on
 
 " }}}
-" Plugins ----------------------------------------------------------------- {{{
-
-" Neovim loads plugins via lazy.nvim (see nvimrc and lua/lazy-bootstrap.lua).
-" Plain Vim runs without plugins; the plugin-specific settings near the bottom
-" of this file are guarded by has('nvim').
-
-" }}}
 " Options------------------------------------------------------------------ {{{
 
 set backspace=2
@@ -301,86 +294,3 @@ augroup FiletypeIndent
 augroup END
 
 "}}}
-" Plugin settings --------------------------------------------------------- {{{
-
-" These plugins are only available in Neovim (loaded via lazy.nvim).
-if has('nvim')
-
-" FZF {{{
-
-let g:fzf_command_prefix = 'Fzf'
-
-" Key mappings
-nnoremap <c-p> :FzfFiles<cr>
-nnoremap <leader>. :FzfTags<cr>
-nnoremap <leader>b :FzfBuffers<cr>
-nnoremap <leader>/ :FzfRg<cr>
-
-" Use ripgrep if available and the shell did not already set a default
-if empty($FZF_DEFAULT_COMMAND) && executable('rg')
-  let $FZF_DEFAULT_COMMAND = 'rg --files --hidden --follow --glob "!.git"'
-endif
-
-" Customize fzf colors to match vim colorscheme
-let g:fzf_colors = {
-      \ 'fg':      ['fg', 'Normal'],
-      \ 'bg':      ['bg', 'Normal'],
-      \ 'hl':      ['fg', 'Comment'],
-      \ 'fg+':     ['fg', 'CursorLine', 'CursorColumn', 'Normal'],
-      \ 'bg+':     ['bg', 'CursorLine', 'CursorColumn'],
-      \ 'hl+':     ['fg', 'Statement'],
-      \ 'info':    ['fg', 'PreProc'],
-      \ 'border':  ['fg', 'Ignore'],
-      \ 'prompt':  ['fg', 'Conditional'],
-      \ 'pointer': ['fg', 'Exception'],
-      \ 'marker':  ['fg', 'Keyword'],
-      \ 'spinner': ['fg', 'Label'],
-      \ 'header':  ['fg', 'Comment']
-      \ }
-
-" Close fzf after selecting an item (default behavior, but make it explicit)
-let g:fzf_action = {
-      \ 'ctrl-t': 'tab split',
-      \ 'ctrl-x': 'split',
-      \ 'ctrl-v': 'vsplit'
-      \ }
-
-" Layout - use bottom split that closes after selection
-let g:fzf_layout = { 'down': '~40%' }
-
-" Close fzf window when leaving the buffer
-augroup FzfAutoClose
-  autocmd!
-  autocmd FileType fzf autocmd BufLeave <buffer> close
-augroup END
-
-" }}}
-" Dispatch {{{
-
-nnoremap <f5> :Dispatch<CR>
-
-" }}}
-" Vim-go {{{
-
-" Disable go version warning and template autocreation
-let g:go_version_warning=0
-let g:go_template_autocreate=0
-
-" Let native Neovim LSP (gopls in lua/lsp.lua) handle LSP, completion, and navigation
-let g:go_gopls_enabled=0
-let g:go_def_mapping_enabled=0
-let g:go_doc_keywordprg_enabled=0
-let g:go_code_completion_enabled=0
-
-" Autorun gofmt and goimports (fall back to gofmt when goimports is unavailable)
-let g:go_fmt_autosave=1
-let g:go_fmt_command = executable('goimports') ? 'goimports' : 'gofmt'
-
-" Term mode
-let g:go_term_mode="split"
-
-" }}}
-
-endif
-
-" }}}

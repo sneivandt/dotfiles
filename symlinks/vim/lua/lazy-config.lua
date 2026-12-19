@@ -11,6 +11,7 @@ local plugins = {
   {
     "tpope/vim-dispatch",
     cmd = { "Dispatch", "Make", "Focus", "Start", "Spawn" },
+    keys = { { "<F5>", "<cmd>Dispatch<cr>" } },
   },
 
   -- File navigation and search
@@ -22,6 +23,43 @@ local plugins = {
       "FzfTags", "FzfBTags", "FzfMarks", "FzfWindows", "FzfLocate", "FzfHistory",
       "FzfCommits", "FzfBCommits", "FzfCommands", "FzfMaps", "FzfHelptags", "FzfFiletypes",
     },
+    keys = {
+      { "<c-p>", "<cmd>FzfFiles<cr>" },
+      { "<leader>.", "<cmd>FzfTags<cr>" },
+      { "<leader>b", "<cmd>FzfBuffers<cr>" },
+      { "<leader>/", "<cmd>FzfRg<cr>" },
+    },
+    init = function()
+      vim.g.fzf_command_prefix = "Fzf"
+      if (vim.env.FZF_DEFAULT_COMMAND or "") == "" and vim.fn.executable("rg") == 1 then
+        vim.env.FZF_DEFAULT_COMMAND = 'rg --files --hidden --follow --glob "!.git"'
+      end
+      vim.g.fzf_colors = {
+        fg = { "fg", "Normal" },
+        bg = { "bg", "Normal" },
+        hl = { "fg", "Comment" },
+        ["fg+"] = { "fg", "CursorLine", "CursorColumn", "Normal" },
+        ["bg+"] = { "bg", "CursorLine", "CursorColumn" },
+        ["hl+"] = { "fg", "Statement" },
+        info = { "fg", "PreProc" },
+        border = { "fg", "Ignore" },
+        prompt = { "fg", "Conditional" },
+        pointer = { "fg", "Exception" },
+        marker = { "fg", "Keyword" },
+        spinner = { "fg", "Label" },
+        header = { "fg", "Comment" },
+      }
+      vim.g.fzf_action = { ["ctrl-t"] = "tab split", ["ctrl-x"] = "split", ["ctrl-v"] = "vsplit" }
+      vim.g.fzf_layout = { down = "~40%" }
+      local group = vim.api.nvim_create_augroup("FzfAutoClose", { clear = true })
+      vim.api.nvim_create_autocmd("FileType", {
+        group = group,
+        pattern = "fzf",
+        callback = function(event)
+          vim.api.nvim_create_autocmd("BufLeave", { group = group, buffer = event.buf, command = "close" })
+        end,
+      })
+    end,
   },
   {
     "christoomey/vim-tmux-navigator",
@@ -50,7 +88,22 @@ local plugins = {
   { "thirtythreeforty/lessspace.vim", event = { "BufReadPre", "BufNewFile" } },
 
   -- Language support (Go formatting/tooling; syntax & indent use Tree-sitter)
-  { "fatih/vim-go", ft = "go" },
+  {
+    "fatih/vim-go",
+    ft = "go",
+    init = function()
+      vim.g.go_version_warning = 0
+      vim.g.go_template_autocreate = 0
+      -- Native Neovim LSP handles completion and navigation.
+      vim.g.go_gopls_enabled = 0
+      vim.g.go_def_mapping_enabled = 0
+      vim.g.go_doc_keywordprg_enabled = 0
+      vim.g.go_code_completion_enabled = 0
+      vim.g.go_fmt_autosave = 1
+      vim.g.go_fmt_command = vim.fn.executable("goimports") == 1 and "goimports" or "gofmt"
+      vim.g.go_term_mode = "split"
+    end,
+  },
 
   -- Color scheme
   {

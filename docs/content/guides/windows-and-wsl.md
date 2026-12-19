@@ -180,9 +180,12 @@ shared tracked profile instead of maintaining a second copy.
 
 Edit the tracked
 [Microsoft.PowerShell_profile.ps1](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/powershell/Microsoft.PowerShell_profile.ps1),
-not the installed copy. It configures a path- and Git-aware prompt (highlighting
-failed commands, detached refs, and commands lasting 5 seconds or longer),
-command history, and predictive suggestions when PSReadLine supports them. If any
+not the installed copy. It configures command history and predictive suggestions
+when PSReadLine supports them. On Windows and Linux, the profile loads
+[prompt.ps1](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/powershell/prompt.ps1)
+from `~/.config/powershell` before local overrides in `profile.d`. The prompt
+shows the current path and Git branch and highlights failed commands, detached
+refs, and commands lasting 5 seconds or longer. If any
 startup fragment errors, the profile warns and keeps loading the rest so you
 can fix the named fragment and reload. `dotfiles` is an alias for `dot`.
 The profile sets `code` for VS Code Insiders and `ai` for Codex

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://dotfiles.stuartneivandt.com/">Wiki</a>
+  <a href="https://dotfiles.stuartneivandt.com/">Docs</a>
   &nbsp;&nbsp;
   <a href="https://dotfiles.stuartneivandt.com/quickstart">Quickstart</a>
   &nbsp;&nbsp;
@@ -26,13 +26,6 @@
 <p align="center">
   <img src="docs/public/assets/terminal-screenshot.svg" width="760" alt="Animated terminal session: running dot upgrades the CLI, syncs the Git checkout, reloads configuration, links files, refreshes shell completions, and installs missing packages">
 </p>
-
-This is a personal setup built around the tools I actually use, not a
-general-purpose dotfiles manager. Profiles keep shared terminal basics separate
-from my Arch desktop, and a private overlay holds work and machine-specific
-settings outside this repository. Feel free to borrow ideas from the configs, or
-review the settings and preview changes with a dry run before trying it on your
-own machine.
 
 ## What's inside
 

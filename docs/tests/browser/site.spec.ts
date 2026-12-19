@@ -45,8 +45,9 @@ test('the terminal illustration matches the CLI progress and action styling', as
   }
   for (const task of ['links', 'completions', 'packages']) {
     const block = page.locator(`g.${task}`);
-    if (task !== 'completions') {
-      await expect(block.locator('text').first()).toContainText(' · 2 actions applied');
+    await expect(block.locator('text').first()).not.toContainText('actions');
+    if (task === 'packages') {
+      await expect(block.locator('text').first()).toHaveText('✓ Packages · 3.4s');
       await expect(block.locator('text:first-child tspan').last()).toHaveCSS('fill', 'rgb(126, 133, 161)');
     }
     const actions = block.locator('text:not(:first-child)');

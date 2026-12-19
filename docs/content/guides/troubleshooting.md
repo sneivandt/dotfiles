@@ -143,7 +143,7 @@ Get-Command dot -All
 
 Forks never silently fall back to upstream binaries. If your fork has no
 releases, configure an explicit publisher or build from source following
-[Using a fork](getting-started.md#using-a-fork).
+[Using a fork](quickstart.md#using-a-fork).
 
 If the wrapper reports `gh not found`, it stops without installing the
 download. Install GitHub CLI and retry, or
@@ -266,7 +266,7 @@ Read the **Source** and **Up** lines, not just the exit code.
   Reload the app and check for overrides. For Git, [check the effective
   identity](application-settings.md#git) in the affected repository.
 - **Conflict:** inspect the existing file, directory, or link. It might be
-  a copy left by removal or a link to a previous checkout. [Back it up](getting-started.md#back-up-and-restore-a-file)
+  a copy left by removal or a link to a previous checkout. [Back it up](quickstart.md#back-up-and-restore-a-file)
   before moving only that entry aside. [Preview the links](../reference/symlinks.md#preview-and-apply)
   again and confirm the intended source before applying.
 - **Inactive or no declaration:** check the [profile and platform](profiles-and-categories.md).

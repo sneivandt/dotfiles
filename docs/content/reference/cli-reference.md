@@ -362,7 +362,7 @@ The release publisher comes from Git's `origin` remote unless overridden by
 instead of falling back to another repo. Forks without published releases need
 an explicit publisher override or a
 [source build](../development/contributing.md#source-builds); see
-[fork setup](../guides/getting-started.md#using-a-fork) for both options.
+[fork setup](../guides/quickstart.md#using-a-fork) for both options.
 `--build` compiles from source for that single invocation only.
 
 Release binaries embed their publisher for future self-updates, so changing

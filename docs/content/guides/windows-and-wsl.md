@@ -26,11 +26,11 @@ prerequisites are only needed for a [source build](../development/contributing.m
 
 ## Bootstrap
 
-Follow [Getting started](getting-started.md) through the preview, choosing
+Follow [Quickstart](quickstart.md) through the preview, choosing
 the Windows tab for PowerShell commands. Before applying, check whether the
 plan calls for [Developer Mode](#developer-mode-and-symlinks) or
 [elevation](#elevation). Back up existing files before moving conflicts
-aside and [preview again](getting-started.md#3-preview-the-selected-work).
+aside and [preview again](quickstart.md#3-preview-the-selected-work).
 
 ## Developer Mode and symlinks
 

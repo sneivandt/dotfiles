@@ -505,11 +505,9 @@ class ClassificationTests(unittest.TestCase):
                 self.assertEqual(outputs["run_lint"], bool(linters))
                 self.assertEqual(outputs["run_app_tests"], bool(apps))
         self.assertFalse(
-            classify(["docs/content/guides/getting-started.md", "dotfiles.sh"])["docs_only"]
+            classify(["docs/content/guides/quickstart.md", "dotfiles.sh"])["docs_only"]
         )
-        self.assertTrue(
-            classify(["docs/content/guides/getting-started.md", "AGENTS.md"])["docs_only"]
-        )
+        self.assertTrue(classify(["docs/content/guides/quickstart.md", "AGENTS.md"])["docs_only"])
 
     def test_editor_matrices_include_plugin_free_regressions(self):
         matrix = classify(["symlinks/vim/vimrc"])["app_matrix"]["include"]

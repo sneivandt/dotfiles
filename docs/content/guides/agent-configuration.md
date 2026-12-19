@@ -214,7 +214,7 @@ This checks package structure, not which plugins the manifest will deploy.
 
 If you added a local plugin, [preview and apply its link](../reference/symlinks.md#preview-and-apply)
 before deploying. Review all selected links, not just the plugin. A normal
-[first setup](getting-started.md) coordinates these tasks, but `--only apm`
+[first setup](quickstart.md) coordinates these tasks, but `--only apm`
 doesn't install packages or create missing links.
 
 Now preview the deployment:

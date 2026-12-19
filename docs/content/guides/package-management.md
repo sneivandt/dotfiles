@@ -60,7 +60,7 @@ but need to install prerequisites with your own package manager.
 
 ## Install and upgrade
 
-For a first installation, use [Getting started](getting-started.md). On an
+For a first installation, use [Quickstart](quickstart.md). On an
 existing setup, preview missing official Arch packages or WinGet apps:
 
 ```sh

@@ -53,7 +53,7 @@ for (const theme of ['light', 'dark'] as const) {
       });
     });
     try {
-      await page.goto('/getting-started', { waitUntil: 'commit' });
+      await page.goto('/quickstart', { waitUntil: 'commit' });
       await expect(page.locator('.VPNavBar')).toHaveClass(/has-sidebar/);
       await expect(page.locator('#doc-search button')).toBeVisible();
       await page.evaluate(async () => { await document.fonts.ready; });
@@ -169,9 +169,9 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const hero = page.locator('.VPHero');
   await expect(hero.getByRole('link', { name: 'Commands' })).toHaveAttribute('href', '/commands-and-usage');
   await expect(hero.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', '/task-reference');
-  const setup = hero.getByRole('link', { name: 'Getting started', exact: true });
+  const setup = hero.getByRole('link', { name: 'Quickstart', exact: true });
   await expect(setup).toBeInViewport();
-  await expect(setup).toHaveAttribute('href', '/getting-started');
+  await expect(setup).toHaveAttribute('href', '/quickstart');
   const actionTops = await page.locator('.VPHero .actions .VPButton').evaluateAll(
     (buttons) => buttons.map((button) => Math.round(button.getBoundingClientRect().top)),
   );
@@ -181,9 +181,9 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await assertNoPageOverflow(page);
 
   await setup.click();
-  await expect(page).toHaveURL('/getting-started');
-  await expect(page).toHaveTitle('Getting started | Dotfiles');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Getting started');
+  await expect(page).toHaveURL('/quickstart');
+  await expect(page).toHaveTitle('Quickstart | Dotfiles');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Quickstart');
   await expect(footerLink).toBeVisible();
   await expect(footerLink).toHaveAttribute('href', 'https://stuartneivandt.com/');
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -203,7 +203,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
 
 test('setup platform tabs switch together without hiding safety guidance', async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 375, height: 667 });
-  await page.goto('/getting-started', { waitUntil: 'networkidle' });
+  await page.goto('/quickstart', { waitUntil: 'networkidle' });
   const groups = page.getByRole('group', { name: 'Command platform' });
   const commands = groups.locator('pre:visible');
   const count = await groups.count();
@@ -223,7 +223,7 @@ test('setup platform tabs switch together without hiding safety guidance', async
 test('platform tabs remember the last choice across pages and reloads', async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 375, height: 667 });
   const groups = page.getByRole('group', { name: 'Command platform' });
-  await page.goto('/getting-started', { waitUntil: 'networkidle' });
+  await page.goto('/quickstart', { waitUntil: 'networkidle' });
   await groups.first().getByText('Windows', { exact: true }).click();
   await page.locator('main a[href*="commands-and-usage"]').first().click();
   await expect(page).toHaveURL(/\/commands-and-usage(?:#.*)?$/);
@@ -261,20 +261,20 @@ test('platform tabs still switch during navigation when storage is blocked', asy
 });
 
 test('header navigation and direct links select the matching sidebar', async ({ page, isMobile }) => {
-  await page.goto('/getting-started');
-  await expect(page).toHaveTitle('Getting started | Dotfiles');
+  await page.goto('/quickstart');
+  await expect(page).toHaveTitle('Quickstart | Dotfiles');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://dotfiles.stuartneivandt.com/getting-started');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://dotfiles.stuartneivandt.com/quickstart');
   await expect(page.locator('meta[property="og:type"]')).toHaveAttribute('content', 'article');
   await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute('content', 'Dotfiles');
-  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://dotfiles.stuartneivandt.com/getting-started');
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://dotfiles.stuartneivandt.com/quickstart');
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://dotfiles.stuartneivandt.com/assets/og-image.png');
   await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
   await expect(page.locator('.site-footer').getByRole('link', { name: 'Stuart Neivandt', exact: true })).toHaveAttribute('href', 'https://stuartneivandt.com/');
   for (const [label, entry] of [
     ['Reference', '/cli-reference'],
     ['Development', '/contributing'],
-    ['Guides', '/getting-started'],
+    ['Guides', '/quickstart'],
   ] as const) {
     if (isMobile) await page.getByRole('button', { name: 'mobile navigation', exact: true }).click();
     await page.locator(isMobile ? '.VPNavScreen' : '.VPNavBarMenu').getByRole('link', { name: label, exact: true }).click();
@@ -335,10 +335,10 @@ test('searching from Reference switches the sidebar to Guides', async ({ page, i
 });
 
 test('sidebar groups start expanded and collapse with their right-hand arrow', async ({ page, isMobile }) => {
-  await page.goto('/getting-started');
+  await page.goto('/quickstart');
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const group = page.locator('.VPSidebar .group').filter({ has: page.getByRole('heading', { name: 'Start here', exact: true }) });
-  const link = group.getByRole('link', { name: 'Getting started', exact: true });
+  const link = group.getByRole('link', { name: 'Quickstart', exact: true });
   await expect(link).toBeVisible();
   const control = group.getByRole('button', { name: 'toggle section', exact: true });
   await expect(control).toBeVisible();
@@ -352,7 +352,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`navigation scrolls to the last guide in ${theme} mode`, async ({ page, isMobile }) => {
     await page.addInitScript((choice) => localStorage.setItem('vitepress-theme-appearance', choice), theme);
     await page.setViewportSize({ width: isMobile ? 375 : 1440, height: 600 });
-    await page.goto('/getting-started');
+    await page.goto('/quickstart');
     if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
     const sidebar = page.locator('.VPSidebar');
     await expect(sidebar).toBeVisible();
@@ -459,7 +459,7 @@ test('client navigation and theme changes rerender diagrams', async ({ page, isM
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/getting-started');
+  await page.goto('/quickstart');
   await page.locator('.vp-doc a[href$="/profiles-and-categories"]').first().click();
   const diagram = page.locator('.mermaid svg');
   await expect(diagram).toBeVisible({ timeout: 30_000 });

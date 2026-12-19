@@ -15,7 +15,7 @@ and the calendar, with controls for networking, media, volume, and power.
 Tokyo Night colors carry through to GTK apps, notifications, the launcher,
 and the lock screen.
 
-To install it, choose the desktop profile in [Getting started](getting-started.md).
+To install it, choose the desktop profile in [Quickstart](quickstart.md).
 To borrow just the [key bindings](#everyday-shortcuts), [bar](#bar-and-menus),
 or [monitor layout](#where-to-customize), start with the linked files.
 

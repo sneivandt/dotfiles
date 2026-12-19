@@ -35,7 +35,7 @@ const group = (text: string, pages: string[]): DefaultTheme.SidebarItem => ({
 });
 
 const guide = [
-  group('Start here', ['getting-started', 'commands-and-usage']),
+  group('Start here', ['quickstart', 'commands-and-usage']),
   group('Customize your setup', ['application-settings', 'configuration-basics', 'profiles-and-categories', 'private-overlays']),
   group('Packages and agents', ['package-management', 'agent-configuration']),
   group('Platforms', ['arch-desktop', 'windows-and-wsl']),
@@ -277,7 +277,7 @@ export default defineConfig({
   themeConfig: {
     logo: { light: '/assets/logo-light.svg', dark: '/assets/logo-dark.svg', alt: '' },
     nav: [
-      { text: 'Guides', link: '/getting-started', activeMatch: sectionMatch(guide) },
+      { text: 'Guides', link: '/quickstart', activeMatch: sectionMatch(guide) },
       { text: 'Reference', link: '/cli-reference', activeMatch: sectionMatch(reference) },
       { text: 'Development', link: '/contributing', activeMatch: sectionMatch(contribute) },
     ],

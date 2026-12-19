@@ -40,7 +40,7 @@ builds, and argument forwarding.
 
 If the launcher exists but your shell can't find it, check the separate
 [PATH task](path.md) before reinstalling. It adds the launcher's directory
-to your command search path. [Getting started](../guides/getting-started.md#5-verify-the-installation)
+to your command search path. [Quickstart](../guides/quickstart.md#5-verify-the-installation)
 shows how to verify the installed command.
 
 ## Preview and apply

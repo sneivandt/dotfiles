@@ -1,9 +1,9 @@
 ---
-title: Getting started
+title: Quickstart
 description: Set up dotfiles on Arch Linux, Windows, or WSL. Choose a profile, preview your first update, and check the result with dot log.
 ---
 
-# Getting started
+# Quickstart
 
 This setup links files from your checkout into your home directory and can
 install software and change system settings. To see the plan without applying

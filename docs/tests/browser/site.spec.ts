@@ -7,14 +7,14 @@ test('removed pages render the 404 heading', async ({ page }) => {
 });
 
 test('guide footer navigation opens the linked page and returns to the original guide', async ({ page }) => {
-  await page.goto('/getting-started');
+  await page.goto('/quickstart');
   const next = page.locator('.VPDocFooter .next');
   const destination = await next.evaluate((link: HTMLAnchorElement) => link.href);
   await next.click();
   await expect(page).toHaveURL(destination);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.locator('.VPDocFooter .prev').click();
-  await expect(page).toHaveURL('/getting-started');
+  await expect(page).toHaveURL('/quickstart');
 });
 
 test('the terminal illustration matches the CLI progress and action styling', async ({ page }) => {
@@ -117,7 +117,7 @@ test('inline code and fenced code blocks render visibly on reference pages', asy
 for (const theme of ['light', 'dark'] as const) {
   test(`guides render accessible safety callouts in ${theme} mode`, async ({ page }) => {
     await page.addInitScript((choice) => localStorage.setItem('vitepress-theme-appearance', choice), theme);
-    for (const guide of ['package-management', 'package-recipes', 'agent-configuration', 'getting-started', 'profiles-and-categories', 'private-overlays']) {
+    for (const guide of ['package-management', 'package-recipes', 'agent-configuration', 'quickstart', 'profiles-and-categories', 'private-overlays']) {
       await page.goto(`/${guide}`);
       await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/);
       const warnings = page.locator('.custom-block.warning');
@@ -170,7 +170,7 @@ for (const command of ['dot up', 'dot log']) {
 }
 
 test('topic discovery uses reader terminology, page descriptions, and section filters', async ({ page }) => {
-  await page.goto('/getting-started');
+  await page.goto('/quickstart');
   for (const [query, route, title] of [
     ['tab completion', 'completions', 'Completions'],
     ['Copilot JSON', 'agent-settings', 'Agent settings'],
@@ -178,7 +178,7 @@ test('topic discovery uses reader terminology, page descriptions, and section fi
     ['retire desktop', 'profiles-and-categories', 'Profiles and categories'],
     ['shell prompt', 'application-settings', 'Application settings'],
     ['borrow a Git alias', 'application-settings', 'Application settings'],
-    ['first update', 'getting-started', 'Getting started'],
+    ['first update', 'quickstart', 'Quickstart'],
     ['dry-run', 'commands-and-usage', 'Commands and usage'],
     ['task selectors', 'task-reference', 'Task reference'],
     ['dot runs Graphviz', 'troubleshooting', 'Troubleshooting'],
@@ -211,7 +211,7 @@ test('topic discovery uses reader terminology, page descriptions, and section fi
 });
 
 test('keyboard skip navigation and search dismissal preserve visible focus', async ({ page }) => {
-  await page.goto('/getting-started');
+  await page.goto('/quickstart');
   await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Skip to content', exact: true });
   await expect(skip).toBeFocused();
@@ -225,7 +225,7 @@ test('keyboard skip navigation and search dismissal preserve visible focus', asy
   await page.keyboard.press('Enter');
   await expect(page.locator('#VPContent')).toBeFocused();
 
-  await page.goto('/getting-started');
+  await page.goto('/quickstart');
   const search = page.getByRole('button', { name: 'Search', exact: true });
   for (let step = 0; step < 20 && !await search.evaluate((element) => element === document.activeElement); step++) {
     await page.keyboard.press('Tab');
@@ -260,9 +260,9 @@ test('keyboard skip navigation and search dismissal preserve visible focus', asy
 for (const theme of ['light', 'dark'] as const) {
   test(`body, links, PowerShell, and warning text meet contrast requirements in ${theme} mode`, async ({ page }) => {
     await page.addInitScript((choice) => localStorage.setItem('vitepress-theme-appearance', choice), theme);
-    for (const route of ['/', '/getting-started', '/package-management', '/private-overlays']) {
+    for (const route of ['/', '/quickstart', '/package-management', '/private-overlays']) {
       await page.goto(route);
-      if (route === '/getting-started') {
+      if (route === '/quickstart') {
         await page.waitForLoadState('networkidle');
         await page.getByRole('group', { name: 'Command platform' }).first().getByText('Windows').click();
         await expect(page.locator('main .language-powershell').first()).toBeVisible();

@@ -11,8 +11,8 @@ hero:
     alt: Dotfiles by Stuart Neivandt logo
   actions:
     - theme: brand
-      text: Getting started
-      link: /getting-started
+      text: Quickstart
+      link: /quickstart
     - theme: alt
       text: Commands
       link: /commands-and-usage
@@ -43,7 +43,7 @@ back up your files before applying them.
 
 - [Application settings](guides/application-settings.md)
   Borrow a shell prompt, tmux shortcut, Git alias, or editor preference.
-- [Getting started](guides/getting-started.md)
+- [Quickstart](guides/quickstart.md)
   Choose a profile and preview what it would change before installing.
 - [Update your machine](guides/commands-and-usage.md#update)
   Preview the next update or apply just one task.

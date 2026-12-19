@@ -118,7 +118,7 @@ Get-Item -LiteralPath "$HOME/.config/git/config" |
 
 Confirm it is the old link you intend to replace. Back up its resolved contents
 and recorded target using the
-[backup procedure](getting-started.md#back-up-and-restore-a-file), then
+[backup procedure](quickstart.md#back-up-and-restore-a-file), then
 move the symlink itself aside rather than the file it points to (and preserve
 ordinary files or unrelated links instead of assuming they are managed). Re-run
 the preview until it plans the overlay link cleanly, then drop `-n` to
@@ -137,7 +137,7 @@ backup until both checks pass.
 ## Select and preview
 
 From the main checkout, inspect an overlay in `../dotfiles-private` (assuming a
-profile is already saved; see [Getting started](getting-started.md) otherwise):
+profile is already saved; see [Quickstart](quickstart.md) otherwise):
 
 ::: warning Review overlay scripts before previewing
 A full update preview can run the overlay's setup scripts in `--check` and

@@ -27,8 +27,8 @@ test('cross-section Markdown links retain flat clean routes, anchors, and extern
     ['../reference/cli-reference.md#command-options', '/cli-reference#command-options'],
     ['../development/contributing.md', '/contributing'],
     ['../index.md', '/'],
-    ['guides/getting-started.md', '/getting-started'],
-    ['getting-started.md#using-a-fork', './getting-started#using-a-fork'],
+    ['guides/quickstart.md', '/quickstart'],
+    ['quickstart.md#using-a-fork', './quickstart#using-a-fork'],
     ['#details', '#details'],
     ['https://github.com/sneivandt/dotfiles/blob/main/docs/content/index.md', 'https://github.com/sneivandt/dotfiles/blob/main/docs/content/index.md'],
   ]) {

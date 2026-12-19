@@ -497,11 +497,11 @@ class GitRangeTests(unittest.TestCase):
             '<link rel="shortcut icon" href="/favicon.svg">'
             + common_head
             + social_head
-            + '<link rel="canonical" href="https://docs.example.invalid/getting-started">'
+            + '<link rel="canonical" href="https://docs.example.invalid/quickstart">'
             '<meta name="robots" content="noindex, follow">'
             '<meta property="og:type" content="article">'
-            '<meta property="og:url" content="https://docs.example.invalid/getting-started">'
-            '<h1 id="getting-started">Getting started</h1><h2 id="setup">Setup</h2>'
+            '<meta property="og:url" content="https://docs.example.invalid/quickstart">'
+            '<h1 id="quickstart">Quickstart</h1><h2 id="setup">Setup</h2>'
             '<nav id="VPSidebarNav"><a href="/commands-and-usage#commands">Commands and usage</a></nav>'
             '<a href="https://example.invalid/external">External</a>'
             '<img src="/assets/example.svg">'
@@ -510,7 +510,7 @@ class GitRangeTests(unittest.TestCase):
             "docs/public/CNAME": "docs.example.invalid\n",
             "docs/content/404.md": "---\ntitle: Page not found\ndescription: Missing page.\n---\n",
             "docs/content/index.md": "---\ntitle: About these dotfiles\ndescription: Project introduction.\n---\n# About these dotfiles\n\n## Start here\n",
-            "docs/content/guides/getting-started.md": "---\ntitle: Getting started\ndescription: Set up a machine.\n---\n# Getting started\n\n## Setup\n",
+            "docs/content/guides/quickstart.md": "---\ntitle: Quickstart\ndescription: Set up a machine.\n---\n# Quickstart\n\n## Setup\n",
             "docs/content/guides/commands-and-usage.md": "---\ntitle: Commands and usage\ndescription: Everyday commands.\n---\n# Commands and usage\n\n## Commands\n",
             "docs/dist/index.html": (
                 '<link rel="icon" href="/favicon.svg">'
@@ -523,11 +523,11 @@ class GitRangeTests(unittest.TestCase):
                 '<header><a class="title" href="/">Dotfiles</a></header>'
                 '<h1 id="about-these-dotfiles">About these dotfiles</h1><h2 id="start-here">Start here</h2>'
                 '<nav id="VPSidebarNav">'
-                '<a href="/getting-started">Getting started</a>'
+                '<a href="/quickstart">Quickstart</a>'
                 '<a href="/commands-and-usage">Commands and usage</a>'
                 "</nav>"
             ),
-            "docs/dist/getting-started.html": homepage,
+            "docs/dist/quickstart.html": homepage,
             "docs/dist/commands-and-usage.html": (
                 '<link rel="icon" href="/favicon.svg">'
                 + common_head
@@ -537,7 +537,7 @@ class GitRangeTests(unittest.TestCase):
                 '<meta property="og:type" content="article">'
                 '<meta property="og:url" content="https://docs.example.invalid/commands-and-usage">'
                 '<h1 id="commands-and-usage">Commands and usage</h1><h2 id="commands">Commands</h2>'
-                '<a href="/getting-started#setup">Setup</a>'
+                '<a href="/quickstart#setup">Setup</a>'
             ),
             "docs/dist/404.html": (
                 '<link rel="icon" href="/favicon.svg">'
@@ -564,14 +564,14 @@ class GitRangeTests(unittest.TestCase):
         }
         descriptions = {
             "index": "Project introduction.",
-            "getting-started": "Set up a machine.",
+            "quickstart": "Set up a machine.",
             "commands-and-usage": "Everyday commands.",
         }
         for name, description in descriptions.items():
             fixture[f"docs/dist/{name}.html"] += (
                 f'<meta name="description" content="{description}">'
             )
-        homepage = fixture["docs/dist/getting-started.html"]
+        homepage = fixture["docs/dist/quickstart.html"]
         for path, content in fixture.items():
             self.write(path, content)
         self.assertEqual(check_site(self.repo), [])
@@ -637,7 +637,7 @@ class GitRangeTests(unittest.TestCase):
             (
                 "docs/dist/index.html",
                 fixture["docs/dist/index.html"].replace(
-                    'href="/getting-started"', 'href="/commands-and-usage"'
+                    'href="/quickstart"', 'href="/commands-and-usage"'
                 ),
                 "missing from sidebar navigation",
             ),
@@ -647,47 +647,47 @@ class GitRangeTests(unittest.TestCase):
                 "missing published route /commands-and-usage.html",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace('id="setup"', 'id="renamed"'),
                 "missing heading anchors",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage + "<h1>Extra title</h1>",
                 "expected one page title",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage + '<span id="setup"></span>',
                 "duplicate IDs",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace("shortcut icon", "stylesheet"),
                 "missing site icon /favicon.svg",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace('<link rel="apple-touch-icon" href="/apple-touch-icon.png">', ""),
                 "missing apple-touch-icon",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace('<meta name="author" content="Stuart Neivandt">', ""),
                 "expected author",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace('<meta name="theme-color" content="#1a1b26">', ""),
                 "expected theme-color",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace('<meta property="og:site_name" content="Dotfiles">', ""),
                 "expected og:site_name",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace(
                     '<meta property="og:image" content="https://docs.example.invalid/assets/og-image.png">',
                     "",
@@ -695,25 +695,25 @@ class GitRangeTests(unittest.TestCase):
                 "expected og:image",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace('<meta name="twitter:card" content="summary_large_image">', ""),
                 "expected twitter:card",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace(
-                    'content="https://docs.example.invalid/getting-started"',
-                    'content="https://docs.example.invalid/getting-started.html"',
+                    'content="https://docs.example.invalid/quickstart"',
+                    'content="https://docs.example.invalid/quickstart.html"',
                 ),
                 "expected og:url",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace('content="noindex, follow"', 'content="index, follow"'),
                 "non-home guide must emit noindex, follow",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace('content="noindex, follow"', 'content="noindex, nofollow"'),
                 "non-home guide must emit noindex, follow",
             ),
@@ -725,59 +725,59 @@ class GitRangeTests(unittest.TestCase):
                 "expected noindex, nofollow robots meta tag",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace(
                     "<h1",
-                    '<link rel="canonical" href="https://docs.example.invalid/getting-started.html"><h1',
+                    '<link rel="canonical" href="https://docs.example.invalid/quickstart.html"><h1',
                 ),
                 "expected canonical URL",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace("#commands", "#absent"),
                 "broken anchor",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace("commands-and-usage#commands", "commands-and-usage.html#commands"),
                 "expected clean URL without .html",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace("commands-and-usage#commands", "commands-and-usage.md#commands"),
                 "broken destination",
             ),
             (
-                "docs/dist/getting-started.html",
-                homepage.replace(">Getting started<", ">Welcome<"),
+                "docs/dist/quickstart.html",
+                homepage.replace(">Quickstart<", ">Welcome<"),
                 "filename and URL do not match title",
             ),
             (
-                "docs/content/guides/getting-started.md",
+                "docs/content/guides/quickstart.md",
                 "# Welcome\n\n## Setup\n",
                 "Markdown title does not match page title",
             ),
             (
-                "docs/content/guides/getting-started.md",
-                fixture["docs/content/guides/getting-started.md"].replace(
-                    "title: Getting started", "title: Welcome"
+                "docs/content/guides/quickstart.md",
+                fixture["docs/content/guides/quickstart.md"].replace(
+                    "title: Quickstart", "title: Welcome"
                 ),
                 "frontmatter title does not match",
             ),
             (
-                "docs/content/guides/getting-started.md",
-                fixture["docs/content/guides/getting-started.md"].replace(
+                "docs/content/guides/quickstart.md",
+                fixture["docs/content/guides/quickstart.md"].replace(
                     "description: Set up a machine.", "description: ''"
                 ),
                 "nonempty single-line frontmatter description",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace("Set up a machine.", "Outdated description."),
                 "rendered description does not match",
             ),
             (
-                "docs/dist/getting-started.html",
+                "docs/dist/quickstart.html",
                 homepage.replace(">Commands and usage<", ">Wrong label<"),
                 "navigation label",
             ),
@@ -808,7 +808,7 @@ class GitRangeTests(unittest.TestCase):
                 "docs/dist/sitemap-0.xml",
                 fixture["docs/dist/sitemap-0.xml"].replace(
                     "</urlset>",
-                    "<url><loc>https://docs.example.invalid/getting-started</loc></url></urlset>",
+                    "<url><loc>https://docs.example.invalid/quickstart</loc></url></urlset>",
                 ),
                 "Sitemap URLs differ from indexable landing URL",
             ),
@@ -827,7 +827,7 @@ class GitRangeTests(unittest.TestCase):
         )
         self.assertIn("source filenames must be unique", "\n".join(check_site(self.repo)))
         (self.repo / "docs/content/reference/commands-and-usage.md").unlink()
-        self.write("docs/dist/guides/getting-started.html", homepage)
+        self.write("docs/dist/guides/quickstart.html", homepage)
         self.assertIn(
             "Published routes differ from flat source routes", "\n".join(check_site(self.repo))
         )

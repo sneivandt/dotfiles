@@ -17,7 +17,7 @@ For a smaller change, [inspect one path](#inspect-a-managed-path) or
 
 Start with a preview. Review [overlay scripts](#dry-run-scope) first:
 even a preview can run them. If you haven't installed the launcher yet,
-use the [checkout wrapper](getting-started.md#3-preview-the-selected-work).
+use the [checkout wrapper](quickstart.md#3-preview-the-selected-work).
 
 ```sh
 dot up -n
@@ -124,7 +124,7 @@ Read **Source** to find the file to edit and **Up** to decide what to do next.
 |---|---|
 | `already linked` | Edit the source. If Git ignores a setting, [check which value wins](../reference/git-config.md#check-which-value-wins). |
 | `create managed link` | [Preview the Symlinks task](#select-tasks) to see every link it would create. |
-| `blocked` | Read the reason. For an occupied destination, [back it up](getting-started.md#back-up-and-restore-a-file) before moving it aside. Repeat the lookup. |
+| `blocked` | Read the reason. For an occupied destination, [back it up](quickstart.md#back-up-and-restore-a-file) before moving it aside. Repeat the lookup. |
 
 An inactive declaration belongs to another profile or platform. For a
 linked directory, look up the directory itself, such as `.config/nvim`,
@@ -414,7 +414,7 @@ already-configured machine with its tools, profile, and overlay still intact:
    unresolved conflicts, then run the same command without `-n` (keep
    `--build` right after the wrapper name if you build from source). Open a new
    shell and repeat the
-   [verification checks](getting-started.md#5-verify-the-installation).
+   [verification checks](quickstart.md#5-verify-the-installation).
 
 Keep the old sources and backups until the relocated links, launcher, and
 affected applications are all working cleanly. Custom scripts and application

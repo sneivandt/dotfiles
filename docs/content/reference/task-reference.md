@@ -100,7 +100,7 @@ package or private overlay script. See
 
 Commands on task pages assume an installed launcher and saved profile (before
 installation, use the checkout wrapper shown in
-[Getting started](../guides/getting-started.md)).
+[Quickstart](../guides/quickstart.md)).
 
 1. Start an update or removal with `-n` (dry run). Add `-v` for details.
    A preview can [save selections, write logs, contact the network, and

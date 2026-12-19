@@ -29,7 +29,7 @@ flowchart TB
 ## Making a configuration change
 
 If you haven't installed the launcher, start with
-[Getting started](getting-started.md). Otherwise, find the [file](#files)
+[Quickstart](quickstart.md). Otherwise, find the [file](#files)
 for the task and add your entry to the [section](#category-sections) that
 matches the machines you want to change. Don't repeat a TOML section header.
 

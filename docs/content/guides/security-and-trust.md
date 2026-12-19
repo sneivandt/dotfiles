@@ -11,7 +11,7 @@ You don't have to run anything. The wrapper can download a binary even for
 help, and a preview can execute private overlay scripts with your permissions.
 
 Before running setup, review both the code and the
-[defaults that affect your machine](getting-started.md#2-review-the-configuration).
+[defaults that affect your machine](quickstart.md#2-review-the-configuration).
 Verifying a CLI download doesn't tell you whether you want its configuration.
 
 ## Trust boundaries

@@ -268,7 +268,7 @@ The site title returns to the landing page at `/`, which is omitted from the
 Guides sidebar. The landing page uses VitePress's native `home` layout with a
 hero logo, personal introduction, guide list, and footer aligned to a shared
 column width. Keep the three actions on one row at 375px.
-The Guides header link opens Getting started, which owns
+The Guides header link opens Quickstart, which owns
 the setup walkthrough. Use `<PlatformCommands>` with `<template #linux>` and
 `<template #windows>` for two ways to run the same command. The tabs share
 the reader's last choice across pages and save it in browser storage for

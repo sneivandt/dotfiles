@@ -51,7 +51,7 @@ dot -n -o symlinks
 ```
 
 If the destination holds a file, directory, or unrelated link, dotfiles
-reports a conflict. [Back it up](getting-started.md#back-up-and-restore-a-file),
+reports a conflict. [Back it up](quickstart.md#back-up-and-restore-a-file),
 move only that destination aside, and preview again. Apply without `-n`
 once the plan shows the link you intended. For a private identity or a
 different source on one machine, see

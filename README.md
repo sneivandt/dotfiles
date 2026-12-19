@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://dotfiles.stuartneivandt.com/">Wiki</a>
   &nbsp;&nbsp;
-  <a href="https://dotfiles.stuartneivandt.com/getting-started">Getting started</a>
+  <a href="https://dotfiles.stuartneivandt.com/quickstart">Quickstart</a>
   &nbsp;&nbsp;
   <a href="https://dotfiles.stuartneivandt.com/commands-and-usage">Commands</a>
 </p>

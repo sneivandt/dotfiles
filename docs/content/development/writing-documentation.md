@@ -44,7 +44,7 @@ a distinct workflow or audience, not just because a page is getting long.
 
 | Reader's question | Owning page |
 |---|---|
-| How do I install this checkout? | [Getting started](../guides/getting-started.md) |
+| How do I install this checkout? | [Quickstart](../guides/quickstart.md) |
 | What should I run day to day? | [Commands and usage](../guides/commands-and-usage.md) |
 | What is the exact flag or output format? | [CLI reference](../reference/cli-reference.md) |
 | How do categories, paths, and overlays combine? | [Configuration basics](../guides/configuration-basics.md) |

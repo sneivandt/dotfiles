@@ -14,7 +14,7 @@
   &nbsp;&nbsp;
   <a href="https://dotfiles.stuartneivandt.com/quickstart">Quickstart</a>
   &nbsp;&nbsp;
-  <a href="https://dotfiles.stuartneivandt.com/commands">Commands</a>
+  <a href="https://dotfiles.stuartneivandt.com/everyday-commands">Commands</a>
 </p>
 
 <p align="center">
@@ -41,7 +41,7 @@ own machine.
 | Shells and terminals | [Zsh, Bash, and PowerShell prompts](https://dotfiles.stuartneivandt.com/shells#prompts), plus tmux, Alacritty, and Windows Terminal |
 | Editors | [Shared Vim and Neovim configuration](https://dotfiles.stuartneivandt.com/vim-and-neovim), plus VS Code settings, keybindings, and extensions |
 | Arch desktop | [Hyprland desktop](https://dotfiles.stuartneivandt.com/arch-desktop), a custom [Quickshell bar and menus](https://dotfiles.stuartneivandt.com/arch-desktop#bar-and-menus), fuzzel, mako notifications, and screen locking |
-| Coding agents | Copilot and Codex preferences, plus [skills and plugins](https://dotfiles.stuartneivandt.com/agent-configuration#what-is-in-this-setup) managed through Agent Package Manager |
+| Coding agents | Copilot and Codex preferences, plus [skills and plugins](https://dotfiles.stuartneivandt.com/ai-agents#what-is-in-this-setup) managed through Agent Package Manager |
 | Packages | Arch packages through pacman, AUR packages through paru, [custom Arch recipes](https://dotfiles.stuartneivandt.com/package-management#custom-arch-packages), and Windows packages through winget |
 | Git | Shared Git settings, [aliases](https://dotfiles.stuartneivandt.com/git#try-a-git-alias-without-installing-dotfiles), delta diffs, and lazygit |
 | System settings | Arch [systemd services](conf/systemd-units.toml) and [`/etc` config merges](conf/system-files.toml), plus [Windows registry preferences](https://dotfiles.stuartneivandt.com/windows-and-wsl#registry-settings) for File Explorer, the taskbar, and the console |

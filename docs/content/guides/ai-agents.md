@@ -1,9 +1,9 @@
 ---
-title: Agent configuration
-description: Separate Copilot and Codex preferences, reusable skills and plugins deployed through Agent Package Manager (APM), and repository instructions.
+title: AI agents
+description: Set Copilot and Codex preferences, share skills and plugins across projects with Agent Package Manager (APM), or write instructions for one repository.
 ---
 
-# Agent configuration
+# AI agents
 
 GitHub Copilot and OpenAI Codex read preferences from their own settings
 files. You can change a model without reinstalling skills, or give an agent

@@ -131,6 +131,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const homeAbout = page.locator('.home-about');
   await expect(homeAbout.locator('p').first()).not.toBeEmpty();
   const homeExplore = page.locator('.home-explore');
+  await expect(homeExplore.locator('li a').first()).toHaveAttribute('href', '/ai-agents');
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
   const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
     page.locator('.VPHome .VPHero .container').boundingBox(),
@@ -167,7 +168,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(page.locator('.VPNavBarTitle img.logo.dark')).toBeVisible();
   await expect(page.locator('.VPNavBarTitle img.logo.light')).toBeHidden();
   const hero = page.locator('.VPHero');
-  await expect(hero.getByRole('link', { name: 'Commands' })).toHaveAttribute('href', '/commands');
+  await expect(hero.getByRole('link', { name: 'Commands' })).toHaveAttribute('href', '/everyday-commands');
   await expect(hero.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', '/task-reference');
   const setup = hero.getByRole('link', { name: 'Quickstart', exact: true });
   await expect(setup).toBeInViewport();
@@ -189,12 +190,13 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const sidebar = page.locator('.VPSidebar');
   const groups = sidebar.locator('.group');
-  await expect(groups.nth(1).getByRole('heading')).toHaveText('Configure dotfiles');
-  await expect(groups.nth(1).getByRole('link', { name: 'Package management' })).toHaveAttribute('href', '/package-management');
-  await expect(groups.nth(2).getByRole('heading')).toHaveText('Application settings');
-  await expect(groups.nth(2).getByRole('link')).toHaveText([
-    'Shells', 'Alacritty and tmux', 'Visual Studio Code', 'Vim and Neovim', 'Git', 'Agent configuration',
+  await expect(groups.nth(0).getByRole('link')).toHaveText(['Quickstart', 'Everyday commands']);
+  await expect(groups.nth(1).getByRole('heading')).toHaveText('Developer tools');
+  await expect(groups.nth(1).getByRole('link')).toHaveText([
+    'AI agents', 'Git', 'Visual Studio Code', 'Vim and Neovim', 'Shells', 'Alacritty and tmux',
   ]);
+  await expect(groups.nth(2).getByRole('heading')).toHaveText('Configure dotfiles');
+  await expect(groups.nth(2).getByRole('link', { name: 'Package management' })).toHaveAttribute('href', '/package-management');
   await expect(sidebar.locator('.group a').first()).toBeVisible();
   if (isMobile) {
     await page.keyboard.press('Escape');
@@ -233,7 +235,7 @@ test('platform tabs remember the last choice across pages and reloads', async ({
   await page.goto('/quickstart', { waitUntil: 'networkidle' });
   await groups.first().getByText('Windows', { exact: true }).click();
   await page.locator('main a[href*="commands"]').first().click();
-  await expect(page).toHaveURL(/\/commands(?:#.*)?$/);
+  await expect(page).toHaveURL(/\/everyday-commands(?:#.*)?$/);
   await expect(groups.first().locator('.windows pre')).toBeVisible();
   await assertNoPageOverflow(page);
 

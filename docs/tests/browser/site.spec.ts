@@ -117,7 +117,7 @@ test('inline code and fenced code blocks render visibly on reference pages', asy
 for (const theme of ['light', 'dark'] as const) {
   test(`guides render accessible safety callouts in ${theme} mode`, async ({ page }) => {
     await page.addInitScript((choice) => localStorage.setItem('vitepress-theme-appearance', choice), theme);
-    for (const guide of ['package-management', 'package-recipes', 'agent-configuration', 'quickstart', 'profiles-and-categories', 'private-overlays']) {
+    for (const guide of ['package-management', 'package-recipes', 'ai-agents', 'quickstart', 'profiles-and-categories', 'private-overlays']) {
       await page.goto(`/${guide}`);
       await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/);
       const warnings = page.locator('.custom-block.warning');
@@ -160,12 +160,12 @@ test('search opens the relevant section of the published guide', async ({ page }
   await expect(page.locator('.VPSidebar a[href="/symlinks"]')).toHaveCount(1);
 });
 
-for (const command of ['Commands', 'dot up', 'dot log']) {
-  test(`search puts Commands first for ${command}`, async ({ page }) => {
+for (const command of ['Everyday commands', 'Commands', 'dot up', 'dot log']) {
+  test(`search puts Everyday commands first for ${command}`, async ({ page }) => {
     await page.goto('/');
     await openSearch(page);
     await page.locator('#pagefind-search-input').fill(command);
-    await expect(page.locator('.pf-group-title').first()).toHaveAttribute('href', '/commands');
+    await expect(page.locator('.pf-group-title').first()).toHaveAttribute('href', '/everyday-commands');
   });
 }
 
@@ -174,13 +174,15 @@ test('topic discovery uses reader terminology, page descriptions, and section fi
   for (const [query, route, title] of [
     ['tab completion', 'completions', 'Completions'],
     ['Copilot JSON', 'agent-settings', 'Agent settings'],
+    ['AI agents', 'ai-agents', 'AI agents'],
+    ['share skills across projects', 'ai-agents', 'AI agents'],
     ['HKEY_CURRENT_USER', 'registry', 'Registry'],
     ['retire desktop', 'profiles-and-categories', 'Profiles and categories'],
     ['shell prompt', 'shells', 'Shells'],
     ['borrow a Git alias', 'git', 'Git'],
     ['Vim and Neovim', 'vim-and-neovim', 'Vim and Neovim'],
     ['first update', 'quickstart', 'Quickstart'],
-    ['dry-run', 'commands', 'Commands'],
+    ['dry-run', 'everyday-commands', 'Everyday commands'],
     ['task selectors', 'task-reference', 'Task reference'],
     ['dot runs Graphviz', 'troubleshooting', 'Troubleshooting'],
     ['private overlay', 'private-overlays', 'Private overlays'],

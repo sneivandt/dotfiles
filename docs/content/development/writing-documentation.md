@@ -45,7 +45,7 @@ a distinct workflow or audience, not just because a page is getting long.
 | Reader's question | Owning page |
 |---|---|
 | How do I install this checkout? | [Quickstart](../guides/quickstart.md) |
-| What should I run day to day? | [Commands](../guides/commands.md) |
+| What should I run day to day? | [Everyday commands](../guides/everyday-commands.md) |
 | Which application file should I edit or borrow from? | The guide for that application, such as [Git](../guides/git.md) or [Visual Studio Code](../guides/visual-studio-code.md) |
 | What is the exact flag or output format? | [CLI reference](../reference/cli-reference.md) |
 | How do categories, paths, and overlays combine? | [Configuration basics](../guides/configuration-basics.md) |

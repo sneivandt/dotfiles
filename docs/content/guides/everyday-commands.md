@@ -1,9 +1,9 @@
 ---
-title: Commands
+title: Everyday commands
 description: Preview and apply changes with dot up, then use dot log to see what changed, find previous updates, and diagnose a failed run.
 ---
 
-# Commands
+# Everyday commands
 
 Use [dot up](#update) to sync the checkout and apply your profile, and
 [dot log](#logs) to see what happened. **Running `dot` alone applies an
@@ -225,7 +225,7 @@ preview never fetches or merges. If sync fails, inspect the
 Package installation ensures declared packages are present, not that every
 application is at its latest version. See
 [Package management](package-management.md#install-and-upgrade) for upgrades,
-[Agent configuration](agent-configuration.md) for agent dependencies, and
+[AI agents](ai-agents.md) for agent dependencies, and
 [Visual Studio Code](visual-studio-code.md#extensions) and
 [Vim and Neovim](vim-and-neovim.md#first-launch-and-plugins) for editor
 extensions and plugins.

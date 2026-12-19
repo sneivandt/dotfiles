@@ -9,7 +9,7 @@ description: >
 
 # Agent Tooling
 
-See [Agent configuration](../../../docs/content/guides/agent-configuration.md)
+See [AI agents](../../../docs/content/guides/ai-agents.md)
 for sources, targets, and preview limits, and
 [APM packages](../../../docs/content/reference/apm-packages.md) for exact
 fragment merge rules and detected Copilot App and Cowork contracts.

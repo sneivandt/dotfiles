@@ -106,7 +106,7 @@ installation, use the checkout wrapper shown in
 
 1. Start an update or removal with `-n` (dry run). Add `-v` for details.
    A preview can [save selections, write logs, contact the network, and
-   execute overlay scripts](../guides/commands.md#dry-run-scope).
+   execute overlay scripts](../guides/everyday-commands.md#dry-run-scope).
 2. Review the **whole task**, including conflicts and unmet prerequisites.
    If you change the selection or resolve a conflict, preview again.
 3. Remove only `-n` to apply. The task inspects current state again.
@@ -123,7 +123,7 @@ dot log -c up --task symlinks
 ```
 
 The latest update might be a preview. To investigate a specific failure,
-[select the run by ID](../guides/commands.md#find-a-failed-update).
+[select the run by ID](../guides/everyday-commands.md#find-a-failed-update).
 
 ## Scheduling model
 

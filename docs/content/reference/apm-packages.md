@@ -27,9 +27,9 @@ for the current user. If you also select Symlinks, it must succeed first.
 Finding APM on PATH alone isn't enough to skip the
 [package waits](task-reference.md#scheduling-model).
 
-See [Agent configuration](../guides/agent-configuration.md) for targets,
+See [AI agents](../guides/ai-agents.md) for targets,
 authentication, cleanup, and
-[what a preview can show](../guides/agent-configuration.md#what-a-preview-can-show).
+[what a preview can show](../guides/ai-agents.md#what-a-preview-can-show).
 
 ## Configuration
 
@@ -54,7 +54,7 @@ tracked fragments rather than the generated merged manifest, which the next run
 can overwrite.
 
 See the [APM reference](https://microsoft.github.io/apm/reference/) for native
-APM commands, and [Agent configuration](../guides/agent-configuration.md) for
+APM commands, and [AI agents](../guides/ai-agents.md) for
 user-scope targets and trust rules (remember that a package can introduce
 executable hooks or tools, not just Markdown).
 
@@ -181,7 +181,7 @@ dot -n -o apm
 
 Check the target harnesses and reported dependency additions, updates, or
 removals (keeping in mind
-[what a preview can show](../guides/agent-configuration.md#what-a-preview-can-show)).
+[what a preview can show](../guides/ai-agents.md#what-a-preview-can-show)).
 Check the fragment links, APM installation, and any required sign-in before
 [applying](task-reference.md#preview-and-apply), then verify the deployed files
 in your target harnesses.
@@ -192,5 +192,5 @@ in your target harnesses.
 leave ordinary YAML copies in `~/.apm/config/` that still contribute to the
 next deployment. Removing the last fragment, on the other hand, can prevent
 APM's stale-file cleanup from running. Follow
-[Removing packages and targets](../guides/agent-configuration.md#removing-packages-and-targets)
+[Removing packages and targets](../guides/ai-agents.md#removing-packages-and-targets)
 while your deployment config is still in place.

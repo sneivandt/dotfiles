@@ -235,8 +235,8 @@ the repository link checker.
 Edit the sidebars in [.vitepress/config.mts](.vitepress/config.mts). Each
 section has its own previous/next sequence:
 
-- **Guides** walks readers from first setup and everyday use to configuring
-  dotfiles and packages, changing application and agent settings,
+- **Guides** walks readers from first setup and everyday use to exploring
+  developer tools, configuring dotfiles and packages,
   platform-specific steps, and recovery.
 - **Reference** keeps CLI reference and Task reference visible above six
   collapsible task groups. Group related tasks by domain and put prerequisites

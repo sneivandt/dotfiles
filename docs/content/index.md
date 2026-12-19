@@ -15,7 +15,7 @@ hero:
       link: /quickstart
     - theme: alt
       text: Commands
-      link: /commands
+      link: /everyday-commands
     - theme: alt
       text: Tasks
       link: /task-reference
@@ -45,29 +45,21 @@ back up your files before applying them.
 
 ## What's inside
 
+- [AI agents](guides/ai-agents.md)
+  Set Copilot and Codex preferences or share skills across projects.
+- [Git](guides/git.md)
+  Borrow an alias or check which identity Git uses for commits.
+- [Visual Studio Code](guides/visual-studio-code.md)
+  Explore keybindings and choose where extensions install for remote work.
+- [Vim and Neovim](guides/vim-and-neovim.md)
+  Try shared mappings, set up plugins, or configure language servers.
 - [Shells](guides/shells.md)
   Borrow a Bash or Zsh prompt, explore shared aliases, or adjust Tab completion.
-- [Quickstart](guides/quickstart.md)
-  Choose a profile and preview what it would change before installing.
-- [Update your machine](guides/commands.md#update)
-  Preview the next update or apply just one task.
-- [Read the logs](guides/commands.md#logs)
-  See what changed, find an earlier update, or trace a failure.
-- [Configuration basics](guides/configuration-basics.md)
-  Choose which files, packages, and services to manage.
-- [Private overlays](guides/private-overlays.md)
-  Keep work or machine-specific settings outside the shared checkout.
+- [Alacritty and tmux](guides/alacritty-and-tmux.md)
+  Change terminal colors or move between tmux panes and Vim splits.
 - [Arch desktop](guides/arch-desktop.md)
   Tour the Hyprland desktop, customize the Quickshell bar, or change how the screen locks.
 - [Windows and WSL](guides/windows-and-wsl.md)
   See which settings belong on Windows and which go inside each Linux distribution.
-- [Package management](guides/package-management.md)
-  Choose software for Arch or Windows and see when an install can trigger an upgrade.
-- [Agent configuration](guides/agent-configuration.md)
-  Set Copilot and Codex preferences or share skills across projects.
-- [Task reference](reference/task-reference.md)
-  Look up what a task changes, how to select it, and what removal leaves behind.
-- [Troubleshooting](guides/troubleshooting.md)
-  Find a symptom or recover from a partially completed update.
 
 </section>

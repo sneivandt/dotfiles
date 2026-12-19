@@ -49,14 +49,14 @@ The second shows the source, destination, and proposed action.
 
 ::: warning Profiles are roles, not safety levels
 Even the base profile can install packages, change your login shell, or
-merge system files under `/etc`. Review a [preview](commands.md#dry-run-scope) before
+merge system files under `/etc`. Review a [preview](everyday-commands.md#dry-run-scope) before
 applying either profile.
 :::
 
 ### Preview a different profile
 
 To try desktop, inspect the full preview, including services, packages,
-and home links. [Review any overlay scripts](commands.md#dry-run-scope)
+and home links. [Review any overlay scripts](everyday-commands.md#dry-run-scope)
 first. The flag won't change your saved profile.
 
 ```sh
@@ -109,7 +109,7 @@ flag to try a different profile in just one worktree.
 Listing tasks, viewing a graph, inspecting a path, and running unattended require a
 profile from a flag, environment variable, or saved setting. Help, version, logs, and
 [repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
-need none. See [Unattended runs](commands.md#unattended-runs) for
+need none. See [Unattended runs](everyday-commands.md#unattended-runs) for
 automation flags, or
 [No profile selected](troubleshooting.md#no-profile-selected) if you run into a
 selection error.

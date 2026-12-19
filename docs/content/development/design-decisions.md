@@ -105,7 +105,7 @@ and repository-local instructions kept inside each checkout (`AGENTS.md` and
 on APM auto-detection, merge in filename order rather than TOML overlay
 precedence, and keep host-detected integrations (Copilot App workflows and
 Copilot Cowork skills) separate from manifest targets. See
-[Agent configuration](../guides/agent-configuration.md).
+[AI agents](../guides/ai-agents.md).
 
 **Why:** Adjusting a model or UI preference should not require redeploying
 plugins, repository-specific guidance should never leak into the home
@@ -150,12 +150,12 @@ Hyprland, or automatically disable `dhcpcd.service`.
 **Decision:** `dot up` syncs the checkout (and active Git overlay) and
 applies the selected profile's full configuration in one command. When sync
 pulls new commits, the CLI reloads the updated configuration before running the
-remaining tasks. See [Update](../guides/commands.md#update) and the
+remaining tasks. See [Update](../guides/everyday-commands.md#update) and the
 [reload boundary](architecture.md#repository-updates-are-a-reload-boundary).
 
 **Why:** The normal everyday goal is bringing a machine up to date in a single
 step, including updated config files, packages, and system settings. Narrow
-[controls](../guides/commands.md#control-what-advances) let you
+[controls](../guides/everyday-commands.md#control-what-advances) let you
 limit the tasks, keep the current checkout, or pin the CLI.
 
 **Trade-offs and guardrails:** A default update is intentionally broad and can
@@ -227,7 +227,7 @@ scoped strictly to that tool and document explicit retirement criteria.
 **Decision:** Passing `--only` runs only the selected tasks without
 automatically pulling in their predecessors. Callers opt into dependency
 expansion explicitly with `--with-deps`. See
-[Select tasks](../guides/commands.md#select-tasks).
+[Select tasks](../guides/everyday-commands.md#select-tasks).
 
 **Why:** Someone updating home links or services shouldn't unexpectedly
 install packages, set up the AUR helper, or sync a repository.

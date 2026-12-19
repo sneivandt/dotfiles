@@ -68,7 +68,7 @@ rejected before overlay merging, and merged parent/child keys are validated too.
 An overlay overrides an exact, case-sensitive leaf key for the same harness
 while leaving sibling keys intact. Removing a declaration leaves the stored
 value in place. Skills, plugins, hooks, and MCP servers belong in
-[Agent configuration](../guides/agent-configuration.md), not here.
+[AI agents](../guides/ai-agents.md), not here.
 
 Dotfiles checks declaration and file syntax, not whether the application still
 recognizes every key; consult upstream docs such as

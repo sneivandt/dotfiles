@@ -64,7 +64,7 @@ and system files.
 
 Read the closest existing implementation before inventing a new abstraction.
 For application preferences, start with the relevant guide under
-Application settings, such as [Shells](../guides/shells.md); for desktop and
+Developer tools, such as [Shells](../guides/shells.md); for desktop and
 session files, start with [Arch desktop](../guides/arch-desktop.md). For Rust
 work in unfamiliar areas, [Architecture](architecture.md#repository-layout)
 maps each responsibility to its owning layer.
@@ -310,7 +310,7 @@ bypass a real secret finding.
 
 Update the guide that owns the reader's question rather than duplicating an
 explanation in a second place: everyday commands in
-[Commands](../guides/commands.md), shared config rules in
+[Everyday commands](../guides/everyday-commands.md), shared config rules in
 [Configuration basics](../guides/configuration-basics.md), and task-specific
 behavior on each [task reference page](../reference/task-reference.md).
 

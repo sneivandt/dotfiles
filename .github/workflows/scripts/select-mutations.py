@@ -109,7 +109,7 @@ def baseline(repository, head, explicit=""):
 
 
 REPOSITORY_DOC_OWNERS = {
-    "docs/content/guides/agent-configuration.md": ("cli/src/domains/ai/apm/fragments.rs",),
+    "docs/content/guides/ai-agents.md": ("cli/src/domains/ai/apm/fragments.rs",),
     "docs/content/guides/private-overlays.md": ("cli/src/app/config",),
     "docs/content/reference/agent-settings.md": ("cli/src/domains/ai/resources/agent_settings.rs",),
     "docs/content/reference/cli-reference.md": ("cli/src/app/cli.rs",),

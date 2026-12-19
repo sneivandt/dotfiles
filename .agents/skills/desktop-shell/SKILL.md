@@ -13,7 +13,7 @@ description: >
 Sources live in [`symlinks/config/quickshell/`](../../../symlinks/config/quickshell/),
 tests in [`tests/desktop/quickshell/`](../../../tests/desktop/quickshell/),
 and user documentation in [Arch desktop](../../../docs/content/guides/arch-desktop.md)
-(not Application settings).
+(not Developer tools).
 
 ## Non-obvious invariants
 

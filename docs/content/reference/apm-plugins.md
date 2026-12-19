@@ -32,7 +32,7 @@ new plugin was discovered.
 
 See the [APM command reference](https://microsoft.github.io/apm/reference/) for
 packaging details, [APM packages](apm-packages.md) for deployment behavior,
-and [Validate, preview, and apply](../guides/agent-configuration.md#validate-preview-and-apply)
+and [Validate, preview, and apply](../guides/ai-agents.md#validate-preview-and-apply)
 for the maintenance workflow (a clean pack check does not replace reviewing a
 deployment preview).
 
@@ -44,4 +44,4 @@ dot check -o apm-plugins --fail-on-skip -v
 
 Check the verbose log for the expected plugin paths. `--fail-on-skip`
 makes a missing APM installation an error. Fix the named source and rerun before
-[previewing deployment](../guides/agent-configuration.md#validate-preview-and-apply).
+[previewing deployment](../guides/ai-agents.md#validate-preview-and-apply).

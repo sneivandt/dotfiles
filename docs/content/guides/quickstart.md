@@ -13,7 +13,7 @@ To see the plan without applying it,
 You can borrow a [shell prompt](shells.md#prompts),
 [Git alias](git.md#try-a-git-alias-without-installing-dotfiles), or
 [desktop shortcut](arch-desktop.md#everyday-shortcuts) without installing
-dotfiles. Already installed? See [Commands](commands.md).
+dotfiles. Already installed? See [Everyday commands](everyday-commands.md).
 
 ## 1. Clone into a permanent directory
 
@@ -37,7 +37,7 @@ cd dotfiles
 ```
 
 Keep this directory. Your settings and the installed command will
-[point back to it](commands.md#move-a-checkout).
+[point back to it](everyday-commands.md#move-a-checkout).
 
 ## 2. Review the configuration
 
@@ -55,7 +55,7 @@ especially these personal defaults:
 | Applies to | Check before installing |
 |---|---|
 | Git | The linked file sets [my name and email](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config) and [rewrites push URLs](git.md). [Git templates](git.md#git-templates) can delete merged local branches in new repositories. |
-| Coding agents | [Agent packages](agent-configuration.md#deployment-targets) can install executable integrations. Managed Copilot App workflows run in autopilot mode. |
+| Coding agents | [Agent packages](ai-agents.md#deployment-targets) can install executable integrations. Managed Copilot App workflows run in autopilot mode. |
 | Linux | Review [system files](../reference/system-files.md#configuration) and [services](../reference/systemd-units.md#configuration). |
 | Arch Linux | [Package recipes](../reference/package-recipes.md) run PKGBUILD code and replace Paru settings. |
 | Windows | Review [registry preferences](windows-and-wsl.md#registry-settings) and [Developer Mode](windows-and-wsl.md#developer-mode-and-symlinks). |
@@ -74,7 +74,7 @@ configuration loads.
 ::: warning A preview is not a sandbox
 The wrapper can download the CLI. A preview can write a log and save your
 profile. If you keep extra settings in a [private overlay](private-overlays.md),
-a preview can also save its path and [run its scripts](commands.md#dry-run-scope)
+a preview can also save its path and [run its scripts](everyday-commands.md#dry-run-scope)
 as your user. Read any scripts first.
 :::
 
@@ -162,7 +162,7 @@ before retrying. Completed changes stay in place.
 
 Open a new shell. The launcher lets you run `dot` from any directory
 instead of calling the wrapper yourself. Check the launcher and Git link,
-or just the integrations you selected if you [limited the update](commands.md#select-tasks).
+or just the integrations you selected if you [limited the update](everyday-commands.md#select-tasks).
 
 <PlatformCommands>
 <template #linux>
@@ -191,14 +191,14 @@ Get-Item "$HOME/.config/git/config" | Select-Object FullName, LinkType, Target
 
 ## After setup: updates and logs
 
-Read the [log of your first update](commands.md#logs) while it's
+Read the [log of your first update](everyday-commands.md#logs) while it's
 still the latest run. Look for skipped tasks as well as changes:
 
 ```sh
 dot log
 ```
 
-For future [updates](commands.md#update), you can run the launcher
+For future [updates](everyday-commands.md#update), you can run the launcher
 from any directory. Unlike the setup commands above, a normal update also
 syncs the checkout. A profile passed on the command line lasts only one run:
 repeat it or [save a default](profiles-and-categories.md#resolution-priority).

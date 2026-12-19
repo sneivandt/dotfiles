@@ -75,7 +75,7 @@ dot log --id "$run_id" --task symlinks -v
 The tree includes CLI restarts and Windows elevation. If the original run
 executed the task, both IDs are the same. Replace `symlinks` with the
 failing task's selector. See
-[Logs](../guides/commands.md#logs) for log layout and retention.
+[Logs](../guides/everyday-commands.md#logs) for log layout and retention.
 
 Distinguish genuine failures from skipped, blocked, and inapplicable tasks, and
 capture the underlying subprocess diagnostic rather than just the summary row.

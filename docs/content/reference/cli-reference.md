@@ -14,14 +14,14 @@ variables such as `run_id` to the values you want to use.
 
 | Command | Effect |
 |---|---|
-| `dot up -n` or `dot -n` | [Preview changes](../guides/commands.md#dry-run-scope). Overlay scripts can still run. |
+| `dot up -n` or `dot -n` | [Preview changes](../guides/everyday-commands.md#dry-run-scope). Overlay scripts can still run. |
 | `dot up` or `dot` | Sync and apply configuration. Installing a missing Arch package can [upgrade the system](packages.md#what-it-does). |
 | `dot log [index]` | [Read a saved run](#logs), newest first |
 | `dot log --list` | Find run IDs, outcomes, and parent runs |
 | `dot log --id "$run_id"` | Read the same run by ID from `dot log --list` even after a retry |
 
 See [update options](#task-selection-and-previews) and [log filters](#logs),
-or follow the [update and log walkthrough](../guides/commands.md).
+or follow the [update and log walkthrough](../guides/everyday-commands.md).
 
 ## Other commands
 

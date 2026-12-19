@@ -140,7 +140,7 @@ then delete the declaration afterward. Remember that symlink removal replaces
 live links with standalone copies of their current sources rather than
 restoring pre-install backups; see
 [Symlinks removal](../reference/symlinks.md#removal) and
-[Removing agent packages](agent-configuration.md#removing-packages-and-targets).
+[Removing agent packages](ai-agents.md#removing-packages-and-targets).
 
 ## Validation
 
@@ -149,8 +149,8 @@ link sources, and invalid local APM packages. Configuration warnings fail
 the diagnostics check. Without APM, the plugin check skips.
 
 A passing check doesn't mean a destination is free or the app is installed.
-Use [explain](commands.md#inspect-a-managed-path) for one path or
-[preview the task](commands.md#select-tasks) for the whole machine.
+Use [explain](everyday-commands.md#inspect-a-managed-path) for one path or
+[preview the task](everyday-commands.md#select-tasks) for the whole machine.
 If you're changing the Rust loader or configuration schemas, also run
 [CLI validation](../development/testing.md#cli-validation).
 

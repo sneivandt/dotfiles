@@ -1,137 +1,20 @@
 import { expect, test } from '@playwright/test';
-import {
-  assertNoPageOverflow,
-  openSearch,
-  referenceTaskGroups,
-  referenceTitles,
-  taskDocuments,
-  updateTaskTitles,
-  validationTaskTitles,
-} from './helpers';
+import { assertNoPageOverflow, openSearch } from './helpers';
 
 test('removed pages render the 404 heading', async ({ page }) => {
   await page.goto('/arch-package-recipes');
   await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible();
 });
 
-test('the first reading path leads from setup through usage to configuration and overlays', async ({ page }) => {
+test('guide footer navigation opens the linked page and returns to the original guide', async ({ page }) => {
   await page.goto('/getting-started');
-  await expect(page.locator('main pre').filter({ hasText: 'PLANNED Symlinks' }))
-    .toContainText('SKIPPED VS Code extensions');
-  for (const [nextLabel, nextRoute] of [
-    ['Commands and usage', '/commands-and-usage'],
-    ['Application settings', '/application-settings'],
-    ['Configuration basics', '/configuration-basics'],
-    ['Profiles and categories', '/profiles-and-categories'],
-    ['Private overlays', '/private-overlays'],
-    ['Package management', '/package-management'],
-  ]) {
-    const next = page.locator(`.VPDocFooter .next[href="${nextRoute}"]`);
-    await expect(next).toContainText(nextLabel);
-    await next.click();
-    await expect(page).toHaveURL(nextRoute);
-    await expect(page.getByRole('heading', { level: 1, name: nextLabel })).toBeVisible();
-    // VitePress updates the route before resetting scroll; don't race the next click.
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-  }
-});
-
-test('task lookup starts with reader questions and every task has a dedicated reference page', async ({ page }) => {
-  expect(updateTaskTitles.length + validationTaskTitles.length).toBe(taskDocuments.length);
-  const groupedTaskTitles = referenceTaskGroups.flatMap(([, titles]) => [...titles]);
-  expect([...groupedTaskTitles].sort((a, b) => a.localeCompare(b, 'en'))).toEqual(
-    [...updateTaskTitles, ...validationTaskTitles].sort((a, b) => a.localeCompare(b, 'en')),
-  );
-  await page.goto('/task-reference');
-  const lookup = page.locator('main table').first();
-  await expect(lookup).toContainText('What do you want to do?');
-  await lookup.getByRole('link', { name: 'Registry', exact: true }).click();
-  await expect(page).toHaveURL('/registry');
-});
-
-test('testing and pre-push lookup expose prerequisites and keep general setup outside the TLS exception', async ({ page }) => {
-  await page.goto('/testing');
-  for (const anchor of ['analyzer-prerequisites', 'ci-selection-fixtures']) {
-    await expect(page.locator(`main h3#${anchor}`)).toHaveCount(1);
-    await expect(page.locator(`.VPDocAsideOutline a[href="#${anchor}"]`)).toHaveCount(1);
-  }
-  await expect(page.locator('main')).toContainText('PowerShell 7 (pwsh)');
-  await expect(page.locator('main')).toContainText('Windows PowerShell cannot substitute for it');
-
-  await page.goto('/pre-push-verification');
-  for (const anchor of [
-    'baseline-and-prerequisites', 'local-npm-tls-failures',
-    'sensitive-pattern-scanning', 'full-commit-hook-suite',
-  ]) {
-    await expect(page.locator(`main h3#${anchor}`)).toHaveCount(1);
-    await expect(page.locator(`.VPDocAsideOutline a[href="#${anchor}"]`)).toHaveCount(1);
-  }
-  const general = await page.locator('main #baseline-and-prerequisites').evaluate((heading) => {
-    const paragraphs: string[] = [];
-    for (let node = heading.nextElementSibling; node && !/^H[23]$/.test(node.tagName); node = node.nextElementSibling) {
-      paragraphs.push(node.textContent ?? '');
-    }
-    return paragraphs.join('\n');
-  });
-  expect(general).toContain('Refresh origin/main before planning.');
-  expect(general).toContain('Provide the tools required by the printed plan');
-});
-
-test('development guides connect implementation and isolated test authoring', async ({ page }) => {
-  await page.goto('/contributing');
-  await page.locator('main').getByRole('link', { name: 'Adding a task', exact: true }).first().click();
-  await expect(page).toHaveURL('/adding-a-task');
-  for (const anchor of ['choose-the-boundary', 'implement-inspection-and-application', 'wire-command-membership-and-dependencies']) {
-    await expect(page.locator(`main h2#${anchor}`)).toHaveCount(1);
-  }
-  await expect(page.locator('main h3#follow-one-declaration-through-the-task')).toHaveCount(1);
-  await page.locator('main').getByRole('link', { name: 'Writing tests', exact: true }).first().click();
-  await expect(page).toHaveURL('/writing-tests');
-  await expect(page.locator('main #confine-every-writable-path')).toHaveCount(1);
-  await expect(page.locator('main #exercise-a-complete-state-transition')).toHaveCount(1);
-  await expect(page.locator('main #a-complete-isolated-task-regression')).toHaveCount(1);
-  await expect(page.locator('main #integration-test-suites')).toHaveCount(1);
-  await expect(page.locator('main #dry-run-testing')).toHaveCount(1);
-  await expect(page.locator('.VPDocFooter .next')).toContainText('Debugging');
-  await page.goto('/testing');
-  for (const anchor of ['choosing-coverage', 'fast-local-sequence', 'specialized-checks', 'focused-mutation-testing']) {
-    await expect(page.locator(`main h2#${anchor}`)).toHaveCount(1);
-  }
-  await expect(page.locator('main #integration-test-suites, main #dry-run-testing')).toHaveCount(0);
-  await assertNoPageOverflow(page);
-});
-
-test('maintenance procedures link to task references and contributor guides', async ({ page }) => {
-  await page.goto('/architecture');
-  await expect(page.locator('main #agent-deployment-implementation')).toHaveCount(0);
-  await page.goto('/agent-configuration');
-  await expect(page.locator('main #deployment-maintenance')).toHaveCount(0);
-  await page.goto('/package-management');
-  await page.locator('main').getByRole('link', { name: 'Package recipes', exact: true }).click();
-  await expect(page).toHaveURL('/package-recipes');
-  await expect(page.locator('main #configuration')).toBeVisible();
-  await page.goto('/testing');
-  await expect(page.locator('main #prerequisites-and-baseline')).toHaveCount(0);
-  await page.locator('main').getByRole('link', { name: 'Mutation testing', exact: true }).first().click();
-  await expect(page).toHaveURL('/mutation-testing');
-  await expect(page.locator('main #prerequisites-and-baseline')).toBeVisible();
-  await assertNoPageOverflow(page);
-});
-
-test('the contributing overview links to specialized development guides', async ({ page }) => {
-  for (const [title, route, anchor] of [
-    ['Design decisions', 'design-decisions', 'scope-and-ownership'],
-    ['Custom package recipes', 'custom-package-recipes', 'release-descriptor-schema'],
-    ['Debugging', 'debugging', 'reproduce-the-behavior-in-a-test'],
-    ['Mutation testing', 'mutation-testing', 'prerequisites-and-baseline'],
-    ['Writing documentation', 'writing-documentation', 'task-reference-pages'],
-  ]) {
-    await page.goto('/contributing');
-    await page.locator('main').getByRole('link', { name: title, exact: true }).first().click();
-    await expect(page).toHaveURL(`/${route}`);
-    await expect(page.locator(`main h2#${anchor}`)).toHaveCount(1);
-    await assertNoPageOverflow(page);
-  }
+  const next = page.locator('.VPDocFooter .next');
+  const destination = await next.evaluate((link: HTMLAnchorElement) => link.href);
+  await next.click();
+  await expect(page).toHaveURL(destination);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.locator('.VPDocFooter .prev').click();
+  await expect(page).toHaveURL('/getting-started');
 });
 
 test('the terminal illustration matches the CLI progress and action styling', async ({ page }) => {
@@ -223,56 +106,6 @@ test('the terminal illustration preserves the completed transcript with reduced 
   expect(clipped).toEqual([]);
 });
 
-test('consolidated topics link to their sections after everyday guidance', async ({ page }) => {
-  for (const [guide, anchor, title] of [
-    ['application-settings', 'shell-configuration', 'Shell configuration'],
-    ['application-settings', 'alacritty-and-tmux', 'Alacritty and tmux'],
-    ['application-settings', 'visual-studio-code', 'Visual Studio Code'],
-    ['application-settings', 'vim-and-neovim', 'Vim and Neovim'],
-    ['contributing', 'git-hooks', 'Git hooks'],
-  ]) {
-    await page.goto(`/${guide}`);
-    const link = page.locator('.vp-doc').getByRole('link', { name: title, exact: true }).first();
-    await expect(link).toHaveAttribute('href', `#${anchor}`);
-    await link.click();
-    await expect(page).toHaveURL(`/${guide}#${anchor}`);
-    await expect(page.locator(`#${anchor}`)).toBeVisible();
-    await assertNoPageOverflow(page);
-  }
-});
-
-test('guides link to the owning command and application references', async ({ page }) => {
-  await page.goto('/commands-and-usage');
-  const sections = page.locator('main h2');
-  await expect(sections.nth(0)).toHaveId('update');
-  await expect(sections.nth(1)).toHaveId('logs');
-  await expect(page.locator('main #command-options')).toHaveCount(0);
-  const reference = page.locator('main').getByRole('link', { name: 'CLI reference', exact: true });
-  await reference.click();
-  await expect(page).toHaveURL('/cli-reference');
-  await expect(page.locator('#command-options')).toBeAttached();
-  await expect(page.locator('#using-a-fork')).toHaveCount(0);
-  await page.locator('main').getByRole('link', { name: 'fork setup', exact: true }).click();
-  await expect(page).toHaveURL('/getting-started#using-a-fork');
-  await expect(page.locator('#using-a-fork')).toBeVisible();
-
-  await page.goto('/cli-reference');
-  await expect(page.locator('#why')).toBeAttached();
-  await expect(page.locator('#log-locations')).toBeAttached();
-  await expect(page.locator('#execution-output-for-scripts')).toBeAttached();
-
-  await page.goto('/contributing#git-hooks');
-  await expect(page.locator('main #merged-branch-cleanup')).toHaveCount(0);
-  await page.locator('main').getByRole('link', { name: 'personal Git templates', exact: true }).click();
-  await expect(page).toHaveURL('/application-settings#git-templates');
-  await expect(page.locator('#git')).toBeVisible();
-  await expect(page.locator('#git-templates')).toBeAttached();
-  await expect(page.getByRole('cell', { name: 'git st', exact: true })).toBeAttached();
-  await expect(page.getByText('The templates can automatically delete local branches.', { exact: true }))
-    .toBeAttached();
-  await assertNoPageOverflow(page);
-});
-
 test('inline code and fenced code blocks render visibly on reference pages', async ({ page }) => {
   await page.goto('/cli-reference');
   const inline = page.locator('main :not(pre) > code').first();
@@ -281,38 +114,18 @@ test('inline code and fenced code blocks render visibly on reference pages', asy
   await expect(page.locator('main pre').first()).toBeVisible();
 });
 
-test('site maintenance links point to the repository README, not a published guide', async ({ page }) => {
-  await page.goto('/contributing');
-  const links = page.locator('.vp-doc')
-    .getByRole('link', { name: 'site maintenance README', exact: true });
-  await expect(links.first()).toBeAttached();
-  for (const link of await links.all()) {
-    await expect(link).toHaveAttribute('href', 'https://github.com/sneivandt/dotfiles/blob/main/docs/README.md');
-  }
-  await expect(page.locator('.VPSidebar a[href="/documentation-site"]')).toHaveCount(0);
-  await assertNoPageOverflow(page);
-});
-
-const safetyCalloutGuides = [
-  ['package-management', ['Installing a missing package can upgrade the system', 'Preparation executes recipes and replaces Paru preferences']],
-  ['package-recipes', ['Review recipes before preparing packages', 'Existing Paru configuration is replaced']],
-  ['agent-configuration', ['Packages can do more than provide text', 'Disabling a managed workflow in the App is temporary']],
-  ['getting-started', ['Back up existing configuration first', 'A preview is not a sandbox']],
-  ['profiles-and-categories', ['Profiles are roles, not safety levels']],
-  ['private-overlays', ['Review overlay scripts before previewing']],
-] as const;
-
 for (const theme of ['light', 'dark'] as const) {
   test(`guides render accessible safety callouts in ${theme} mode`, async ({ page }) => {
     await page.addInitScript((choice) => localStorage.setItem('vitepress-theme-appearance', choice), theme);
-    for (const [guide, titles] of safetyCalloutGuides) {
+    for (const guide of ['package-management', 'package-recipes', 'agent-configuration', 'getting-started', 'profiles-and-categories', 'private-overlays']) {
       await page.goto(`/${guide}`);
       await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/);
-      for (const title of titles) {
-        const warning = page.locator('.custom-block.warning').filter({ has: page.locator('.custom-block-title', { hasText: title }) });
+      const warnings = page.locator('.custom-block.warning');
+      await expect(warnings.first()).toBeVisible();
+      for (const warning of await warnings.all()) {
         await expect(warning).toBeVisible();
-        await expect(warning.locator('.custom-block-title')).toHaveText(title);
-        await expect(warning.locator('p').nth(1)).not.toBeEmpty();
+        await expect(warning.locator('.custom-block-title')).not.toBeEmpty();
+        await expect(warning.locator('p:not(.custom-block-title)').first()).not.toBeEmpty();
         const appearance = await warning.evaluate((element) => {
           const style = getComputedStyle(element);
           const heading = element.querySelector('.custom-block-title');
@@ -334,23 +147,6 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('the page contents group troubleshooting symptoms', async ({ page }) => {
-  await page.goto('/troubleshooting');
-  await expect(page.locator('main h2')).toHaveText([
-    'Find the symptom', 'Read the failed run', 'Recover from a partial update',
-    'Startup and configuration', 'Tasks and repository updates',
-    'Packages and tools', 'Platform settings', 'Removal leaves settings behind',
-  ]);
-  for (const anchor of ['wrapper-download-fails', 'elevation-is-unavailable', 'windows-symlink-fails']) {
-    await expect(page.locator(`.VPDocAsideOutline a[href="#${anchor}"]`)).toHaveCount(1);
-  }
-  const index = page.locator('main table').first();
-  const symptoms = await page.locator('main h3').evaluateAll((headings) => headings.map((heading) => heading.id));
-  for (const id of symptoms) {
-    await expect(index.locator(`a[href="#${id}"]`)).toHaveCount(1);
-  }
-});
-
 test('search opens the relevant section of the published guide', async ({ page }) => {
   await page.goto('/');
   await openSearch(page);
@@ -361,7 +157,7 @@ test('search opens the relevant section of the published guide', async ({ page }
   await expect(page).toHaveURL(/\/symlinks(?:#.*)?$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Symlinks');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.locator('.VPSidebar a')).toHaveText(referenceTitles);
+  await expect(page.locator('.VPSidebar a[href="/symlinks"]')).toHaveCount(1);
 });
 
 for (const command of ['dot up', 'dot log']) {

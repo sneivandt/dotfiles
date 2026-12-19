@@ -18,7 +18,6 @@ frontmatter_layout = _PARSER.frontmatter_layout
 public_url_path = _PARSER.public_url_path
 resolve_page_route = _PARSER.resolve_page_route
 
-HEADING_ORDER = _STRUCTURE.HEADING_ORDER
 NO_SKILL_READING_GUIDES = _STRUCTURE.NO_SKILL_READING_GUIDES
 EDIT_LINK_PREFIX = _STRUCTURE.EDIT_LINK_PREFIX
 check_doc_structure = _STRUCTURE.check_doc_structure

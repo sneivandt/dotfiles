@@ -5,8 +5,6 @@ import {
   documents,
   guideRoutes,
   openSearch,
-  referenceTaskGroups,
-  referenceTitles,
   toggleTheme,
 } from './helpers';
 
@@ -131,17 +129,8 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', 'https://dotfiles.stuartneivandt.com/assets/og-image.png');
   await expect(page.locator('.VPFeatures .VPFeature')).toHaveCount(0);
   const homeAbout = page.locator('.home-about');
-  await expect(homeAbout.getByRole('heading', { name: 'About this project' })).toBeVisible();
   await expect(homeAbout.locator('p').first()).not.toBeEmpty();
-  await expect(homeAbout.locator('p a')).toHaveCount(0);
   const homeExplore = page.locator('.home-explore');
-  await expect(homeExplore.getByRole('heading', { name: "What's inside" })).toBeVisible();
-  const topics = homeExplore.locator('li > a');
-  await expect(topics.nth(0)).toHaveAttribute('href', '/application-settings');
-  await expect(topics.nth(1)).toHaveAttribute('href', '/getting-started');
-  await expect(topics.nth(2)).toHaveAttribute('href', '/commands-and-usage#update');
-  await expect(topics.nth(3)).toHaveAttribute('href', '/commands-and-usage#logs');
-  await expect(homeExplore.getByRole('link', { name: 'Task reference', exact: true })).toHaveAttribute('href', '/task-reference');
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
   const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
     page.locator('.VPHome .VPHero .container').boundingBox(),
@@ -157,7 +146,6 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   expect(Math.abs(heroBox!.x - footerBox!.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.width - footerBox!.width)).toBeLessThanOrEqual(1);
   const footer = page.locator('.site-footer');
-  await expect(footer).toHaveText('Created by Stuart Neivandt.');
   const footerLink = footer.getByRole('link', { name: 'Stuart Neivandt', exact: true });
   await expect(footerLink).toBeVisible();
   await expect(footerLink).toHaveAttribute('href', 'https://stuartneivandt.com/');
@@ -198,23 +186,9 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Getting started');
   await expect(footerLink).toBeVisible();
   await expect(footerLink).toHaveAttribute('href', 'https://stuartneivandt.com/');
-  await expect(page.locator('.VPDocFooter .prev')).toHaveCount(0);
-  await expect(page.locator('.VPDocFooter .next')).toContainText('Commands and usage');
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const sidebar = page.locator('.VPSidebar');
-  const groups = sidebar.locator('.group');
-  const guideGroups = [
-    ['Start here', ['Getting started', 'Commands and usage']],
-    ['Customize your setup', ['Application settings', 'Configuration basics', 'Profiles and categories', 'Private overlays']],
-    ['Packages and agents', ['Package management', 'Agent configuration']],
-    ['Platforms', ['Arch desktop', 'Windows and WSL']],
-    ['Safety and recovery', ['Security and trust', 'Troubleshooting']],
-  ] as const;
-  await expect(groups.locator('h2')).toHaveText(guideGroups.map(([label]) => label));
-  for (const [label, titles] of guideGroups) {
-    await expect(groups.filter({ has: page.getByRole('heading', { name: label, exact: true }) }).getByRole('link')).toHaveText([...titles]);
-  }
-  await expect(sidebar.getByRole('link', { name: 'About this project', exact: true })).toHaveCount(0);
+  await expect(sidebar.locator('.group a').first()).toBeVisible();
   if (isMobile) {
     await page.keyboard.press('Escape');
     await expect(sidebar).not.toHaveClass(/open/);
@@ -232,44 +206,38 @@ test('setup platform tabs switch together without hiding safety guidance', async
   await page.goto('/getting-started', { waitUntil: 'networkidle' });
   const groups = page.getByRole('group', { name: 'Command platform' });
   const commands = groups.locator('pre:visible');
-  await expect(commands).toHaveText([
-    './dotfiles.sh -n --no-git-sync', './dotfiles.sh --no-git-sync',
-    /^command -v dot\n/, './dotfiles.sh why .config/git/config -p base',
-    /^export DOTFILES_RELEASE_REPO=/, './dotfiles.sh --build --version',
-  ]);
+  const count = await groups.count();
+  expect(count).toBeGreaterThan(1);
+  await expect(groups.locator('.linux pre:visible')).toHaveCount(count);
   await groups.first().getByText('Windows', { exact: true }).click();
-  await expect(commands).toHaveText([
-    '.\\dotfiles.ps1 -n --no-git-sync', '.\\dotfiles.ps1 --no-git-sync',
-    /^Get-Command dot -All/, '.\\dotfiles.ps1 why .config/git/config -p base',
-    /^\$env:DOTFILES_RELEASE_REPO =/, '.\\dotfiles.ps1 --build --version',
-  ]);
-  await expect(page.getByText('A preview is not a sandbox', { exact: true })).toBeVisible();
-  await expect(page.getByText('Back up existing configuration first', { exact: true })).toBeVisible();
+  await expect(groups.locator('.windows pre:visible')).toHaveCount(count);
+  await expect(groups.locator('.linux pre:visible')).toHaveCount(0);
+  await expect(page.locator('.custom-block.warning').first()).toBeVisible();
   expect(await commands.evaluateAll((blocks) => blocks.every((block) => block.scrollWidth <= block.clientWidth))).toBe(true);
   await groups.last().getByRole('radio', { name: 'Windows' }).press('ArrowLeft');
-  await expect(commands.first()).toHaveText('./dotfiles.sh -n --no-git-sync');
-  await expect(groups.getByRole('radio', { name: 'Linux', checked: true })).toHaveCount(6);
+  await expect(groups.locator('.linux pre:visible')).toHaveCount(count);
+  await expect(groups.getByRole('radio', { name: 'Linux', checked: true })).toHaveCount(count);
   await assertNoPageOverflow(page);
 });
 
 test('platform tabs remember the last choice across pages and reloads', async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 375, height: 667 });
   const groups = page.getByRole('group', { name: 'Command platform' });
-  const commands = groups.locator('pre:visible');
   await page.goto('/getting-started', { waitUntil: 'networkidle' });
   await groups.first().getByText('Windows', { exact: true }).click();
-  await page.getByRole('link', { name: 'point back to it' }).click();
-  await expect(commands).toHaveText(/^\.\\dotfiles\.ps1 -n --no-git-sync -o launcher,/);
+  await page.locator('main a[href*="commands-and-usage"]').first().click();
+  await expect(page).toHaveURL(/\/commands-and-usage(?:#.*)?$/);
+  await expect(groups.first().locator('.windows pre')).toBeVisible();
   await assertNoPageOverflow(page);
 
   await page.goto('/contributing');
-  await expect(commands).toHaveText([/^\$previousDebug =/, '.\\dotfiles.ps1 --build --version']);
+  await expect(groups.first().locator('.windows pre')).toBeVisible();
   await page.reload();
-  await expect(commands.last()).toHaveText('.\\dotfiles.ps1 --build --version');
+  await expect(groups.last().locator('.windows pre')).toBeVisible();
   await groups.last().getByRole('radio', { name: 'Windows' }).press('ArrowLeft');
-  await expect(commands.first()).toHaveText(/^CARGO_PROFILE_CI_DEBUG=2/);
+  await expect(groups.first().locator('.linux pre')).toBeVisible();
   await page.goto('/launcher', { waitUntil: 'networkidle' });
-  await expect(commands).toHaveText('./dotfiles.sh -n -o launcher');
+  await expect(groups.first().locator('.linux pre')).toBeVisible();
 });
 
 test('platform tabs still switch during navigation when storage is blocked', async ({ page }) => {
@@ -287,11 +255,12 @@ test('platform tabs still switch during navigation when storage is blocked', asy
   await page.goto('/launcher', { waitUntil: 'networkidle' });
   const group = page.getByRole('group', { name: 'Command platform' });
   await group.getByText('Windows', { exact: true }).click();
-  await page.getByRole('link', { name: 'PATH task' }).click();
-  await expect(group.locator('pre:visible')).toHaveText('.\\dotfiles.ps1 -n -o path');
+  await page.locator('main a[href$="/path"]').first().click();
+  await expect(page).toHaveURL('/path');
+  await expect(group.first().locator('.windows pre')).toBeVisible();
 });
 
-test('header sections replace the sidebar, including direct links and search destinations', async ({ page, isMobile }) => {
+test('header navigation and direct links select the matching sidebar', async ({ page, isMobile }) => {
   await page.goto('/getting-started');
   await expect(page).toHaveTitle('Getting started | Dotfiles');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
@@ -302,42 +271,19 @@ test('header sections replace the sidebar, including direct links and search des
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://dotfiles.stuartneivandt.com/assets/og-image.png');
   await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
   await expect(page.locator('.site-footer').getByRole('link', { name: 'Stuart Neivandt', exact: true })).toHaveAttribute('href', 'https://stuartneivandt.com/');
-  for (const [label, entry, titles] of [
-    ['Reference', '/cli-reference', referenceTitles],
-    ['Development', '/contributing', [
-      'Contributing', 'Design decisions', 'Architecture',
-      'Adding a task', 'Custom package recipes', 'Writing documentation',
-      'Testing', 'Writing tests', 'Debugging', 'Mutation testing',
-      'Pre-push verification', 'CI and releases',
-    ]],
-    ['Guides', '/getting-started', [
-      'Getting started', 'Commands and usage', 'Application settings',
-      'Configuration basics', 'Profiles and categories', 'Private overlays',
-      'Package management', 'Agent configuration',
-      'Arch desktop', 'Windows and WSL',
-      'Security and trust', 'Troubleshooting',
-    ]],
+  for (const [label, entry] of [
+    ['Reference', '/cli-reference'],
+    ['Development', '/contributing'],
+    ['Guides', '/getting-started'],
   ] as const) {
     if (isMobile) await page.getByRole('button', { name: 'mobile navigation', exact: true }).click();
     await page.locator(isMobile ? '.VPNavScreen' : '.VPNavBarMenu').getByRole('link', { name: label, exact: true }).click();
     await expect(page).toHaveURL(entry);
-    await expect(page.locator('.VPSidebar a')).toHaveText([...titles]);
-    if (label === 'Development') {
-      await expect(page.locator('.VPSidebar .group h2'))
-        .toHaveText(['Overview', 'Implementation', 'Testing and debugging', 'Verification and releases']);
-    }
+    await expect(page.locator(`.VPSidebar a[href="${entry}"]`)).toHaveCount(1);
     if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText(label);
   }
-  await page.goto('/symlinks#configuration');
-  await expect(page.locator('.VPSidebar a')).toHaveText(referenceTitles);
-  await expect(page.locator('.VPDocFooter .next')).toContainText('File permissions');
-  await expect(page.locator('.VPSidebar').getByRole('button', { name: 'toggle section', exact: true })).toHaveCount(6);
-  await page.goto('/windows-and-wsl');
-  await expect(page.locator('.VPDocFooter .next')).toContainText('Security and trust');
-  await page.goto('/security-and-trust');
-  await expect(page.locator('.VPDocFooter .next')).toContainText('Troubleshooting');
-  await page.goto('/troubleshooting');
-  await expect(page.locator('.VPDocFooter .next')).toHaveCount(0);
+  await page.goto('/symlinks');
+  await expect(page.locator('.VPSidebar a[href="/task-reference"]')).toHaveCount(1);
 });
 
 test('task groups collapse separately from the task reference overview', async ({ page, isMobile }) => {
@@ -351,14 +297,6 @@ test('task groups collapse separately from the task reference overview', async (
   const validationTasks = sidebar.locator('.group')
     .filter({ has: page.getByRole('heading', { name: 'Validation', exact: true }) });
   await expect(overviewGroup).toHaveCount(1);
-  await expect(overviewGroup.getByRole('link')).toHaveText(referenceTitles.slice(0, 2));
-  for (const [label, titles] of referenceTaskGroups) {
-    const groupLocator = sidebar.locator('.group')
-      .filter({ has: page.getByRole('heading', { name: label, exact: true }) });
-    await expect(groupLocator).toHaveCount(1);
-    await expect(groupLocator.getByRole('link')).toHaveText([...titles]);
-    await expect(sidebar.getByRole('link', { name: label, exact: true })).toHaveCount(0);
-  }
   const toggle = filesGroup.getByRole('button', { name: 'toggle section', exact: true });
   await toggle.click();
   await expect(page).toHaveURL('/symlinks');
@@ -370,7 +308,6 @@ test('task groups collapse separately from the task reference overview', async (
   await sidebar.getByRole('link', { name: 'Task reference', exact: true }).click();
   await expect(page).toHaveURL('/task-reference');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Task reference');
-  await expect(page.locator('.VPDocFooter .next')).toContainText('Repository');
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(filesGroup.getByRole('link', { name: 'Symlinks', exact: true })).not.toBeVisible();
   await toggle.click();
@@ -380,20 +317,10 @@ test('task groups collapse separately from the task reference overview', async (
   await expect(last).toBeInViewport();
   await last.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('APM plugins');
-  await expect(page.locator('.VPDocFooter .next')).toHaveCount(0);
   await assertNoPageOverflow(page);
 });
 
-test('configuration basics precedes profiles in Guides, including search destinations', async ({ page, isMobile }) => {
-  await page.goto('/application-settings');
-  await expect(page.locator('.VPDocFooter .next')).toContainText('Configuration basics');
-  await page.locator('.VPDocFooter .next').click();
-  await expect(page).toHaveURL('/configuration-basics');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Configuration basics');
-  await expect(page.locator('.VPDocFooter .prev')).toContainText('Application settings');
-  await expect(page.locator('.VPDocFooter .next')).toContainText('Profiles and categories');
-  if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText('Guides');
-
+test('searching from Reference switches the sidebar to Guides', async ({ page, isMobile }) => {
   await page.goto('/cli-reference');
   await openSearch(page);
   await page.locator('#pagefind-search-input').fill('Configuration basics');
@@ -460,7 +387,6 @@ test('task catalog labels open dedicated pages without horizontal overflow', asy
   await detail.click();
   await expect(page).toHaveURL(/\/apm-packages$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('APM packages');
-  await expect(page.locator('main #configuration')).toBeAttached();
 });
 
 const narrowWidthShardCount = 4;

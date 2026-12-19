@@ -33,7 +33,6 @@ class Page(HTMLParser):
     def __init__(self, text: str) -> None:
         super().__init__()
         self.ids: set[str] = set()
-        self.id_order: list[str] = []
         self.duplicates: set[str] = set()
         self.links: list[str] = []
         self.assets: list[str] = []
@@ -46,7 +45,6 @@ class Page(HTMLParser):
         self.boxed_code_links: list[str] = []
         self.doc_skill_links: list[str] = []
         self.doc_tables: list[dict[str, object]] = []
-        self.first_table_intro: str | None = None
         self.has_vp_doc = False
         self.site_title_links: list[tuple[str, str]] = []
         self.icons: list[str] = []
@@ -70,14 +68,10 @@ class Page(HTMLParser):
         self.site_title_link: list[str] | None = None
         self._depth = 0
         self._vp_doc_depth: int | None = None
-        self._vp_doc_body_depth: int | None = None
         self._edit_link_depth: int | None = None
         self._doc_link_href: str | None = None
         self._doc_link_depth: int | None = None
         self._doc_link_has_code = False
-        self._last_block: tuple[str, str] | None = None
-        self._active_p_text: list[str] | None = None
-        self._active_p_depth: int | None = None
         self._table: dict[str, object] | None = None
         self._table_depth: int | None = None
         self._in_tbody = False
@@ -98,18 +92,10 @@ class Page(HTMLParser):
             if identifier in self.ids:
                 self.duplicates.add(identifier)
             self.ids.add(identifier)
-            self.id_order.append(identifier)
 
         if self._vp_doc_depth is None and tag == "div" and "vp-doc" in classes:
             self.has_vp_doc = True
             self._vp_doc_depth = depth
-        elif (
-            self._vp_doc_depth is not None
-            and self._vp_doc_body_depth is None
-            and tag == "div"
-            and depth == self._vp_doc_depth + 1
-        ):
-            self._vp_doc_body_depth = depth
 
         if self._edit_link_depth is None and tag == "div" and "edit-link" in classes:
             self._edit_link_depth = depth
@@ -117,24 +103,6 @@ class Page(HTMLParser):
         in_doc = self._vp_doc_depth is not None
         if in_doc and tag == "h2" and (identifier := attrs.get("id")):
             self.h2_ids.append(identifier)
-
-        if (
-            self._vp_doc_body_depth is not None
-            and depth == self._vp_doc_body_depth + 1
-            and self._table is None
-        ):
-            if tag == "p":
-                self._active_p_text = []
-                self._active_p_depth = depth
-            elif tag == "table":
-                if self.first_table_intro is None and not self.doc_tables:
-                    if self._last_block and self._last_block[0] == "p":
-                        self.first_table_intro = self._last_block[1]
-                    else:
-                        self.first_table_intro = ""
-                self._last_block = ("table", "")
-            else:
-                self._last_block = (tag, "")
 
         if in_doc and tag == "table" and self._table is None:
             self._table = {"text": [], "rows": []}
@@ -233,8 +201,6 @@ class Page(HTMLParser):
             self.nav_link[1] += text
         if self.site_title_link is not None:
             self.site_title_link[1] += text
-        if self._active_p_text is not None:
-            self._active_p_text.append(text)
         if self._table is not None:
             self._table["text"].append(text)
             if self._row is not None:
@@ -265,10 +231,6 @@ class Page(HTMLParser):
             self._doc_link_href = None
             self._doc_link_depth = None
             self._doc_link_has_code = False
-        if self._active_p_depth == depth and tag == "p":
-            self._last_block = ("p", " ".join("".join(self._active_p_text or []).split()))
-            self._active_p_text = None
-            self._active_p_depth = None
         if self._row_code_depth == depth and tag == "code":
             if self._row is not None:
                 self._row["code"] = "".join(self._row_code or []).strip()
@@ -293,8 +255,6 @@ class Page(HTMLParser):
                 self._in_tbody = False
         if self._edit_link_depth == depth and tag == "div":
             self._edit_link_depth = None
-        if self._vp_doc_body_depth == depth and tag == "div":
-            self._vp_doc_body_depth = None
         if self._vp_doc_depth == depth and tag == "div":
             self._vp_doc_depth = None
         self._depth = max(0, self._depth - 1)

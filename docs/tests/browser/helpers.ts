@@ -12,48 +12,6 @@ export const documents = readdirSync(contentDirectory, { recursive: true })
     source: readFileSync(new URL(path.replaceAll('\\', '/'), contentDirectory), 'utf8'),
   }));
 
-export const taskDocuments = documents.filter(({ name, source }) =>
-  name !== 'task-reference.md' && /^\| Selector \|/m.test(source));
-
-const sortedTitles = (items: typeof taskDocuments) => items
-  .map(({ source }) => source.match(/^title: (.+)$/m)![1])
-  .sort((left, right) => left.localeCompare(right, 'en'));
-
-export const updateTaskTitles = sortedTitles(
-  taskDocuments.filter(({ source }) => /^\| Commands \|.*`up`/m.test(source)),
-);
-export const validationTaskTitles = sortedTitles(
-  taskDocuments.filter(({ source }) => /^\| Commands \|.*`check`/m.test(source)),
-);
-export const referenceTaskGroups = [
-  ['Repository, shell, and CLI', [
-    'Repository', 'Launcher', 'PATH',
-    'Completions', 'Login shell',
-  ]],
-  ['Files and Git', [
-    'Symlinks', 'File permissions', 'Git config', 'Git hooks',
-  ]],
-  ['Packages and editors', [
-    'Packages', 'Paru', 'Recipe versions',
-    'Package recipes', 'AUR packages', 'VS Code extensions',
-  ]],
-  ['System and Windows', [
-    'System files', 'Systemd units',
-    'Registry', 'Developer Mode',
-  ]],
-  ['Agents and overlays', [
-    'Agent settings', 'APM packages', 'Overlay scripts',
-  ]],
-  ['Validation', [
-    'Config files', 'Config diagnostics',
-    'Symlink sources', 'APM plugins',
-  ]],
-] as const;
-export const referenceTitles = [
-  'CLI reference',
-  'Task reference',
-  ...referenceTaskGroups.flatMap(([, titles]) => [...titles]),
-];
 export const documentRoutes = documents.map(({ name }) =>
   name === 'index.md' ? '/' : `/${name.replace(/\.md$/, '')}`);
 

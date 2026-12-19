@@ -188,6 +188,12 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(footerLink).toHaveAttribute('href', 'https://stuartneivandt.com/');
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const sidebar = page.locator('.VPSidebar');
+  const groups = sidebar.locator('.group');
+  await expect(groups.nth(1).getByRole('heading')).toHaveText('Configure dotfiles');
+  await expect(groups.nth(2).getByRole('heading')).toHaveText('Application settings');
+  await expect(groups.nth(2).getByRole('link')).toHaveText([
+    'Find a setting', 'Shells', 'Alacritty and tmux', 'Visual Studio Code', 'Vim and Neovim', 'Git',
+  ]);
   await expect(sidebar.locator('.group a').first()).toBeVisible();
   if (isMobile) {
     await page.keyboard.press('Escape');

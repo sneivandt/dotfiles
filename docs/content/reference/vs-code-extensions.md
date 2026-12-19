@@ -7,7 +7,7 @@ description: Declare Visual Studio Code (VS Code) extension IDs, install missing
 
 Dotfiles installs missing extensions into **one edition** of VS Code,
 preferring Insiders over stable. It doesn't pin or upgrade extensions.
-Both editions can still share [editor settings](../guides/application-settings.md#visual-studio-code).
+Both editions can still share [editor settings](../guides/visual-studio-code.md).
 
 | Task detail | Value |
 |---|---|

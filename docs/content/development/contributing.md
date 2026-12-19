@@ -64,7 +64,7 @@ and system files.
 
 Read the closest existing implementation before inventing a new abstraction.
 For application preferences, start with
-[Application settings](../guides/application-settings.md); for desktop and
+[Find a setting](../guides/find-a-setting.md); for desktop and
 session files, start with [Arch desktop](../guides/arch-desktop.md). For Rust
 work in unfamiliar areas, [Architecture](architecture.md#repository-layout)
 maps each responsibility to its owning layer.
@@ -259,7 +259,7 @@ behavior; see [Platform coverage parity](testing.md#platform-coverage-parity).
 
 The scripts in [hooks/](https://github.com/sneivandt/dotfiles/tree/main/hooks/)
 validate staged changes before committing. They are separate from the shared
-[personal Git templates](../guides/application-settings.md#git-templates) and
+[personal Git templates](../guides/git.md#git-templates) and
 complement rather than replace pre-push validation and CI.
 
 Review `git diff --cached`, then commit as usual. To run the staged checks

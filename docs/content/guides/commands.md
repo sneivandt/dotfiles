@@ -226,7 +226,8 @@ Package installation ensures declared packages are present, not that every
 application is at its latest version. See
 [Package management](package-management.md#install-and-upgrade) for upgrades,
 [Agent configuration](agent-configuration.md) for agent dependencies, and
-[Application settings](application-settings.md#visual-studio-code) for editor
+[Visual Studio Code](visual-studio-code.md#extensions) and
+[Vim and Neovim](vim-and-neovim.md#first-launch-and-plugins) for editor
 extensions and plugins.
 
 ### Control what advances
@@ -270,7 +271,7 @@ Tab asks the current CLI which tasks apply to the checkout, profile, and
 overlay on your command line. It won't prompt for or save a profile.
 
 For managed shell startup files, prompts, and aliases beyond the CLI itself,
-see [Application settings](application-settings.md#shell-configuration).
+see [Shells](shells.md).
 
 ## Console output
 

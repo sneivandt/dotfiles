@@ -6,9 +6,10 @@ description: Choose a guide's scope, verify procedures and examples, write searc
 # Writing documentation
 
 Answer the question in the title before introducing an example. A reader on
-[Application settings](../guides/application-settings.md) might want a shell
+[Find a setting](../guides/find-a-setting.md) might want a shell
 prompt, a terminal shortcut, or an editor preference. Give them a way to find
-the relevant file before showing how to borrow one Git alias. On a page
+the relevant file. Keep the example of borrowing an alias in the
+[Git guide](../guides/git.md#try-a-git-alias-without-installing-dotfiles). On a page
 about a single task, lead with what it changes and what it leaves alone.
 
 For previews of the site itself, build checks, and publication, use the
@@ -46,6 +47,7 @@ a distinct workflow or audience, not just because a page is getting long.
 |---|---|
 | How do I install this checkout? | [Quickstart](../guides/quickstart.md) |
 | What should I run day to day? | [Commands](../guides/commands.md) |
+| Which application file should I edit or borrow from? | [Find a setting](../guides/find-a-setting.md) and the linked application guides |
 | What is the exact flag or output format? | [CLI reference](../reference/cli-reference.md) |
 | How do categories, paths, and overlays combine? | [Configuration basics](../guides/configuration-basics.md) |
 | What does one task manage, and how is it declared? | Its [task reference page](../reference/task-reference.md) |

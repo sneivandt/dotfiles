@@ -8,7 +8,7 @@ description: Find configuration files and understand categories, paths, loading,
 Start with what you want to change:
 
 - **A preference in an already linked file:** find the source in
-  [Application settings](application-settings.md), edit it, and reload the
+  [Find a setting](find-a-setting.md), edit it, and reload the
   app. There's nothing to install again.
 - **Which files, packages, or services dotfiles manages:** edit the
   [configuration entry](#files) that describes what you want, then

@@ -7,7 +7,7 @@ description: Manage global Git configuration values in .gitconfig from conf/git-
 
 This task writes individual Git defaults to `~/.gitconfig` for your account.
 For the shared identity and aliases in `~/.config/git/config`, see
-[Application settings](../guides/application-settings.md#git). For checks
+[Git](../guides/git.md). For checks
 that run when you commit in this checkout, see [Git hooks](git-hooks.md).
 
 | Task detail | Value |

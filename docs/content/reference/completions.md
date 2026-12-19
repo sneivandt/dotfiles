@@ -29,7 +29,7 @@ sync, generation waits for it to finish.
 This task does not install the shell itself or manage its profile symlinks.
 
 The running CLI generates these files, so don't edit them directly. On Linux,
-Zsh finds the file through the linked [completion directory](../guides/application-settings.md#completion).
+Zsh finds the file through the linked [completion directory](../guides/shells.md#completion).
 On Windows, the [PowerShell profile](../guides/windows-and-wsl.md#powershell-configuration)
 loads the registration. Bash doesn't receive dotfiles completion from this task.
 

@@ -45,7 +45,7 @@ back up your files before applying them.
 
 ## What's inside
 
-- [Application settings](guides/application-settings.md)
+- [Find a setting](guides/find-a-setting.md)
   Borrow a shell prompt, tmux shortcut, Git alias, or editor preference.
 - [Quickstart](guides/quickstart.md)
   Choose a profile and preview what it would change before installing.

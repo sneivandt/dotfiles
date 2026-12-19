@@ -36,7 +36,11 @@ const group = (text: string, pages: string[]): DefaultTheme.SidebarItem => ({
 
 const guide = [
   group('Start here', ['quickstart', 'commands']),
-  group('Customize your setup', ['application-settings', 'configuration-basics', 'profiles-and-categories', 'private-overlays']),
+  group('Configure dotfiles', ['configuration-basics', 'profiles-and-categories', 'private-overlays']),
+  group('Application settings', [
+    'find-a-setting', 'shells', 'alacritty-and-tmux',
+    'visual-studio-code', 'vim-and-neovim', 'git',
+  ]),
   group('Packages and agents', ['package-management', 'agent-configuration']),
   group('Platforms', ['arch-desktop', 'windows-and-wsl']),
   group('Safety and recovery', ['security-and-trust', 'troubleshooting']),

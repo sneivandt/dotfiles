@@ -41,7 +41,7 @@ Look for blocks marked `# Added by dotfiles` in your Linux profile:
 The [Bash invocation reference](https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html)
 explains login and interactive startup modes. There is no TOML declaration for
 this task. Put application-specific PATH additions in your
-[shell configuration](../guides/application-settings.md#shell-configuration).
+[shell configuration](../guides/shells.md).
 
 ## Preview and apply
 

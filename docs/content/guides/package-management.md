@@ -15,7 +15,7 @@ missing official package can also upgrade the system.
 | [Arch User Repository (AUR)](../reference/aur-packages.md) and [custom recipes](#custom-arch-packages) | Paru | `aur` |
 | [Windows applications](#windows) | WinGet | `packages` |
 
-For [application preferences](application-settings.md), [VS Code extensions](../reference/vs-code-extensions.md),
+For [application preferences](find-a-setting.md), [VS Code extensions](../reference/vs-code-extensions.md),
 or [the dotfiles CLI itself](../reference/cli-reference.md#cli-self-update),
 use their own settings and update procedures.
 

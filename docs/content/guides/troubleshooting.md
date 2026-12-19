@@ -20,7 +20,7 @@ error instead.
 | Update | [Missing, skipped, or blocked task](#task-is-missing-or-skipped), [elevation unavailable](#elevation-is-unavailable), [partial update](#recover-from-a-partial-update) |
 | Repository | [Checkout locked](#repository-is-locked), [sync failed](#repository-update-fails) |
 | Home files | [Link conflict or edits have no effect](#link-conflict-or-edits-have-no-effect), [Windows symlink fails](#windows-symlink-fails) |
-| Packages and tools | [Package missing](#packages-do-not-install), [Paru won't build or start](#paru-cannot-build-or-start), [VS Code extension missing](application-settings.md#extensions), [agent deployment fails](#agent-deployment-fails), [analyzer skipped](#analyzers-are-skipped) |
+| Packages and tools | [Package missing](#packages-do-not-install), [Paru won't build or start](#paru-cannot-build-or-start), [VS Code extension missing](visual-studio-code.md#extensions), [agent deployment fails](#agent-deployment-fails), [analyzer skipped](#analyzers-are-skipped) |
 | Windows and WSL | [PowerShell profile won't load](#powershell-profile-does-not-load), [WSL settings unchanged](#wsl-settings-are-unchanged) |
 | Linux session | [Service inactive](#service-changes-are-not-visible), [GNOME Keyring stays locked](#gnome-keyring-stays-locked) |
 | Removal | [Settings remain after removal](#removal-leaves-settings-behind) |
@@ -264,7 +264,7 @@ Read the **Source** and **Up** lines, not just the exit code.
 
 - **Already linked:** edit the reported source, which may be in an overlay.
   Reload the app and check for overrides. For Git, [check the effective
-  identity](application-settings.md#git) in the affected repository.
+  identity](git.md) in the affected repository.
 - **Conflict:** inspect the existing file, directory, or link. It might be
   a copy left by removal or a link to a previous checkout. [Back it up](quickstart.md#back-up-and-restore-a-file)
   before moving only that entry aside. [Preview the links](../reference/symlinks.md#preview-and-apply)

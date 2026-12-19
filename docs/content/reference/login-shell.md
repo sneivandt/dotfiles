@@ -8,7 +8,7 @@ description: Choose a Linux login shell in shell.toml, check executable and regi
 Dotfiles sets your Linux login shell for future sessions. It doesn't
 switch your current shell or change the command your terminal launches.
 For prompts, plugins, and startup files, see
-[application settings](../guides/application-settings.md#shell-configuration).
+[Shells](../guides/shells.md).
 
 | Task detail | Value |
 |---|---|

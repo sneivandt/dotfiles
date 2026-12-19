@@ -15,7 +15,7 @@ checkout inside each distribution you want to configure.
 | [Windows Terminal](#windows-terminal) or the [Git editor](#git-editor) | Windows, desktop profile |
 | [Memory and networking for all WSL 2 distributions](#windows-host-networking-and-memory) | Windows, using `.wslconfig` |
 | [Systemd or Windows PATH imports](#linux-distribution-systemd-and-path) | Inside that distribution, using `/etc/wsl.conf` |
-| Bash, Zsh, or [Linux editor settings](application-settings.md) | Inside that distribution |
+| Bash, Zsh, or [Linux editor settings](find-a-setting.md) | Inside that distribution |
 
 ## Requirements
 

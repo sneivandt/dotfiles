@@ -10,7 +10,7 @@ your home directory to your local copy of the repository (the checkout).
 To see the plan without applying it,
 **stop after the [preview in step 3](#3-preview-the-selected-work)**.
 
-To borrow individual settings, go straight to [Application settings](application-settings.md)
+To borrow individual settings, go straight to [Find a setting](find-a-setting.md)
 or [Arch desktop](arch-desktop.md). Already installed? See
 [Commands](commands.md).
 
@@ -53,7 +53,7 @@ especially these personal defaults:
 
 | Applies to | Check before installing |
 |---|---|
-| Git | The linked file sets [my name and email](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config) and [rewrites push URLs](application-settings.md#git). [Git templates](application-settings.md#git-templates) can delete merged local branches in new repositories. |
+| Git | The linked file sets [my name and email](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config) and [rewrites push URLs](git.md). [Git templates](git.md#git-templates) can delete merged local branches in new repositories. |
 | Coding agents | [Agent packages](agent-configuration.md#deployment-targets) can install executable integrations. Managed Copilot App workflows run in autopilot mode. |
 | Linux | Review [system files](../reference/system-files.md#configuration) and [services](../reference/systemd-units.md#configuration). |
 | Arch Linux | [Package recipes](../reference/package-recipes.md) run PKGBUILD code and replace Paru settings. |
@@ -229,7 +229,7 @@ Compare **Source** (the file Git would read) with **Target** (the path in
 your home directory). If **Up** says `create managed link`, applying
 will link those paths, not copy the file. Edits to the source will affect
 Git immediately. If it says `blocked`, read the reason before moving anything.
-To use your own identity, review the [Git settings](application-settings.md#git)
+To use your own identity, review the [Git settings](git.md)
 or use a [private overlay](private-overlays.md).
 
 ## Back up and restore a file

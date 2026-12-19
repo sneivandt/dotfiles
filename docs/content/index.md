@@ -15,7 +15,7 @@ hero:
       link: /quickstart
     - theme: alt
       text: Commands
-      link: /commands-and-usage
+      link: /commands
     - theme: alt
       text: Tasks
       link: /task-reference
@@ -30,8 +30,12 @@ Git aliases and editor settings on Arch Linux and Windows, with a Hyprland
 desktop on my Arch workstation.
 
 You can copy a setting without installing anything. To use the whole setup,
-choose terminal basics or the full desktop. The CLI links files into your
-home directory, so edits in the checkout change what your apps read.
+choose a profile: terminal basics or the full desktop.
+
+I update my machine with one command, `dot up`. It runs several tasks.
+One installs missing packages. Another links files in my home directory
+to this repository, so editing my local copy changes what my apps read.
+
 Review my defaults (including my Git identity), preview the changes, and
 back up your files before applying them.
 
@@ -45,9 +49,9 @@ back up your files before applying them.
   Borrow a shell prompt, tmux shortcut, Git alias, or editor preference.
 - [Quickstart](guides/quickstart.md)
   Choose a profile and preview what it would change before installing.
-- [Update your machine](guides/commands-and-usage.md#update)
+- [Update your machine](guides/commands.md#update)
   Preview the next update or apply just one task.
-- [Read the logs](guides/commands-and-usage.md#logs)
+- [Read the logs](guides/commands.md#logs)
   See what changed, find an earlier update, or trace a failure.
 - [Configuration basics](guides/configuration-basics.md)
   Choose which files, packages, and services to manage.

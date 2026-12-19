@@ -35,7 +35,7 @@ const group = (text: string, pages: string[]): DefaultTheme.SidebarItem => ({
 });
 
 const guide = [
-  group('Start here', ['quickstart', 'commands-and-usage']),
+  group('Start here', ['quickstart', 'commands']),
   group('Customize your setup', ['application-settings', 'configuration-basics', 'profiles-and-categories', 'private-overlays']),
   group('Packages and agents', ['package-management', 'agent-configuration']),
   group('Platforms', ['arch-desktop', 'windows-and-wsl']),

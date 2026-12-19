@@ -126,7 +126,7 @@ Get-Command dot -All
   the same `dot` command.
 - **The launcher is missing or calls the wrong checkout:** from the
   intended checkout, [preview Launcher and PATH together](../reference/launcher.md#preview-and-apply).
-  If you moved the checkout, [repair the other links too](commands-and-usage.md#move-a-checkout).
+  If you moved the checkout, [repair the other links too](commands.md#move-a-checkout).
 - **The wrapper starts but rejects a download:** check the error below
   before changing PATH or reinstalling the launcher.
 
@@ -322,7 +322,7 @@ OS lock is held by the running process, and leftover owner text does not keep a
 released lock active.
 
 If a run appears stuck, follow
-[Interrupting a run](commands-and-usage.md#interrupting-a-run), and check for
+[Interrupting a run](commands.md#interrupting-a-run), and check for
 surviving child installers after any force quit before retrying.
 
 ### Repository update fails
@@ -585,5 +585,5 @@ stay in place.
 
 Use the original profile and overlay and keep the checkout until removal
 succeeds. See
-[Remove integrations](commands-and-usage.md#remove-integrations) for the full
+[Remove integrations](commands.md#remove-integrations) for the full
 breakdown of what stays behind.

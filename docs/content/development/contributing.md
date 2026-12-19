@@ -310,7 +310,7 @@ bypass a real secret finding.
 
 Update the guide that owns the reader's question rather than duplicating an
 explanation in a second place: everyday commands in
-[Commands and usage](../guides/commands-and-usage.md), shared config rules in
+[Commands](../guides/commands.md), shared config rules in
 [Configuration basics](../guides/configuration-basics.md), and task-specific
 behavior on each [task reference page](../reference/task-reference.md).
 

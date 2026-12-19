@@ -5,13 +5,14 @@ description: Set up dotfiles on Arch Linux, Windows, or WSL. Choose a profile, p
 
 # Quickstart
 
-This setup links files from your checkout into your home directory and can
-install software and change system settings. To see the plan without applying
-it, **stop after the [preview in step 3](#3-preview-the-selected-work)**.
+This setup can install software, change system settings, and link files in
+your home directory to your local copy of the repository (the checkout).
+To see the plan without applying it,
+**stop after the [preview in step 3](#3-preview-the-selected-work)**.
 
 To borrow individual settings, go straight to [Application settings](application-settings.md)
 or [Arch desktop](arch-desktop.md). Already installed? See
-[Commands and usage](commands-and-usage.md).
+[Commands](commands.md).
 
 ## 1. Clone into a permanent directory
 
@@ -27,7 +28,7 @@ You don't need Rust for a published release.
 Open a terminal as your normal user. On Windows, use PowerShell. For
 [WSL](windows-and-wsl.md#wsl), keep separate checkouts on Windows and
 inside each Linux distribution. If you're [using a fork](#using-a-fork),
-clone your fork instead and choose how to get the CLI before running the wrapper.
+clone your fork instead and choose how to get the CLI before step 3.
 
 ```sh
 git clone https://github.com/sneivandt/dotfiles.git
@@ -35,7 +36,7 @@ cd dotfiles
 ```
 
 Keep this directory. Your settings and the installed command will
-[point back to it](commands-and-usage.md#move-a-checkout).
+[point back to it](commands.md#move-a-checkout).
 
 ## 2. Review the configuration
 
@@ -58,18 +59,21 @@ especially these personal defaults:
 | Arch Linux | [Package recipes](../reference/package-recipes.md) run PKGBUILD code and replace Paru settings. |
 | Windows | Review [registry preferences](windows-and-wsl.md#registry-settings) and [Developer Mode](windows-and-wsl.md#developer-mode-and-symlinks). |
 
-To see which file would supply your Git settings without running any
-tasks, [inspect one link](#inspect-one-link).
+To see which file would supply your Git settings without previewing the
+whole setup, [inspect one link](#inspect-one-link).
 
 ## 3. Preview the selected work
 
-Run the command for your platform from the directory you cloned. If
-prompted, choose your profile. The CLI saves your answer once configuration
-loads.
+Run the script for your platform from the directory you cloned. This script
+is a wrapper: it starts the command-line tool (CLI) and passes along your
+options. With no command specified, the CLI defaults to `up`, the update
+command. If prompted, choose your profile. The CLI saves your answer once
+configuration loads.
 
 ::: warning A preview is not a sandbox
-The wrapper can download the CLI. A preview can write a log, save your
-profile or overlay choice, and [run overlay scripts](commands-and-usage.md#dry-run-scope)
+The wrapper can download the CLI. A preview can write a log and save your
+profile. If you keep extra settings in a [private overlay](private-overlays.md),
+a preview can also save its path and [run its scripts](commands.md#dry-run-scope)
 as your user. Read any scripts first.
 :::
 
@@ -90,8 +94,9 @@ as your user. Read any scripts first.
 </template>
 </PlatformCommands>
 
-`-n` previews the update without applying it. `--no-git-sync` keeps the
-checkout and overlay at the versions you reviewed. Look for `dry run`
+`-n` makes this a dry run: a preview rather than an actual update.
+`--no-git-sync` keeps the checkout and overlay at the versions you
+reviewed. Look for `dry run`
 and the right profile in the header. For example, on Windows with
 `--no-symbols`:
 
@@ -104,8 +109,13 @@ PLANNED Symlinks
   link ~/.config/git/config → symlinks/config/git/config
 ```
 
-Here the Git link is ready to create, but the extensions need the VS Code
-CLI. Review the whole plan, including packages, services, and skips.
+Each status line names a task, one part of the update. Here the Symlinks
+task plans to create a symbolic link: Git will read the file in your
+checkout through the path in your home directory. Each indented line is
+one action, so a single task can cover many files. The VS Code extensions
+task was skipped because it needs the VS Code CLI.
+
+Review the whole plan, including packages, services, and skips.
 **If you're just exploring, stop here.**
 
 ## 4. Apply what you reviewed
@@ -149,8 +159,9 @@ before retrying. Completed changes stay in place.
 
 ## 5. Verify the installation
 
-Open a new shell. Check the launcher and Git link, or just the integrations
-you selected if you [limited the update](commands-and-usage.md#select-tasks).
+Open a new shell. The launcher lets you run `dot` from any directory
+instead of calling the wrapper yourself. Check the launcher and Git link,
+or just the integrations you selected if you [limited the update](commands.md#select-tasks).
 
 <PlatformCommands>
 <template #linux>
@@ -179,14 +190,14 @@ Get-Item "$HOME/.config/git/config" | Select-Object FullName, LinkType, Target
 
 ## After setup: updates and logs
 
-Read the [log of your first update](commands-and-usage.md#logs) while it's
+Read the [log of your first update](commands.md#logs) while it's
 still the latest run. Look for skipped tasks as well as changes:
 
 ```sh
 dot log
 ```
 
-For future [updates](commands-and-usage.md#update), you can run the launcher
+For future [updates](commands.md#update), you can run the launcher
 from any directory. Unlike the setup commands above, a normal update also
 syncs the checkout. A profile passed on the command line lasts only one run:
 repeat it or [save a default](profiles-and-categories.md#resolution-priority).

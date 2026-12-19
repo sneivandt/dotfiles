@@ -14,7 +14,7 @@
   &nbsp;&nbsp;
   <a href="https://dotfiles.stuartneivandt.com/quickstart">Quickstart</a>
   &nbsp;&nbsp;
-  <a href="https://dotfiles.stuartneivandt.com/commands-and-usage">Commands</a>
+  <a href="https://dotfiles.stuartneivandt.com/commands">Commands</a>
 </p>
 
 <p align="center">

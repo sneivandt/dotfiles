@@ -5,9 +5,11 @@ description: Look up task selectors for dot up, dot rm, and dot check. Find what
 
 # Task reference
 
-Choose a selector for the command you're running:
+Each task handles one part of a command. For example, the Symlinks task
+creates home links during an update and replaces managed links with copies
+during removal. Choose the command first:
 [update](#catalog-overview), [remove](#remove-tasks), or
-[check](#validation-tasks). Each selects a whole task, not an individual file.
+[check](#validation-tasks).
 
 ## Find the right task
 
@@ -15,8 +17,8 @@ Run `dot list` to see which tasks apply to your machine. Without a saved
 profile, use `dot list -p base` or `dot list -p desktop`. Add `--all` to
 include inactive tasks. Listing doesn't check for missing tools.
 
-Use the **Selector** column with `--only` to include a task or `--skip`
-to exclude it. For example, `dot -n -o symlinks` previews **all active
+The selector is the name you pass to `--only` to include a task or `--skip`
+to exclude it. For example, `dot up -n --only symlinks` previews **all active
 home links**. To inspect just one, [look up its destination](cli-reference.md#why).
 
 ## Catalog overview
@@ -104,7 +106,7 @@ installation, use the checkout wrapper shown in
 
 1. Start an update or removal with `-n` (dry run). Add `-v` for details.
    A preview can [save selections, write logs, contact the network, and
-   execute overlay scripts](../guides/commands-and-usage.md#dry-run-scope).
+   execute overlay scripts](../guides/commands.md#dry-run-scope).
 2. Review the **whole task**, including conflicts and unmet prerequisites.
    If you change the selection or resolve a conflict, preview again.
 3. Remove only `-n` to apply. The task inspects current state again.
@@ -121,7 +123,7 @@ dot log -c up --task symlinks
 ```
 
 The latest update might be a preview. To investigate a specific failure,
-[select the run by ID](../guides/commands-and-usage.md#find-a-failed-update).
+[select the run by ID](../guides/commands.md#find-a-failed-update).
 
 ## Scheduling model
 

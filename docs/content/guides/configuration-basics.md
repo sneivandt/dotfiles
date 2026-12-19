@@ -11,12 +11,14 @@ Start with what you want to change:
   [Application settings](application-settings.md), edit it, and reload the
   app. There's nothing to install again.
 - **Which files, packages, or services dotfiles manages:** edit the
-  [declaration](#files) and [preview the task](#making-a-configuration-change).
+  [configuration entry](#files) that describes what you want, then
+  [preview the task](#making-a-configuration-change) that applies it.
 - **Only this machine:** keep the difference in a
   [private overlay](private-overlays.md) rather than changing a shared default.
 
-For example, the declaration at the top tells dotfiles **where to create
-the link**. The file at the bottom tells Git **which settings to use**.
+A configuration entry that describes what dotfiles should manage is called
+a declaration. Here the declaration tells dotfiles **where to create the
+link**. The file at the bottom tells Git **which settings to use**.
 
 ```mermaid
 flowchart TB
@@ -146,8 +148,8 @@ link sources, and invalid local APM packages. Configuration warnings fail
 the diagnostics check. Without APM, the plugin check skips.
 
 A passing check doesn't mean a destination is free or the app is installed.
-Use [explain](commands-and-usage.md#inspect-a-managed-path) for one path or
-[preview the task](commands-and-usage.md#select-tasks) for the whole machine.
+Use [explain](commands.md#inspect-a-managed-path) for one path or
+[preview the task](commands.md#select-tasks) for the whole machine.
 If you're changing the Rust loader or configuration schemas, also run
 [CLI validation](../development/testing.md#cli-validation).
 

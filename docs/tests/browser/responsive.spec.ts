@@ -167,7 +167,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(page.locator('.VPNavBarTitle img.logo.dark')).toBeVisible();
   await expect(page.locator('.VPNavBarTitle img.logo.light')).toBeHidden();
   const hero = page.locator('.VPHero');
-  await expect(hero.getByRole('link', { name: 'Commands' })).toHaveAttribute('href', '/commands-and-usage');
+  await expect(hero.getByRole('link', { name: 'Commands' })).toHaveAttribute('href', '/commands');
   await expect(hero.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', '/task-reference');
   const setup = hero.getByRole('link', { name: 'Quickstart', exact: true });
   await expect(setup).toBeInViewport();
@@ -225,8 +225,8 @@ test('platform tabs remember the last choice across pages and reloads', async ({
   const groups = page.getByRole('group', { name: 'Command platform' });
   await page.goto('/quickstart', { waitUntil: 'networkidle' });
   await groups.first().getByText('Windows', { exact: true }).click();
-  await page.locator('main a[href*="commands-and-usage"]').first().click();
-  await expect(page).toHaveURL(/\/commands-and-usage(?:#.*)?$/);
+  await page.locator('main a[href*="commands"]').first().click();
+  await expect(page).toHaveURL(/\/commands(?:#.*)?$/);
   await expect(groups.first().locator('.windows pre')).toBeVisible();
   await assertNoPageOverflow(page);
 

@@ -160,12 +160,12 @@ test('search opens the relevant section of the published guide', async ({ page }
   await expect(page.locator('.VPSidebar a[href="/symlinks"]')).toHaveCount(1);
 });
 
-for (const command of ['dot up', 'dot log']) {
-  test(`search puts Commands and usage first for ${command}`, async ({ page }) => {
+for (const command of ['Commands', 'dot up', 'dot log']) {
+  test(`search puts Commands first for ${command}`, async ({ page }) => {
     await page.goto('/');
     await openSearch(page);
     await page.locator('#pagefind-search-input').fill(command);
-    await expect(page.locator('.pf-group-title').first()).toHaveAttribute('href', '/commands-and-usage');
+    await expect(page.locator('.pf-group-title').first()).toHaveAttribute('href', '/commands');
   });
 }
 
@@ -179,7 +179,7 @@ test('topic discovery uses reader terminology, page descriptions, and section fi
     ['shell prompt', 'application-settings', 'Application settings'],
     ['borrow a Git alias', 'application-settings', 'Application settings'],
     ['first update', 'quickstart', 'Quickstart'],
-    ['dry-run', 'commands-and-usage', 'Commands and usage'],
+    ['dry-run', 'commands', 'Commands'],
     ['task selectors', 'task-reference', 'Task reference'],
     ['dot runs Graphviz', 'troubleshooting', 'Troubleshooting'],
     ['private overlay', 'private-overlays', 'Private overlays'],

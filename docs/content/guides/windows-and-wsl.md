@@ -296,7 +296,7 @@ on the command line. **Removal isn't a rollback:** a matching home link
 becomes a copy of its current source, not the file that preceded it. Installed
 Windows packages, Developer Mode, registry values, and PATH entries stay in
 place. Review
-[Remove integrations](commands-and-usage.md#remove-integrations) before
+[Remove integrations](commands.md#remove-integrations) before
 applying. Removing Windows links doesn't detach links inside WSL. Handle
 each distribution from its own Linux checkout.
 

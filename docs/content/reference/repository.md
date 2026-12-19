@@ -43,7 +43,7 @@ the update stops so you can inspect the change before retrying.
 
 Dry-run may query remote refs with `git ls-remote` but doesn't fetch or merge.
 If the upstream commit is not present locally, preview cannot verify a
-fast-forward. Normal [preview side effects](../guides/commands-and-usage.md#dry-run-scope)
+fast-forward. Normal [preview side effects](../guides/commands.md#dry-run-scope)
 still apply, including saving an explicit `--overlay`.
 
 Use `--no-git-sync` to skip this task even during dependency expansion. It does

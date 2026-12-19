@@ -1,16 +1,23 @@
 ---
-title: Commands and usage
+title: Commands
 description: Preview and apply changes with dot up, then use dot log to see what changed, find previous updates, and diagnose a failed run.
 ---
 
-# Commands and usage
+# Commands
 
 Use [dot up](#update) to sync the checkout and apply your profile, and
 [dot log](#logs) to see what happened. **Running `dot` alone applies an
 update.** If your last run failed, read its log before trying again.
 
-For a smaller change, [inspect one path](#inspect-a-managed-path) or
-[select a task](#select-tasks). To stop managing links, see
+The command tells `dot` what to do. For example, `up` runs a series of
+tasks, each responsible for one part of your setup. The Symlinks task
+creates links in your home directory. The Packages task installs missing
+software. In contrast, `log` reads a record of a previous run without
+repeating any of its tasks.
+
+To see where one file comes from, [inspect its path](#inspect-a-managed-path).
+To update all your home links without installing packages,
+[select the Symlinks task](#select-tasks). To stop managing links, see
 [Remove integrations](#remove-integrations).
 
 ## Update
@@ -90,9 +97,10 @@ formats, and exit codes.
 
 ### Discover tasks
 
-A task groups related changes. One Symlinks task can create dozens of home
-links. The list groups tasks by command. Use the name in the **Selector**
-column to [narrow a run](#select-tasks).
+The list groups tasks by command. Look under `up` for tasks that apply
+settings, `rm` for those that remove integrations, and `check` for those
+that validate configuration. The **Selector** column gives the name to
+use on the command line to [narrow a run](#select-tasks).
 
 ```sh
 dot list          # tasks for this profile and platform

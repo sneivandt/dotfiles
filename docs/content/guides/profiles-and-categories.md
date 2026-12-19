@@ -5,9 +5,11 @@ description: Choose base or desktop profiles, resolve platform categories and sa
 
 # Profiles and categories
 
-The desktop profile adds to base. It doesn't replace it. Dotfiles detects
-your operating system, so the same profile can select different software
-on Arch Linux and Windows.
+A profile describes how you use the machine. Choose base for terminal tools
+and editors, or desktop to add graphical applications and settings.
+Dotfiles combines your profile with the operating system it detects to
+choose which groups of settings (categories) apply. That's why the same
+profile can select different software on Arch Linux and Windows.
 
 To try another profile, [preview it once](#preview-a-different-profile).
 To switch back to base, [decide what to keep](#changing-profiles-or-categories)
@@ -47,14 +49,14 @@ The second shows the source, destination, and proposed action.
 
 ::: warning Profiles are roles, not safety levels
 Even the base profile can install packages, change your login shell, or
-merge system files under `/etc`. Review a [preview](commands-and-usage.md#dry-run-scope) before
+merge system files under `/etc`. Review a [preview](commands.md#dry-run-scope) before
 applying either profile.
 :::
 
 ### Preview a different profile
 
 To try desktop, inspect the full preview, including services, packages,
-and home links. [Review any overlay scripts](commands-and-usage.md#dry-run-scope)
+and home links. [Review any overlay scripts](commands.md#dry-run-scope)
 first. The flag won't change your saved profile.
 
 ```sh
@@ -107,7 +109,7 @@ flag to try a different profile in just one worktree.
 Listing tasks, viewing a graph, inspecting a path, and running unattended require a
 profile from a flag, environment variable, or saved setting. Help, version, logs, and
 [repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
-need none. See [Unattended runs](commands-and-usage.md#unattended-runs) for
+need none. See [Unattended runs](commands.md#unattended-runs) for
 automation flags, or
 [No profile selected](troubleshooting.md#no-profile-selected) if you run into a
 selection error.

@@ -7,9 +7,10 @@ description: Find configuration files and understand categories, paths, loading,
 
 Start with what you want to change:
 
-- **A preference in an already linked file:** find the source in
-  [Find a setting](find-a-setting.md), edit it, and reload the
-  app. There's nothing to install again.
+- **A preference in an already linked file:** [inspect the link](quickstart.md#inspect-one-link),
+  edit its source, and reload the app. There's nothing to install again.
+  The source may be in a private overlay. Editing through the home link
+  changes that source too.
 - **Which files, packages, or services dotfiles manages:** edit the
   [configuration entry](#files) that describes what you want, then
   [preview the task](#making-a-configuration-change) that applies it.

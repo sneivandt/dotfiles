@@ -10,9 +10,10 @@ your home directory to your local copy of the repository (the checkout).
 To see the plan without applying it,
 **stop after the [preview in step 3](#3-preview-the-selected-work)**.
 
-To borrow individual settings, go straight to [Find a setting](find-a-setting.md)
-or [Arch desktop](arch-desktop.md). Already installed? See
-[Commands](commands.md).
+You can borrow a [shell prompt](shells.md#prompts),
+[Git alias](git.md#try-a-git-alias-without-installing-dotfiles), or
+[desktop shortcut](arch-desktop.md#everyday-shortcuts) without installing
+dotfiles. Already installed? See [Commands](commands.md).
 
 ## 1. Clone into a permanent directory
 

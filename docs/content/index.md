@@ -45,8 +45,8 @@ back up your files before applying them.
 
 ## What's inside
 
-- [Find a setting](guides/find-a-setting.md)
-  Borrow a shell prompt, tmux shortcut, Git alias, or editor preference.
+- [Shells](guides/shells.md)
+  Borrow a Bash or Zsh prompt, explore shared aliases, or adjust Tab completion.
 - [Quickstart](guides/quickstart.md)
   Choose a profile and preview what it would change before installing.
 - [Update your machine](guides/commands.md#update)

@@ -63,8 +63,8 @@ and system files.
 | Hooks or automation | [Git hooks](#git-hooks) and [CI and releases](ci-and-releases.md) |
 
 Read the closest existing implementation before inventing a new abstraction.
-For application preferences, start with
-[Find a setting](../guides/find-a-setting.md); for desktop and
+For application preferences, start with the relevant guide under
+Application settings, such as [Shells](../guides/shells.md); for desktop and
 session files, start with [Arch desktop](../guides/arch-desktop.md). For Rust
 work in unfamiliar areas, [Architecture](architecture.md#repository-layout)
 maps each responsibility to its owning layer.

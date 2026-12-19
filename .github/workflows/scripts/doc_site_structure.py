@@ -9,7 +9,6 @@ NO_SKILL_READING_GUIDES = frozenset(
         "contributing",
         "design-decisions",
         "adding-a-task",
-        "find-a-setting",
         "shells",
         "alacritty-and-tmux",
         "visual-studio-code",

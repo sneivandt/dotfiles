@@ -695,7 +695,7 @@ fn human_transcripts_show_home_overlay_and_completion_disposition() {
 
 #[cfg(unix)]
 #[test]
-fn quantified_symlink_actions_have_badges_without_capping_details() {
+fn fully_listed_symlink_actions_omit_redundant_counts() {
     for preview in [false, true] {
         for verbose in [false, true] {
             let repo = common::TestContextBuilder::new()
@@ -724,14 +724,7 @@ fn quantified_symlink_actions_have_badges_without_capping_details() {
                 "{stdout}\n{}",
                 String::from_utf8_lossy(&output.stderr)
             );
-            assert!(
-                stdout.contains(if preview {
-                    " · 2 actions"
-                } else {
-                    " · 2 actions applied"
-                }),
-                "{stdout}"
-            );
+            assert!(!stdout.contains(" · 2 actions"), "{stdout}");
             assert!(
                 stdout.contains("  link ~/.first → symlinks/first"),
                 "{stdout}"

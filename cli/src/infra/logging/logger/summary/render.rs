@@ -65,6 +65,7 @@ pub(super) fn task_block(task: &TaskEntry, entries: &[LogEntry], opts: RowOpts) 
         .filter_map(|(_, columns)| columns.map(|(verb, _)| verb))
         .any(|verb| verb != verb_width);
 
+    let mut visible_actions = 0;
     for (entry, action_columns) in visible_entries {
         let diagnostic = matches!(
             entry.kind(),
@@ -110,6 +111,11 @@ pub(super) fn task_block(task: &TaskEntry, entries: &[LogEntry], opts: RowOpts) 
                 .trim()
                 .is_empty()
         }) {
+            if let LogEntry::Action { planned, .. } = entry
+                && *planned == (task.status == TaskStatus::DryRun)
+            {
+                visible_actions += 1;
+            }
             block.details.push(TaskDetail {
                 kind: entry.kind(),
                 line,
@@ -119,29 +125,28 @@ pub(super) fn task_block(task: &TaskEntry, entries: &[LogEntry], opts: RowOpts) 
     }
     block.expanded = !block.details.is_empty();
     if emit_row {
-        let show_reason = opts.verbose
-            || !block.details.iter().any(|detail| {
-                !matches!(
-                    detail.kind,
-                    MsgKind::Warn | MsgKind::WarnContinuation | MsgKind::Error
-                )
-            })
-            || matches!(
-                task.status,
-                TaskStatus::Failed
-                    | TaskStatus::Skipped
-                    | TaskStatus::Blocked
-                    | TaskStatus::Interrupted
-            );
+        let show_reason = opts.verbose || needs_row_reason(task.status, &block.details);
         let mut row = format_task_line_with_reason(task, opts, show_reason);
         if block.expanded
-            && let Some(badge) = action_badge(task)
+            && let Some(badge) = action_badge(task, visible_actions)
         {
             row.push_str(&opts.style.paint(TextStyle::Dim, &badge));
         }
         block.status = Some(row);
     }
     block
+}
+
+fn needs_row_reason(status: TaskStatus, details: &[TaskDetail]) -> bool {
+    matches!(
+        status,
+        TaskStatus::Failed | TaskStatus::Skipped | TaskStatus::Blocked | TaskStatus::Interrupted
+    ) || details.iter().all(|detail| {
+        matches!(
+            detail.kind,
+            MsgKind::Warn | MsgKind::WarnContinuation | MsgKind::Error
+        )
+    })
 }
 
 fn standalone_diagnostic(
@@ -183,12 +188,13 @@ fn detail_is_visible(entry: &LogEntry, task: &TaskEntry, verbose: bool, emit_row
     normal_detail || entry.is_visible_in_non_verbose(task.status, message)
 }
 
-fn action_badge(task: &TaskEntry) -> Option<String> {
+fn action_badge(task: &TaskEntry, visible_actions: u32) -> Option<String> {
+    let threshold = visible_actions.max(1);
     match task.status {
-        TaskStatus::Changed if task.actions.applied > 1 => {
+        TaskStatus::Changed if task.actions.applied > threshold => {
             Some(format!(" · {} actions applied", task.actions.applied))
         }
-        TaskStatus::DryRun if task.actions.planned > 1 => {
+        TaskStatus::DryRun if task.actions.planned > threshold => {
             Some(format!(" · {} actions", task.actions.planned))
         }
         TaskStatus::Changed

@@ -97,16 +97,15 @@ as your user. Read any scripts first.
 
 `-n` makes this a dry run: a preview rather than an actual update.
 `--no-git-sync` keeps the checkout and overlay at the versions you
-reviewed. Look for `dry run`
-and the right profile in the header. For example, on Windows with
-`--no-symbols`:
+reviewed. Look for `dry run` and the right profile in the header.
+For example, on Windows:
 
 ```text
 Up · dry run · desktop profile · Windows
 
-SKIPPED VS Code extensions · VS Code CLI not found
+⊘ VS Code extensions · skipped · VS Code CLI not found
 
-PLANNED Symlinks
+~ Symlinks · planned
   link ~/.config/git/config → symlinks/config/git/config
 ```
 

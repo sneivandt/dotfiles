@@ -278,7 +278,8 @@ see [Shells](shells.md).
 Start with the header to check the run mode, platform, and active selections.
 Upgrade and sync notices appear below it. Tasks print as they finish, not
 necessarily in configuration order. Read the indented actions as well as the
-status: one task can change many files or packages.
+status: one task can change many files or packages. When the details show
+only some of the applied or planned actions, the task row includes the total.
 
 | Status | Meaning |
 |---|---|

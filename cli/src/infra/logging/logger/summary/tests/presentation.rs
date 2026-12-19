@@ -179,6 +179,20 @@ fn expanded_action_badges_use_structured_counts_in_both_modes() {
 }
 
 #[test]
+fn planned_details_do_not_hide_a_partial_applied_count() {
+    let mut task = task_entry("task", TaskStatus::Changed, None);
+    task.actions.applied = 2;
+    task.actions.planned = 1;
+    let entries = [
+        LogEntry::action("write", "first", false, "write first"),
+        LogEntry::action("write", "second", true, "write second"),
+    ];
+    let block = task_block(&task, &entries, plain_opts());
+    assert_eq!(block.details.len(), 2);
+    assert_eq!(block.status.as_deref(), Some("✓ task · 2 actions applied"));
+}
+
+#[test]
 fn hidden_details_timings_and_counts_do_not_expand_verbose_rows() {
     let mut task = task_entry("task", TaskStatus::Ok, None);
     task.duration = Some(Duration::from_secs(1));

@@ -23,15 +23,9 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-9ece6a?style=flat-square"></a>
 </p>
 
-I've kept my dotfiles here since 2014. I use `dot up` (or just `dot`) to
-update my machines, from the terminal basics I share across platforms to
-the Hyprland desktop on my Arch workstation.
-
 <p align="center">
   <img src="docs/public/assets/terminal-screenshot.svg" width="760" alt="Animated terminal session: running dot upgrades the CLI, syncs the Git checkout, reloads configuration, links files, refreshes shell completions, and installs missing packages">
 </p>
-
-Borrow a prompt or a Git alias, or [review my defaults and preview the full setup](https://dotfiles.stuartneivandt.com/quickstart).
 
 ## What's inside
 

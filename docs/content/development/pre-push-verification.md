@@ -126,6 +126,15 @@ and Playwright's Chromium runtime when docs have not already been checked. The
 checker only restores locked npm packages when running docs locally; it never
 installs system tools or pushes commits.
 
+When the plan includes Python linting, the Linux worker checks for Ruff before
+creating the checkout. On x86-64 Linux (including WSL), install the
+checksum-verified CI version with the command below. It won't overwrite an
+existing binary. Make sure `~/.local/bin` is on PATH so staged checks use it too.
+
+```sh
+sh .github/workflows/scripts/linux/install-ruff.sh --local
+```
+
 Fix any selected local failures before pushing. Review the printed
 `REMAINING CI` list for full builds, integration jobs, or publishing left to
 CI, and follow the [exact commit's CI results](ci-and-releases.md#reading-a-run)

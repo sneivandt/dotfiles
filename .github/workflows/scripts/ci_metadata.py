@@ -154,6 +154,7 @@ JOB_CONDITIONS = {
     "build-linux": "run_build_linux",
     "msrv": "run_rust_checks",
     "coverage": "run_rust_checks",
+    "clippy-windows": "run_rust_checks",
     "build-windows": "run_build_windows",
     "integration-linux": "run_profile_linux",
     "integration-windows": "run_profile_windows",

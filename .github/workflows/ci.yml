@@ -103,8 +103,6 @@ jobs:
         run: python3 -B .github/workflows/scripts/check_lint.py workflows
       - name: Check CI job gate
         run: python3 -B .github/workflows/scripts/check-ci-contract.py
-      - name: Test change classification and release selection
-        run: python3 -B .github/workflows/scripts/test_ci_changes.py
 
   # ── Rust Format Check ──────────────────────────────────
   rust-fmt:
@@ -217,7 +215,7 @@ jobs:
 
   # ── Documentation Consistency ─────────────────────────
   docs-links:
-    name: "Docs: Links and skills"
+    name: "CI: Links, skills and classifier tests"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [classify-changes]
@@ -230,6 +228,8 @@ jobs:
         env:
           DIR: ${{ github.workspace }}
         run: python3 -B .github/workflows/scripts/check_docs.py links
+      - name: Test change classification and release selection
+        run: python3 -B .github/workflows/scripts/test_ci_changes.py
 
   docs-contracts:
     name: "Docs: Rust contracts"
@@ -515,6 +515,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  clippy-windows:
+    name: "Rust: Clippy (Windows)"
+    runs-on: windows-latest
+    timeout-minutes: 30
+    needs: [classify-changes]
+    if: needs.classify-changes.outputs.run_rust_checks == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        working-directory: cli
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "cli -> target"
+          cache-on-failure: true
+      - name: Clippy
+        working-directory: cli
+        run: cargo clippy --locked --profile ci --all-targets -- -D warnings
+
   build-windows:
     name: "Build: Windows"
     runs-on: windows-latest
@@ -547,9 +568,6 @@ jobs:
       - name: Build CI binary
         if: needs.classify-changes.outputs.run_rust_checks != 'true'
         run: cargo build --locked --profile ci
-      - name: Clippy
-        if: needs.classify-changes.outputs.run_rust_checks == 'true'
-        run: cargo clippy --locked --profile ci --all-targets -- -D warnings
       - name: Tests
         if: needs.classify-changes.outputs.run_rust_checks == 'true'
         run: cargo test --locked --profile ci
@@ -859,6 +877,7 @@ jobs:
       - deny
       - build-linux
       - msrv
+      - clippy-windows
       - build-windows
       - integration-linux
       - integration-windows

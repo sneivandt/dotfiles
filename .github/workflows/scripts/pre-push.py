@@ -375,6 +375,16 @@ def locked_cache(cache):
 
 
 def execute(root, head, commands, selection):
+    if (
+        sys.platform == "linux"
+        and any(item["check"] == "python" for item in selection["lint_matrix"]["include"])
+        and not shutil.which("ruff")
+    ):
+        raise RuntimeError(
+            "Python checks require Ruff on PATH. On x86-64 Linux run "
+            "sh .github/workflows/scripts/linux/install-ruff.sh --local "
+            "and add ~/.local/bin to PATH."
+        )
     cache = target_cache(root)
     with ExitStack() as stack:
         if (sys.platform == "linux" and selection["run_docs_contracts"]) or any(

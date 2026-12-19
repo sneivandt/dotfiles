@@ -615,7 +615,14 @@ class VimConfigTests(unittest.TestCase):
                 expected = "goimports" if with_goimports else "gofmt"
                 result = subprocess.run(
                     [
-                        executable, "-u", "NONE", "-i", "NONE", "-n", "--noplugin", "--headless",
+                        executable,
+                        "-u",
+                        "NONE",
+                        "-i",
+                        "NONE",
+                        "-n",
+                        "--noplugin",
+                        "--headless",
                         "-c",
                         "lua for _, spec in ipairs(dofile(vim.env.DOTFILES_VIM_CONFIG).plugins) do "
                         "if spec[1] == 'fatih/vim-go' then spec.init() end end",

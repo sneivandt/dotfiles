@@ -46,6 +46,11 @@ suites, Rust builds, and integration jobs run only when their inputs change. The
 gating job succeeded and every unselected job was skipped, failing on missing
 outputs, cancellations, unexpected skips, or classifier errors.
 
+Classifier tests run with link and skill checks so selected jobs can start
+without waiting for the tests. Windows Clippy runs in parallel with the Windows
+build so integration jobs can use the binary as soon as the build passes.
+Both checks still gate publication.
+
 Coverage uploads are informational. Mutation testing runs in a separate
 workflow. Share the SHA and run URL together so readers can distinguish
 the result from a later push.

@@ -31,6 +31,16 @@ def copy_check_runner(root: Path) -> None:
 
 
 class PrePushPlanTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux runs Python checks")
+    def test_missing_ruff_stops_before_snapshot(self):
+        selection = classify(["tests/vim/test_vim_config.py"])
+        commands, _ = PRE_PUSH["plan"](selection)
+        with (
+            patch.dict(os.environ, PATH=""),
+            self.assertRaisesRegex(RuntimeError, "install-ruff.sh --local"),
+        ):
+            PRE_PUSH["execute"](REPO_ROOT, "unused", commands, selection)
+
     def test_native_docs_reuse_keeps_all_implementation_checks(self):
         selection = classify(["cli/Cargo.toml", "docs/content/reference/cli-reference.md"])
         commands, deferred = PRE_PUSH["plan"](selection)

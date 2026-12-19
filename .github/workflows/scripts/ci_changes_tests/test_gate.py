@@ -244,11 +244,14 @@ class GateTests(unittest.TestCase):
             check=False,
         )
         self.assertNotEqual(bad.returncode, 0)
+        jobs = CONTRACT["job_blocks"](workflow)
+        self.assertNotIn("cargo clippy", jobs["build-windows"])
+        self.assertNotIn("test_ci_changes.py", jobs["classify-changes"])
+        for job in ("clippy-windows", "build-windows", "docs-links"):
+            self.assertEqual(set(CONTRACT["job_needs"](jobs[job])), {"classify-changes"})
         for platform in ("linux", "windows"):
-            build = CONTRACT["job_blocks"](workflow)["build-" + platform]
-            for step in (
-                ("Clippy", "Tests", "Rustdoc") if platform == "linux" else ("Clippy", "Tests")
-            ):
+            build = jobs["build-" + platform]
+            for step in ("Clippy", "Tests", "Rustdoc") if platform == "linux" else ("Tests",):
                 self.assertIn(
                     f"- name: {step}\n        if: needs.classify-changes.outputs.run_rust_checks == 'true'",
                     build,

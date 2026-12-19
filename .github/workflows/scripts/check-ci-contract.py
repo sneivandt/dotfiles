@@ -104,12 +104,14 @@ def check(workflow: str) -> None:
     ):
         raise ValueError("ci-success must verify selected jobs, not just absence of failures")
 
-    for job, command in {
-        "docs-links": "check_docs.py links",
-        "docs-contracts": "check_docs.py contracts",
-    }.items():
+    for job, command in (
+        ("docs-links", "check_docs.py links"),
+        ("docs-links", "test_ci_changes.py"),
+        ("docs-contracts", "check_docs.py contracts"),
+        ("clippy-windows", "cargo clippy --locked --profile ci --all-targets -- -D warnings"),
+    ):
         if command not in _job_run_text(jobs[job]):
-            raise ValueError(f"{job} must execute its documentation checks")
+            raise ValueError(f"{job} must run {command}")
     classify_perms = classify_job.get("permissions") or {}
     if not isinstance(classify_perms, dict) or classify_perms.get("deployments") != "read":
         raise ValueError("documentation selection is missing deployments: read")

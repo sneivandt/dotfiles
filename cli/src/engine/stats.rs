@@ -99,7 +99,7 @@ impl TaskResult {
 /// ```
 /// use dotfiles_cli::testing::tasks::TaskStats;
 ///
-/// let stats = TaskStats::from_counts(3, 10, 0, 0);
+/// let stats = TaskStats::new().with_changed(3).with_already_ok(10);
 ///
 /// assert_eq!(stats.summary(false), "3 changed, 10 already ok");
 /// assert_eq!(stats.summary(true), "3 would change, 10 already ok");
@@ -110,7 +110,7 @@ impl TaskResult {
 /// ```
 /// use dotfiles_cli::testing::tasks::TaskStats;
 ///
-/// let stats = TaskStats::from_counts(1, 2, 3, 1).with_unmet(2);
+/// let stats = TaskStats::changed().with_already_ok(2).with_skipped(3).with_failed(1).with_unmet(2);
 /// assert_eq!(
 ///     stats.summary(false),
 ///     "1 changed, 2 already ok, 3 skipped, 2 unmet, 1 failed"
@@ -152,17 +152,32 @@ impl TaskStats {
         Self::default()
     }
 
-    /// Build a complete counter set while preserving the type's invariants.
+    /// Set the number of changed or planned items.
     #[must_use]
-    pub const fn from_counts(changed: u32, already_ok: u32, skipped: u32, failed: u32) -> Self {
-        Self {
-            changed,
-            already_ok,
-            skipped,
-            unmet: 0,
-            failed,
-            message: None,
-        }
+    pub const fn with_changed(mut self, changed: u32) -> Self {
+        self.changed = changed;
+        self
+    }
+
+    /// Set the number of already-correct items.
+    #[must_use]
+    pub const fn with_already_ok(mut self, already_ok: u32) -> Self {
+        self.already_ok = already_ok;
+        self
+    }
+
+    /// Set the number of deliberately skipped items.
+    #[must_use]
+    pub const fn with_skipped(mut self, skipped: u32) -> Self {
+        self.skipped = skipped;
+        self
+    }
+
+    /// Set the number of failed items.
+    #[must_use]
+    pub const fn with_failed(mut self, failed: u32) -> Self {
+        self.failed = failed;
+        self
     }
 
     /// Set the count of applicable items that could not converge.
@@ -254,7 +269,7 @@ impl TaskStats {
     /// ```
     /// use dotfiles_cli::testing::tasks::TaskStats;
     ///
-    /// let stats = TaskStats::from_counts(5, 12, 0, 0);
+    /// let stats = TaskStats::new().with_changed(5).with_already_ok(12);
     /// assert_eq!(stats.summary(false), "5 changed, 12 already ok");
     /// assert_eq!(stats.summary(true), "5 would change, 12 already ok");
     /// ```

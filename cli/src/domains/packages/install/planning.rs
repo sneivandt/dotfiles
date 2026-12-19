@@ -26,21 +26,14 @@ impl PackageInstallPlan {
     }
 
     pub(super) fn base_stats(&self) -> TaskStats {
-        TaskStats::from_counts(
-            0,
-            u32::try_from(self.already_ok).unwrap_or(u32::MAX),
-            0,
-            u32::try_from(self.unavailable.len()).unwrap_or(u32::MAX),
-        )
+        TaskStats::new()
+            .with_already_ok(u32::try_from(self.already_ok).unwrap_or(u32::MAX))
+            .with_failed(u32::try_from(self.unavailable.len()).unwrap_or(u32::MAX))
     }
 
     pub(super) fn preview_stats(&self) -> TaskStats {
-        TaskStats::from_counts(
-            u32::try_from(self.missing.len()).unwrap_or(u32::MAX),
-            self.base_stats().already_ok_count(),
-            0,
-            self.base_stats().failed_count(),
-        )
+        self.base_stats()
+            .with_changed(u32::try_from(self.missing.len()).unwrap_or(u32::MAX))
     }
 }
 

@@ -64,12 +64,11 @@ impl PackageInstallReport {
     }
 
     pub(crate) fn stats(&self) -> TaskStats {
-        TaskStats::from_counts(
-            u32::try_from(self.applied_count()).unwrap_or(u32::MAX),
-            u32::try_from(self.already_correct_count()).unwrap_or(u32::MAX),
-            u32::try_from(self.skipped.len()).unwrap_or(u32::MAX),
-            u32::try_from(self.failures.len()).unwrap_or(u32::MAX),
-        )
+        TaskStats::new()
+            .with_changed(u32::try_from(self.applied_count()).unwrap_or(u32::MAX))
+            .with_already_ok(u32::try_from(self.already_correct_count()).unwrap_or(u32::MAX))
+            .with_skipped(u32::try_from(self.skipped.len()).unwrap_or(u32::MAX))
+            .with_failed(u32::try_from(self.failures.len()).unwrap_or(u32::MAX))
     }
 
     pub(super) fn stopped(

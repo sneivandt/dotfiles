@@ -70,7 +70,7 @@ impl Operation for ReleaseUpdates {
         let mut failures = Vec::new();
         let recipes = recipes(ctx)?;
         if recipes.is_empty() {
-            return Ok(OperationState::Complete);
+            return Ok(OperationState::Complete { already_ok: None });
         }
         let token = github_token(&**ctx.env(), ctx.executor());
         let mut releases = Releases::new(ctx.root(), ctx.http(), token)
@@ -111,7 +111,7 @@ impl Operation for ReleaseUpdates {
         }
         let cache = releases.into_cache_writes();
         if files.is_empty() && failures.is_empty() && cache.is_empty() {
-            Ok(OperationState::Complete)
+            Ok(OperationState::Complete { already_ok: None })
         } else {
             Ok(OperationState::needs_run(ReleasePlan {
                 files,
@@ -132,13 +132,10 @@ impl Operation for ReleaseUpdates {
             );
         }
         report_failures(ctx, &plan.failures);
-        Ok(TaskStats::from_counts(
-            u32::try_from(plan.files.len())?,
-            0,
-            0,
-            u32::try_from(plan.failures.len())?,
-        )
-        .finish())
+        Ok(TaskStats::new()
+            .with_changed(u32::try_from(plan.files.len())?)
+            .with_failed(u32::try_from(plan.failures.len())?)
+            .finish())
     }
 
     fn apply(&self, ctx: &Context, plan: &Self::Plan) -> Result<TaskResult> {
@@ -164,7 +161,10 @@ impl Operation for ReleaseUpdates {
             }
         }
         report_failures(ctx, &failures);
-        Ok(TaskStats::from_counts(changed, 0, 0, u32::try_from(failures.len())?).finish())
+        Ok(TaskStats::new()
+            .with_changed(changed)
+            .with_failed(u32::try_from(failures.len())?)
+            .finish())
     }
 }
 

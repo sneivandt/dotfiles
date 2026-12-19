@@ -51,7 +51,9 @@ impl Operation for OverlayScriptTask {
         };
         Ok(match (self.mode, state) {
             (ScriptTaskMode::Apply, ResourceState::Correct)
-            | (ScriptTaskMode::Remove, ResourceState::Missing) => OperationState::Complete,
+            | (ScriptTaskMode::Remove, ResourceState::Missing) => {
+                OperationState::Complete { already_ok: None }
+            }
             (ScriptTaskMode::Apply, ResourceState::Missing | ResourceState::Incorrect { .. })
             | (ScriptTaskMode::Remove, ResourceState::Correct | ResourceState::Incorrect { .. }) => {
                 OperationState::needs_run(())

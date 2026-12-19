@@ -78,11 +78,7 @@ impl Task for ConfigureGit {
             path: config_path,
             settings,
         };
-        let result = process_operation(ctx, &operation)?;
-        if matches!(result, TaskResult::Ok) {
-            return operation.report(ctx, &[], false, ctx.dry_run());
-        }
-        Ok(result)
+        process_operation(ctx, &operation)
     }
 }
 
@@ -111,7 +107,7 @@ impl ConfigureGitFile {
             let subject = self.path.display().to_string();
             ctx.log()
                 .action("create", &subject, dry_run, &format!("create {subject}"));
-            return Ok(TaskStats::from_counts(1, 0, 0, 0).finish());
+            return Ok(TaskStats::changed().finish());
         }
         for setting in changed {
             let subject = setting.description();
@@ -123,13 +119,10 @@ impl ConfigureGitFile {
             );
         }
         let total = self.unique_settings().len();
-        Ok(TaskStats::from_counts(
-            u32::try_from(changed.len())?,
-            u32::try_from(total.saturating_sub(changed.len()))?,
-            0,
-            0,
-        )
-        .finish())
+        Ok(TaskStats::new()
+            .with_changed(u32::try_from(changed.len())?)
+            .with_already_ok(u32::try_from(total.saturating_sub(changed.len()))?)
+            .finish())
     }
 }
 
@@ -143,7 +136,8 @@ impl Operation for ConfigureGitFile {
             .iter()
             .map(|changed| target_key(&changed.key))
             .collect();
-        for setting in self.unique_settings() {
+        let settings = self.unique_settings();
+        for setting in &settings {
             if !changed_keys.contains(&target_key(&setting.key)) {
                 ctx.debug_fmt(|| format!("ok {}", setting.description()));
             }
@@ -151,7 +145,9 @@ impl Operation for ConfigureGitFile {
         if plan.has_changes() {
             Ok(OperationState::needs_run(plan))
         } else {
-            Ok(OperationState::Complete)
+            Ok(OperationState::Complete {
+                already_ok: Some(u32::try_from(settings.len())?),
+            })
         }
     }
 

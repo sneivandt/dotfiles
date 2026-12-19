@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn batch_summary_only_includes_nonzero_interrupted_and_omitted_counts() {
-        let stats = TaskStats::from_counts(1, 2, 0, 0);
+        let stats = TaskStats::changed().with_already_ok(2);
         for (interrupted, not_attempted, expected) in [
             (0, 0, "1 changed, 2 already ok"),
             (1, 0, "1 changed, 2 already ok, 1 interrupted"),

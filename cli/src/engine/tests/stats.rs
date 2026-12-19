@@ -27,8 +27,12 @@ fn record_increments_and_saturates_each_outcome() {
         assert_eq!(counts(&stats), expected, "{outcome:?}");
     }
 
-    let mut saturated =
-        TaskStats::from_counts(u32::MAX, u32::MAX, u32::MAX, u32::MAX).with_unmet(u32::MAX);
+    let mut saturated = TaskStats::new()
+        .with_changed(u32::MAX)
+        .with_already_ok(u32::MAX)
+        .with_skipped(u32::MAX)
+        .with_failed(u32::MAX)
+        .with_unmet(u32::MAX);
     for (outcome, _) in cases {
         saturated.record(outcome);
     }
@@ -63,28 +67,45 @@ fn summary_formats_every_counter_combination() {
     ];
 
     for ((changed, already_ok, skipped, unmet, failed), dry_run, expected) in cases {
-        let stats = TaskStats::from_counts(changed, already_ok, skipped, failed).with_unmet(unmet);
+        let stats = TaskStats::new()
+            .with_changed(changed)
+            .with_already_ok(already_ok)
+            .with_skipped(skipped)
+            .with_failed(failed)
+            .with_unmet(unmet);
         assert_eq!(stats.summary(dry_run), expected);
     }
 }
 
 #[test]
 fn finish_preserves_all_batch_counts() {
-    let expected = (1, 2, 3, 5, 4);
-    let TaskResult::Batch(stats) =
-        TaskStats::from_counts(expected.0, expected.1, expected.2, expected.4)
-            .with_unmet(expected.3)
-            .finish()
+    let TaskResult::Batch(stats) = TaskStats::changed()
+        .with_already_ok(2)
+        .with_skipped(3)
+        .with_unmet(5)
+        .with_failed(4)
+        .finish()
     else {
         panic!("finish must always return a batch result");
     };
-    assert_eq!(counts(&stats), expected);
+    assert_eq!(counts(&stats), (1, 2, 3, 5, 4));
 }
 
 #[test]
 fn merge_accumulates_and_zero_is_identity() {
-    let mut stats = TaskStats::from_counts(1, 2, 3, 4).with_unmet(5);
-    stats.merge(&TaskStats::from_counts(10, 20, 30, 40).with_unmet(50));
+    let mut stats = TaskStats::changed()
+        .with_already_ok(2)
+        .with_skipped(3)
+        .with_failed(4)
+        .with_unmet(5);
+    stats.merge(
+        &TaskStats::new()
+            .with_changed(10)
+            .with_already_ok(20)
+            .with_skipped(30)
+            .with_failed(40)
+            .with_unmet(50),
+    );
     assert_eq!(counts(&stats), (11, 22, 33, 55, 44));
 
     stats.merge(&TaskStats::new());
@@ -93,16 +114,27 @@ fn merge_accumulates_and_zero_is_identity() {
 
 #[test]
 fn merging_saturates_each_counter_without_overflowing_others() {
-    for (initial, expected) in [
+    for ((changed, already_ok, skipped, unmet, failed), expected) in [
         ((u32::MAX - 1, 2, 3, 5, 4), (u32::MAX, 12, 13, 15, 14)),
         ((1, u32::MAX - 1, 3, 5, 4), (11, u32::MAX, 13, 15, 14)),
         ((1, 2, u32::MAX - 1, 5, 4), (11, 12, u32::MAX, 15, 14)),
         ((1, 2, 3, u32::MAX - 1, 4), (11, 12, 13, u32::MAX, 14)),
         ((1, 2, 3, 5, u32::MAX - 1), (11, 12, 13, 15, u32::MAX)),
     ] {
-        let mut stats = TaskStats::from_counts(initial.0, initial.1, initial.2, initial.4)
-            .with_unmet(initial.3);
-        stats.merge(&TaskStats::from_counts(10, 10, 10, 10).with_unmet(10));
+        let mut stats = TaskStats::new()
+            .with_changed(changed)
+            .with_already_ok(already_ok)
+            .with_skipped(skipped)
+            .with_unmet(unmet)
+            .with_failed(failed);
+        stats.merge(
+            &TaskStats::new()
+                .with_changed(10)
+                .with_already_ok(10)
+                .with_skipped(10)
+                .with_failed(10)
+                .with_unmet(10),
+        );
         assert_eq!(counts(&stats), expected);
     }
 }

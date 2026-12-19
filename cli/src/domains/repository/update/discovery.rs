@@ -178,7 +178,9 @@ pub(super) fn dry_run_repositories(
     Ok(if updates.is_empty() {
         TaskResult::Ok
     } else {
-        TaskStats::from_counts(u32::try_from(updates.len())?, 0, 0, 0).finish()
+        TaskStats::new()
+            .with_changed(u32::try_from(updates.len())?)
+            .finish()
     })
 }
 

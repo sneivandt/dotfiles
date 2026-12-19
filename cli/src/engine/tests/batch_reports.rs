@@ -329,7 +329,9 @@ fn terminal_failure_preserves_successful_items_without_inventing_failed_items() 
                 ExecResult::failure("", "post-install hook failed", Some(1)),
             ))
             .context(BatchReport::new(
-                crate::engine::TaskStats::from_counts(2, 1, 0, 0),
+                crate::engine::TaskStats::new()
+                    .with_changed(2)
+                    .with_already_ok(1),
                 BatchCompletion::Failed,
                 0,
                 0,
@@ -360,7 +362,7 @@ fn concise_failure_unwraps_batch_report_and_resource_error_variants() {
     use crate::engine::resource::ResourceError;
 
     let report = BatchReport::new(
-        crate::engine::TaskStats::from_counts(1, 0, 0, 1),
+        crate::engine::TaskStats::changed().with_failed(1),
         BatchCompletion::Failed,
         0,
         1,
@@ -435,24 +437,28 @@ fn lenient_failure_is_retained_when_later_work_is_interrupted() {
 #[test]
 fn merge_stats_upgrades_interrupted_completion_when_failures_are_recorded() {
     let mut with_failure = BatchReport::new(
-        crate::engine::TaskStats::from_counts(0, 1, 0, 0),
+        crate::engine::TaskStats::new().with_already_ok(1),
         BatchCompletion::Interrupted,
         1,
         0,
     );
-    with_failure.merge_stats(&crate::engine::TaskStats::from_counts(0, 2, 0, 1));
+    with_failure.merge_stats(
+        &crate::engine::TaskStats::new()
+            .with_already_ok(2)
+            .with_failed(1),
+    );
     assert_eq!(with_failure.completion(), BatchCompletion::Failed);
     assert_eq!(with_failure.stats().already_ok_count(), 3);
     assert_eq!(with_failure.stats().failed_count(), 1);
     assert_eq!(with_failure.interrupted_count(), 1);
 
     let mut without_failure = BatchReport::new(
-        crate::engine::TaskStats::from_counts(0, 1, 0, 0),
+        crate::engine::TaskStats::new().with_already_ok(1),
         BatchCompletion::Interrupted,
         1,
         0,
     );
-    without_failure.merge_stats(&crate::engine::TaskStats::from_counts(0, 2, 0, 0));
+    without_failure.merge_stats(&crate::engine::TaskStats::new().with_already_ok(2));
     assert_eq!(without_failure.completion(), BatchCompletion::Interrupted);
     assert_eq!(without_failure.stats().already_ok_count(), 3);
     assert_eq!(without_failure.stats().failed_count(), 0);

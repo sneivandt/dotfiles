@@ -68,7 +68,7 @@ impl Operation for CompletionOperation<'_> {
     fn current_state(&self, _ctx: &Context) -> Result<OperationState<Self::Plan>> {
         let before = self.snapshot()?;
         if before.content.as_deref() == Some(self.content) {
-            return Ok(OperationState::Complete);
+            return Ok(OperationState::Complete { already_ok: None });
         }
         Ok(OperationState::needs_run(before))
     }

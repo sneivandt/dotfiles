@@ -96,7 +96,7 @@ impl Operation for ParuInstallOperation<'_> {
                     "paru status: healthy · target package {package} · executable {} · {version}",
                     path.display()
                 ));
-                Ok(OperationState::Complete)
+                Ok(OperationState::Complete { already_ok: None })
             }
             ParuHealth::Broken { path, reason } => {
                 ctx.log().warn(format!(
@@ -231,7 +231,7 @@ impl Operation for PackageInstallOperation {
     fn current_state(&self, ctx: &Context) -> Result<OperationState<Self::Plan>> {
         let plan = self.plan(ctx)?;
         if plan.missing.is_empty() && plan.unavailable.is_empty() {
-            Ok(OperationState::Complete)
+            Ok(OperationState::Complete { already_ok: None })
         } else {
             Ok(OperationState::needs_run(plan))
         }
@@ -313,10 +313,7 @@ impl Operation for PackageInstallOperation {
                     crate::engine::concise_failure(&e)
                 );
                 ctx.log().warn(&reason);
-                let stats = TaskStats::from_counts(
-                    0,
-                    plan.base_stats().already_ok_count(),
-                    0,
+                let stats = plan.base_stats().with_failed(
                     u32::try_from(plan.missing.len() + plan.unavailable.len()).unwrap_or(u32::MAX),
                 );
                 return Ok(stats.finish());

@@ -38,7 +38,9 @@ fn install_action(ctx: &Context, id: &str, planned: bool) {
 
 impl InstallPlan<'_> {
     fn stats(&self, changed: usize) -> TaskStats {
-        TaskStats::from_counts(count(changed), count(self.current.len()), 0, 0)
+        TaskStats::new()
+            .with_changed(count(changed))
+            .with_already_ok(count(self.current.len()))
     }
 
     fn verified(
@@ -67,7 +69,10 @@ impl InstallPlan<'_> {
             }
         }
         let failed = self.current.len() + self.missing.len() - already_ok - applied;
-        let stats = TaskStats::from_counts(count(applied), count(already_ok), 0, count(failed));
+        let stats = TaskStats::new()
+            .with_changed(count(applied))
+            .with_already_ok(count(already_ok))
+            .with_failed(count(failed));
         let mut reasons: Vec<_> = failures.into_values().collect();
         if !absent.is_empty() {
             reasons.push(format!(
@@ -104,7 +109,9 @@ impl InstallPlan<'_> {
         } else {
             (self.missing.len() - not_attempted, 0)
         };
-        let stats = TaskStats::from_counts(0, count(self.current.len()), 0, count(failed));
+        let stats = TaskStats::new()
+            .with_already_ok(count(self.current.len()))
+            .with_failed(count(failed));
         for reason in failures.into_values() {
             error = error.context(reason);
         }

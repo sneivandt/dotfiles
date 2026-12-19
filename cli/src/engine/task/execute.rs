@@ -71,14 +71,7 @@ impl TaskSeed {
                 actions: ActionCounts::default(),
             },
             Self::Unmet { .. } => ClassifiedResult {
-                execution: TaskExecution::new(
-                    if require_complete {
-                        TaskStatus::Failed
-                    } else {
-                        TaskStatus::Skipped
-                    },
-                    TaskOutcome::Unmet,
-                ),
+                execution: TaskExecution::unmet(require_complete),
                 actions: ActionCounts {
                     unmet: 1,
                     ..ActionCounts::default()
@@ -143,6 +136,15 @@ pub(crate) struct TaskExecution {
 impl TaskExecution {
     const fn new(status: TaskStatus, outcome: TaskOutcome) -> Self {
         Self { status, outcome }
+    }
+
+    const fn unmet(require_complete: bool) -> Self {
+        let status = if require_complete {
+            TaskStatus::Failed
+        } else {
+            TaskStatus::Skipped
+        };
+        Self::new(status, TaskOutcome::Unmet)
     }
 }
 
@@ -404,33 +406,23 @@ pub(crate) struct ClassifiedResult {
 
 /// Classify completed task results without logging or inspecting process state.
 fn classify_result(result: &TaskResult, dry_run: bool, require_complete: bool) -> ClassifiedResult {
-    let (status, outcome) = match result {
-        TaskResult::Ok => (TaskStatus::Ok, TaskOutcome::Satisfied),
-        TaskResult::DryRun => (TaskStatus::DryRun, TaskOutcome::Satisfied),
-        TaskResult::CheckPassed => (TaskStatus::Passed, TaskOutcome::Satisfied),
-        TaskResult::NotApplicable(_) => (TaskStatus::NotApplicable, TaskOutcome::Satisfied),
-        TaskResult::Skipped { .. } => (TaskStatus::Skipped, TaskOutcome::Satisfied),
-        TaskResult::Unmet { .. } => (
-            if require_complete {
-                TaskStatus::Failed
-            } else {
-                TaskStatus::Skipped
-            },
-            TaskOutcome::Unmet,
-        ),
-        TaskResult::Failed(_) => (TaskStatus::Failed, TaskOutcome::Failed),
+    let execution = match result {
+        TaskResult::Ok => TaskExecution::new(TaskStatus::Ok, TaskOutcome::Satisfied),
+        TaskResult::DryRun => TaskExecution::new(TaskStatus::DryRun, TaskOutcome::Satisfied),
+        TaskResult::CheckPassed => TaskExecution::new(TaskStatus::Passed, TaskOutcome::Satisfied),
+        TaskResult::NotApplicable(_) => {
+            TaskExecution::new(TaskStatus::NotApplicable, TaskOutcome::Satisfied)
+        }
+        TaskResult::Skipped { .. } => {
+            TaskExecution::new(TaskStatus::Skipped, TaskOutcome::Satisfied)
+        }
+        TaskResult::Unmet { .. } => TaskExecution::unmet(require_complete),
+        TaskResult::Failed(_) => TaskExecution::new(TaskStatus::Failed, TaskOutcome::Failed),
         TaskResult::Batch(stats) => {
             if stats.failed_count() > 0 {
-                (TaskStatus::Failed, TaskOutcome::Failed)
+                TaskExecution::new(TaskStatus::Failed, TaskOutcome::Failed)
             } else if stats.unmet_count() > 0 {
-                (
-                    if require_complete {
-                        TaskStatus::Failed
-                    } else {
-                        TaskStatus::Skipped
-                    },
-                    TaskOutcome::Unmet,
-                )
+                TaskExecution::unmet(require_complete)
             } else {
                 let display_status = if stats.changed_count() > 0 {
                     if dry_run {
@@ -443,7 +435,7 @@ fn classify_result(result: &TaskResult, dry_run: bool, require_complete: bool) -
                 } else {
                     TaskStatus::Ok
                 };
-                (display_status, TaskOutcome::Satisfied)
+                TaskExecution::new(display_status, TaskOutcome::Satisfied)
             }
         }
     };
@@ -463,10 +455,7 @@ fn classify_result(result: &TaskResult, dry_run: bool, require_complete: bool) -
         | TaskResult::NotApplicable(_)
         | TaskResult::Skipped { .. } => ActionCounts::default(),
     };
-    ClassifiedResult {
-        execution: TaskExecution::new(status, outcome),
-        actions,
-    }
+    ClassifiedResult { execution, actions }
 }
 
 /// Keep the task context and first useful child diagnostic on the console.
@@ -735,7 +724,7 @@ mod classification_tests {
     }
 
     #[test]
-    fn batch_classification_preserves_precedence() {
+    fn satisfied_batches_classify_changes_before_skips() {
         let cases = [
             (
                 "empty batch",
@@ -748,7 +737,7 @@ mod classification_tests {
             ),
             (
                 "current batch",
-                TaskStats::from_counts(0, 3, 0, 0).finish(),
+                TaskStats::new().with_already_ok(3).finish(),
                 true,
                 true,
                 TaskStatus::Ok,
@@ -757,7 +746,7 @@ mod classification_tests {
             ),
             (
                 "skipped batch",
-                TaskStats::from_counts(0, 0, 2, 0).finish(),
+                TaskStats::new().with_skipped(2).finish(),
                 false,
                 true,
                 TaskStatus::Skipped,
@@ -766,7 +755,11 @@ mod classification_tests {
             ),
             (
                 "changes precede skips",
-                TaskStats::from_counts(3, 1, 2, 0).finish(),
+                TaskStats::new()
+                    .with_changed(3)
+                    .with_already_ok(1)
+                    .with_skipped(2)
+                    .finish(),
                 false,
                 true,
                 TaskStatus::Changed,
@@ -775,16 +768,31 @@ mod classification_tests {
             ),
             (
                 "planned changes",
-                TaskStats::from_counts(3, 1, 2, 0).finish(),
+                TaskStats::new()
+                    .with_changed(3)
+                    .with_already_ok(1)
+                    .with_skipped(2)
+                    .finish(),
                 true,
                 true,
                 TaskStatus::DryRun,
                 TaskOutcome::Satisfied,
                 (0, 3, 2, 0, 0),
             ),
+        ];
+        assert_cases(cases);
+    }
+
+    #[test]
+    fn incomplete_batches_classify_failures_before_unmet_and_changes() {
+        let cases = [
             (
                 "unmet with applied changes locally",
-                TaskStats::from_counts(2, 1, 0, 0).with_unmet(1).finish(),
+                TaskStats::new()
+                    .with_changed(2)
+                    .with_already_ok(1)
+                    .with_unmet(1)
+                    .finish(),
                 false,
                 false,
                 TaskStatus::Skipped,
@@ -793,7 +801,11 @@ mod classification_tests {
             ),
             (
                 "unmet with applied changes under require_complete",
-                TaskStats::from_counts(2, 1, 0, 0).with_unmet(1).finish(),
+                TaskStats::new()
+                    .with_changed(2)
+                    .with_already_ok(1)
+                    .with_unmet(1)
+                    .finish(),
                 false,
                 true,
                 TaskStatus::Failed,
@@ -802,7 +814,11 @@ mod classification_tests {
             ),
             (
                 "unmet with planned preview changes",
-                TaskStats::from_counts(2, 0, 1, 0).with_unmet(3).finish(),
+                TaskStats::new()
+                    .with_changed(2)
+                    .with_skipped(1)
+                    .with_unmet(3)
+                    .finish(),
                 true,
                 false,
                 TaskStatus::Skipped,
@@ -811,7 +827,13 @@ mod classification_tests {
             ),
             (
                 "failure precedes unmet and changes",
-                TaskStats::from_counts(3, 1, 2, 1).with_unmet(2).finish(),
+                TaskStats::new()
+                    .with_changed(3)
+                    .with_already_ok(1)
+                    .with_skipped(2)
+                    .with_failed(1)
+                    .with_unmet(2)
+                    .finish(),
                 false,
                 false,
                 TaskStatus::Failed,
@@ -820,7 +842,12 @@ mod classification_tests {
             ),
             (
                 "failure precedes preview",
-                TaskStats::from_counts(3, 1, 2, 1).finish(),
+                TaskStats::new()
+                    .with_changed(3)
+                    .with_already_ok(1)
+                    .with_skipped(2)
+                    .with_failed(1)
+                    .finish(),
                 true,
                 true,
                 TaskStatus::Failed,

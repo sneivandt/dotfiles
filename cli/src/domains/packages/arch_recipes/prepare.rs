@@ -218,7 +218,7 @@ impl Operation for ParuConfig<'_> {
             && snapshots_current
             && failures.is_empty()
         {
-            return Ok(OperationState::Complete);
+            return Ok(OperationState::Complete { already_ok: None });
         }
         Ok(OperationState::needs_run(ParuPlan {
             config: content,
@@ -255,20 +255,17 @@ impl Operation for ParuConfig<'_> {
             );
         }
         report_failures(ctx, &plan.failures);
-        Ok(TaskStats::from_counts(
-            u32::try_from(
+        Ok(TaskStats::new()
+            .with_changed(u32::try_from(
                 usize::from(config_changed)
                     + plan
                         .snapshots
                         .iter()
                         .filter(|prepared| prepared.changed)
                         .count(),
-            )?,
-            0,
-            0,
-            u32::try_from(plan.failures.len())?,
-        )
-        .finish())
+            )?)
+            .with_failed(u32::try_from(plan.failures.len())?)
+            .finish())
     }
 
     fn apply(&self, ctx: &Context, plan: &Self::Plan) -> Result<TaskResult> {
@@ -352,6 +349,9 @@ impl Operation for ParuConfig<'_> {
         if changed == 0 && failures.is_empty() {
             return Ok(TaskResult::Ok);
         }
-        Ok(TaskStats::from_counts(changed, 0, 0, u32::try_from(failures.len())?).finish())
+        Ok(TaskStats::new()
+            .with_changed(changed)
+            .with_failed(u32::try_from(failures.len())?)
+            .finish())
     }
 }

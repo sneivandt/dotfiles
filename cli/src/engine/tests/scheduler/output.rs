@@ -33,7 +33,10 @@ fn normal_recording_preserves_metadata_and_summary_classification() {
         ),
         (
             "failed",
-            TaskStats::from_counts(1, 2, 3, 4),
+            TaskStats::changed()
+                .with_already_ok(2)
+                .with_skipped(3)
+                .with_failed(4),
             TaskStatus::Failed,
             true,
         ),
@@ -199,7 +202,7 @@ fn starts_precede_stats_and_results_and_durations_are_recorded_once() {
                     .map(|&(name, count)| {
                         TestTask::builder(name)
                             .returning(Behavior::Return(
-                                TaskStats::from_counts(0, count, 0, 0).finish(),
+                                TaskStats::new().with_already_ok(count).finish(),
                             ))
                             .build()
                     })

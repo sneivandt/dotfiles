@@ -317,7 +317,7 @@ fn successful_metadata_validation_is_reused_only_for_identical_intact_inputs() {
     };
     assert!(matches!(
         op.current_state(&f.ctx).unwrap(),
-        OperationState::Complete
+        OperationState::Complete { already_ok: None }
     ));
     let _preview = f.preview();
     assert_eq!(calls.load(Ordering::SeqCst), 1);

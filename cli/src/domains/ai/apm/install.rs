@@ -199,7 +199,7 @@ impl ApmInstallPlan {
             ),
         }
         planned = planned.saturating_add(self.targets.preview(ctx, self.mode.command()));
-        Ok(TaskStats::from_counts(planned, 0, 0, 0).finish())
+        Ok(TaskStats::new().with_changed(planned).finish())
     }
 
     fn apply(&self, ctx: &Context) -> Result<TaskResult> {

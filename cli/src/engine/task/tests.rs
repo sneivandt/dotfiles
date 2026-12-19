@@ -273,10 +273,16 @@ fn execute_records_batch_counts_in_apply_and_preview_modes() {
         ((1, 0, 0, 0), true, TaskStatus::DryRun, [0, 1, 0, 0]),
     ] {
         let (ctx, log) = make_static_context("/tmp".into(), None);
+        let (changed, already_ok, items_skipped, items_failed) = counts;
         let task = MockTask {
             name: "batch-task",
             should_run: true,
-            result: Ok(TaskStats::from_counts(counts.0, counts.1, counts.2, counts.3).finish()),
+            result: Ok(TaskStats::new()
+                .with_changed(changed)
+                .with_already_ok(already_ok)
+                .with_skipped(items_skipped)
+                .with_failed(items_failed)
+                .finish()),
         };
         assert_eq!(
             execute(&task, &ctx.with_dry_run(dry_run)),
@@ -324,7 +330,7 @@ fn execute_preserves_batch_failure_when_cancellation_was_requested_separately() 
     let task = MockTask {
         name: "batch-task",
         should_run: true,
-        result: Ok(TaskResult::Batch(TaskStats::from_counts(0, 0, 0, 1))),
+        result: Ok(TaskResult::Batch(TaskStats::new().with_failed(1))),
     };
 
     assert_eq!(execute(&task, &ctx), TaskStatus::Failed);
@@ -810,13 +816,13 @@ fn structured_outcomes_replace_duplicate_events_and_preserve_warnings() {
             true,
         ),
         (
-            TaskResult::Batch(TaskStats::from_counts(1, 0, 0, 0)),
+            TaskResult::Batch(TaskStats::changed()),
             false,
             TaskStatus::Changed,
             false,
         ),
         (
-            TaskResult::Batch(TaskStats::from_counts(1, 0, 0, 1)),
+            TaskResult::Batch(TaskStats::changed().with_failed(1)),
             false,
             TaskStatus::Failed,
             true,

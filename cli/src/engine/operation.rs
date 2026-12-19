@@ -7,14 +7,17 @@
 use anyhow::Result;
 
 use super::context::Context;
-use super::stats::TaskResult;
+use super::stats::{TaskResult, TaskStats};
 use crate::infra::logging::OutputExt as _;
 
 /// Current lifecycle state and immutable execution plan for an [`Operation`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum OperationState<Plan> {
     /// The operation's desired post-condition is already satisfied.
-    Complete,
+    Complete {
+        /// Count of already-correct items for operations that report batches.
+        already_ok: Option<u32>,
+    },
     /// The operation should run to converge state.
     NeedsRun {
         /// Immutable data discovered while checking current state.
@@ -86,9 +89,11 @@ pub(crate) trait Operation {
 pub(crate) fn process_operation(ctx: &Context, operation: &impl Operation) -> Result<TaskResult> {
     let state = operation.current_state(ctx)?;
     match state {
-        OperationState::Complete => {
+        OperationState::Complete { already_ok } => {
             ctx.log().debug("already complete");
-            Ok(TaskResult::Ok)
+            Ok(already_ok.map_or(TaskResult::Ok, |count| {
+                TaskStats::new().with_already_ok(count).finish()
+            }))
         }
         OperationState::NotApplicable { reason } => Ok(TaskResult::NotApplicable(reason)),
         OperationState::Blocked { reason } => Ok(TaskResult::unmet(reason)),

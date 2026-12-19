@@ -112,9 +112,11 @@ pub(super) fn apply_repository_updates(
     let applied = u32::try_from(changed.len()).unwrap_or(u32::MAX);
     match result {
         Ok(None) if changed.is_empty() => Ok(TaskResult::Ok),
-        Ok(None) => Ok(TaskStats::from_counts(applied, 0, 0, 0).finish()),
+        Ok(None) => Ok(TaskStats::new().with_changed(applied).finish()),
         Ok(Some(reason)) if changed.is_empty() => Ok(TaskResult::Failed(reason)),
-        Ok(Some(reason)) => Ok(TaskStats::from_counts(applied, 0, 0, 1)
+        Ok(Some(reason)) => Ok(TaskStats::new()
+            .with_changed(applied)
+            .with_failed(1)
             .with_message(partial_merge_reason(&reason, &changed))
             .finish()),
         Err(error) if changed.is_empty() => Err(error),
@@ -128,7 +130,9 @@ pub(super) fn apply_repository_updates(
                 BatchCompletion::Failed
             };
             Err(error.context(BatchReport::new(
-                TaskStats::from_counts(applied, 0, 0, u32::from(!interrupted)),
+                TaskStats::new()
+                    .with_changed(applied)
+                    .with_failed(u32::from(!interrupted)),
                 completion,
                 u32::from(interrupted),
                 0,

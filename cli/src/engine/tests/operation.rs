@@ -106,7 +106,7 @@ impl Operation for ConvergingOperation {
         let version = self.state_calls.get() + 1;
         self.state_calls.set(version);
         Ok(if self.complete.get() {
-            OperationState::Complete
+            OperationState::Complete { already_ok: None }
         } else {
             OperationState::needs_run(CheckedPlan(version))
         })
@@ -146,13 +146,28 @@ fn test_context() -> Context {
 #[test]
 fn complete_operation_noops() {
     let ctx = test_context();
-    let operation = TestOperation::new(OperationState::Complete);
+    let operation = TestOperation::new(OperationState::Complete { already_ok: None });
 
     let result = process_operation(&ctx, &operation).unwrap();
 
     assert!(matches!(result, TaskResult::Ok));
     assert_eq!(operation.preview_calls(), 0);
     assert_eq!(operation.apply_calls(), 0);
+}
+
+#[test]
+fn counted_completion_preserves_empty_and_nonempty_batches_without_running() {
+    for count in [0, 3] {
+        let operation = TestOperation::new(OperationState::Complete {
+            already_ok: Some(count),
+        });
+        let result = process_operation(&test_context(), &operation).unwrap();
+        let stats = crate::test_helpers::task_batch(&result);
+        assert_eq!(stats.already_ok_count(), count);
+        assert_eq!(stats.changed_count(), 0);
+        assert_eq!(operation.preview_calls(), 0);
+        assert_eq!(operation.apply_calls(), 0);
+    }
 }
 
 #[test]

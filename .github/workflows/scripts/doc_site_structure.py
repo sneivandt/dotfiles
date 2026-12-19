@@ -58,9 +58,11 @@ def _check_task_reference_catalog(source_texts, pages, errors: list[str]) -> Non
             row["code"] == selector for table in page.doc_tables for row in table["rows"]
         ):
             errors.append(f"{route}: missing catalog selector {selector!r} in task tables")
-        for anchor in page.h2_ids:
-            if page.outline_links.count(f"#{anchor}") != 1:
-                errors.append(f"{route}: expected one outline link to #{anchor}")
+        errors.extend(
+            f"{route}: expected one outline link to #{anchor}"
+            for anchor in page.h2_ids
+            if page.outline_links.count(f"#{anchor}") != 1
+        )
 
 
 def check_doc_structure(root, sources, pages, errors: list[str]) -> None:

@@ -66,14 +66,10 @@ impl TaskSeed {
     #[must_use]
     pub(crate) fn classify(&self, require_complete: bool) -> ClassifiedResult {
         let execution = match self {
-            Self::Delegated { .. } => {
-                TaskExecution::new(TaskStatus::Skipped, TaskOutcome::Satisfied)
-            }
+            Self::Delegated { .. } => TaskExecution::satisfied(TaskStatus::Skipped),
             Self::Unmet { .. } => TaskExecution::unmet(require_complete),
-            Self::Failed { .. } => TaskExecution::new(TaskStatus::Failed, TaskOutcome::Failed),
-            Self::Cancelled { .. } => {
-                TaskExecution::new(TaskStatus::Interrupted, TaskOutcome::Cancelled)
-            }
+            Self::Failed { .. } => TaskExecution::FAILED,
+            Self::Cancelled { .. } => TaskExecution::INTERRUPTED,
         };
         ClassifiedResult::single(execution)
     }
@@ -121,8 +117,20 @@ pub(crate) struct TaskExecution {
 }
 
 impl TaskExecution {
-    const fn new(status: TaskStatus, outcome: TaskOutcome) -> Self {
-        Self { status, outcome }
+    pub(crate) const FAILED: Self = Self {
+        status: TaskStatus::Failed,
+        outcome: TaskOutcome::Failed,
+    };
+    const INTERRUPTED: Self = Self {
+        status: TaskStatus::Interrupted,
+        outcome: TaskOutcome::Cancelled,
+    };
+
+    const fn satisfied(status: TaskStatus) -> Self {
+        Self {
+            status,
+            outcome: TaskOutcome::Satisfied,
+        }
     }
 
     const fn unmet(require_complete: bool) -> Self {
@@ -131,7 +139,10 @@ impl TaskExecution {
         } else {
             TaskStatus::Skipped
         };
-        Self::new(status, TaskOutcome::Unmet)
+        Self {
+            status,
+            outcome: TaskOutcome::Unmet,
+        }
     }
 }
 
@@ -174,13 +185,12 @@ fn execute_task_assessed(
     let recording = TaskRecording { task, task_id, ctx };
     let _diag_context = log_task_context(recording.task_id);
     if !assessment.is_applicable() {
-        recording.record(
-            TaskStatus::NotApplicable,
+        return recording.record(
+            TaskExecution::satisfied(TaskStatus::NotApplicable),
             assessment.not_applicable_reason(),
             ActionCounts::default(),
             false,
         );
-        return TaskExecution::new(TaskStatus::NotApplicable, TaskOutcome::Satisfied);
     }
 
     ctx.log()
@@ -230,28 +240,18 @@ struct TaskRecording<'a> {
 }
 
 impl TaskRecording<'_> {
-    /// Record a task outcome with the task's own visibility, returning the status.
     fn record(
         &self,
-        status: TaskStatus,
+        execution: TaskExecution,
         message: Option<&str>,
         actions: ActionCounts,
         message_is_summary: bool,
-    ) -> TaskStatus {
+    ) -> TaskExecution {
         self.ctx.log().record_task(
-            task_entry_for(self.task, self.task_id, status, message, actions)
+            task_entry_for(self.task, self.task_id, execution.status, message, actions)
                 .with_summary_message(message_is_summary),
         );
-        status
-    }
-
-    /// Downgrade a cancellation-induced failure to [`TaskStatus::Interrupted`].
-    ///
-    /// Ctrl-C aborts in-flight work, so the resulting errors are signal artefacts
-    /// rather than real failures and must not be counted as such in the summary.
-    fn record_interrupted(&self, detail: &str, actions: ActionCounts) -> TaskStatus {
-        self.ctx.log().warn(format!("interrupted: {detail}"));
-        self.record(TaskStatus::Interrupted, Some("interrupted"), actions, false)
+        execution
     }
 
     /// Run a task and record its already-classified outcome.
@@ -289,22 +289,21 @@ impl TaskRecording<'_> {
                         return classified.execution;
                     }
                 };
-                self.record(
-                    classified.execution.status,
-                    message,
-                    classified.actions,
-                    false,
-                );
-                classified.execution
+                self.record(classified.execution, message, classified.actions, false)
             }
             Err(e) => {
                 if let Some(report) = e.downcast_ref::<BatchReport>() {
                     return self.record_stopped_batch(&e, report);
                 }
                 if is_interrupted(&e) {
-                    return TaskExecution::new(
-                        self.record_interrupted(self.task.meta().name, ActionCounts::default()),
-                        TaskOutcome::Cancelled,
+                    self.ctx
+                        .log()
+                        .warn(format!("interrupted: {}", self.task.meta().name));
+                    return self.record(
+                        TaskExecution::INTERRUPTED,
+                        Some("interrupted"),
+                        ActionCounts::default(),
+                        false,
                     );
                 }
                 let message = format!("{e:#}");
@@ -313,32 +312,31 @@ impl TaskRecording<'_> {
                     .run_task_event(LogEvent::Debug, self.task_id, &message);
                 let summary = concise_failure(&e);
                 self.ctx.log().error(&summary);
-                let status = self.record(
-                    TaskStatus::Failed,
+                self.record(
+                    TaskExecution::FAILED,
                     Some(&summary),
                     ActionCounts::default(),
                     false,
-                );
-                TaskExecution::new(status, TaskOutcome::Failed)
+                )
             }
         }
     }
 
     fn record_stopped_batch(&self, error: &anyhow::Error, report: &BatchReport) -> TaskExecution {
-        let failed = report.completion() == BatchCompletion::Failed;
-        let status = if failed {
-            TaskStatus::Failed
-        } else {
-            TaskStatus::Interrupted
-        };
         let mut actions = batch_actions(report.stats(), self.ctx.dry_run());
         actions.interrupted = report.interrupted_count();
         actions.not_attempted = report.not_attempted_count();
         let summary = report.summary(self.ctx.dry_run());
-        let message = if failed {
-            format!("{summary}; {}", concise_failure(error))
+        let (execution, message) = if report.completion() == BatchCompletion::Failed {
+            (
+                TaskExecution::FAILED,
+                format!("{summary}; {}", concise_failure(error)),
+            )
         } else {
-            format!("interrupted: {summary}")
+            (
+                TaskExecution::INTERRUPTED,
+                format!("interrupted: {summary}"),
+            )
         };
         self.ctx.log().run_task_event(
             LogEvent::Debug,
@@ -346,14 +344,7 @@ impl TaskRecording<'_> {
             &format!("{message}\n{error:#}"),
         );
         self.ctx.log().warn(&message);
-        TaskExecution::new(
-            self.record(status, Some(&message), actions, false),
-            if failed {
-                TaskOutcome::Failed
-            } else {
-                TaskOutcome::Cancelled
-            },
-        )
+        self.record(execution, Some(&message), actions, false)
     }
 
     fn record_batch_outcome(&self, stats: &TaskStats, classified: ClassifiedResult) {
@@ -370,7 +361,7 @@ impl TaskRecording<'_> {
         }
         let recorded_message = batch_reason(stats, display_status, &message);
         self.record(
-            display_status,
+            classified.execution,
             recorded_message.as_deref(),
             classified.actions,
             stats.message().is_none()
@@ -400,20 +391,16 @@ impl ClassifiedResult {
 /// Classify completed task results without logging or inspecting process state.
 fn classify_result(result: &TaskResult, dry_run: bool, require_complete: bool) -> ClassifiedResult {
     let execution = match result {
-        TaskResult::Ok => TaskExecution::new(TaskStatus::Ok, TaskOutcome::Satisfied),
-        TaskResult::DryRun => TaskExecution::new(TaskStatus::DryRun, TaskOutcome::Satisfied),
-        TaskResult::CheckPassed => TaskExecution::new(TaskStatus::Passed, TaskOutcome::Satisfied),
-        TaskResult::NotApplicable(_) => {
-            TaskExecution::new(TaskStatus::NotApplicable, TaskOutcome::Satisfied)
-        }
-        TaskResult::Skipped { .. } => {
-            TaskExecution::new(TaskStatus::Skipped, TaskOutcome::Satisfied)
-        }
+        TaskResult::Ok => TaskExecution::satisfied(TaskStatus::Ok),
+        TaskResult::DryRun => TaskExecution::satisfied(TaskStatus::DryRun),
+        TaskResult::CheckPassed => TaskExecution::satisfied(TaskStatus::Passed),
+        TaskResult::NotApplicable(_) => TaskExecution::satisfied(TaskStatus::NotApplicable),
+        TaskResult::Skipped { .. } => TaskExecution::satisfied(TaskStatus::Skipped),
         TaskResult::Unmet { .. } => TaskExecution::unmet(require_complete),
-        TaskResult::Failed(_) => TaskExecution::new(TaskStatus::Failed, TaskOutcome::Failed),
+        TaskResult::Failed(_) => TaskExecution::FAILED,
         TaskResult::Batch(stats) => {
             let execution = if stats.failed_count() > 0 {
-                TaskExecution::new(TaskStatus::Failed, TaskOutcome::Failed)
+                TaskExecution::FAILED
             } else if stats.unmet_count() > 0 {
                 TaskExecution::unmet(require_complete)
             } else {
@@ -426,7 +413,7 @@ fn classify_result(result: &TaskResult, dry_run: bool, require_complete: bool) -
                 } else {
                     TaskStatus::Ok
                 };
-                TaskExecution::new(display_status, TaskOutcome::Satisfied)
+                TaskExecution::satisfied(display_status)
             };
             return ClassifiedResult {
                 execution,
@@ -852,7 +839,10 @@ mod classification_tests {
             let classified = classify_result(&result, dry_run, strict);
             assert_eq!(
                 classified.execution,
-                TaskExecution::new(display_status, outcome),
+                TaskExecution {
+                    status: display_status,
+                    outcome
+                },
                 "{case}"
             );
             assert_eq!(

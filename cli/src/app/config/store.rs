@@ -9,15 +9,15 @@
 use crate::app::config::Config;
 use crate::domains::ai::apm::{ApmFragmentSource, InactiveApmFragments};
 use crate::domains::files::config::symlinks::{
-    Symlink, default_target, expand_optional_glob_patterns, path_identity, resolve_symlinks_dir,
-    target_identity,
+    Symlink, expand_optional_glob_patterns, path_identity, resolve_symlinks_dir, target_identity,
 };
 use crate::domains::packages::arch_recipes::ParuBase;
 use crate::infra::ConfigHandle;
 use std::path::Path;
 
 macro_rules! define_config_store {
-    ($($field:ident: $ty:ty, doc: $doc:literal, file: [$($file:path)?], decode: [$($decode:path)?] => $count:expr;)+) => {
+    ($($field:ident: $ty:ty, doc: $doc:literal,
+       [$($file:path)?] => $singular:literal, $plural:literal;)+) => {
         /// Shared immutable configuration split into per-domain handles.
         ///
         /// Cloning is cheap (each field is an `Arc`-backed [`ConfigHandle`]) and
@@ -101,22 +101,16 @@ fn may_target_apm_config(symlink: &Symlink) -> bool {
     if targets_apm_config(symlink) {
         return true;
     }
-    let target = symlink
-        .target
-        .clone()
-        .unwrap_or_else(|| default_target(&symlink.source));
-    Path::new(&target)
+    symlink
+        .target_path()
         .parent()
         .and_then(|parent| parent.to_str())
         .is_some_and(|parent| parent.contains('*'))
 }
 
 fn targets_apm_config(symlink: &Symlink) -> bool {
-    let target = symlink
-        .target
-        .clone()
-        .unwrap_or_else(|| default_target(&symlink.source));
-    Path::new(&target)
+    symlink
+        .target_path()
         .parent()
         .is_some_and(|parent| path_identity(parent) == path_identity(Path::new(".apm/config")))
 }
@@ -133,11 +127,7 @@ fn apm_fragment_sources(symlinks: &[Symlink], root: &Path) -> Vec<ApmFragmentSou
 }
 
 fn apm_fragment_target(symlink: &Symlink) -> Option<std::path::PathBuf> {
-    let target = symlink
-        .target
-        .clone()
-        .unwrap_or_else(|| default_target(&symlink.source));
-    let path = Path::new(&target);
+    let path = symlink.target_path();
     if path_identity(path.parent()?) != path_identity(Path::new(".apm/config")) {
         return None;
     }

@@ -3,7 +3,7 @@ use anyhow::Result;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::domains::files::config::symlinks::{Symlink, default_target, validate_target_paths};
+use crate::domains::files::config::symlinks::{Symlink, validate_target_paths};
 use crate::domains::files::resources::symlink::SymlinkResource;
 use crate::engine::{
     BatchReport, Context, PlannedResource as _, PlannedState, ProcessOpts, Resource as _, Task,
@@ -21,10 +21,7 @@ fn build_resource(
 ) -> SymlinkResource {
     let symlinks_dir = crate::domains::files::config::symlinks::resolve_symlinks_dir(s, repo_root);
     let source = symlinks_dir.join(&s.source);
-    let target = s.target.as_ref().map_or_else(
-        || compute_target(home, &s.source),
-        |explicit| home.join(explicit),
-    );
+    let target = home.join(s.target_path());
     let source_root = s.origin.as_deref().unwrap_or(repo_root);
     let validation_error = crate::domains::files::config::symlinks::validate_paths(s)
         .err()
@@ -227,18 +224,6 @@ impl Task for UninstallSymlinks {
         validate_resolved_targets(&resources)?;
         process_resources_remove(ctx, resources, "copy")
     }
-}
-
-/// Compute the default target path in $HOME for a symlink source.
-///
-/// Symlink sources like "bashrc" map to "$HOME/.bashrc".
-/// Sources like "config/git/config" map to "$HOME/.config/git/config".
-///
-/// When a non-standard target path is required (e.g. Windows paths under
-/// `AppData/` or `Documents/`), use an explicit `target` field in
-/// `conf/symlinks.toml` rather than relying on naming conventions.
-fn compute_target(home: &Path, source: &str) -> std::path::PathBuf {
-    home.join(default_target(source))
 }
 
 /// One index snapshot per owning repository and resource-building pass.

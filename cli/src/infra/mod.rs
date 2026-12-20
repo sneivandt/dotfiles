@@ -23,3 +23,11 @@ pub(crate) mod atomic_flag;
 pub(crate) mod cancellation;
 
 pub use config::ConfigHandle;
+
+/// Keep shared state after a caught task panic. Only use when the protected
+/// data remains valid if a writer unwinds.
+pub(crate) fn lock_recover<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}

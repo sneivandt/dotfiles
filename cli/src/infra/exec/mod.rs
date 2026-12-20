@@ -124,15 +124,7 @@ fn execute_unchecked(
     settings: &CommandSettings,
 ) -> std::result::Result<ExecResult, ExecError> {
     if settings.is_cancelled() {
-        return Err(ExecError::Cancelled {
-            command: label.to_string(),
-            result: ExecResult {
-                stdout: String::new(),
-                stderr: String::new(),
-                success: false,
-                code: None,
-            },
-        });
+        return Err(ExecError::cancelled_before_start(label));
     }
     command
         .stdin(Stdio::null())

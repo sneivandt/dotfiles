@@ -27,15 +27,7 @@ use snapshots::Snapshot;
 use versions::{ReleaseUpdates, release_pins};
 
 fn preparation_cancelled() -> crate::infra::exec::ExecError {
-    crate::infra::exec::ExecError::Cancelled {
-        command: "custom package preparation".into(),
-        result: crate::infra::exec::ExecResult {
-            stdout: String::new(),
-            stderr: String::new(),
-            success: false,
-            code: None,
-        },
-    }
+    crate::infra::exec::ExecError::cancelled_before_start("custom package preparation")
 }
 
 fn check_publication(ctx: &Context) -> Result<()> {

@@ -163,10 +163,7 @@ impl Task for ValidateSymlinkSources {
             let sources: Vec<_> = chmod_links
                 .iter()
                 .filter_map(|link| {
-                    let link_target = link.target.clone().unwrap_or_else(|| {
-                        crate::domains::files::config::symlinks::default_target(&link.source)
-                    });
-                    let normalized_target = normalize_relative_target(Path::new(&link_target));
+                    let normalized_target = normalize_relative_target(&link.target_path());
                     let suffix = target.strip_prefix(&normalized_target).ok()?;
                     let root = crate::domains::files::config::symlinks::resolve_symlinks_dir(
                         link, repo_root,

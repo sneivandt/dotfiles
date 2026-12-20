@@ -26,77 +26,59 @@ use planning::{native_manager_requirement, predict_sudo, select_packages};
 // Tasks
 // ---------------------------------------------------------------------------
 
-/// Install system packages via pacman or winget.
-#[derive(Debug)]
-pub struct InstallPackages {
-    config: ConfigHandle<Vec<Package>>,
-    inventory_cache: Option<PacmanInventoryCache>,
-}
-
-impl InstallPackages {
-    /// Construct this task with its configuration handle.
-    #[must_use]
-    pub const fn new(config: ConfigHandle<Vec<Package>>) -> Self {
-        Self {
-            config,
-            inventory_cache: None,
+// Keep distinct concrete task types for graph identity and persistent log keys.
+macro_rules! package_task {
+    ($task:ident, $kind:ident, $name:literal, $selector:literal) => {
+        #[doc = concat!("Install ", $name, ".")]
+        #[derive(Debug)]
+        pub struct $task {
+            config: ConfigHandle<Vec<Package>>,
+            inventory_cache: Option<PacmanInventoryCache>,
         }
-    }
 
-    /// Share a per-run pacman inventory cache with sibling package tasks.
-    #[must_use]
-    pub(crate) fn with_inventory_cache(mut self, cache: PacmanInventoryCache) -> Self {
-        self.inventory_cache = Some(cache);
-        self
-    }
-}
+        impl $task {
+            /// Construct this task with its configuration handle.
+            #[must_use]
+            pub const fn new(config: ConfigHandle<Vec<Package>>) -> Self {
+                Self {
+                    config,
+                    inventory_cache: None,
+                }
+            }
 
-impl Task for InstallPackages {
-    fn meta(&self) -> TaskMeta<'_> {
-        TaskMeta::new("Packages").with_selector("packages")
-    }
-
-    fn should_run(&self, ctx: &Context) -> bool {
-        PackageTaskKind::Native.should_run(ctx, self.config.get())
-    }
-
-    fn needs_elevation(&self, ctx: &Context) -> bool {
-        PackageTaskKind::Native.needs_elevation(
-            ctx,
-            self.config.get(),
-            self.inventory_cache.as_ref(),
-        )
-    }
-
-    fn run(&self, ctx: &Context) -> Result<TaskResult> {
-        PackageTaskKind::Native.run(ctx, self.config.get(), self.inventory_cache.as_ref())
-    }
-}
-
-/// Install AUR packages via paru.
-#[derive(Debug)]
-pub struct InstallAurPackages {
-    config: ConfigHandle<Vec<Package>>,
-    inventory_cache: Option<PacmanInventoryCache>,
-}
-
-impl InstallAurPackages {
-    /// Construct this task with its configuration handle.
-    #[must_use]
-    pub const fn new(config: ConfigHandle<Vec<Package>>) -> Self {
-        Self {
-            config,
-            inventory_cache: None,
+            #[must_use]
+            pub(crate) fn with_inventory_cache(mut self, cache: PacmanInventoryCache) -> Self {
+                self.inventory_cache = Some(cache);
+                self
+            }
         }
-    }
 
-    /// Share a per-run pacman inventory cache with sibling package tasks.
-    #[must_use]
-    pub(crate) fn with_inventory_cache(mut self, cache: PacmanInventoryCache) -> Self {
-        self.inventory_cache = Some(cache);
-        self
-    }
+        impl Task for $task {
+            fn meta(&self) -> TaskMeta<'_> {
+                TaskMeta::new($name).with_selector($selector)
+            }
+
+            fn should_run(&self, ctx: &Context) -> bool {
+                PackageTaskKind::$kind.should_run(ctx, self.config.get())
+            }
+
+            fn needs_elevation(&self, ctx: &Context) -> bool {
+                PackageTaskKind::$kind.needs_elevation(
+                    ctx,
+                    self.config.get(),
+                    self.inventory_cache.as_ref(),
+                )
+            }
+
+            fn run(&self, ctx: &Context) -> Result<TaskResult> {
+                PackageTaskKind::$kind.run(ctx, self.config.get(), self.inventory_cache.as_ref())
+            }
+        }
+    };
 }
+
+package_task!(InstallPackages, Native, "Packages", "packages");
+package_task!(InstallAurPackages, Aur, "AUR packages", "aur");
 
 #[derive(Clone, Copy)]
 enum PackageTaskKind {
@@ -160,64 +142,38 @@ impl PackageTaskKind {
             return Ok(TaskResult::NotApplicable(reason.to_string()));
         }
 
-        let manager = match self {
-            Self::Native => {
-                ctx.trace_fmt(|| format!("{} non-AUR packages to process", selected.len()));
-                return process_requirement(ctx, &native_manager_requirement(), |manager| {
-                    process_operation(
-                        ctx,
-                        &PackageInstallOperation::new(selected, manager)
-                            .with_inventory_cache(inventory_cache.cloned()),
-                    )
-                });
-            }
-            // A preview queries pacman's database but must not require the helper
-            // that the preceding bootstrap task only *planned* to install.
-            Self::Aur if ctx.dry_run() => PackageManager::Paru,
-            Self::Aur => {
-                let path = match check_paru_health_with_cache(
-                    inventory_cache,
-                    InventoryPhase::Execution,
-                    ctx.executor(),
-                )? {
-                    ParuHealth::Healthy { path, .. } => path,
-                    ParuHealth::Missing { reason } => anyhow::bail!(
-                        "paru became unavailable after bootstrap validation: {reason}"
-                    ),
-                    ParuHealth::Broken { path, reason } => anyhow::bail!(
-                        "PATH-selected paru executable {} failed after bootstrap validation: {reason}",
-                        path.display()
-                    ),
-                };
-                ctx.debug_fmt(|| format!("using validated paru executable: {}", path.display()));
-                ctx.debug_fmt(|| format!("checking {} AUR packages", selected.len()));
-                PackageManager::Paru
-            }
+        let count = selected.len();
+        let install = |manager| {
+            process_operation(
+                ctx,
+                &PackageInstallOperation::new(selected, manager)
+                    .with_inventory_cache(inventory_cache.cloned()),
+            )
         };
-
-        process_operation(
-            ctx,
-            &PackageInstallOperation::new(selected, manager)
-                .with_inventory_cache(inventory_cache.cloned()),
-        )
-    }
-}
-
-impl Task for InstallAurPackages {
-    fn meta(&self) -> TaskMeta<'_> {
-        TaskMeta::new("AUR packages").with_selector("aur")
-    }
-
-    fn should_run(&self, ctx: &Context) -> bool {
-        PackageTaskKind::Aur.should_run(ctx, self.config.get())
-    }
-
-    fn needs_elevation(&self, ctx: &Context) -> bool {
-        PackageTaskKind::Aur.needs_elevation(ctx, self.config.get(), self.inventory_cache.as_ref())
-    }
-
-    fn run(&self, ctx: &Context) -> Result<TaskResult> {
-        PackageTaskKind::Aur.run(ctx, self.config.get(), self.inventory_cache.as_ref())
+        if !self.is_aur() {
+            ctx.trace_fmt(|| format!("{count} non-AUR packages to process"));
+            return process_requirement(ctx, &native_manager_requirement(), install);
+        }
+        // A preview cannot require a helper that bootstrap only planned to install.
+        if !ctx.dry_run() {
+            let path = match check_paru_health_with_cache(
+                inventory_cache,
+                InventoryPhase::Execution,
+                ctx.executor(),
+            )? {
+                ParuHealth::Healthy { path, .. } => path,
+                ParuHealth::Missing { reason } => {
+                    anyhow::bail!("paru became unavailable after bootstrap validation: {reason}")
+                }
+                ParuHealth::Broken { path, reason } => anyhow::bail!(
+                    "PATH-selected paru executable {} failed after bootstrap validation: {reason}",
+                    path.display()
+                ),
+            };
+            ctx.debug_fmt(|| format!("using validated paru executable: {}", path.display()));
+            ctx.debug_fmt(|| format!("checking {count} AUR packages"));
+        }
+        install(PackageManager::Paru)
     }
 }
 

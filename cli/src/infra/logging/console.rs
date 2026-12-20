@@ -60,9 +60,7 @@ impl Console {
     }
 
     pub(super) fn lock(&self) -> MutexGuard<'_, ConsoleState> {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        crate::infra::lock_recover(&self.state)
     }
 
     pub(super) fn emit(&self, kind: MsgKind, message: &str, symbols: bool) {

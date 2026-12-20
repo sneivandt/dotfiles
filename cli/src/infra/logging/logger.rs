@@ -234,24 +234,15 @@ impl Logger {
         if let Some(run) = &self.run_log {
             run.emit(LogEvent::Info, &message);
         }
-        *self
-            .startup_transition
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(message);
+        *crate::infra::lock_recover(&self.startup_transition) = Some(message);
     }
 
     pub(crate) fn startup_transition(&self) -> Option<String> {
-        self.startup_transition
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+        crate::infra::lock_recover(&self.startup_transition).clone()
     }
 
     pub(crate) fn take_startup_transition(&self) -> Option<String> {
-        self.startup_transition
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
+        crate::infra::lock_recover(&self.startup_transition).take()
     }
 
     fn flush_startup_transition(&self) {
@@ -349,9 +340,7 @@ impl Logger {
     pub(in crate::infra::logging) fn lock_tasks(
         &self,
     ) -> std::sync::MutexGuard<'_, Vec<TaskEntry>> {
-        self.tasks
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        crate::infra::lock_recover(&self.tasks)
     }
 
     /// Acquire the active-task list, recovering from poisoning.
@@ -360,18 +349,14 @@ impl Logger {
     pub(in crate::infra::logging) fn lock_active_tasks(
         &self,
     ) -> std::sync::MutexGuard<'_, Vec<ActiveTask>> {
-        self.active_tasks
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        crate::infra::lock_recover(&self.active_tasks)
     }
 
     /// Acquire phase-progress state, recovering from poisoning.
     pub(in crate::infra::logging) fn lock_phase_progress(
         &self,
     ) -> std::sync::MutexGuard<'_, PhaseProgress> {
-        self.phase_progress
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        crate::infra::lock_recover(&self.phase_progress)
     }
 
     /// Return a handle to the run log, if available.

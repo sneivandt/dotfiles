@@ -65,20 +65,20 @@ pub(crate) fn run(list: &ListOpts, color: ColorMode) -> Result<()> {
     let opts = &list.options;
     let env = crate::infra::env::system();
     let platform = Platform::detect();
-    let config = load_discovery_config(&opts.repository, env.as_ref(), platform)?;
-    let overlay = config.overlay.clone();
+    let config = load_discovery_config(&opts.repository, env.as_ref(), platform, false)?;
     let store = ConfigStore::from_config(config);
+    let overlay = store.aggregate.get().overlay.as_deref();
     let stdout = std::io::stdout();
     let style = stdout_style_for(color);
     if let Some(command) = list.graph {
         if opts.with_deps && !matches!(command, TaskGraphCommand::Up) {
             bail!("--with-deps is only available for the 'up' graph");
         }
-        let tasks = command_tasks(&store, overlay.as_deref(), command);
+        let tasks = command_tasks(&store, overlay, command);
         let listings = collect_graph(&tasks, &opts.only, &opts.skip, opts.with_deps)?;
         write_graph(&listings, opts.format, style, &mut stdout.lock())
     } else {
-        let mut listings = collect_listings(&store, overlay.as_deref())?;
+        let mut listings = collect_listings(&store, overlay)?;
         if !list.all {
             let is_ci = env.var_os("CI").is_some();
             listings.retain(|listing| {
@@ -93,38 +93,26 @@ pub(crate) fn discover_all_listings(
     repository: &crate::app::cli::RepositoryOpts,
 ) -> Result<Vec<TaskListing>> {
     let env = crate::infra::env::system();
-    let platform = Platform::detect();
-    let root = super::runner::resolve_root_path(repository.root.as_deref())?;
-    let overlay = crate::domains::overlay::resolution::resolve_from_args(
-        repository.overlay.as_deref(),
-        &root,
-        env.as_ref(),
-        true,
-    )?
-    .map(|(path, _)| path);
-    let profile = crate::app::config::profiles::resolve_read_only(
-        repository.profile.as_deref(),
-        &root,
-        platform,
-        env.as_ref(),
-    )?;
-    let config = Config::load(&root, &profile, platform, overlay.as_deref())?;
-    let resolved_overlay = config.overlay.clone();
+    // Completions must never prompt, even outside CI.
+    let config = load_discovery_config(repository, env.as_ref(), Platform::detect(), true)?;
     let store = ConfigStore::from_config(config);
-    collect_listings(&store, resolved_overlay.as_deref())
+    collect_listings(&store, store.aggregate.get().overlay.as_deref())
 }
 
 pub(super) fn load_discovery_config(
     repository: &crate::app::cli::RepositoryOpts,
     env: &dyn crate::infra::env::Env,
     platform: Platform,
+    completing: bool,
 ) -> Result<Config> {
+    use crate::domains::overlay::resolution;
     let root = super::runner::resolve_root_path(repository.root.as_deref())?;
-    let overlay = crate::domains::overlay::resolution::resolve_read_only(
-        repository.overlay.as_deref(),
-        &root,
-        env,
-    )?;
+    let explicit = repository.overlay.as_deref();
+    let overlay = if completing {
+        resolution::resolve_from_args(explicit, &root, env, true)?.map(|(path, _)| path)
+    } else {
+        resolution::resolve_read_only(explicit, &root, env)?
+    };
     let profile = crate::app::config::profiles::resolve_read_only(
         repository.profile.as_deref(),
         &root,
@@ -315,41 +303,33 @@ fn write_graph(
             } else {
                 String::new()
             };
-            let task = if active {
-                listing.task.clone()
-            } else {
-                style.paint(TextStyle::Dim, &listing.task)
+            let detail = |text: &str| {
+                if active {
+                    text.to_owned()
+                } else {
+                    style.paint(TextStyle::Dim, text)
+                }
             };
             writeln!(out)?;
             writeln!(
                 out,
-                "{selector} {}{selection}{internal}{} {task}",
+                "{selector} {}{selection}{internal}{} {}",
                 style.paint(TextStyle::Dim, "["),
                 style.paint(TextStyle::Dim, "] —"),
+                detail(&listing.task),
             )?;
-            for predecessor in &listing.blocking {
-                let target = if active {
-                    predecessor.clone()
-                } else {
-                    style.paint(TextStyle::Dim, predecessor)
-                };
-                writeln!(
-                    out,
-                    "{}{target}",
-                    style.paint(TextStyle::Dim, "  requires <- ")
-                )?;
-            }
-            for predecessor in &listing.after {
-                let target = if active {
-                    predecessor.clone()
-                } else {
-                    style.paint(TextStyle::Dim, predecessor)
-                };
-                writeln!(
-                    out,
-                    "{}{target}",
-                    style.paint(TextStyle::Dim, "  after    <- ")
-                )?;
+            for (label, predecessors) in [
+                ("  requires <- ", &listing.blocking),
+                ("  after    <- ", &listing.after),
+            ] {
+                for predecessor in predecessors {
+                    writeln!(
+                        out,
+                        "{}{}",
+                        style.paint(TextStyle::Dim, label),
+                        detail(predecessor)
+                    )?;
+                }
             }
         }
         return Ok(());

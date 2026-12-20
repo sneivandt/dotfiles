@@ -592,6 +592,9 @@ fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
     assert_eq!(inactive_json["active"], false);
     assert_eq!(inactive_json["section"], "desktop");
     assert_eq!(inactive_json["up"], "inactive for this profile");
+    assert_eq!(inactive_json["rm"], "inactive for this profile");
+    assert!(inactive_json.get("resolved_target").is_none());
+    assert!(inactive_json.get("target_blocked").is_none());
 
     // Inactive /etc system file
     let sys_out = common::cli_command(repo.root_path(), home.path(), None, "why", "")
@@ -604,6 +607,8 @@ fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
     assert_eq!(sys_json["active"], false);
     assert_eq!(sys_json["section"], "desktop");
     assert_eq!(sys_json["merge_strategy"], "create-only");
+    assert_eq!(sys_json["up"], "inactive for this profile");
+    assert_eq!(sys_json["rm"], "not removed by dot rm");
 }
 
 #[cfg(unix)]

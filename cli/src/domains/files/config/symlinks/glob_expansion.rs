@@ -10,11 +10,15 @@ struct GlobMatch {
     captures: Vec<String>,
 }
 
-pub(super) fn expand_glob_patterns(symlinks: &[Symlink], fallback: &Path) -> Result<Vec<Symlink>> {
+/// Expand full-segment `*` patterns, substituting each single-segment source
+/// capture into the corresponding target wildcard in order. Reject malformed,
+/// unmatched, or mismatched patterns.
+pub(crate) fn expand_glob_patterns(symlinks: &[Symlink], fallback: &Path) -> Result<Vec<Symlink>> {
     expand_glob_patterns_with_policy(symlinks, fallback, false)
 }
 
-pub(super) fn expand_optional_glob_patterns(
+/// Allow absent source trees while preserving pattern and inspection errors.
+pub(crate) fn expand_optional_glob_patterns(
     symlinks: &[Symlink],
     fallback: &Path,
 ) -> Result<Vec<Symlink>> {

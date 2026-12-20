@@ -46,10 +46,7 @@ impl AccessRegistry {
         if claims.is_empty() {
             return Some(AccessGuard::empty());
         }
-        let mut held = self
-            .held
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut held = crate::infra::lock_recover(&self.held);
         if claims.iter().any(|claim| held.contains(claim)) {
             return None;
         }
@@ -85,10 +82,7 @@ impl AccessRegistry {
         if cancelled.is_cancelled() {
             return Err(AccessCancelled);
         }
-        let held = self
-            .held
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let held = crate::infra::lock_recover(&self.held);
         // Cancellation is signal-safe and cannot notify this condition variable.
         // A bounded wait also closes the notify-before-wait race.
         let _wait = self
@@ -99,10 +93,7 @@ impl AccessRegistry {
     }
 
     fn release(&self, claims: &[AccessClaim]) {
-        let mut held = self
-            .held
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut held = crate::infra::lock_recover(&self.held);
         for claim in claims {
             held.remove(claim);
         }

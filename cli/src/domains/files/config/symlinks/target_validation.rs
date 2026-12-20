@@ -1,15 +1,16 @@
 use super::Symlink;
 use anyhow::{Result, bail};
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::infra::fs::path_identity;
 
-pub(super) fn validate_unique_targets(symlinks: &[Symlink]) -> Result<()> {
+/// Reject symlink entries that resolve to the same or overlapping targets.
+pub(crate) fn validate_unique_targets(symlinks: &[Symlink]) -> Result<()> {
     validate_target_paths(
         symlinks
             .iter()
-            .map(|symlink| (target_key(symlink).into(), symlink.source.clone())),
+            .map(|symlink| (symlink.target_path().into_owned(), symlink.source.clone())),
     )
 }
 
@@ -45,18 +46,11 @@ pub(crate) fn validate_target_paths(
 }
 
 pub(crate) fn target_identity(symlink: &Symlink) -> Vec<OsString> {
-    path_identity(Path::new(&target_key(symlink)))
+    path_identity(&symlink.target_path())
 }
 
 fn is_ancestor(parent: &[OsString], child: &[OsString]) -> bool {
     parent.len() < child.len() && child.starts_with(parent)
-}
-
-fn target_key(symlink: &Symlink) -> String {
-    symlink
-        .target
-        .clone()
-        .unwrap_or_else(|| super::default_target(&symlink.source))
 }
 
 #[cfg(test)]

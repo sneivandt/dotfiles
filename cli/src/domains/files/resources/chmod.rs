@@ -120,9 +120,7 @@ impl ChmodResource {
         }
         let current = resolve_declared_targets(&self.declared_modes)?;
         if let Some(validated) = &self.modes_validated {
-            let mut guard = validated
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut guard = crate::infra::lock_recover(validated);
             if guard.resolved == current {
                 return Ok(false);
             }

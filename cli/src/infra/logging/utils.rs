@@ -1,5 +1,4 @@
 //! Utility functions for path resolution, ANSI stripping, and time formatting.
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::infra::env::{Env, SystemEnv};
@@ -144,14 +143,9 @@ pub(super) fn dotfiles_log_dir() -> Option<PathBuf> {
 // Set permissions at creation time, including newly created parents. Existing
 // directories (including explicit overrides) retain their owner's permissions.
 fn create_log_directory(dir: &Path) -> std::io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt as _;
-        builder.mode(0o700);
-    }
-    builder.create(dir)
+    crate::infra::fs::dir_builder(0o700)
+        .recursive(true)
+        .create(dir)
 }
 
 /// Return the run-log directory without creating it.

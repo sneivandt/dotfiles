@@ -452,14 +452,19 @@ symlinks = [
 
     let base_and_desktop = [Category::Base, Category::Desktop];
     assert_eq!(
-        declaring_section(&symlink("bashrc", None), dir.path(), &base_and_desktop).unwrap(),
+        declaring_section(
+            &symlink("bashrc", None),
+            dir.path(),
+            Some(&base_and_desktop)
+        )
+        .unwrap(),
         Some("base".into())
     );
     assert_eq!(
         declaring_section(
             &symlink("shared", Some(".second")),
             dir.path(),
-            &base_and_desktop,
+            Some(&base_and_desktop),
         )
         .unwrap(),
         Some("desktop".into())
@@ -469,7 +474,7 @@ symlinks = [
         declaring_section(
             &symlink("shared", Some(".third")),
             dir.path(),
-            &base_and_desktop,
+            Some(&base_and_desktop),
         )
         .unwrap(),
         None
@@ -478,7 +483,7 @@ symlinks = [
         declaring_section(
             &symlink("other", Some(".first")),
             dir.path(),
-            &base_and_desktop,
+            Some(&base_and_desktop),
         )
         .unwrap(),
         None
@@ -488,13 +493,13 @@ symlinks = [
         declaring_section(
             &symlink("shared", Some(".second")),
             dir.path(),
-            &[Category::Base],
+            Some(&[Category::Base]),
         )
         .unwrap(),
         None
     );
     assert_eq!(
-        declaring_section_any(&symlink("shared", Some(".second")), dir.path())
+        declaring_section(&symlink("shared", Some(".second")), dir.path(), None)
             .unwrap()
             .as_deref(),
         Some("desktop")

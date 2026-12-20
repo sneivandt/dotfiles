@@ -128,7 +128,7 @@ When adding a new configuration section:
    [app/config](https://github.com/sneivandt/dotfiles/tree/main/cli/src/app/config/)
    so the inventory generates the config field, typed store handle, summary
    count, and empty unit fixture automatically.
-3. Wire any custom loading or validation into `Config::load` and
+3. Load the section in `Config::load` and add any semantic checks to
    `Config::validate`, preserving source origins, category selection, and
    overlay precedence instead of reimplementing them inside a task.
 4. Add the required main TOML file (even if empty on some platforms) and update

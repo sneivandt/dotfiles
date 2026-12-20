@@ -65,30 +65,17 @@ impl TaskSeed {
     /// and action counts under `require_complete`.
     #[must_use]
     pub(crate) fn classify(&self, require_complete: bool) -> ClassifiedResult {
-        match self {
-            Self::Delegated { .. } => ClassifiedResult {
-                execution: TaskExecution::new(TaskStatus::Skipped, TaskOutcome::Satisfied),
-                actions: ActionCounts::default(),
-            },
-            Self::Unmet { .. } => ClassifiedResult {
-                execution: TaskExecution::unmet(require_complete),
-                actions: ActionCounts {
-                    unmet: 1,
-                    ..ActionCounts::default()
-                },
-            },
-            Self::Failed { .. } => ClassifiedResult {
-                execution: TaskExecution::new(TaskStatus::Failed, TaskOutcome::Failed),
-                actions: ActionCounts {
-                    failed: 1,
-                    ..ActionCounts::default()
-                },
-            },
-            Self::Cancelled { .. } => ClassifiedResult {
-                execution: TaskExecution::new(TaskStatus::Interrupted, TaskOutcome::Cancelled),
-                actions: ActionCounts::default(),
-            },
-        }
+        let execution = match self {
+            Self::Delegated { .. } => {
+                TaskExecution::new(TaskStatus::Skipped, TaskOutcome::Satisfied)
+            }
+            Self::Unmet { .. } => TaskExecution::unmet(require_complete),
+            Self::Failed { .. } => TaskExecution::new(TaskStatus::Failed, TaskOutcome::Failed),
+            Self::Cancelled { .. } => {
+                TaskExecution::new(TaskStatus::Interrupted, TaskOutcome::Cancelled)
+            }
+        };
+        ClassifiedResult::single(execution)
     }
 
     /// Human-readable reason recorded with the seeded task entry.
@@ -286,33 +273,28 @@ impl TaskRecording<'_> {
             Ok(result) => {
                 let classified =
                     classify_result(&result, self.ctx.dry_run(), self.ctx.require_complete());
-                let rec = |message: Option<&str>| {
-                    self.record(
-                        classified.execution.status,
-                        message,
-                        classified.actions,
-                        false,
-                    )
-                };
-                match &result {
-                    TaskResult::Ok | TaskResult::DryRun | TaskResult::CheckPassed => {
-                        rec(None);
-                    }
-                    TaskResult::NotApplicable(reason) => {
-                        rec(Some(reason));
-                    }
-                    TaskResult::Skipped { reason }
+                let message = match &result {
+                    TaskResult::Ok | TaskResult::DryRun | TaskResult::CheckPassed => None,
+                    TaskResult::NotApplicable(reason)
+                    | TaskResult::Skipped { reason }
                     | TaskResult::Unmet { reason }
                     | TaskResult::Failed(reason) => {
                         if classified.execution.status == TaskStatus::Failed {
                             self.ctx.log().warn(format!("failed: {reason}"));
                         }
-                        rec(Some(reason));
+                        Some(reason.as_str())
                     }
                     TaskResult::Batch(stats) => {
                         self.record_batch_outcome(stats, classified);
+                        return classified.execution;
                     }
-                }
+                };
+                self.record(
+                    classified.execution.status,
+                    message,
+                    classified.actions,
+                    false,
+                );
                 classified.execution
             }
             Err(e) => {
@@ -404,6 +386,17 @@ pub(crate) struct ClassifiedResult {
     pub(crate) actions: ActionCounts,
 }
 
+impl ClassifiedResult {
+    fn single(execution: TaskExecution) -> Self {
+        let actions = ActionCounts {
+            unmet: u32::from(execution.outcome == TaskOutcome::Unmet),
+            failed: u32::from(execution.outcome == TaskOutcome::Failed),
+            ..ActionCounts::default()
+        };
+        Self { execution, actions }
+    }
+}
+
 /// Classify completed task results without logging or inspecting process state.
 fn classify_result(result: &TaskResult, dry_run: bool, require_complete: bool) -> ClassifiedResult {
     let execution = match result {
@@ -419,43 +412,29 @@ fn classify_result(result: &TaskResult, dry_run: bool, require_complete: bool) -
         TaskResult::Unmet { .. } => TaskExecution::unmet(require_complete),
         TaskResult::Failed(_) => TaskExecution::new(TaskStatus::Failed, TaskOutcome::Failed),
         TaskResult::Batch(stats) => {
-            if stats.failed_count() > 0 {
+            let execution = if stats.failed_count() > 0 {
                 TaskExecution::new(TaskStatus::Failed, TaskOutcome::Failed)
             } else if stats.unmet_count() > 0 {
                 TaskExecution::unmet(require_complete)
             } else {
-                let display_status = if stats.changed_count() > 0 {
-                    if dry_run {
-                        TaskStatus::DryRun
-                    } else {
-                        TaskStatus::Changed
-                    }
+                let display_status = if stats.changed_count() > 0 && dry_run {
+                    TaskStatus::DryRun
+                } else if stats.changed_count() > 0 {
+                    TaskStatus::Changed
                 } else if stats.skipped_count() > 0 {
                     TaskStatus::Skipped
                 } else {
                     TaskStatus::Ok
                 };
                 TaskExecution::new(display_status, TaskOutcome::Satisfied)
-            }
+            };
+            return ClassifiedResult {
+                execution,
+                actions: batch_actions(stats, dry_run),
+            };
         }
     };
-    let actions = match result {
-        TaskResult::Batch(batch) => batch_actions(batch, dry_run),
-        TaskResult::Unmet { .. } => ActionCounts {
-            unmet: 1,
-            ..ActionCounts::default()
-        },
-        TaskResult::Failed(_) => ActionCounts {
-            failed: 1,
-            ..ActionCounts::default()
-        },
-        TaskResult::Ok
-        | TaskResult::DryRun
-        | TaskResult::CheckPassed
-        | TaskResult::NotApplicable(_)
-        | TaskResult::Skipped { .. } => ActionCounts::default(),
-    };
-    ClassifiedResult { execution, actions }
+    ClassifiedResult::single(execution)
 }
 
 /// Keep the task context and first useful child diagnostic on the console.

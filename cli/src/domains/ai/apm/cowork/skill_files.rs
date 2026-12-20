@@ -245,15 +245,7 @@ pub(super) fn copy_skill_files(source: &Path, target: &Path) -> Result<()> {
             target.display()
         );
         if target_meta.is_none() {
-            let builder = std::fs::DirBuilder::new();
-            #[cfg(unix)]
-            let builder = {
-                use std::os::unix::fs::DirBuilderExt as _;
-                let mut builder = builder;
-                builder.mode(0o700);
-                builder
-            };
-            builder.create(target)?;
+            crate::infra::fs::dir_builder(0o700).create(target)?;
         }
         for entry in std::fs::read_dir(source)? {
             let entry = entry?;

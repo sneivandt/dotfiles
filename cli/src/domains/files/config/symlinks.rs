@@ -1,6 +1,7 @@
 //! Symlink configuration loading.
 use anyhow::{Context as _, Result, bail};
 use serde::Deserialize;
+use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};
 
 use crate::infra::config::Diagnostic;
@@ -26,7 +27,10 @@ mod target_capture;
 mod target_validation;
 
 pub(crate) use crate::infra::fs::path_identity;
-pub(crate) use target_validation::target_identity;
+pub(crate) use glob_expansion::{expand_glob_patterns, expand_optional_glob_patterns};
+pub(crate) use target_validation::{
+    target_identity, validate_target_paths, validate_unique_targets,
+};
 
 /// A symlink to create: source (in symlinks/) → target (in $HOME).
 #[derive(Debug, Clone)]
@@ -47,6 +51,16 @@ pub struct Symlink {
     /// returned. [`resolve_symlinks_dir`] falls back to a supplied root for the
     /// remaining `None` window.
     pub origin: Option<PathBuf>,
+}
+
+impl Symlink {
+    /// Explicit home-relative path or the conventional dotted source path.
+    pub(crate) fn target_path(&self) -> Cow<'_, Path> {
+        self.target.as_deref().map_or_else(
+            || Cow::Owned(default_target(&self.source).into()),
+            |target| Cow::Borrowed(Path::new(target)),
+        )
+    }
 }
 
 pub(crate) fn config_home_diagnostic(
@@ -113,39 +127,17 @@ config_section! {
     },
 }
 
+/// With no category filter, include inactive declarations and tolerate unmatched globs.
 pub(crate) fn declaring_section(
-    entry: &Symlink,
-    root: &Path,
-    categories: &[crate::infra::config::category_matcher::Category],
-) -> Result<Option<String>> {
-    find_declaring_section(entry, root, Some(categories))
-}
-
-/// Find the declaring section for a symlink across all categories, including inactive ones.
-pub(crate) fn declaring_section_any(entry: &Symlink, root: &Path) -> Result<Option<String>> {
-    find_declaring_section(entry, root, None)
-}
-
-fn find_declaring_section(
     entry: &Symlink,
     root: &Path,
     categories: Option<&[crate::infra::config::category_matcher::Category]>,
 ) -> Result<Option<String>> {
-    use crate::infra::config::toml_loader::{ConfigDocument, read_config};
+    use crate::infra::config::toml_loader::{selected_sections, with_optional_document};
     let origin = entry.origin.as_deref().unwrap_or(root);
     let path = origin.join("conf").join(SYMLINKS_TOML);
-    let content = read_config(&path, false)?;
-    let sections = decode(&ConfigDocument::parse(&path, &content)?)?;
-    for (name, mut items) in sections {
-        if let Some(categories) = categories {
-            let selected = crate::infra::config::toml_loader::filter_by_categories(
-                vec![(name.clone(), vec![()])],
-                categories,
-            );
-            if selected.is_empty() {
-                continue;
-            }
-        }
+    let sections = with_optional_document(&path, decode)?;
+    for (name, mut items) in selected_sections(sections, categories) {
         set_origin(&mut items, origin);
         let expanded = if categories.is_some() {
             expand_glob_patterns(&items, root)?
@@ -172,41 +164,6 @@ pub(crate) fn set_origin(symlinks: &mut [Symlink], root: &Path) {
         s.origin = Some(root.to_path_buf());
     }
 }
-
-/// Expand source glob patterns into concrete symlink entries.
-///
-/// Glob support is intentionally small and deterministic: only a full path
-/// segment of `*` is supported, and it captures exactly one source path
-/// segment. If an explicit target contains `*`, each target wildcard is
-/// replaced by the corresponding source capture in order.
-///
-/// # Errors
-///
-/// Returns an error when a glob is malformed, matches no entries, or has
-/// mismatched source/target wildcard counts.
-pub(crate) fn expand_glob_patterns(symlinks: &[Symlink], fallback: &Path) -> Result<Vec<Symlink>> {
-    glob_expansion::expand_glob_patterns(symlinks, fallback)
-}
-
-/// Expand optional source glob patterns, returning empty matches for absent
-/// source trees while preserving pattern and filesystem inspection errors.
-pub(crate) fn expand_optional_glob_patterns(
-    symlinks: &[Symlink],
-    fallback: &Path,
-) -> Result<Vec<Symlink>> {
-    glob_expansion::expand_optional_glob_patterns(symlinks, fallback)
-}
-
-/// Reject symlink entries that resolve to the same or overlapping targets.
-///
-/// # Errors
-///
-/// Returns an error identifying the conflicting sources and targets.
-pub(crate) fn validate_unique_targets(symlinks: &[Symlink]) -> Result<()> {
-    target_validation::validate_unique_targets(symlinks)
-}
-
-pub(crate) use target_validation::validate_target_paths;
 
 /// Load symlink entries from every category without filtering.
 ///
@@ -305,7 +262,7 @@ fn points_to_root(path: &str) -> bool {
 }
 
 /// Compute the home-relative default before comparing or creating targets.
-pub(crate) fn default_target(source: &str) -> String {
+fn default_target(source: &str) -> String {
     let normalized = Path::new(source)
         .components()
         .filter(|component| !matches!(component, Component::CurDir))

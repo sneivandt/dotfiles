@@ -281,16 +281,9 @@ impl<'a> Releases<'a> {
 
     fn check_cancelled(&self) -> Result<()> {
         if self.cancelled.is_cancelled() {
-            return Err(super::exec::ExecError::Cancelled {
-                command: "GitHub release discovery".into(),
-                result: super::exec::ExecResult {
-                    stdout: String::new(),
-                    stderr: String::new(),
-                    success: false,
-                    code: None,
-                },
-            }
-            .into());
+            return Err(
+                super::exec::ExecError::cancelled_before_start("GitHub release discovery").into(),
+            );
         }
         Ok(())
     }

@@ -4,7 +4,6 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result};
 
-use crate::domains::packages::config::packages::Package;
 use crate::domains::packages::resources::package::PackageManager;
 use crate::engine::{
     BatchCompletion, BatchReport, Context, Operation, OperationState, TaskResult, TaskStats,
@@ -189,44 +188,17 @@ impl Operation for ParuInstallOperation<'_> {
 }
 
 #[derive(Debug)]
-pub(super) struct PackageInstallOperation {
-    pub(super) packages: Vec<Package>,
+pub(super) struct PackageInstallOperation<'a> {
+    pub(super) packages: &'a [&'a str],
     pub(super) manager: PackageManager,
-    pub(super) inventory_cache: Option<PacmanInventoryCache>,
+    pub(super) inventory_cache: Option<&'a PacmanInventoryCache>,
 }
 
-impl PackageInstallOperation {
-    pub(super) const fn new(packages: Vec<Package>, manager: PackageManager) -> Self {
-        Self {
-            packages,
-            manager,
-            inventory_cache: None,
-        }
-    }
-
-    pub(super) fn with_inventory_cache(
-        mut self,
-        inventory_cache: Option<PacmanInventoryCache>,
-    ) -> Self {
-        self.inventory_cache = inventory_cache;
-        self
-    }
-
-    fn plan(&self, ctx: &Context) -> Result<PackageInstallPlan> {
-        build_install_plan(
-            ctx,
-            &self.packages,
-            self.manager,
-            self.inventory_cache.as_ref(),
-        )
-    }
-}
-
-impl Operation for PackageInstallOperation {
-    type Plan = PackageInstallPlan;
+impl<'a> Operation for PackageInstallOperation<'a> {
+    type Plan = PackageInstallPlan<'a>;
 
     fn current_state(&self, ctx: &Context) -> Result<OperationState<Self::Plan>> {
-        let plan = self.plan(ctx)?;
+        let plan = build_install_plan(ctx, self.packages, self.manager, self.inventory_cache)?;
         if plan.missing.is_empty() && plan.unavailable.is_empty() {
             Ok(OperationState::Complete { already_ok: None })
         } else {
@@ -262,20 +234,21 @@ impl Operation for PackageInstallOperation {
             "installing {} missing packages",
             plan.missing.len()
         ));
-        let names: Vec<_> = plan.missing.iter().map(String::as_str).collect();
         // Name packages before their batch or individual install starts;
         // slow installs and Windows UAC prompts otherwise hide the active work.
         let progress = |package: &str| {
             ctx.log()
                 .action("install", package, false, &format!("install {package}"));
         };
-        if let Some(cache) = &self.inventory_cache
+        if let Some(cache) = self.inventory_cache
             && matches!(self.manager, PackageManager::Pacman | PackageManager::Paru)
         {
             cache.invalidate();
         }
-        let provider = self.manager.provider();
-        let report = match provider.install_missing(&names, ctx.executor(), &progress) {
+        let report = match self
+            .manager
+            .install_missing(&plan.missing, ctx.executor(), &progress)
+        {
             Ok(report) => report,
             Err(mut e) => {
                 if let Some(report) = e.downcast_mut::<BatchReport>() {

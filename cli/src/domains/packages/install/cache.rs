@@ -61,7 +61,7 @@ impl PacmanInventoryCache {
         executor: &dyn Executor,
     ) -> Result<InstalledPackages> {
         if !matches!(manager, PackageManager::Pacman | PackageManager::Paru) {
-            return manager.provider().query_installed(executor);
+            return manager.query_installed(executor);
         }
         let cached = crate::infra::lock_recover(&self.0)
             .installed
@@ -71,9 +71,7 @@ impl PacmanInventoryCache {
         if let Some(cached) = cached {
             return Ok(cached);
         }
-        let queried = PackageManager::Pacman
-            .provider()
-            .query_installed(executor)?;
+        let queried = PackageManager::Pacman.query_installed(executor)?;
         crate::infra::lock_recover(&self.0).installed = Some((phase, queried.clone()));
         Ok(queried)
     }
@@ -108,7 +106,7 @@ pub(super) fn query_installed_with_cache(
     executor: &dyn Executor,
 ) -> Result<InstalledPackages> {
     cache.map_or_else(
-        || manager.provider().query_installed(executor),
+        || manager.query_installed(executor),
         |cache| cache.query(phase, manager, executor),
     )
 }

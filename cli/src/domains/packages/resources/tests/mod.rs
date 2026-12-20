@@ -12,7 +12,7 @@ use crate::domains::packages::test_fixture::{
     inventory, native_install, pacman_uses_sudo, winget_install,
 };
 use crate::engine::ResourceChange;
-use crate::infra::exec::{ExecError, ExecResult, Executor, MockExecutor};
+use crate::infra::exec::{ExecError, ExecResult, MockExecutor};
 
 fn expect_sudo_lookup_if_needed(mock: &mut MockExecutor) {
     if pacman_uses_sudo() {
@@ -45,7 +45,7 @@ fn native_batch(
             .with(crate::infra::exec::mock::eq(command))
             .return_once(|_| result);
     }
-    manager.provider().install_missing(names, &mock, &|_| {})
+    manager.install_missing(names, &mock, &|_| {})
 }
 
 #[test]
@@ -83,10 +83,7 @@ fn get_installed_pacman_parses_name_version_lines() {
             "git 2.39.0\nvim 9.0.0\nbase-devel 1.0\n",
         ))
     });
-    let installed = PackageManager::Pacman
-        .provider()
-        .query_installed(&mock)
-        .unwrap();
+    let installed = PackageManager::Pacman.query_installed(&mock).unwrap();
     assert_eq!(
         installed,
         InstalledPackages::new(
@@ -132,7 +129,7 @@ fn inventory_failures_are_not_reported_as_an_empty_package_set() {
                     ))
                 }
             });
-            let error = manager.provider().query_installed(&mock).unwrap_err();
+            let error = manager.query_installed(&mock).unwrap_err();
             assert!(
                 format!("{error:#}").contains("fixture inventory failure"),
                 "{manager}, spawn={spawn_failure}: {error:#}"
@@ -155,10 +152,7 @@ fn get_installed_winget_parses_id_tokens() {
         mock_inventory(&spec, &["Git.Git", "Microsoft.PowerShell"]);
         Ok(ExecResult::success(""))
     });
-    let installed = PackageManager::Winget
-        .provider()
-        .query_installed(&mock)
-        .unwrap();
+    let installed = PackageManager::Winget.query_installed(&mock).unwrap();
     assert!(installed.contains_package("Git.Git"));
     assert!(installed.contains_package("Microsoft.PowerShell"));
     assert!(
@@ -218,26 +212,20 @@ fn get_installed_winget_does_not_depend_on_localized_names() {
 // ------------------------------------------------------------------
 
 #[test]
-fn native_apply_returns_applied_on_success() {
+fn native_singleton_install_verifies_the_applied_package() {
     for (manager, name) in [
         (PackageManager::Pacman, "git"),
         (PackageManager::Paru, "paru-bin"),
     ] {
-        let mut mock = MockExecutor::new();
-        if manager == PackageManager::Pacman {
-            expect_sudo_lookup_if_needed(&mut mock);
-        }
-        mock.expect_execute()
-            .once()
-            .with(crate::infra::exec::mock::eq(native_install(
-                manager,
-                &[name],
-            )))
-            .returning(|_| Ok(ExecResult::success("")));
-        assert_eq!(
-            manager.provider().install(name, &mock).unwrap(),
-            ResourceChange::Applied
-        );
+        let report = native_batch(
+            manager,
+            &[name],
+            Ok(ExecResult::success("")),
+            Some(Ok(ExecResult::success(name))),
+        )
+        .unwrap();
+        assert_eq!(report.stats().changed_count(), 1);
+        assert!(!report.has_failures());
     }
 }
 
@@ -271,7 +259,12 @@ fn apply_preserves_executor_failure_types() {
             mock.expect_execute()
                 .once()
                 .return_once(move |_| Err(exec_error));
-            let failure = manager.provider().install("fixture", &mock).unwrap_err();
+            let failure = match manager {
+                PackageManager::Winget => super::winget::install("fixture", &mock).unwrap_err(),
+                PackageManager::Pacman | PackageManager::Paru => manager
+                    .install_missing(&["fixture"], &mock, &|_| {})
+                    .unwrap_err(),
+            };
             let error = crate::engine::resource::ResourceError::from(
                 failure.downcast::<ExecError>().unwrap(),
             );
@@ -306,7 +299,6 @@ fn empty_install_batch_never_queries_or_invokes_a_package_manager() {
         PackageManager::Winget,
     ] {
         let report = manager
-            .provider()
             .install_missing(&[], &MockExecutor::new(), &|_| {
                 panic!("an empty batch must not announce package work");
             })
@@ -356,12 +348,9 @@ fn batch_install_announces_each_package_before_execution() {
                     })
                     .returning(|_| Ok(ExecResult::success("first 1.0\nsecond 1.0\n")));
             }
-            let result =
-                manager
-                    .provider()
-                    .install_missing(&["first", "second"], &mock, &|package| {
-                        announced.lock().unwrap().push(package.to_string());
-                    });
+            let result = manager.install_missing(&["first", "second"], &mock, &|package| {
+                announced.lock().unwrap().push(package.to_string());
+            });
 
             assert_eq!(result.is_err(), fails);
             if let Ok(report) = result {
@@ -581,7 +570,6 @@ fn winget_install_report_continues_after_individual_failures_without_losing_outc
                 });
         }
         let report = PackageManager::Winget
-            .provider()
             .install_missing(&names, &mock, &|package| {
                 events.lock().unwrap().push(format!("progress:{package}"));
             })
@@ -615,41 +603,23 @@ fn winget_install_report_continues_after_individual_failures_without_losing_outc
 
 #[test]
 fn install_report_distinguishes_already_correct_skipped_and_unmet_packages() {
-    #[derive(Debug)]
-    struct MixedProvider;
-
-    impl PackageProvider for MixedProvider {
-        fn name(&self) -> &'static str {
-            "mixed"
-        }
-
-        fn query_installed(&self, _executor: &dyn Executor) -> Result<InstalledPackages> {
-            panic!("individual installs must not re-query inventory")
-        }
-
-        fn install(&self, name: &str, _executor: &dyn Executor) -> Result<ResourceChange> {
-            Ok(match name {
-                "Already.Present" => ResourceChange::AlreadyCorrect,
-                "Skipped" => ResourceChange::skipped("not applicable"),
-                "Unmet" => ResourceChange::unmet("blocked"),
-                _ => panic!("unexpected package"),
-            })
-        }
-    }
-
-    let executor = MockExecutor::new();
-    let report = MixedProvider
-        .install_missing(&["Already.Present", "Skipped"], &executor, &|_| {})
-        .unwrap();
+    let install = |name: &str| {
+        let change = match name {
+            "Already.Present" => ResourceChange::AlreadyCorrect,
+            "Skipped" => ResourceChange::skipped("not applicable"),
+            "Unmet" => ResourceChange::unmet("blocked"),
+            _ => panic!("unexpected package"),
+        };
+        Ok((change, false))
+    };
+    let report = install_individually(&["Already.Present", "Skipped"], &|_| {}, install).unwrap();
 
     assert_eq!(report.stats().changed_count(), 0);
     assert_eq!(report.stats().already_ok_count(), 1);
     assert_eq!(report.stats().skipped_count(), 1);
     assert!(!report.has_failures());
 
-    let failed = MixedProvider
-        .install_missing(&["Unmet"], &executor, &|_| {})
-        .unwrap();
+    let failed = install_individually(&["Unmet"], &|_| {}, install).unwrap();
     assert_eq!(failed.stats().failed_count(), 1);
     assert_eq!(failed.stats().skipped_count(), 0);
     assert_eq!(failed.failures()[0].reason, "blocked");
@@ -657,37 +627,6 @@ fn install_report_distinguishes_already_correct_skipped_and_unmet_packages() {
 
 #[test]
 fn cancellation_retains_completed_packages_and_prior_failures() {
-    #[derive(Debug)]
-    struct CancellingProvider {
-        first: Option<ResourceChange>,
-        calls: std::sync::atomic::AtomicUsize,
-    }
-
-    impl PackageProvider for CancellingProvider {
-        fn name(&self) -> &'static str {
-            "cancelling"
-        }
-
-        fn query_installed(&self, _executor: &dyn Executor) -> Result<InstalledPackages> {
-            panic!("installation must not query this fixture")
-        }
-
-        fn install(&self, _name: &str, _executor: &dyn Executor) -> Result<ResourceChange> {
-            match self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
-                0 => self
-                    .first
-                    .clone()
-                    .ok_or_else(|| anyhow::anyhow!("first failed")),
-                1 => Err(ExecError::Cancelled {
-                    command: "package install".into(),
-                    result: ExecResult::failure("", "", None),
-                }
-                .into()),
-                _ => panic!("cancellation must stop dispatch"),
-            }
-        }
-    }
-
     for (first, expected, expected_failure) in [
         (Some(ResourceChange::Applied), (1, 0, 0, 0), None),
         (Some(ResourceChange::AlreadyCorrect), (0, 1, 0, 0), None),
@@ -698,12 +637,19 @@ fn cancellation_retains_completed_packages_and_prior_failures() {
         ),
         (None, (0, 0, 0, 1), Some("first failed")),
     ] {
-        let provider = CancellingProvider {
-            first,
-            calls: std::sync::atomic::AtomicUsize::new(0),
-        };
-        let error = provider
-            .install_missing(&["first", "second", "third"], &MockExecutor::new(), &|_| {})
+        let error =
+            install_individually(&["first", "second", "third"], &|_| {}, |name| match name {
+                "first" => first
+                    .clone()
+                    .map(|change| (change, false))
+                    .ok_or_else(|| anyhow::anyhow!("first failed")),
+                "second" => Err(ExecError::Cancelled {
+                    command: "package install".into(),
+                    result: ExecResult::failure("", "", None),
+                }
+                .into()),
+                _ => panic!("cancellation must stop dispatch"),
+            })
             .unwrap_err();
         let report = error.downcast_ref::<crate::engine::BatchReport>().unwrap();
         let stats = report.stats();
@@ -731,41 +677,20 @@ fn cancellation_retains_completed_packages_and_prior_failures() {
 
 #[test]
 fn install_report_propagates_cancellation_without_starting_later_packages() {
-    #[derive(Debug)]
-    struct CancellingProvider {
-        calls: Arc<std::sync::atomic::AtomicUsize>,
-    }
-
-    impl PackageProvider for CancellingProvider {
-        fn name(&self) -> &'static str {
-            "cancelling"
+    let mut calls = Vec::new();
+    let err = install_individually(&["First.App", "Second.App"], &|_| {}, |name| {
+        calls.push(name.to_owned());
+        Err(ExecError::Cancelled {
+            command: "package install".to_string(),
+            result: ExecResult::failure("", "", Some(1)),
         }
-
-        fn query_installed(&self, _executor: &dyn Executor) -> Result<InstalledPackages> {
-            panic!("individual installs must not re-query inventory")
-        }
-
-        fn install(&self, _name: &str, _executor: &dyn Executor) -> Result<ResourceChange> {
-            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            Err(ExecError::Cancelled {
-                command: "package install".to_string(),
-                result: ExecResult::failure("", "", Some(1)),
-            }
-            .into())
-        }
-    }
-
-    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let provider = CancellingProvider {
-        calls: Arc::clone(&calls),
-    };
-    let err = provider
-        .install_missing(&["First.App", "Second.App"], &MockExecutor::new(), &|_| {})
-        .expect_err("cancellation must stop per-package installation");
+        .into())
+    })
+    .expect_err("cancellation must stop per-package installation");
 
     assert!(
         err.downcast_ref::<ExecError>()
             .is_some_and(ExecError::is_cancelled)
     );
-    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(calls, ["First.App"]);
 }

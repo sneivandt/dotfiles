@@ -1,6 +1,5 @@
 use anyhow::Result;
 
-use crate::domains::packages::config::packages::Package;
 use crate::domains::packages::resources::package::PackageManager;
 use crate::engine::{Context, Requirement, RequirementState, TaskStats};
 use crate::infra::logging::OutputExt as _;
@@ -8,13 +7,13 @@ use crate::infra::logging::OutputExt as _;
 use super::{InventoryPhase, PacmanInventoryCache, query_installed_with_cache};
 
 #[derive(Debug, Clone)]
-pub(super) struct PackageInstallPlan {
-    pub(super) missing: Vec<String>,
+pub(super) struct PackageInstallPlan<'a> {
+    pub(super) missing: Vec<&'a str>,
     pub(super) already_ok: usize,
-    pub(super) unavailable: Vec<(String, String)>,
+    pub(super) unavailable: Vec<(&'a str, String)>,
 }
 
-impl PackageInstallPlan {
+impl PackageInstallPlan<'_> {
     pub(super) fn report_unavailable(&self, ctx: &Context) {
         for (name, reason) in &self.unavailable {
             ctx.log().warn(format!(
@@ -35,15 +34,6 @@ impl PackageInstallPlan {
     }
 }
 
-/// Collect packages matching the AUR/native filter from a package slice.
-pub(super) fn select_packages(packages: &[Package], is_aur: bool) -> Vec<Package> {
-    packages
-        .iter()
-        .filter(|p| p.is_aur == is_aur)
-        .cloned()
-        .collect()
-}
-
 /// Resolve the package manager for native (non-AUR) installs based on platform
 /// and tool availability.
 ///
@@ -60,7 +50,7 @@ pub(super) fn native_manager_requirement() -> Requirement<'static, PackageManage
             ));
         };
         ctx.log().debug(format!("using {manager} package manager"));
-        Ok(if ctx.which(manager.provider().name()) {
+        Ok(if ctx.which(manager.name()) {
             RequirementState::Satisfied(manager)
         } else {
             RequirementState::unsatisfied(format!("{manager} not found"))
@@ -80,11 +70,10 @@ pub(super) fn native_manager_requirement() -> Requirement<'static, PackageManage
 pub(super) fn predict_sudo(
     ctx: &Context,
     manager: PackageManager,
-    tool: &str,
-    packages: &[Package],
+    packages: &[&str],
     inventory_cache: Option<&PacmanInventoryCache>,
 ) -> bool {
-    if !ctx.which(tool) || packages.is_empty() {
+    if !ctx.which(manager.name()) || packages.is_empty() {
         return false;
     }
     let Ok(installed) = query_installed_with_cache(
@@ -97,15 +86,15 @@ pub(super) fn predict_sudo(
     };
     packages
         .iter()
-        .any(|p| !installed.contains_package(&p.name))
+        .any(|name| !installed.contains_package(name))
 }
 
-pub(super) fn build_install_plan(
+pub(super) fn build_install_plan<'a>(
     ctx: &Context,
-    packages: &[Package],
+    packages: &[&'a str],
     manager: PackageManager,
     inventory_cache: Option<&PacmanInventoryCache>,
-) -> Result<PackageInstallPlan> {
+) -> Result<PackageInstallPlan<'a>> {
     ctx.trace_fmt(|| {
         format!(
             "batch-checking {} packages with a single query",
@@ -121,7 +110,7 @@ pub(super) fn build_install_plan(
     )?;
     let unavailable_custom = if manager == PackageManager::Paru {
         super::super::arch_recipes::unavailable_packages(ctx, |name| {
-            !installed.contains_package(name) && packages.iter().any(|package| package.name == name)
+            !installed.contains_package(name) && packages.contains(&name)
         })?
     } else {
         std::collections::BTreeMap::new()
@@ -130,16 +119,16 @@ pub(super) fn build_install_plan(
     let mut missing = Vec::new();
     let mut already_ok = 0usize;
 
-    for pkg in packages {
+    for &name in packages {
         // Use the package manager's host configuration, including repository
         // selection and policies such as IgnorePkg, for the whole transaction.
-        if installed.contains_package(&pkg.name) {
-            ctx.debug_fmt(|| format!("ok {}", manager.description(&pkg.name)));
+        if installed.contains_package(name) {
+            ctx.debug_fmt(|| format!("ok {}", manager.description(name)));
             already_ok = already_ok.saturating_add(1);
-        } else if let Some(reason) = unavailable_custom.get(&pkg.name) {
-            unavailable.push((pkg.name.clone(), reason.clone()));
+        } else if let Some(reason) = unavailable_custom.get(name) {
+            unavailable.push((name, reason.clone()));
         } else {
-            missing.push(pkg.name.clone());
+            missing.push(name);
         }
     }
 

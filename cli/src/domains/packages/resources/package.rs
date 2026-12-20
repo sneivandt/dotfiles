@@ -1,22 +1,16 @@
-//! Package inventory and installation providers.
-//!
-//! The [`PackageProvider`] trait abstracts over different package managers
-//! (pacman, paru, winget). Adding support for a new manager requires a focused
-//! provider module alongside this file and a corresponding variant in
-//! [`PackageManager`].
+//! Package inventory, transaction verification and individual install accounting.
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 
 use crate::engine::ResourceChange;
 use crate::infra::exec::{CommandSpec, ExecError, Executor};
 
-use super::pacman::PacmanProvider;
-use super::paru::ParuProvider;
+use super::super::PARU_EXECUTABLE;
 use super::report::PackageInstallReport;
-use super::winget::WingetProvider;
+use super::{pacman, winget};
 
 /// Membership index for one inventory snapshot, separate from the spelling
 /// used in provider output and install arguments.
@@ -54,92 +48,40 @@ impl InstalledPackages {
     }
 }
 
-// ---------------------------------------------------------------------------
-// PackageProvider trait
-// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum PackageManager {
+    Pacman,
+    Paru,
+    Winget,
+}
 
-/// Abstraction over package manager operations.
-///
-/// Each implementation encapsulates the command-line interface of a specific
-/// package manager, allowing new managers to be added without modifying the
-/// core resource processing logic.
-///
-/// See [`PacmanProvider`], [`ParuProvider`], and [`WingetProvider`] for
-/// concrete implementations.
-pub(crate) trait PackageProvider: std::fmt::Debug + Send + Sync {
-    /// Human-readable name of this provider (e.g., `"pacman"`).
-    fn name(&self) -> &'static str;
-
-    /// Query all currently installed package names.
-    ///
-    /// Returns an index for checking configured names with provider-specific
-    /// identity rules. Runs a **single** command regardless of how many
-    /// packages need checking.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the package manager command fails or output
-    /// cannot be parsed.
-    fn query_installed(&self, executor: &dyn Executor) -> Result<InstalledPackages>;
-
-    /// Install a single package.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the installation command fails.
-    fn install(&self, name: &str, executor: &dyn Executor) -> Result<ResourceChange>;
-
-    /// Return the install result and whether the package needs a reboot.
-    fn install_with_reboot_status(
-        &self,
-        name: &str,
-        executor: &dyn Executor,
-    ) -> Result<(ResourceChange, bool)> {
-        self.install(name, executor).map(|change| (change, false))
+impl PackageManager {
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Pacman => "pacman",
+            Self::Paru => "paru",
+            Self::Winget => "winget",
+        }
     }
 
-    /// Build a single command invocation that installs every name in `names`.
-    ///
-    /// Providers whose package manager resolves an entire set in one solver
-    /// run override this; the default returns `None`, which makes
-    /// [`PackageProvider::install_missing`] fall back to installing one
-    /// package at a time.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the invocation cannot be constructed, for example
-    /// when a required privilege-escalation helper is unavailable.
-    fn batch_invocation(
-        &self,
-        _names: &[&str],
-        _executor: &dyn Executor,
-    ) -> Result<Option<CommandSpec>> {
-        Ok(None)
+    pub(crate) fn description(self, name: &str) -> String {
+        format!("{name} ({self})")
     }
 
-    /// Install all missing packages using this provider's preferred
-    /// strategy.
-    ///
-    /// Providers with native batch support (see
-    /// [`PackageProvider::batch_invocation`]) install everything in one solver
-    /// invocation, re-querying state after a failed transaction to account for
-    /// packages installed before the failure. Providers without batch support
-    /// install one at a time, continuing after individual failures and reporting
-    /// them in the returned [`PackageInstallReport`].
-    ///
-    /// `progress` is called with each package name before the batch starts,
-    /// or immediately before its individual install starts. One-at-a-time
-    /// installs can be slow and, on Windows, can raise a per-installer UAC
-    /// prompt, so the caller needs to be able to name
-    /// the package a stalled run is waiting on rather than reporting only after
-    /// every install has finished.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if a batch cannot start, is cancelled, times out,
-    /// cannot be reconciled, or fails after installing every requested package.
-    fn install_missing(
-        &self,
+    pub(crate) fn query_installed(self, executor: &dyn Executor) -> Result<InstalledPackages> {
+        match self {
+            Self::Pacman => pacman::query_installed(executor),
+            Self::Paru => {
+                pacman::query_installed(executor).context("querying installed paru packages")
+            }
+            Self::Winget => winget::query_installed(executor),
+        }
+    }
+
+    /// Announce packages before each installer or solver transaction. Verify
+    /// started native transactions even after nonzero exits and timeouts.
+    pub(crate) fn install_missing(
+        self,
         names: &[&str],
         executor: &dyn Executor,
         progress: &dyn Fn(&str),
@@ -147,50 +89,63 @@ pub(crate) trait PackageProvider: std::fmt::Debug + Send + Sync {
         if names.is_empty() {
             return Ok(PackageInstallReport::default());
         }
-        if let Some(command) = self.batch_invocation(names, executor)? {
-            for name in names {
-                progress(name);
+        let command = match self {
+            Self::Pacman => pacman::install_command(names, executor)?,
+            Self::Paru => CommandSpec::new(PARU_EXECUTABLE)
+                .args(&["-S", "--needed", "--noconfirm"])
+                .args(names),
+            Self::Winget => {
+                return install_individually(names, progress, |name| {
+                    winget::install(name, executor)
+                });
             }
-            let failure = match executor.execute(command) {
-                Ok(_) => None,
-                Err(error @ (ExecError::NonZero { .. } | ExecError::TimedOut { .. })) => {
-                    Some(error)
-                }
-                Err(error) => return Err(error.into()),
-            };
-            let installed = match self.query_installed(executor) {
-                Ok(installed) => installed,
-                Err(cause) => {
-                    return Err(unverified_batch(cause, failure, names.len()));
-                }
-            };
-            return reconcile_batch(names, &installed, failure);
-        }
-
-        let mut report = PackageInstallReport::default();
-        for (index, &name) in names.iter().enumerate() {
+        };
+        for name in names {
             progress(name);
-            match self.install_with_reboot_status(name, executor) {
-                Ok((ResourceChange::Applied, reboot_required)) => {
-                    report.record_applied(reboot_required.then(|| name.to_owned()));
-                }
-                Ok((ResourceChange::AlreadyCorrect, _)) => {
-                    report.record_already_correct();
-                }
-                Ok((ResourceChange::Unmet { reason }, _)) => {
-                    report.record_failure(name.to_owned(), reason);
-                }
-                Ok((ResourceChange::Skipped { .. }, _)) => {
-                    report.record_skipped();
-                }
-                Err(err) if ExecError::is_cancellation(&err) => {
-                    return Err(report.stopped(err, 1, names.len() - index - 1));
-                }
-                Err(err) => report.record_failure(name.to_owned(), err.to_string()),
-            }
         }
-        Ok(report)
+        let failure = match executor.execute(command) {
+            Ok(_) => None,
+            Err(error @ (ExecError::NonZero { .. } | ExecError::TimedOut { .. })) => Some(error),
+            Err(error) => return Err(error.into()),
+        };
+        let installed = match self.query_installed(executor) {
+            Ok(installed) => installed,
+            Err(cause) => {
+                return Err(unverified_batch(cause, failure, names.len()));
+            }
+        };
+        reconcile_batch(names, &installed, failure)
     }
+}
+
+pub(super) fn install_individually(
+    names: &[&str],
+    progress: &dyn Fn(&str),
+    mut install: impl FnMut(&str) -> Result<(ResourceChange, bool)>,
+) -> Result<PackageInstallReport> {
+    let mut report = PackageInstallReport::default();
+    for (index, &name) in names.iter().enumerate() {
+        progress(name);
+        match install(name) {
+            Ok((ResourceChange::Applied, reboot_required)) => {
+                report.record_applied(reboot_required.then(|| name.to_owned()));
+            }
+            Ok((ResourceChange::AlreadyCorrect, _)) => {
+                report.record_already_correct();
+            }
+            Ok((ResourceChange::Unmet { reason }, _)) => {
+                report.record_failure(name.to_owned(), reason);
+            }
+            Ok((ResourceChange::Skipped { .. }, _)) => {
+                report.record_skipped();
+            }
+            Err(err) if ExecError::is_cancellation(&err) => {
+                return Err(report.stopped(err, 1, names.len() - index - 1));
+            }
+            Err(err) => report.record_failure(name.to_owned(), err.to_string()),
+        }
+    }
+    Ok(report)
 }
 
 fn unverified_batch(
@@ -239,39 +194,8 @@ fn reconcile_batch(
     Ok(report)
 }
 
-// ---------------------------------------------------------------------------
-// PackageManager enum
-// ---------------------------------------------------------------------------
-
-/// Supported package managers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum PackageManager {
-    /// Official Arch Linux packages (pacman).
-    Pacman,
-    /// AUR packages (paru).
-    Paru,
-    /// Windows packages (winget).
-    Winget,
-}
-
-impl PackageManager {
-    pub(crate) fn description(self, name: &str) -> String {
-        format!("{name} ({self})")
-    }
-
-    /// Return the [`PackageProvider`] implementation for this manager.
-    #[must_use]
-    pub(crate) fn provider(self) -> &'static dyn PackageProvider {
-        match self {
-            Self::Pacman => &PacmanProvider,
-            Self::Paru => &ParuProvider,
-            Self::Winget => &WingetProvider,
-        }
-    }
-}
-
 impl std::fmt::Display for PackageManager {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.provider().name())
+        f.write_str(self.name())
     }
 }

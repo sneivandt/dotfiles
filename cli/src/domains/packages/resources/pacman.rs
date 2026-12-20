@@ -2,13 +2,8 @@
 
 use anyhow::{Context as _, Result};
 
-use super::package::{InstalledPackages, PackageManager, PackageProvider};
-use crate::engine::ResourceChange;
+use super::package::{InstalledPackages, PackageManager};
 use crate::infra::exec::{CommandSpec, Executor};
-
-/// Pacman provider for official Arch Linux packages.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct PacmanProvider;
 
 #[cfg(unix)]
 fn is_root() -> bool {
@@ -20,7 +15,7 @@ const fn is_root() -> bool {
     false
 }
 
-fn pacman_invocation(names: &[&str], executor: &dyn Executor) -> Result<CommandSpec> {
+pub(super) fn install_command(names: &[&str], executor: &dyn Executor) -> Result<CommandSpec> {
     let command = if is_root() {
         CommandSpec::new("pacman")
     } else {
@@ -35,36 +30,17 @@ fn pacman_invocation(names: &[&str], executor: &dyn Executor) -> Result<CommandS
         .args(names))
 }
 
-impl PackageProvider for PacmanProvider {
-    fn name(&self) -> &'static str {
-        "pacman"
-    }
-
-    fn query_installed(&self, executor: &dyn Executor) -> Result<InstalledPackages> {
-        let result = executor
-            .execute(CommandSpec::new("pacman").arg("-Q"))
-            .context("querying installed pacman packages")?;
-        let names = result
-            .stdout
-            .lines()
-            .filter_map(|line| line.split_whitespace().next())
-            .map(str::to_string)
-            .collect();
-        Ok(InstalledPackages::new(PackageManager::Pacman, names))
-    }
-
-    fn install(&self, name: &str, executor: &dyn Executor) -> Result<ResourceChange> {
-        executor.execute(pacman_invocation(&[name], executor)?)?;
-        Ok(ResourceChange::Applied)
-    }
-
-    fn batch_invocation(
-        &self,
-        names: &[&str],
-        executor: &dyn Executor,
-    ) -> Result<Option<CommandSpec>> {
-        pacman_invocation(names, executor).map(Some)
-    }
+pub(super) fn query_installed(executor: &dyn Executor) -> Result<InstalledPackages> {
+    let result = executor
+        .execute(CommandSpec::new("pacman").arg("-Q"))
+        .context("querying installed pacman packages")?;
+    let names = result
+        .stdout
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .map(str::to_string)
+        .collect();
+    Ok(InstalledPackages::new(PackageManager::Pacman, names))
 }
 
 #[cfg(test)]
@@ -82,7 +58,7 @@ mod tests {
             })
             .returning(|_| Ok(ExecResult::success("git 2.51.0\n\nbase-devel 1-2\nvim\n")));
 
-        let names = PacmanProvider.query_installed(&mock).unwrap();
+        let names = query_installed(&mock).unwrap();
 
         assert_eq!(
             names,
@@ -103,7 +79,7 @@ mod tests {
             ))
         });
 
-        let err = PacmanProvider.query_installed(&mock).unwrap_err();
+        let err = query_installed(&mock).unwrap_err();
         let message = format!("{err:#}");
 
         assert!(
@@ -126,7 +102,7 @@ mod tests {
             .withf(|program| program == "sudo")
             .returning(|_| false);
 
-        let err = pacman_invocation(&["git"], &mock).unwrap_err();
+        let err = install_command(&["git"], &mock).unwrap_err();
 
         assert!(err.to_string().contains("sudo not found"));
     }
@@ -143,7 +119,7 @@ mod tests {
             .withf(|program| program == "sudo")
             .returning(|_| true);
 
-        let command = pacman_invocation(&["git", "vim"], &mock).unwrap();
+        let command = install_command(&["git", "vim"], &mock).unwrap();
 
         assert_eq!(command.program(), "sudo");
         assert_eq!(
@@ -162,7 +138,7 @@ mod tests {
                 .returning(|_| true);
         }
 
-        let command = pacman_invocation(&["git"], &mock).unwrap();
+        let command = install_command(&["git"], &mock).unwrap();
         let (program, args) = (command.program(), command.arguments());
 
         if is_root() {

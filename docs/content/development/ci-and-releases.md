@@ -32,8 +32,8 @@ flowchart TB
     accDescr: Changed paths select CI jobs. After successful same-repository push CI on main, Pages deploys a built site only while its commit is current. Release selection separately checks for pending binary or publishing changes.
     Gate["Main push passes CI"] --> Pages(("Pages"))
     Gate --> Release(("Release"))
-    Pages --> Site(("Check<br/>site build"))
-    Release --> Binary(("Check<br/>CLI inputs"))
+    Pages --> Site(("Deploy<br/>site"))
+    Release --> Binary(("Publish<br/>CLI"))
 ```
 
 Each workflow can publish or skip independently. Only successful

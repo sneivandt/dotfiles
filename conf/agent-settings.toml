@@ -81,7 +81,6 @@ notifications-sound = "none"
 followUpQueueMode = "steer"
 show-context-window-usage = true
 ambient-suggestions-enabled = false
-conversationDetailMode = "STEPS_COMMANDS"
 appearanceTheme = "dark"
 appearanceDarkCodeThemeId = "tokyo-night"
 

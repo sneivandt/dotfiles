@@ -13,16 +13,10 @@ const wordmarkPaths = (relativePath) => {
   return svgPaths(wordmarkGroup ? wordmarkGroup[1] : source);
 };
 
-test('hero wordmark mask keeps the exact glyph paths used in the README and navbar logos', () => {
+test('hero wordmark mask keeps the exact glyph paths used in the shared logo', () => {
   const heroWordmark = wordmarkPaths('../.vitepress/theme/wordmark.svg');
   assert.equal(heroWordmark.length, 8);
-  for (const logo of ['logo-dark.svg', 'logo-light.svg']) {
-    assert.deepEqual(
-      heroWordmark,
-      wordmarkPaths(`../public/assets/${logo}`),
-      `wordmark.svg paths drifted from ${logo}`,
-    );
-  }
+  assert.deepEqual(heroWordmark, wordmarkPaths('../public/assets/logo.svg'));
 });
 
 test('native documentation checker preserves scope, ordering, and committed inputs', () => {

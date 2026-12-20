@@ -279,7 +279,7 @@ export default defineConfig({
     },
   },
   themeConfig: {
-    logo: { light: '/assets/logo-light.svg', dark: '/assets/logo-dark.svg', alt: '' },
+    logo: { src: '/assets/logo.svg', alt: '' },
     nav: [
       { text: 'Guides', link: '/quickstart', activeMatch: sectionMatch(guide) },
       { text: 'Reference', link: '/cli-reference', activeMatch: sectionMatch(reference) },

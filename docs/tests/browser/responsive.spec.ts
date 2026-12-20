@@ -165,8 +165,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(page.locator('link[rel="alternate icon"]')).toHaveAttribute('href', '/favicon.ico');
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/apple-touch-icon.png');
   await expect(page.locator('.VPNavBarTitle a')).toHaveAccessibleName('Dotfiles');
-  await expect(page.locator('.VPNavBarTitle img.logo.dark')).toBeVisible();
-  await expect(page.locator('.VPNavBarTitle img.logo.light')).toBeHidden();
+  await expect(page.locator('.VPNavBarTitle img.logo')).toBeVisible();
   const hero = page.locator('.VPHero');
   await expect(hero.getByRole('link', { name: 'Commands' })).toHaveAttribute('href', '/everyday-commands');
   await expect(hero.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', '/task-reference');
@@ -441,24 +440,31 @@ test('native theme switch retains light and dark choices', async ({ page, isMobi
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   const heroWordmark = page.locator('.VPHome .VPHero .heading .name.clip');
+  const logoColor = () => page.locator('.VPNavBarTitle img.logo').evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.drawImage(img, 0, 0);
+    // Sample the solid vertical stroke of the D at the SVG's intrinsic size.
+    return [...context.getImageData(80, 25, 1, 1).data];
+  });
   await expect(page.locator('html')).toHaveClass(/dark/);
-  await expect(page.locator('.VPNavBarTitle img.logo.dark')).toBeVisible();
-  await expect(page.locator('.VPNavBarTitle img.logo.light')).toBeHidden();
+  await expect.poll(logoColor).toEqual([226, 232, 255, 255]);
   await expect(heroWordmark).toHaveCSS('background-color', 'rgb(226, 232, 255)');
+  await page.emulateMedia({ colorScheme: 'dark' });
   if (isMobile) await page.getByRole('button', { name: 'mobile navigation', exact: true }).click();
   const toggle = page.getByRole('switch').filter({ visible: true });
   await toggle.click();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
-  await expect(page.locator('.VPNavBarTitle img.logo.light')).toBeVisible();
-  await expect(page.locator('.VPNavBarTitle img.logo.dark')).toBeHidden();
+  await expect.poll(logoColor).toEqual([26, 27, 38, 255]);
   await expect(heroWordmark).toHaveCSS('background-color', 'rgb(26, 27, 38)');
   await page.reload();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
-  await expect(page.locator('.VPNavBarTitle img.logo.light')).toBeVisible();
+  await expect.poll(logoColor).toEqual([26, 27, 38, 255]);
   await expect(heroWordmark).toHaveCSS('background-color', 'rgb(26, 27, 38)');
   if (isMobile) await page.getByRole('button', { name: 'mobile navigation', exact: true }).click();
   await page.getByRole('switch').filter({ visible: true }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect.poll(logoColor).toEqual([226, 232, 255, 255]);
   await expect(heroWordmark).toHaveCSS('background-color', 'rgb(226, 232, 255)');
   await page.reload();
   await expect(page.locator('html')).toHaveClass(/dark/);

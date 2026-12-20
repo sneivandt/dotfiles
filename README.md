@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/public/assets/logo-dark.svg">
-    <img src="docs/public/assets/logo-light.svg" height="64" alt="Dotfiles">
-  </picture>
+  <img src="docs/public/assets/logo.svg" height="64" alt="Dotfiles">
 </p>
 
 <p align="center">

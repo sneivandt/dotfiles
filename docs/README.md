@@ -287,11 +287,10 @@ without cards; the entire description remains clickable.
 The site uses VitePress's default theme with Tokyo Night accents in
 [.vitepress/theme/style.css](.vitepress/theme/style.css), the hero heading
 wordmark mask in [.vitepress/theme/wordmark.svg](.vitepress/theme/wordmark.svg),
-and theme-matched header wordmark assets in
-[public/assets/logo-dark.svg](public/assets/logo-dark.svg) and
-[public/assets/logo-light.svg](public/assets/logo-light.svg). The root README
-shares these transparent logos, selecting the dark version with
-`prefers-color-scheme` and falling back to the light version. New site visits default
+and a [transparent logo](public/assets/logo.svg) shared by the header and root
+README. Keep `prefers-color-scheme` inside the SVG so it follows the embedding
+page's color scheme even when the browser prefers the opposite theme. The blue
+wordmark is the fallback for renderers without media queries. New site visits default
 to dark mode; the native theme switch retains a reader's light/dark choice.
 VitePress also supports following the system preference through its saved `auto`
 setting.

@@ -21,6 +21,10 @@
   --vp-home-hero-image-background-image: linear-gradient(-45deg, rgba(122, 162, 247, 0.28) 50%, rgba(125, 207, 255, 0.22) 50%);
 }
 
+html:not(.dark) .VPNavBarTitle .logo {
+  color-scheme: light;
+}
+
 .VPNavBarTitle .logo {
   height: 26px;
   width: auto;

@@ -125,13 +125,13 @@ where
 /// Process resources with a state-discovery function.
 ///
 /// The function may check each resource intrinsically or answer from bulk state
-/// the caller gathered before the batch started.
+/// the caller gathered under a task-level claim before the batch started.
 ///
 /// # Errors
 ///
 /// Returns an error if per-resource state checking or applying changes fails,
 /// depending on the `bail_on_error` setting in `opts`.
-pub(super) fn process_resources_with_state<R>(
+pub(crate) fn process_resources_with_state<R>(
     ctx: &Context,
     resources: impl IntoIterator<Item = R>,
     state: impl Fn(&R) -> ResourceResult<ResourceState> + Sync,
@@ -150,29 +150,6 @@ where
     )
 }
 
-/// Process resources whose current state is derived from a borrowed cache.
-///
-/// Do not snapshot mutable claimed state before entering this function. Gather
-/// that state inside a task-level claim, or use intrinsic discovery instead.
-///
-/// # Errors
-///
-/// Returns an error if resource state discovery or processing fails.
-pub(crate) fn process_resources_with_cache<R, Cache, State>(
-    ctx: &Context,
-    resources: impl IntoIterator<Item = R>,
-    cache: &Cache,
-    state: State,
-    opts: &ProcessOpts,
-) -> Result<TaskResult>
-where
-    R: Resource + Send,
-    Cache: Sync + ?Sized,
-    State: for<'a> Fn(&'a R, &Cache) -> ResourceResult<ResourceState> + Sync,
-{
-    process_resources_with_state(ctx, resources, |resource| state(resource, cache), opts)
-}
-
 /// Process [`PlannedResource`] items by discovering each resource's state and
 /// convergence plan once, then passing the discovered plan directly to
 /// warnings, dry-run preview, and apply.
@@ -186,13 +163,7 @@ pub(crate) fn process_planned_resources<R: PlannedResource + Send>(
     resources: impl IntoIterator<Item = R>,
     opts: &ProcessOpts,
 ) -> Result<TaskResult> {
-    process_planned_resources_with_cache(
-        ctx,
-        resources,
-        &(),
-        |resource, ()| resource.discover(),
-        opts,
-    )
+    process_planned_resources_with(ctx, resources, PlannedResource::discover, opts)
 }
 
 /// Process [`PlannedResource`] items whose state and convergence plan are
@@ -205,24 +176,18 @@ pub(crate) fn process_planned_resources<R: PlannedResource + Send>(
 ///
 /// Returns an error if resource discovery or applying changes fails,
 /// depending on the `bail_on_error` setting in `opts`.
-pub(crate) fn process_planned_resources_with_cache<R, Cache, Discover>(
+pub(crate) fn process_planned_resources_with<R: PlannedResource + Send>(
     ctx: &Context,
     resources: impl IntoIterator<Item = R>,
-    cache: &Cache,
-    discover: Discover,
+    discover: impl Fn(&R) -> ResourceResult<PlannedState<R::Plan>> + Sync,
     opts: &ProcessOpts,
-) -> Result<TaskResult>
-where
-    R: PlannedResource + Send,
-    Cache: Sync + ?Sized,
-    Discover: for<'a> Fn(&'a R, &Cache) -> ResourceResult<PlannedState<R::Plan>> + Sync,
-{
+) -> Result<TaskResult> {
     dispatch_apply_resources(
         ctx,
         resources,
         "planned_discovery",
         opts,
-        |resource| discover(resource, cache),
+        discover,
         |resource, discovered| apply::process_single_planned(ctx, resource, discovered, opts),
     )
 }
@@ -318,7 +283,7 @@ where
         };
         error.context(unstarted(completion))
     })?;
-    process_resources_with_cache(ctx, resources, &cache, state, opts)
+    process_resources_with_state(ctx, resources, |resource| state(resource, &cache), opts)
 }
 
 /// Process resources for removal.

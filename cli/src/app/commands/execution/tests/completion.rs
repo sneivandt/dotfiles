@@ -204,7 +204,7 @@ fn typed_task_cancellation_interrupts_the_command_without_a_global_signal() {
 fn partial_batch_cancellation_reaches_command_completion_with_its_counts() {
     use crate::engine::{
         ProcessOpts, Resource, ResourceChange, ResourceResult, ResourceState,
-        process_resources_with_cache,
+        process_resources_with_state,
     };
     use crate::infra::logging::{ActionCounts, TaskStatus};
 
@@ -234,14 +234,13 @@ fn partial_batch_cancellation_reaches_command_completion_with_its_counts() {
         }
 
         fn run(&self, ctx: &Context) -> Result<TaskResult> {
-            process_resources_with_cache(
+            process_resources_with_state(
                 ctx,
                 (0..3).map(|index| BatchResource {
                     index,
                     trace: Arc::clone(&self.0),
                 }),
-                &(),
-                |_, ()| Ok(ResourceState::Missing),
+                |_| Ok(ResourceState::Missing),
                 &ProcessOpts::strict("install").sequential(),
             )
             .map_err(|error| error.context("processing batch"))

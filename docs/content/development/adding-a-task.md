@@ -164,7 +164,9 @@ helper that matches the information your task needs:
 | One plan for the whole workflow | `Operation` | `process_operation` |
 
 For a custom adapter, the lower-level resource helpers are `process_resources`,
-`process_planned_resources`, and `process_planned_resources_with_cache`.
+`process_planned_resources`, and `process_planned_resources_with`. Use the
+last one when discovery needs to borrow a batch cache. Gather mutable shared
+state under a task-level claim before processing the batch.
 Reuse the same plan for warnings, previews, and application. Recheck safety
 immediately before writing in case the underlying state changed.
 

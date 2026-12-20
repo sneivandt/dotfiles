@@ -1,6 +1,6 @@
 //! Focused unit tests for [`PlannedState`], [`PlannedResource`],
 //! [`apply_discovered`], [`process_planned_resources`],
-//! [`process_planned_resources_with_cache`], and [`run_planned_resource_task`].
+//! [`process_planned_resources_with`], and [`run_planned_resource_task`].
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -15,7 +15,7 @@ use crate::engine::resource::ResourceError;
 use crate::engine::{
     AccessClaim, BatchCompletion, BatchReport, CancellationToken, PlannedResource, PlannedState,
     Resource, ResourceChange, ResourceResult, ResourceState, TaskResult, apply_discovered,
-    process_planned_resources, process_planned_resources_with_cache, run_planned_resource_task,
+    process_planned_resources, process_planned_resources_with, run_planned_resource_task,
 };
 use crate::infra::exec::{ExecError, ExecResult};
 use crate::infra::logging::{LogEvent, MsgKind, Output, TaskEntry, TaskRecorder};
@@ -556,7 +556,7 @@ impl PlannedResource for CachedPlannedProbe {
     type Plan = NonClonePlan;
 
     fn discover(&self) -> ResourceResult<PlannedState<NonClonePlan>> {
-        panic!("process_planned_resources_with_cache must not call intrinsic discover")
+        panic!("process_planned_resources_with must not call intrinsic discover")
     }
 
     fn apply_plan(&self, plan: NonClonePlan) -> ResourceResult<ResourceChange> {
@@ -608,17 +608,16 @@ fn cached_planned_resources_forward_plans_and_enforce_claim_order() {
         let mut opts = ProcessOpts::strict("configure");
         opts.sequential = sequential;
 
-        let result = process_planned_resources_with_cache(
+        let result = process_planned_resources_with(
             &ctx,
             resources,
-            &cache,
-            |resource, map| {
+            |resource| {
                 assert_eq!(
                     resource.active.fetch_add(1, Ordering::SeqCst),
                     0,
                     "discovery must not overlap a conflicting lifecycle"
                 );
-                let plan_id = *map.get(resource.key).unwrap();
+                let plan_id = cache[resource.key];
                 resource
                     .visited
                     .lock()
@@ -664,14 +663,13 @@ fn cached_planned_resources_forward_plans_and_enforce_claim_order() {
         cancel_on_apply: None,
         return_cancelled_err: false,
     });
-    let result = process_planned_resources_with_cache(
+    let result = process_planned_resources_with(
         &ctx,
         resources,
-        &cache,
-        |resource, map| {
+        |resource| {
             assert_eq!(resource.active.fetch_add(1, Ordering::SeqCst), 0);
             Ok(PlannedState::Missing(NonClonePlan {
-                id: *map.get(resource.key).unwrap(),
+                id: cache[resource.key],
                 summary: "shared",
             }))
         },
@@ -684,7 +682,6 @@ fn cached_planned_resources_forward_plans_and_enforce_claim_order() {
 
 #[test]
 fn cached_planned_resources_stop_when_pre_cancelled() {
-    let cache: HashMap<&'static str, u64> = HashMap::from([("first", 1), ("second", 2)]);
     let token = CancellationToken::new();
     token.cancel();
     let ctx = make_linux_context(PathBuf::from("/fixture"), None).with_cancellation(token);
@@ -702,11 +699,10 @@ fn cached_planned_resources_stop_when_pre_cancelled() {
             cancel_on_apply: None,
             return_cancelled_err: false,
         });
-    let err = process_planned_resources_with_cache(
+    let err = process_planned_resources_with(
         &ctx,
         resources,
-        &cache,
-        |_, _| panic!("pre-cancelled batch must not run discovery"),
+        |_| panic!("pre-cancelled batch must not run discovery"),
         &ProcessOpts::strict("configure").sequential(),
     )
     .unwrap_err();
@@ -746,14 +742,13 @@ fn cached_planned_resources_propagate_mid_batch_and_exec_cancellation() {
                 return_cancelled_err: false,
             },
         ];
-        let err = process_planned_resources_with_cache(
+        let err = process_planned_resources_with(
             &ctx,
             resources,
-            &cache,
-            |resource, map| {
+            |resource| {
                 assert_eq!(resource.active.fetch_add(1, Ordering::SeqCst), 0);
                 Ok(PlannedState::Missing(NonClonePlan {
-                    id: *map.get(resource.key).unwrap(),
+                    id: cache[resource.key],
                     summary: resource.key,
                 }))
             },
@@ -791,14 +786,13 @@ fn cached_planned_resources_propagate_mid_batch_and_exec_cancellation() {
                 return_cancelled_err: false,
             },
         ];
-        let err = process_planned_resources_with_cache(
+        let err = process_planned_resources_with(
             &ctx,
             resources,
-            &cache,
-            |resource, map| {
+            |resource| {
                 assert_eq!(resource.active.fetch_add(1, Ordering::SeqCst), 0);
                 Ok(PlannedState::Missing(NonClonePlan {
-                    id: *map.get(resource.key).unwrap(),
+                    id: cache[resource.key],
                     summary: resource.key,
                 }))
             },

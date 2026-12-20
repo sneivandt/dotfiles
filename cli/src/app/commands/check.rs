@@ -26,7 +26,7 @@ pub(crate) fn run(
     super::record_scope(log, opts, false, false);
     let (runner, recovery_pending) =
         super::CommandRunner::for_check(runtime, log, token, interrupts)?;
-    let tasks = validation_tasks(runner.config_handle());
+    let tasks = validation_tasks(runner.store().aggregate.clone());
     let filtered = apply_task_filters(&tasks, &opts.only, &opts.skip, false, log)?;
     runner.run_with_failure(
         filtered,

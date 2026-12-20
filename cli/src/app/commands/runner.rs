@@ -16,7 +16,6 @@ use crate::domains::repository::update::{
     CheckoutSnapshot, RepositoryUpdateSignal, ensure_recovery_clear,
 };
 use crate::engine::{Context, RegisteredTask, TaskId};
-use crate::infra::ConfigHandle;
 use crate::infra::logging::{Logger, OutputExt as _};
 use crate::infra::platform::Platform;
 
@@ -193,22 +192,8 @@ impl CommandRunner {
         )
     }
 
-    /// Build update tasks with repository reload state.
-    #[must_use]
-    pub(super) fn update_tasks(&self, signal: &RepositoryUpdateSignal) -> Vec<RegisteredTask> {
-        crate::app::catalog::update_tasks(&self.store, self.ctx.overlay(), signal)
-    }
-
-    /// Build the full set of remove tasks, wired to the shared config store.
-    #[must_use]
-    pub(crate) fn remove_tasks(&self, restore_missing: bool) -> Vec<RegisteredTask> {
-        crate::app::catalog::remove_tasks(&self.store, self.ctx.overlay(), restore_missing)
-    }
-
-    /// A handle to the aggregate configuration for app-owned validation tasks.
-    #[must_use]
-    pub(crate) fn config_handle(&self) -> ConfigHandle<Config> {
-        self.store.aggregate.clone()
+    pub(super) fn store(&self) -> &ConfigStore {
+        &self.store
     }
 
     /// Execute the given tasks to completion using the stored context.
@@ -275,11 +260,7 @@ impl CommandRunner {
             }
             let config = load_config(ctx.root(), &profile, ctx.platform(), ctx.overlay(), log)?;
             self.store = ConfigStore::from_config(config);
-            select_reloaded(crate::app::catalog::update_tasks(
-                &self.store,
-                ctx.overlay(),
-                signal,
-            ))
+            select_reloaded(crate::app::catalog::update_tasks(&self.store, signal))
         })
     }
 }

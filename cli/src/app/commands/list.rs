@@ -66,18 +66,17 @@ pub(crate) fn run(list: &ListOpts, color: ColorMode) -> Result<()> {
     let platform = Platform::detect();
     let config = load_discovery_config(&opts.repository, env.as_ref(), platform, false)?;
     let store = ConfigStore::from_config(config);
-    let overlay = store.aggregate.get().overlay.as_deref();
     let stdout = std::io::stdout();
     let style = stdout_style_for(color);
     if let Some(command) = list.graph {
         if opts.with_deps && !matches!(command, TaskGraphCommand::Up) {
             bail!("--with-deps is only available for the 'up' graph");
         }
-        let tasks = command_tasks(&store, overlay, command);
+        let tasks = command_tasks(&store, command);
         let listings = collect_graph(&tasks, &opts.only, &opts.skip, opts.with_deps)?;
         write_graph(&listings, opts.format, style, &mut stdout.lock())
     } else {
-        let mut listings = collect_listings(&store, overlay)?;
+        let mut listings = collect_listings(&store)?;
         if !list.all {
             let is_ci = env.var_os("CI").is_some();
             listings.retain(|listing| {
@@ -94,8 +93,7 @@ pub(crate) fn discover_all_listings(
     let env = crate::infra::env::system();
     // Completions must never prompt, even outside CI.
     let config = load_discovery_config(repository, env.as_ref(), Platform::detect(), true)?;
-    let store = ConfigStore::from_config(config);
-    collect_listings(&store, store.aggregate.get().overlay.as_deref())
+    collect_listings(&ConfigStore::from_config(config))
 }
 
 pub(super) fn load_discovery_config(
@@ -154,16 +152,12 @@ fn potentially_applicable(
     }
 }
 
-fn command_tasks(
-    store: &ConfigStore,
-    overlay: Option<&std::path::Path>,
-    command: TaskGraphCommand,
-) -> Vec<RegisteredTask> {
+fn command_tasks(store: &ConfigStore, command: TaskGraphCommand) -> Vec<RegisteredTask> {
     match command {
         TaskGraphCommand::Up => {
-            crate::app::catalog::update_tasks(store, overlay, &RepositoryUpdateSignal::new())
+            crate::app::catalog::update_tasks(store, &RepositoryUpdateSignal::new())
         }
-        TaskGraphCommand::Rm => crate::app::catalog::remove_tasks(store, overlay, false),
+        TaskGraphCommand::Rm => crate::app::catalog::remove_tasks(store, false),
         TaskGraphCommand::Check => super::check::validation_tasks(store.aggregate.clone()),
     }
 }
@@ -335,10 +329,7 @@ const fn selection_style(selection: GraphSelection) -> TextStyle {
     }
 }
 
-fn collect_listings(
-    store: &ConfigStore,
-    overlay: Option<&std::path::Path>,
-) -> Result<Vec<TaskListing>> {
+fn collect_listings(store: &ConfigStore) -> Result<Vec<TaskListing>> {
     let mut listings = BTreeMap::new();
 
     // Keying by selector merges command membership and keeps public output sorted.
@@ -347,7 +338,7 @@ fn collect_listings(
         TaskGraphCommand::Rm,
         TaskGraphCommand::Check,
     ] {
-        let tasks = command_tasks(store, overlay, command);
+        let tasks = command_tasks(store, command);
         add_tasks(&mut listings, &tasks, command)?;
     }
 

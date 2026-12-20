@@ -34,7 +34,7 @@ pub(crate) struct OverlayScriptTask {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ScriptTaskMode {
+pub(crate) enum ScriptTaskMode {
     Apply,
     Remove,
 }
@@ -172,41 +172,18 @@ fn emit_script_lines(ctx: &Context, output: &str, dry_run: bool) {
 }
 
 /// Create [`OverlayScriptTask`] instances for every script in the config.
-///
-/// Called from `update.rs` during startup to create dynamic tasks alongside
-/// the static catalog.
-#[must_use]
 pub(crate) fn overlay_script_tasks(
     scripts: &[ScriptEntry],
     overlay_root: &std::path::Path,
-) -> Vec<RegisteredTask> {
-    script_tasks(scripts, overlay_root, ScriptTaskMode::Apply)
-}
-
-/// Create removal tasks for every active overlay script.
-#[must_use]
-pub(crate) fn overlay_script_removal_tasks(
-    scripts: &[ScriptEntry],
-    overlay_root: &std::path::Path,
-) -> Vec<RegisteredTask> {
-    script_tasks(scripts, overlay_root, ScriptTaskMode::Remove)
-}
-
-fn script_tasks(
-    scripts: &[ScriptEntry],
-    overlay_root: &std::path::Path,
     mode: ScriptTaskMode,
-) -> Vec<RegisteredTask> {
-    scripts
-        .iter()
-        .map(|entry| {
-            RegisteredTask::new(OverlayScriptTask::with_mode(
-                entry.clone(),
-                overlay_root.to_path_buf(),
-                mode,
-            ))
-        })
-        .collect()
+) -> impl Iterator<Item = RegisteredTask> {
+    scripts.iter().map(move |entry| {
+        RegisteredTask::new(OverlayScriptTask::with_mode(
+            entry.clone(),
+            overlay_root.to_path_buf(),
+            mode,
+        ))
+    })
 }
 
 #[cfg(test)]

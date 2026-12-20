@@ -158,7 +158,7 @@ fn startup_saves_selections_only_after_configuration_loads() {
         CommandRunner::for_check(&unattended, &log, &token, &mut interrupts).unwrap();
     assert!(!recovery_pending);
     assert_eq!(overridden.ctx.overlay(), Some(previous.as_path()));
-    assert_eq!(overridden.config_handle().get().profile.name, "base");
+    assert_eq!(overridden.store().aggregate.get().profile.name, "base");
     assert_eq!(std::fs::read(&git_config).unwrap(), saved);
 }
 
@@ -264,7 +264,7 @@ fn self_update_child_reuses_handed_off_prompt_profile_without_repeating_header()
     )
     .unwrap();
     drop(parent_startup);
-    assert_eq!(runner.config_handle().get().profile.name, "desktop");
+    assert_eq!(runner.store().aggregate.get().profile.name, "desktop");
     assert!(
         child_log
             .captured_lines()
@@ -454,7 +454,7 @@ fn repository_mutation_startup_emits_or_suppresses_profileless_header() {
 }
 
 #[test]
-fn overlay_tasks_use_the_context_overlay_and_startup_script_snapshot() {
+fn overlay_tasks_use_the_startup_overlay_and_script_snapshot() {
     for overlay in [None, Some(PathBuf::from("/fixture-overlay"))] {
         let mut config = crate::test_helpers::empty_config("/fixture-repo".into());
         config.overlay = overlay.clone();
@@ -476,8 +476,8 @@ fn overlay_tasks_use_the_context_overlay_and_startup_script_snapshot() {
             elevation: ElevationPolicy::default(),
         };
         for tasks in [
-            runner.update_tasks(&RepositoryUpdateSignal::new()),
-            runner.remove_tasks(false),
+            crate::app::catalog::update_tasks(runner.store(), &RepositoryUpdateSignal::new()),
+            crate::app::catalog::remove_tasks(runner.store(), false),
         ] {
             let selectors: Vec<_> = tasks
                 .iter()
@@ -533,7 +533,7 @@ fn relative_environment_root_creates_resolvable_home_symlinks() {
     let env = MapEnv::new().with("DOTFILES_ROOT", relative_root);
     let resolved = resolve_root_from_dir(None, Some(&cwd), &env).unwrap();
     let ctx = make_linux_context(resolved.clone(), None).with_home(home.clone());
-    let task = InstallSymlinks::new(ConfigHandle::new(vec![Symlink {
+    let task = InstallSymlinks::new(crate::infra::ConfigHandle::new(vec![Symlink {
         source: "example".into(),
         target: None,
         allow_external_target: false,

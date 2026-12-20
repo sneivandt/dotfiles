@@ -23,7 +23,7 @@ pub(crate) fn run(
     let startup = super::runner::CommandStartup::for_mutation(runtime, log, token, interrupts)?;
     let checkout_snapshot = startup.checkout_snapshot()?;
     let runner = super::CommandRunner::from_startup(runtime, log, token, startup, interrupts)?;
-    let tasks = runner.remove_tasks(opts.restore_missing);
+    let tasks = crate::app::catalog::remove_tasks(runner.store(), opts.restore_missing);
     let filtered = apply_task_filters(&tasks, &opts.filters.only, &opts.filters.skip, false, log)?;
     checkout_snapshot.ensure_current()?;
     runner.run(filtered)

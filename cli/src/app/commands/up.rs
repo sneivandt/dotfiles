@@ -65,7 +65,7 @@ pub(crate) fn run(
 
     let checkout_snapshot = startup.checkout_snapshot()?;
     let mut runner = CommandRunner::from_startup(runtime, log, token, startup, interrupts)?;
-    let mut known_owned = runner.update_tasks(&repository_update);
+    let mut known_owned = crate::app::catalog::update_tasks(runner.store(), &repository_update);
     let accepted = select_update_tasks(
         &mut known_owned,
         &repository_task,

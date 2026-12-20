@@ -17,7 +17,7 @@ use crate::domains::files::chmod::ApplyFilePermissions;
 use crate::domains::files::symlinks::{InstallSymlinks, UninstallSymlinks};
 use crate::domains::git::git_config::ConfigureGit;
 use crate::domains::git::hooks::{InstallGitHooks, UninstallGitHooks};
-use crate::domains::overlay::scripts::{overlay_script_removal_tasks, overlay_script_tasks};
+use crate::domains::overlay::scripts::{ScriptTaskMode, overlay_script_tasks};
 use crate::domains::packages::arch_recipes::{PreparePackageRecipes, UpdateRecipeVersions};
 use crate::domains::packages::install::{
     InstallAurPackages, InstallPackages, InstallParu, PacmanInventoryCache,
@@ -33,14 +33,14 @@ use crate::domains::system::systemd_units::ConfigureSystemd;
 use crate::engine::{RegisteredTask, TaskId};
 
 /// Build removal tasks from the same snapshot for discovery and execution.
-pub(crate) fn remove_tasks(
-    store: &ConfigStore,
-    overlay: Option<&Path>,
-    restore_missing: bool,
-) -> Vec<RegisteredTask> {
+pub(crate) fn remove_tasks(store: &ConfigStore, restore_missing: bool) -> Vec<RegisteredTask> {
     let mut tasks = all_remove_tasks(store, restore_missing);
-    if let Some(root) = overlay {
-        tasks.extend(overlay_script_removal_tasks(store.scripts.get(), root));
+    if let Some(root) = &store.aggregate.get().overlay {
+        tasks.extend(overlay_script_tasks(
+            store.scripts.get(),
+            root,
+            ScriptTaskMode::Remove,
+        ));
     }
     tasks
 }
@@ -48,12 +48,15 @@ pub(crate) fn remove_tasks(
 /// Rebuild dynamic tasks alongside the static graph after a repository sync.
 pub(crate) fn update_tasks(
     store: &ConfigStore,
-    overlay: Option<&Path>,
     signal: &RepositoryUpdateSignal,
 ) -> Vec<RegisteredTask> {
     let mut tasks = update_tasks_for_run(store, signal, ApmPackageMode::UpdatePins);
-    if let Some(root) = overlay {
-        tasks.extend(overlay_script_tasks(store.scripts.get(), root));
+    if let Some(root) = &store.aggregate.get().overlay {
+        tasks.extend(overlay_script_tasks(
+            store.scripts.get(),
+            root,
+            ScriptTaskMode::Apply,
+        ));
     }
     tasks
 }

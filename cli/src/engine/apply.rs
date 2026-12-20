@@ -75,24 +75,8 @@ fn dispatch_planned_apply<R: Resource, P>(
         LogEvent::ResourceCheck,
         &format!("{description} state={planned_state}"),
     );
-    let op = ApplyOperation::from_planned(planned_state, opts);
-    if ctx.dry_run()
-        && let ApplyOperation::Apply { verb, plan, .. } = &op
-    {
-        if let Some(message) = op.dry_run_message(&description) {
-            ctx.log().action(verb, &description, true, &message);
-        }
-        if ctx.log().debug_enabled()
-            && let Some(preview) = (hooks.preview)(resource, plan)
-        {
-            for line in preview {
-                ctx.log().debug(line);
-            }
-        }
-        return Ok(TaskStats::changed());
-    }
     let mut delta = TaskStats::new();
-    match op {
+    match ApplyOperation::from_planned(planned_state, opts) {
         ApplyOperation::Noop => {
             ctx.debug_fmt(|| format!("ok {description}"));
             delta.record(ItemOutcome::AlreadyOk);
@@ -105,6 +89,26 @@ fn dispatch_planned_apply<R: Resource, P>(
             ctx.log()
                 .warn(format!("cannot {} {description}: {reason}", opts.verb));
             delta.record(ItemOutcome::Failed);
+        }
+        ApplyOperation::Apply {
+            verb,
+            current,
+            plan,
+            ..
+        } if ctx.dry_run() => {
+            let message = current.map_or_else(
+                || format!("{verb} {description}"),
+                |value| format!("{verb} {description} (currently {value})"),
+            );
+            ctx.log().action(verb, &description, true, &message);
+            if ctx.log().debug_enabled()
+                && let Some(preview) = (hooks.preview)(resource, &plan)
+            {
+                for line in preview {
+                    ctx.log().debug(line);
+                }
+            }
+            return Ok(TaskStats::changed());
         }
         ApplyOperation::Apply {
             verb,
@@ -216,16 +220,14 @@ pub(super) fn remove_single<R: RemovableResource>(
             current
         };
     let description = resource.removal_description();
-    let plan = RemoveOperation::from_state(effective_state, verb);
     let mut delta = TaskStats::new();
-    match &plan {
-        RemoveOperation::Remove { .. } => {
-            if ctx.dry_run() {
-                if let Some(message) = plan.dry_run_message(&description) {
-                    ctx.log().action(verb, &description, true, &message);
-                }
-                return Ok(TaskStats::changed());
-            }
+    match RemoveOperation::from_state(effective_state) {
+        RemoveOperation::Remove if ctx.dry_run() => {
+            ctx.log()
+                .action(verb, &description, true, &format!("{verb} {description}"));
+            return Ok(TaskStats::changed());
+        }
+        RemoveOperation::Remove => {
             return execute_mutation(
                 ctx,
                 &description,

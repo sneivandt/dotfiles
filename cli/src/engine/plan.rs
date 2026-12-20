@@ -78,24 +78,6 @@ impl<P> ApplyOperation<P> {
             },
         }
     }
-
-    /// Dry-run message for an apply operation, if the plan would mutate state.
-    #[must_use]
-    pub(crate) fn dry_run_message(&self, description: &str) -> Option<String> {
-        match self {
-            Self::Apply {
-                verb,
-                current: Some(current),
-                ..
-            } => Some(format!("{verb} {description} (currently {current})")),
-            Self::Apply {
-                verb,
-                current: None,
-                ..
-            } => Some(format!("{verb} {description}")),
-            Self::Noop | Self::Skip { .. } | Self::Fail { .. } => None,
-        }
-    }
 }
 
 /// Planned operation for removing one resource.
@@ -109,33 +91,21 @@ pub(crate) enum RemoveOperation {
         reason: String,
     },
     /// Resource should be removed.
-    Remove {
-        /// Human-facing verb for log and dry-run output.
-        verb: &'static str,
-    },
+    Remove,
 }
 
 impl RemoveOperation {
     /// Choose a remove operation from current state.
     #[must_use]
-    pub(crate) fn from_state(state: &ResourceState, verb: &'static str) -> Self {
+    pub(crate) fn from_state(state: &ResourceState) -> Self {
         match state {
-            ResourceState::Correct => Self::Remove { verb },
+            ResourceState::Correct => Self::Remove,
             ResourceState::Unknown { reason } => Self::Fail {
                 reason: format!("state unknown ({reason})"),
             },
             ResourceState::Missing
             | ResourceState::Incorrect { .. }
             | ResourceState::Invalid { .. } => Self::Noop,
-        }
-    }
-
-    /// Dry-run message for a remove operation, if the plan would mutate state.
-    #[must_use]
-    pub(crate) fn dry_run_message(&self, description: &str) -> Option<String> {
-        match self {
-            Self::Remove { verb } => Some(format!("{verb} {description}")),
-            Self::Noop | Self::Fail { .. } => None,
         }
     }
 }
@@ -276,7 +246,6 @@ mod tests {
             ApplyOperation::from_state(&ResourceState::Correct, &ProcessOpts::strict("install"));
 
         assert_eq!(plan, ApplyOperation::Noop);
-        assert!(plan.dry_run_message("thing").is_none());
     }
 
     #[test]
@@ -292,10 +261,6 @@ mod tests {
                 bail_on_error: true,
                 plan: (),
             }
-        );
-        assert_eq!(
-            plan.dry_run_message("thing").unwrap(),
-            "install thing".to_string()
         );
     }
 
@@ -317,38 +282,26 @@ mod tests {
                 plan: (),
             }
         );
-        assert_eq!(
-            plan.dry_run_message("thing").unwrap(),
-            "replace thing (currently old)".to_string()
-        );
     }
 
     #[test]
     fn remove_plan_removes_only_correct_resources() {
-        let plan = RemoveOperation::from_state(&ResourceState::Correct, "unlink");
-
-        assert_eq!(plan, RemoveOperation::Remove { verb: "unlink" });
-        assert_eq!(
-            plan.dry_run_message("thing").unwrap(),
-            "unlink thing".to_string()
-        );
+        let plan = RemoveOperation::from_state(&ResourceState::Correct);
+        assert_eq!(plan, RemoveOperation::Remove);
     }
 
     #[test]
     fn remove_plan_noops_for_unmanaged_resources() {
-        let plan = RemoveOperation::from_state(&ResourceState::Missing, "unlink");
+        let plan = RemoveOperation::from_state(&ResourceState::Missing);
 
         assert_eq!(plan, RemoveOperation::Noop);
     }
 
     #[test]
     fn remove_plan_fails_unknown_resources() {
-        let plan = RemoveOperation::from_state(
-            &ResourceState::Unknown {
-                reason: "tool missing".to_string(),
-            },
-            "unlink",
-        );
+        let plan = RemoveOperation::from_state(&ResourceState::Unknown {
+            reason: "tool missing".to_string(),
+        });
 
         assert_eq!(
             plan,

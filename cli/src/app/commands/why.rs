@@ -415,8 +415,8 @@ fn format_removal_action(
     state: crate::engine::ResourceResult<ResourceState>,
 ) -> (String, TextStyle) {
     match state {
-        Ok(state) => match RemoveOperation::from_state(&state, "copy") {
-            RemoveOperation::Remove { .. } => (
+        Ok(state) => match RemoveOperation::from_state(&state) {
+            RemoveOperation::Remove => (
                 "replace link with an independent copy".into(),
                 TextStyle::Cyan,
             ),

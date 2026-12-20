@@ -449,11 +449,19 @@ fn remove_single_classifies_resource_states() {
 #[test]
 fn remove_single_dry_run_does_not_call_remove() {
     let (ctx, _log) = dry_run_context(PathBuf::from("/tmp"), None);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let ctx = ctx.with_log(Arc::new(OrderedEventLog {
+        events: Arc::clone(&events),
+    }));
     // remove() would error if called, but dry-run skips it
     let resource =
         MockResource::new(ResourceState::Correct).with_remove(Err("should not call".into()));
     let stats = apply::remove_single(&ctx, &resource, &ResourceState::Correct, "unlink").unwrap();
     assert_eq!(stats.changed_count(), 1);
+    assert_eq!(
+        *events.lock().unwrap(),
+        ["action: unlink mock resource, planned=true: unlink mock resource"]
+    );
 }
 
 #[test]
@@ -542,6 +550,12 @@ fn process_single_uses_resource_description() {
                 events: Arc::clone(&events),
             }));
         let resource = MockResource::new(ResourceState::Missing).with_desc("custom desc");
+
+        let unchanged =
+            apply::process_single(&ctx, &resource, &ResourceState::Correct, &default_opts())
+                .unwrap();
+        assert_eq!(unchanged.already_ok_count(), 1);
+        assert!(events.lock().unwrap().is_empty());
 
         let stats =
             apply::process_single(&ctx, &resource, &ResourceState::Missing, &default_opts())

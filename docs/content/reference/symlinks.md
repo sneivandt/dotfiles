@@ -152,7 +152,10 @@ explicit targets do not receive an extra leading dot.
 
 To inspect **one** destination, use `dot why .config/git/config`
 with the home-relative path you want to check. For a linked directory,
-use the directory itself. To preview **all** active links:
+you can also look up a path inside it. For example, on Linux,
+`dot why .config/nvim/init.vim` shows the corresponding source file and
+the directory link that an update or removal would affect.
+To preview **all** active links:
 
 ```sh
 dot -n -o symlinks

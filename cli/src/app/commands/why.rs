@@ -1,7 +1,7 @@
 //! Read-only explanation of a configured symlink or `/etc` system file.
 use std::ffi::OsString;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
@@ -33,6 +33,8 @@ struct Explanation {
     section: String,
     source: String,
     target: String,
+    #[serde(flatten)]
+    descendant: Option<Descendant>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resolved_target: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -44,6 +46,20 @@ struct Explanation {
     up: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     rm: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct Descendant {
+    requested_path: String,
+    requested_source: String,
+    action_scope: &'static str,
+}
+
+struct LinkMatch<'a> {
+    entry: &'a config::Symlink,
+    resource: &'a SymlinkResource,
+    resolved_identity: Option<Vec<OsString>>,
+    descendant: Option<Descendant>,
 }
 
 struct RenderedExplanation {
@@ -107,61 +123,93 @@ fn explain_symlink(
         executor,
         &config.symlinks,
     );
-    let identity = config::path_identity(&requested);
-    let resolved_identity = resolve_target_entry(&requested)
-        .map(|path| config::path_identity(&path))
-        .ok();
-    let mut matched = None;
-    // Compare the same observation used to check collisions. A later collision
-    // must still fail the command, even after its requested target was found.
-    symlinks::validate_observed_targets(config.symlinks.iter().zip(&resources).map(
-        |(entry, resource)| {
-            let path = resource.checked_target().ok();
-            if matched.is_none()
-                && (config::path_identity(&resource.target) == identity
-                    || path.as_ref().zip(resolved_identity.as_ref()).is_some_and(
-                        |(path, requested_path)| config::path_identity(path) == *requested_path,
-                    ))
-            {
-                matched = Some((entry, resource));
-            }
-            (resource, path)
-        },
-    ))?;
-
-    if let Some((entry, resource)) = matched {
-        return build_active_symlink_explanation(
-            entry,
-            resource,
-            config,
-            home,
-            env,
-            resolved_identity.as_deref(),
-        );
+    if let Some(owner) = find_link(&requested, &config.symlinks, &resources, true)? {
+        return build_active_symlink_explanation(owner, config, home, env);
     }
 
-    if let Some(inactive) = explain_inactive_symlink(
-        config,
-        home,
-        platform,
-        executor,
-        &identity,
-        resolved_identity.as_deref(),
-    )? {
+    if let Some(inactive) = explain_inactive_symlink(config, home, platform, executor, &requested)?
+    {
         return Ok(inactive);
     }
 
     anyhow::bail!("no configured symlink manages {}", requested.display());
 }
 
+fn find_link<'a>(
+    requested: &Path,
+    entries: &'a [config::Symlink],
+    resources: &'a [SymlinkResource],
+    active: bool,
+) -> Result<Option<LinkMatch<'a>>> {
+    // Match against the same observations used to check all active collisions.
+    let observed: Vec<_> = resources
+        .iter()
+        .map(|resource| (resource, resource.checked_target().ok()))
+        .collect();
+    if active {
+        symlinks::validate_observed_targets(observed.iter().cloned())?;
+    }
+
+    // Resolve each candidate's parents, not the link itself: an installed
+    // directory link would otherwise resolve into the checkout.
+    for candidate in requested.ancestors() {
+        let suffix = requested.strip_prefix(candidate)?;
+        if !suffix
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+        {
+            break;
+        }
+        let identity = config::path_identity(candidate);
+        let resolved_identity = resolve_target_entry(candidate)
+            .map(|path| config::path_identity(&path))
+            .ok();
+        for (entry, (resource, path)) in entries.iter().zip(&observed) {
+            if config::path_identity(&resource.target) != identity
+                && path.as_ref().zip(resolved_identity.as_ref()).is_none_or(
+                    |(path, requested_path)| config::path_identity(path) != *requested_path,
+                )
+            {
+                continue;
+            }
+            let descendant = if suffix.as_os_str().is_empty() {
+                None
+            } else {
+                let metadata = std::fs::metadata(&resource.source).with_context(|| {
+                    format!("inspect symlink source {}", resource.source.display())
+                })?;
+                if !metadata.is_dir() {
+                    continue;
+                }
+                Some(Descendant {
+                    requested_path: requested.display().to_string(),
+                    requested_source: resource.source.join(suffix).display().to_string(),
+                    action_scope: "directory link",
+                })
+            };
+            return Ok(Some(LinkMatch {
+                entry,
+                resource,
+                resolved_identity,
+                descendant,
+            }));
+        }
+    }
+    Ok(None)
+}
+
 fn build_active_symlink_explanation(
-    entry: &config::Symlink,
-    resource: &SymlinkResource,
+    owner: LinkMatch<'_>,
     config: &Config,
     home: &Path,
     env: &dyn Env,
-    resolved_identity: Option<&[OsString]>,
 ) -> Result<RenderedExplanation> {
+    let LinkMatch {
+        entry,
+        resource,
+        resolved_identity,
+        descendant,
+    } = owner;
     let origin = entry.origin.as_deref().unwrap_or(&config.root);
     let section =
         config::declaring_section(entry, &config.root, &config.profile.active_categories)?
@@ -192,7 +240,7 @@ fn build_active_symlink_explanation(
         &config.chmod,
         home,
         &config::path_identity(&resource.target),
-        resolved_identity,
+        resolved_identity.as_deref(),
     );
 
     Ok(RenderedExplanation {
@@ -205,6 +253,7 @@ fn build_active_symlink_explanation(
             section,
             source: resource.source.display().to_string(),
             target: resource.target.display().to_string(),
+            descendant,
             resolved_target,
             target_blocked,
             merge_strategy: None,
@@ -222,8 +271,7 @@ fn explain_inactive_symlink(
     home: &Path,
     platform: Platform,
     executor: &Arc<dyn Executor>,
-    identity: &[OsString],
-    resolved_identity: Option<&[OsString]>,
+    requested: &Path,
 ) -> Result<Option<RenderedExplanation>> {
     let expanded =
         config::expand_optional_glob_patterns(&config.validation_symlinks, &config.root)?;
@@ -235,17 +283,13 @@ fn explain_inactive_symlink(
         executor,
         &expanded,
     );
-    let matched = expanded.iter().zip(&resources).find(|(_, resource)| {
-        config::path_identity(&resource.target) == identity
-            || resource
-                .checked_target()
-                .ok()
-                .zip(resolved_identity)
-                .is_some_and(|(path, requested_path)| {
-                    config::path_identity(&path) == requested_path
-                })
-    });
-    let Some((entry, resource)) = matched else {
+    let Some(LinkMatch {
+        entry,
+        resource,
+        resolved_identity,
+        descendant,
+    }) = find_link(requested, &expanded, &resources, false)?
+    else {
         return Ok(None);
     };
     let origin = entry.origin.as_deref().unwrap_or(&config.root);
@@ -256,7 +300,7 @@ fn explain_inactive_symlink(
         &config.validation_chmod,
         home,
         &config::path_identity(&resource.target),
-        resolved_identity,
+        resolved_identity.as_deref(),
     );
 
     Ok(Some(RenderedExplanation {
@@ -269,6 +313,7 @@ fn explain_inactive_symlink(
             section,
             source: resource.source.display().to_string(),
             target: resource.target.display().to_string(),
+            descendant,
             resolved_target: None,
             target_blocked: None,
             merge_strategy: None,
@@ -313,6 +358,7 @@ fn explain_system_file(
                 section,
                 source: entry.source_path().display().to_string(),
                 target: entry.target.display().to_string(),
+                descendant: None,
                 resolved_target: None,
                 target_blocked: None,
                 merge_strategy: Some(entry.merge.as_str().to_string()),
@@ -344,6 +390,7 @@ fn explain_system_file(
                 section,
                 source: entry.source_path().display().to_string(),
                 target: entry.target.display().to_string(),
+                descendant: None,
                 resolved_target: None,
                 target_blocked: None,
                 merge_strategy: Some(entry.merge.as_str().to_string()),
@@ -418,6 +465,11 @@ fn build_human_rows(
     }
     if !data.permissions.is_empty() {
         rows.push(("Permissions:", data.permissions.join(", ")));
+    }
+    if let Some(descendant) = &data.descendant {
+        rows.push(("Requested path:", descendant.requested_path.clone()));
+        rows.push(("Requested source:", descendant.requested_source.clone()));
+        rows.push(("Up/Rm scope:", descendant.action_scope.into()));
     }
     rows.push(("Up:", style.paint(rendered.up_tone, &data.up)));
     if let Some(rm) = &data.rm {

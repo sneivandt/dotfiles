@@ -35,6 +35,9 @@ AbstractButton {
     hoverEnabled: clickable
     focusPolicy: clickable || activeFocus ? Qt.StrongFocus : Qt.NoFocus
     opacity: enabled ? 1 : 0.45
+    Accessible.role: tab ? Accessible.PageTab : Accessible.Button
+    Accessible.selectable: tab
+    Accessible.selected: tab && selected
     Accessible.name: label
     Accessible.description: detail
     onClicked: {

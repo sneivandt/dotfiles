@@ -67,9 +67,21 @@ Item {
                 const button = choices.itemAt(i);
                 compare(button.label, "Home");
                 compare(button.detail, label + " · Saved");
+                compare(button.Accessible.description, label + " · Saved, 74%");
                 mouseClick(button);
                 compare(menu.network.requestedUuid, uuid);
             }
+        }
+
+        function test_saved_network_accessibility_includes_availability() {
+            const menu = createTemporaryObject(menuComponent, parent);
+            const saved = {name: "Home", saved: true, available: false, active: false};
+            menu.network.networks = [saved, Object.assign({}, saved, {name: "Work", hidden: true})];
+            menu.visible = true;
+            tryCompare(menu, "reveal", 1);
+            const choices = findChild(menu, "networkChoices");
+            compare(choices.itemAt(0).Accessible.description, "Saved, Not in range");
+            compare(choices.itemAt(1).Accessible.description, "Saved, Hidden");
         }
 
         function test_connected_profile_can_be_inspected_without_reconnecting() {
@@ -193,6 +205,12 @@ Item {
 
             const disconnectButton = findChild(menu, "networkDisconnectButton");
             verify(disconnectButton !== null && disconnectButton.visible);
+            compare(disconnectButton.Accessible.name, "Disconnect from Home");
+            const connected = findChild(menu, "networkChoices").itemAt(0);
+            compare(connected.Accessible.description, "Connected");
+            menu.network.detailsAvailable = false;
+            compare(connected.Accessible.description, "Last known");
+            menu.network.detailsAvailable = true;
             mouseClick(disconnectButton);
             compare(menu.network.disconnectedDevice, "wlan0");
 

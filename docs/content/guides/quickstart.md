@@ -17,9 +17,12 @@ dotfiles. Already installed? See [Everyday commands](everyday-commands.md).
 
 ## 1. Clone into a permanent directory
 
-Install **Git** to clone the repository and **GitHub CLI** to
-[verify the download](security-and-trust.md#build-provenance-verification).
-You don't need Rust for a published release.
+Install **Git** to clone the repository. For a published release, you also
+need an authenticated **GitHub CLI** to
+[verify the download](security-and-trust.md#build-provenance-verification),
+but you don't need Rust. Verification disables desktop keyring access.
+If that's where your credentials are stored, supply `GH_TOKEN` or
+`GITHUB_TOKEN` in the invoking environment, never in a tracked file.
 
 | Published CLI | Also needed |
 |---|---|
@@ -29,7 +32,7 @@ You don't need Rust for a published release.
 Open a terminal as your normal user. On Windows, use PowerShell. For
 [WSL](windows-and-wsl.md#wsl), keep separate checkouts on Windows and
 inside each Linux distribution. If you're [using a fork](#using-a-fork),
-clone your fork instead and choose how to get the CLI before step 3.
+clone your fork instead and choose how to get the CLI before step 2.
 
 ```sh
 git clone https://github.com/sneivandt/dotfiles.git
@@ -60,14 +63,41 @@ especially these personal defaults:
 | Arch Linux | [Package recipes](../reference/package-recipes.md) run PKGBUILD code and replace Paru settings. |
 | Windows | Review [registry preferences](windows-and-wsl.md#registry-settings) and [Developer Mode](windows-and-wsl.md#developer-mode-and-symlinks). |
 
-To see which file would supply your Git settings without previewing the
-whole setup, [inspect one link](#inspect-one-link).
+### Inspect one link
+
+From the checkout, run the wrapper for your platform to see which file
+would supply your Git settings. The wrapper can download the CLI, but
+the lookup doesn't run tasks or overlay scripts, write a log, or save
+a profile.
+
+<PlatformCommands>
+<template #linux>
+
+```sh
+./dotfiles.sh why .config/git/config -p base
+```
+
+</template>
+<template #windows>
+
+```powershell
+.\dotfiles.ps1 why .config/git/config -p base
+```
+
+</template>
+</PlatformCommands>
+
+Compare **Source** (the file Git would read) with **Target** (the path in
+your home directory). If **Up** says `create managed link`, applying
+will link those paths, not copy the file. Edits to the source will affect
+Git immediately. If it says `blocked`, read the reason before moving anything.
+To use your own identity, review the [Git settings](git.md)
+or use a [private overlay](private-overlays.md).
 
 ## 3. Preview the selected work
 
-Run the script for your platform from the directory you cloned. This script
-is a wrapper: it starts the command-line tool (CLI) and passes along your
-options. With no command specified, the CLI defaults to `up`, the update
+Run the wrapper again from the checkout. With no command specified,
+the CLI defaults to `up`, the update
 command. If prompted, choose your profile. The CLI saves your answer once
 configuration loads.
 
@@ -201,36 +231,6 @@ For future [updates](everyday-commands.md#update), you can run the launcher
 from any directory. Unlike the setup commands above, a normal update also
 syncs the checkout. A profile passed on the command line lasts only one run:
 repeat it or [save a default](profiles-and-categories.md#resolution-priority).
-
-## Inspect one link
-
-From the checkout, inspect the Git destination for the base profile.
-The wrapper can download the CLI, but the lookup doesn't run tasks or
-overlay scripts, write a log, or save a profile.
-
-<PlatformCommands>
-<template #linux>
-
-```sh
-./dotfiles.sh why .config/git/config -p base
-```
-
-</template>
-<template #windows>
-
-```powershell
-.\dotfiles.ps1 why .config/git/config -p base
-```
-
-</template>
-</PlatformCommands>
-
-Compare **Source** (the file Git would read) with **Target** (the path in
-your home directory). If **Up** says `create managed link`, applying
-will link those paths, not copy the file. Edits to the source will affect
-Git immediately. If it says `blocked`, read the reason before moving anything.
-To use your own identity, review the [Git settings](git.md)
-or use a [private overlay](private-overlays.md).
 
 ## Back up and restore a file
 

@@ -443,6 +443,10 @@ Item {
 
             compare(output.tab, true);
             compare(input.tab, true);
+            compare(output.Accessible.role, Accessible.PageTab);
+            compare(input.Accessible.role, Accessible.PageTab);
+            compare(output.Accessible.selected, true);
+            compare(input.Accessible.selected, false);
             compare(output.centerLabel, true);
             compare(input.centerLabel, true);
             compare(output.background.border.width, 1);
@@ -458,6 +462,8 @@ Item {
             input.triggered();
             compare(output.selected, false);
             compare(input.selected, true);
+            compare(output.Accessible.selected, false);
+            compare(input.Accessible.selected, true);
             compare(output.background.border.width, 0);
             compare(input.background.border.width, 1);
             compare(input.background.border.color, Qt.color(Theme.blue));

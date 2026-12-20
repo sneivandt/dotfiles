@@ -337,6 +337,108 @@ fn explain_uses_the_active_overlay_declaration_without_writing_state() {
 }
 
 #[test]
+fn explain_maps_descendants_to_the_overlay_directory_link_before_and_after_install() {
+    let repo = common::TestContextBuilder::new()
+        .with_config_file("symlinks.toml", "[base]\nsymlinks=['other']\n")
+        .with_symlink_source_content("other", "public")
+        .build();
+    let overlay = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let source = overlay.path().join("symlinks").join("vim");
+    let target = home.path().join(".config").join("nvim");
+    std::fs::create_dir_all(source.join("lua")).unwrap();
+    std::fs::write(source.join("lua/init.lua"), "return {}").unwrap();
+    std::fs::create_dir(overlay.path().join("conf")).unwrap();
+    std::fs::write(
+        overlay.path().join("conf/symlinks.toml"),
+        "[base]\nsymlinks=[{source='vim', target='.config/nvim'}]\n",
+    )
+    .unwrap();
+    let explain = |path: &str, format: &str| {
+        let output = common::cli_command(
+            repo.root_path(),
+            home.path(),
+            Some(overlay.path()),
+            "why",
+            "",
+        )
+        .args(["--format", format, path])
+        .output()
+        .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let text = explain(".config/nvim/lua/init.lua", "human");
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("Up/Rm scope:") && line.ends_with("directory link")),
+        "{text}"
+    );
+    assert!(text.contains("create managed link"), "{text}");
+    assert!(!target.exists());
+
+    std::fs::create_dir(home.path().join(".config")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&source, &target).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(&source, &target).unwrap();
+    let json: serde_json::Value =
+        serde_json::from_str(&explain("~/.config/nvim/lua/init.lua", "json")).unwrap();
+    for (key, expected) in [
+        ("requested_path", target.join("lua/init.lua")),
+        ("requested_source", source.join("lua/init.lua")),
+        ("source", source),
+        ("target", target),
+    ] {
+        assert_eq!(std::path::Path::new(json[key].as_str().unwrap()), expected);
+    }
+    assert_eq!(json["action_scope"], "directory link");
+    assert_eq!(json["up"], "already linked");
+    assert_eq!(json["rm"], "replace link with an independent copy");
+    let exact: serde_json::Value = serde_json::from_str(&explain(".config/nvim", "json")).unwrap();
+    assert!(exact.get("requested_source").is_none());
+    assert!(exact.get("action_scope").is_none());
+}
+
+#[test]
+fn explain_limits_descendants_to_directory_components_even_for_inactive_links() {
+    let repo = common::TestContextBuilder::new()
+        .with_config_file(
+            "symlinks.toml",
+            "[base]\nsymlinks=['file']\n[desktop]\nsymlinks=['apps/*']\n",
+        )
+        .with_symlink_source_content("file", "file")
+        .with_symlink_source_content("apps/editor/init.lua", "return {}")
+        .build();
+    let home = tempfile::tempdir().unwrap();
+    let explain = |path: &str| {
+        common::cli_command(repo.root_path(), home.path(), None, "why", "")
+            .args(["--format", "json", path])
+            .output()
+            .unwrap()
+    };
+    let inactive = explain(".apps/editor/init.lua");
+    assert!(inactive.status.success(), "{inactive:?}");
+    let json: serde_json::Value = serde_json::from_slice(&inactive.stdout).unwrap();
+    assert_eq!(json["active"], false);
+    assert_eq!(json["section"], "desktop");
+    assert_eq!(json["action_scope"], "directory link");
+    for path in [
+        ".apps/editor-old/init.lua",
+        ".apps/editor/../unmanaged",
+        ".file/child",
+    ] {
+        let output = explain(path);
+        assert!(!output.status.success(), "{path}: {output:?}");
+        assert!(
+            String::from_utf8(output.stderr)
+                .unwrap()
+                .contains("no configured symlink manages")
+        );
+    }
+}
+
+#[test]
 fn explain_rechecks_aliases_and_rejects_collisions_after_a_match() {
     #[cfg(unix)]
     use std::os::unix::fs::{symlink as link_dir, symlink as link_file};

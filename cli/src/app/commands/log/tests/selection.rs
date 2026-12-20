@@ -497,7 +497,42 @@ fn lists_runs_as_plain_text_and_json() {
     );
     let value: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
     assert_eq!(value[0]["command"], "install");
+    assert_eq!(value[0]["mode"], "unknown");
     assert_eq!(value[0]["size_bytes"], 1);
+}
+
+#[test]
+fn apply_filter_excludes_checks_and_logs_without_context() {
+    let tmp = tempfile::tempdir().unwrap();
+    let context = StoredRecord::new(
+        "run",
+        Record::RunContext {
+            profile: "base".into(),
+            platform: "linux".into(),
+            dry_run: false,
+        },
+    );
+    let line = format!(
+        "00:00:00.000 [run] [record] {}\n",
+        serde_json::to_string(&context).unwrap()
+    );
+    write_run(tmp.path(), "20260731T154210Z-check-1.log", &line);
+    write_run(tmp.path(), "20260731T154211Z-up-2.log", "legacy");
+    let filter = |mode| {
+        capture(
+            tmp.path(),
+            &LogOpts {
+                mode: Some(mode),
+                list: true,
+                format: Some(DiscoveryFormat::Json),
+                ..opts()
+            },
+            false,
+        )
+    };
+    assert_eq!(filter(LogMode::Apply).trim(), "[]");
+    assert!(filter(LogMode::Check).contains("154210Z-check-1"));
+    assert!(filter(LogMode::Unknown).contains("154211Z-up-2"));
 }
 
 #[test]

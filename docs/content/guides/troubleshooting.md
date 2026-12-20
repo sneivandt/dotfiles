@@ -270,8 +270,8 @@ Read the **Source** and **Up** lines, not just the exit code.
   before moving only that entry aside. [Preview the links](../reference/symlinks.md#preview-and-apply)
   again and confirm the intended source before applying.
 - **Inactive or no declaration:** check the [profile and platform](profiles-and-categories.md).
-  For a linked directory, look up the directory, not a file inside it.
-  For example, on Linux ask about `.config/nvim` rather than `.config/nvim/init.vim`.
+  For a file inside a linked directory, check the owning link too. On Linux,
+  `dot why .config/nvim/init.vim` identifies the `.config/nvim` link.
 
 ## Tasks and repository updates
 

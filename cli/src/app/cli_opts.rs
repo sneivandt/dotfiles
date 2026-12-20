@@ -505,6 +505,14 @@ impl LogCommand {
     }
 }
 
+#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
+pub(crate) enum LogMode {
+    Preview,
+    Apply,
+    Check,
+    Unknown,
+}
+
 /// Options for the `log` subcommand.
 #[derive(Args, Debug, Clone)]
 pub(crate) struct LogOpts {
@@ -516,7 +524,7 @@ pub(crate) struct LogOpts {
     #[arg(
         long,
         value_name = "ID",
-        conflicts_with_all = ["run", "list", "command"]
+        conflicts_with_all = ["run", "list", "command", "mode"]
     )]
     pub id: Option<String>,
 
@@ -543,6 +551,10 @@ pub(crate) struct LogOpts {
     /// Filter runs by their command
     #[arg(short, long, value_name = "COMMAND", value_enum)]
     pub command: Option<LogCommand>,
+
+    /// Filter by recorded execution mode before selecting a run
+    #[arg(long, value_enum)]
+    pub mode: Option<LogMode>,
 
     /// Show additional task diagnostics
     #[arg(short, long, conflicts_with_all = ["list", "raw"])]

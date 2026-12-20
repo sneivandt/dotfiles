@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use serde::Deserialize;
 
-use crate::app::cli::{DiscoveryFormat, LogOpts};
+use crate::app::cli::{DiscoveryFormat, LogMode, LogOpts};
 use crate::infra::logging::{
     ColorMode, StyleChoice, TaskStatus, TextStyle, parse_run_log_file_name, run_log_sort_stamp,
     stdout_style_for,
@@ -42,12 +42,33 @@ struct RunEntry {
     size: u64,
     outcome: Option<RunOutcome>,
     profile: Option<String>,
+    dry_run: Option<bool>,
     elapsed_us: Option<u64>,
     parent_run_id: Option<String>,
     started: bool,
 }
 
 impl RunEntry {
+    fn mode(&self) -> LogMode {
+        match self.dry_run {
+            None => LogMode::Unknown,
+            Some(true) => LogMode::Preview,
+            Some(false) if crate::app::cli::LogCommand::Check.matches(&self.command) => {
+                LogMode::Check
+            }
+            Some(false) => LogMode::Apply,
+        }
+    }
+
+    fn mode_label(&self) -> &'static str {
+        match self.mode() {
+            LogMode::Preview => "preview",
+            LogMode::Apply => "apply",
+            LogMode::Check => "check",
+            LogMode::Unknown => "unknown",
+        }
+    }
+
     fn id(&self) -> String {
         self.path
             .file_stem()
@@ -93,6 +114,14 @@ fn run_in_dir(
     if let Some(command) = opts.command {
         runs.retain(|run| command.matches(&run.command));
     }
+    if opts.list || opts.tree || opts.mode.is_some() {
+        for run in &mut runs {
+            read_run_metadata(run)?;
+        }
+    }
+    if let Some(mode) = opts.mode {
+        runs.retain(|run| run.mode() == mode);
+    }
     if runs.is_empty() && opts.run.is_none() && opts.id.is_none() {
         if opts.list
             && let Some(format @ (DiscoveryFormat::Json | DiscoveryFormat::Tsv)) = opts.format
@@ -108,11 +137,6 @@ fn run_in_dir(
         return Ok(());
     }
 
-    if opts.list || opts.tree {
-        for run in &mut runs {
-            read_run_metadata(run)?;
-        }
-    }
     if opts.list {
         return write_run_list(
             &runs,

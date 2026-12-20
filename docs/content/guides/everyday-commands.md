@@ -62,7 +62,8 @@ you want by time and outcome:
 | What to read | Command |
 |---|---|
 | Latest run with detailed diagnostics | `dot log -v` |
-| Latest update, even after a check | `dot log -c up` |
+| Latest update attempt, excluding previews | `dot log -c up --mode apply` |
+| Latest update preview | `dot log -c up --mode preview` |
 | Recent updates, including previews | `dot log -l -c up` |
 | All retained runs and their IDs | `dot log -l` |
 
@@ -76,7 +77,7 @@ the same run after a retry.
 dot log --id "$run_id"
 ```
 
-Look for `dry run` in the header to tell whether the run was a preview.
+Check **Mode** in the history or look for `dry run` in the run header.
 If a task was blocked, look for the prerequisite that failed. If the CLI
 restarted or requested elevation, add `--tree` to the parent run's command
 to include child logs. [Recover from a partial update](troubleshooting.md#recover-from-a-partial-update)
@@ -135,8 +136,9 @@ Read **Source** to find the file to edit and **Up** to decide what to do next.
 | `blocked` | Read the reason. For an occupied destination, [back it up](quickstart.md#back-up-and-restore-a-file) before moving it aside. Repeat the lookup. |
 
 An inactive declaration belongs to another profile or platform. For a
-linked directory, look up the directory itself, such as `.config/nvim`,
-not a file inside it. On Linux you can also inspect a system file with
+linked directory, you can look up a file inside it, such as
+`dot why .config/nvim/init.vim`. Update and removal act on the whole
+directory link. On Linux you can also inspect a system file with
 `dot why /etc/pacman.conf`. A lookup doesn't start tasks or write a
 run log. See [Why](../reference/cli-reference.md#why) for JSON
 output and path resolution.

@@ -83,6 +83,10 @@ fn log_selection_modes_and_output_options_reject_ignored_combinations() {
             ErrorKind::ArgumentConflict,
         ),
         (
+            &["dotfiles", "log", "--id", "run-id", "--mode", "apply"][..],
+            ErrorKind::ArgumentConflict,
+        ),
+        (
             &["dotfiles", "log", "--id", "run-id", "0"][..],
             ErrorKind::ArgumentConflict,
         ),

@@ -119,6 +119,65 @@ mod unix_e2e {
     use tasks::git::hooks::{InstallGitHooks, UninstallGitHooks};
 
     #[test]
+    fn first_run_preserves_an_occupied_link_and_distinguishes_previews_from_updates() {
+        let repo = common::TestContextBuilder::new()
+            .with_config_file(
+                "symlinks.toml",
+                "[base]\nsymlinks = ['config/git/config']\n",
+            )
+            .with_symlink_source_content("config/git/config", "managed\n")
+            .build();
+        let home = tempfile::tempdir().unwrap();
+        let target = home.path().join(".config/git/config");
+        let backup = home.path().join("saved");
+        let run = |verb, selector, args: &[&str]| {
+            common::cli_command(repo.root_path(), home.path(), None, verb, selector)
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        let inspect = run("why", "", &[".config/git/config"]);
+        assert!(inspect.status.success(), "{inspect:?}");
+        assert!(common::combined_output(&inspect).contains("create managed link"));
+        let preview = run("up", "symlinks", &["-n"]);
+        assert!(preview.status.success(), "{preview:?}");
+        assert!(
+            target
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        );
+
+        // Another application writes its config between preview and apply.
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(&target, "original\n").unwrap();
+        let conflict = run("up", "symlinks", &[]);
+        assert!(!conflict.status.success(), "{conflict:?}");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "original\n");
+        std::fs::rename(&target, &backup).unwrap();
+        for expected in ["changed", "unchanged"] {
+            let update = run("up", "symlinks", &[]);
+            assert!(update.status.success(), "{update:?}");
+            let text = common::combined_output(&update);
+            assert!(text.contains(&format!("1 {expected}")), "{text}");
+            assert!(target.is_symlink());
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "managed\n");
+        }
+        assert_eq!(std::fs::read_to_string(backup).unwrap(), "original\n");
+        let latest = run("up", "symlinks", &["-n"]);
+        assert!(latest.status.success(), "{latest:?}");
+        let history = run("log", "", &["-l", "-c", "up", "--format", "json"]);
+        let rows: Vec<serde_json::Value> = serde_json::from_slice(&history.stdout).unwrap();
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[0]["mode"], "preview");
+        assert_eq!(rows[1]["mode"], "apply");
+        assert_eq!(rows[3]["outcome"], "failed");
+        assert_eq!(rows[4]["mode"], "preview");
+        let selected = run("log", "", &["-c", "up", "--mode", "apply", "--raw"]);
+        assert!(selected.status.success(), "{selected:?}");
+        assert!(common::combined_output(&selected).contains(rows[1]["id"].as_str().unwrap()));
+    }
+
+    #[test]
     fn remove_reports_blocked_external_symlink_and_leaves_it_intact() {
         let test = common::TestContextBuilder::new()
             .with_config_file(

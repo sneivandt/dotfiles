@@ -24,6 +24,7 @@ struct RunRow<'a> {
     when: String,
     id: String,
     command: &'a str,
+    mode: &'static str,
     outcome: &'static str,
     duration: String,
     profile: &'a str,
@@ -44,6 +45,7 @@ fn write_run_table(
             when: format_stamp(&run.stamp),
             id: run.id(),
             command: &run.command,
+            mode: run.mode_label(),
             outcome: run.outcome_label(),
             duration: run.elapsed_us.map_or_else(|| "-".into(), format_duration),
             profile: run.profile.as_deref().unwrap_or("-"),
@@ -57,13 +59,14 @@ fn write_run_table(
     let when_width = column_width(20, |row| row.when.len());
     let id_width = column_width("ID".len(), |row| row.id.len());
     let command_width = column_width("Command".len(), |row| row.command.len());
+    let mode_width = column_width("Mode".len(), |row| row.mode.len());
     let outcome_width = column_width("Outcome".len(), |row| row.outcome.len());
     let duration_width = column_width("Duration".len(), |row| row.duration.len());
     let profile_width = column_width("Profile".len(), |row| row.profile.len());
     let size_width = column_width("Size".len(), |row| row.size.len());
     let header = format!(
-        "{:>index_width$}  {:<when_width$}  {:<id_width$}  {:<command_width$}  {:<outcome_width$}  {:>duration_width$}  {:<profile_width$}  {:>size_width$}  Parent",
-        "#", "When", "ID", "Command", "Outcome", "Duration", "Profile", "Size"
+        "{:>index_width$}  {:<when_width$}  {:<id_width$}  {:<command_width$}  {:<mode_width$}  {:<outcome_width$}  {:>duration_width$}  {:<profile_width$}  {:>size_width$}  Parent",
+        "#", "When", "ID", "Command", "Mode", "Outcome", "Duration", "Profile", "Size"
     );
     writeln!(out, "{}", style.paint(TextStyle::Dim, &header)).context("writing log output")?;
     for row in rows {
@@ -76,11 +79,12 @@ fn write_run_table(
         let profile_tone = (row.profile == "-").then_some(TextStyle::Dim);
         writeln!(
             out,
-            "{}  {}  {}  {}  {}  {}  {}  {}  {}",
+            "{}  {}  {}  {}  {:<mode_width$}  {}  {}  {}  {}  {}",
             pad_right(&row.index, index_width, style, Some(TextStyle::Dim)),
             pad_left(&row.when, when_width, style, Some(TextStyle::Dim)),
             pad_left(&row.id, id_width, style, None),
             pad_left(row.command, command_width, style, Some(TextStyle::Cyan)),
+            row.mode,
             pad_left(row.outcome, outcome_width, style, Some(outcome_tone)),
             pad_right(&row.duration, duration_width, style, Some(TextStyle::Dim)),
             pad_left(row.profile, profile_width, style, profile_tone),
@@ -108,7 +112,7 @@ fn write_run_tsv(runs: &[RunEntry], out: &mut dyn std::io::Write) -> Result<()> 
     for (index, run) in runs.iter().enumerate() {
         writeln!(
             out,
-            "{index}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{index}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             format_stamp(&run.stamp),
             run.command,
             run.outcome_label(),
@@ -117,6 +121,7 @@ fn write_run_tsv(runs: &[RunEntry], out: &mut dyn std::io::Write) -> Result<()> 
             run.size,
             run.id(),
             run.parent_run_id.as_deref().unwrap_or("-"),
+            run.mode_label(),
         )
         .context("writing log output")?;
     }
@@ -128,6 +133,7 @@ struct RunListing<'a> {
     index: usize,
     when: String,
     command: &'a str,
+    mode: &'static str,
     outcome: &'static str,
     duration_us: Option<u64>,
     profile: Option<&'a str>,
@@ -144,6 +150,7 @@ fn write_run_json(runs: &[RunEntry], out: &mut dyn std::io::Write) -> Result<()>
             index,
             when: format_stamp(&run.stamp),
             command: &run.command,
+            mode: run.mode_label(),
             outcome: run.outcome_label(),
             duration_us: run.elapsed_us,
             profile: run.profile.as_deref(),
@@ -233,6 +240,7 @@ pub(super) fn discover_runs(log_dir: &Path) -> Result<Vec<RunEntry>> {
             size: metadata.len(),
             outcome: None,
             profile: None,
+            dry_run: None,
             elapsed_us: None,
             parent_run_id: None,
             started: false,
@@ -379,7 +387,12 @@ fn parse_metadata_line(line: &str, run: &mut RunEntry) -> Option<String> {
                 run.started = true;
                 run.parent_run_id = parent_run_id;
             }
-            Record::RunContext { profile, .. } => run.profile = Some(profile),
+            Record::RunContext {
+                profile, dry_run, ..
+            } => {
+                run.profile = Some(profile);
+                run.dry_run = Some(dry_run);
+            }
             Record::RunFinish {
                 outcome,
                 elapsed_us,

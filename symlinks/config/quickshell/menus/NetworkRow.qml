@@ -29,6 +29,7 @@ MenuButton {
     }
     trailing: accessPoint.active ? (detailsAvailable ? "Connected" : "Last known") : accessPoint.available ? accessPoint.signal + "%" : "Saved"
     trailingDetail: !accessPoint.available && !accessPoint.active ? (accessPoint.hidden ? "Hidden" : "Not in range") : ""
+    Accessible.description: [detail, trailing, trailingDetail].filter(part => part.length > 0).join(", ")
     glyph: "\uf1eb"
     glyphColor: accessPoint.active ? Theme.blue : (!accessPoint.available ? Theme.muted : (accessPoint.signal >= 70 ? Theme.foreground : (accessPoint.signal >= 40 ? Theme.mutedStrong : Theme.yellow)))
     badgeGlyph: accessPoint.protected || accessPoint.advanced ? "\uf023" : ""
@@ -47,6 +48,7 @@ MenuButton {
         implicitHeight: 28
         glyph: "\uf127"
         tooltip: "Disconnect"
+        Accessible.name: "Disconnect from " + root.label
         accentColor: Theme.red
         accentBackground: Theme.redSoft
         enabled: root.detailsAvailable && !root.working

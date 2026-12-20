@@ -10,6 +10,7 @@ fn opts() -> LogOpts {
         list: false,
         format: None,
         command: None,
+        mode: None,
         verbose: false,
     }
 }

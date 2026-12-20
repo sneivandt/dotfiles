@@ -156,11 +156,17 @@ dot log --raw              # original stored records
 |---|---|
 | `-l`, `--list` | Show history. Only this view accepts `--format table\|tsv\|json`. |
 | `-c`, `--command "$command"` | Filter history before indexing. Accepts `up`, `rm`, `check` (includes old `test` runs), `install`, or `uninstall`. |
-| `--id "$run_id"` | Select a run by exact ID. Cannot combine with an index, `--list`, or `--command`. |
+| `--mode "$mode"` | Filter by `preview`, `apply`, `check`, or `unknown` before indexing. Combine with `--command` to narrow the selection. |
+| `--id "$run_id"` | Select a run by exact ID. Cannot combine with an index, `--list`, `--command`, or `--mode`. |
 | `--tree` | With `--id`, show the selected run and its retained descendants. Accepts `--verbose`, but not `--raw` or `--task`. |
 | `--task "$selector"` | Filter a single run by selector or stored task identity. |
 | `-v`, `--verbose` | Expand diagnostics for one run. Cannot combine with `--raw`. |
 | `--raw` | Show stored records for one run. |
+
+`dot log -c up --mode apply` selects the latest non-preview update, even
+if it failed or changed nothing. History shows the mode in the **Mode**
+column, the JSON `mode` field, and the last TSV field. Runs without recorded
+context show `unknown` rather than counting as applied updates.
 
 Default log output shows task outcomes, actions, warnings, and failed-command
 output; add `-v` for passing-check counts, task starts, resource operations,
@@ -274,6 +280,7 @@ interactive terminal.
 ```sh
 dot why .bashrc
 dot why ~/.config/git/config
+dot why .config/nvim/init.vim
 dot why /etc/pacman.conf
 dot why .bashrc --format json
 ```
@@ -290,8 +297,13 @@ matched. An absolute `/etc` path uses the system-file declarations instead.
 Both lookups report an inactive declaration if only another profile or
 category selects the path. No matching declaration is an error.
 
+For a path inside a linked directory, the CLI shows the corresponding
+source path as well as the owning link. For example, on Linux,
+`.config/nvim/init.vim` maps to `symlinks/vim/init.vim`. **Up** and
+**Rm** describe the whole `.config/nvim` link, not just that file.
+
 **A successful lookup doesn't mean the change can proceed.** Read the
-Update and Remove lines for any reason the action is blocked.
+Up and Rm lines for any reason the action is blocked.
 
 | Field | Meaning |
 |---|---|
@@ -316,6 +328,7 @@ instead of parsing the status label. Optional fields are omitted when absent.
 | `profile`, `overlay` | Profile and optional overlay |
 | `declaration`, `section` | File and section as separate strings |
 | `source`, `target` | Declared paths |
+| `requested_path`, `requested_source`, `action_scope` | For a nested lookup, the requested home path, corresponding source path, and scope (`directory link`) |
 | `up`, `rm` | Actions for the current state |
 | `resolved_target`, `target_blocked` | Optional resolved path or reason resolution failed |
 | `merge_strategy`, `permissions` | Optional merge strategy or array of permission rules |

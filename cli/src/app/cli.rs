@@ -3,12 +3,10 @@
 use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueEnum};
 
-#[cfg(test)]
-pub(crate) use super::cli_opts::LogCommand;
 pub(crate) use super::cli_opts::{
     CheckCommandOpts, CheckOpts, CompletionsOpts, DiscoveryFormat, GlobalOpts, GraphOpts, ListOpts,
-    LogOpts, RepositoryOpts, RmCommandOpts, RmOpts, SystemFileHelperOpts, TaskFilters,
-    TaskGraphCommand, UpCommandOpts, UpOpts, WhyFormat, WhyOpts,
+    LogCommand, LogMode, LogOpts, RepositoryOpts, RmCommandOpts, RmOpts, SystemFileHelperOpts,
+    TaskFilters, TaskGraphCommand, UpCommandOpts, UpOpts, WhyFormat, WhyOpts,
 };
 
 fn cli_styles() -> Styles {

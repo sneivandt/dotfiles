@@ -61,26 +61,22 @@ pub(crate) fn log_selection(
     filtered: bool,
     log: &Logger,
 ) {
-    let active: Vec<&RegisteredTask> = known_task_refs
-        .iter()
-        .copied()
-        .filter(|task| selected.contains(&task.task_id()))
-        .collect();
-    let omitted_dependencies = omitted_blocking_dependencies(known_task_refs, &active);
+    if !filtered {
+        return;
+    }
+    let omitted_dependencies = omitted_blocking_dependencies(known_task_refs, selected);
 
     if !log.is_verbose() && !omitted_dependencies.is_empty() {
         log.separate_from_startup();
     }
     warn_omitted_dependencies(&omitted_dependencies, log);
 
-    if filtered {
-        let names: Vec<&str> = active
-            .iter()
-            .filter(|task| task.visibility().is_visible())
-            .map(|task| task.name())
-            .collect();
-        log.debug(format!("selected tasks: {}", names.join(", ")));
-    }
+    let names: Vec<&str> = known_task_refs
+        .iter()
+        .filter(|task| task.visibility().is_visible() && selected.contains(&task.task_id()))
+        .map(|task| task.name())
+        .collect();
+    log.debug(format!("selected tasks: {}", names.join(", ")));
 }
 
 /// Resolve `--only`, `--skip`, and optional `--with-deps` closure in one pass,
@@ -233,25 +229,25 @@ fn matches_normalized_selector(task: &RegisteredTask, normalized: &str) -> bool 
 
 fn omitted_blocking_dependencies<'a>(
     all_tasks: &[&'a RegisteredTask],
-    filtered: &[&'a RegisteredTask],
+    selected: &HashSet<TaskId>,
 ) -> Vec<(&'a str, &'a str)> {
-    let active = filtered
+    let excluded: HashMap<_, _> = all_tasks
         .iter()
-        .map(|task| task.task_id())
-        .collect::<HashSet<_>>();
-    let known = all_tasks
-        .iter()
-        .map(|task| (task.task_id(), *task))
-        .collect::<HashMap<TaskId, &RegisteredTask>>();
+        .map(|task| (task.task_id(), task.name()))
+        .filter(|(id, _)| !selected.contains(id))
+        .collect();
     let mut omitted = Vec::new();
 
-    for task in filtered {
+    for task in all_tasks
+        .iter()
+        .filter(|task| selected.contains(&task.task_id()))
+    {
         for dependency in task.dependencies() {
-            let Some(dependency_task) = known.get(dependency) else {
+            let Some(&name) = excluded.get(dependency) else {
                 continue;
             };
-            let pair = (task.name(), dependency_task.name());
-            if !active.contains(dependency) && !omitted.contains(&pair) {
+            let pair = (task.name(), name);
+            if !omitted.contains(&pair) {
                 omitted.push(pair);
             }
         }

@@ -242,6 +242,36 @@ fn adding_a_back_edge_always_produces_a_cycle() {
 }
 
 #[test]
+fn cycle_diagnostic_excludes_a_long_chain_waiting_on_the_cycle() {
+    let mut tasks: Vec<_> = (0..4096)
+        .map(|i| {
+            register_task(
+                format!("waiting-{i}"),
+                numeric_task_id(i),
+                vec![],
+                vec![numeric_task_id(i + 1)],
+            )
+        })
+        .collect();
+    tasks.push(register_task(
+        "a".into(),
+        numeric_task_id(4096),
+        vec![numeric_task_id(4097)],
+        vec![],
+    ));
+    tasks.push(register_task(
+        "b".into(),
+        numeric_task_id(4097),
+        vec![],
+        vec![numeric_task_id(4096)],
+    ));
+    assert!(matches!(
+        ResolvedTaskGraph::resolve(&as_refs(&tasks)),
+        Err(GraphError::Cycle { path }) if path == ["a", "b", "a"]
+    ));
+}
+
+#[test]
 fn a_self_dependency_is_a_cycle() {
     let tasks = vec![register_task(
         "self".to_string(),
@@ -378,6 +408,7 @@ fn apply_waivers_preserves_unwaived_and_blocking_edges_while_dropping_waived_ord
             .with_satisfied_ordering(&[numeric_task_id(0), numeric_task_id(99)]),
     )]);
     let unchanged = static_graph
+        .clone()
         .apply_waivers(&refs, &no_op_assessments)
         .unwrap();
     assert_eq!(unchanged.dependencies(1), &[0]);

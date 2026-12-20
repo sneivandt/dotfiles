@@ -1,6 +1,7 @@
 //! Read-only task discovery.
 
 use anyhow::{Result, bail};
+use clap::ValueEnum as _;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -42,6 +43,18 @@ enum GraphSelection {
     Dependency,
     Filtered,
     Skipped,
+}
+
+impl GraphSelection {
+    const fn label(self) -> (&'static str, TextStyle) {
+        match self {
+            Self::Default => ("default", TextStyle::Dim),
+            Self::Requested => ("requested", TextStyle::Green),
+            Self::Dependency => ("dependency", TextStyle::Cyan),
+            Self::Filtered => ("filtered", TextStyle::Dim),
+            Self::Skipped => ("skipped", TextStyle::Yellow),
+        }
+    }
 }
 
 impl TaskListing {
@@ -255,10 +268,8 @@ fn write_graph(
                 },
                 &listing.selector,
             );
-            let selection = style.paint(
-                selection_style(listing.selection),
-                selection_label(listing.selection),
-            );
+            let (selection_label, tone) = listing.selection.label();
+            let selection = style.paint(tone, selection_label);
             let internal = if listing.internal {
                 style.paint(TextStyle::Dim, ", internal")
             } else {
@@ -304,40 +315,17 @@ fn write_graph(
             listing.blocking.join(","),
             listing.after.join(","),
             listing.internal,
-            selection_label(listing.selection)
+            listing.selection.label().0
         )?;
     }
     Ok(())
-}
-
-const fn selection_label(selection: GraphSelection) -> &'static str {
-    match selection {
-        GraphSelection::Default => "default",
-        GraphSelection::Requested => "requested",
-        GraphSelection::Dependency => "dependency",
-        GraphSelection::Filtered => "filtered",
-        GraphSelection::Skipped => "skipped",
-    }
-}
-
-const fn selection_style(selection: GraphSelection) -> TextStyle {
-    match selection {
-        GraphSelection::Requested => TextStyle::Green,
-        GraphSelection::Dependency => TextStyle::Cyan,
-        GraphSelection::Skipped => TextStyle::Yellow,
-        GraphSelection::Default | GraphSelection::Filtered => TextStyle::Dim,
-    }
 }
 
 fn collect_listings(store: &ConfigStore) -> Result<Vec<TaskListing>> {
     let mut listings = BTreeMap::new();
 
     // Keying by selector merges command membership and keeps public output sorted.
-    for command in [
-        TaskGraphCommand::Up,
-        TaskGraphCommand::Rm,
-        TaskGraphCommand::Check,
-    ] {
+    for &command in TaskGraphCommand::value_variants() {
         let tasks = command_tasks(store, command);
         add_tasks(&mut listings, &tasks, command)?;
     }
@@ -410,20 +398,14 @@ fn write_table(
     let selector_width = listings
         .iter()
         .map(|listing| listing.selector.len())
-        .max()
-        .unwrap_or(8)
-        .max("Selector".len());
+        .fold("Selector".len(), usize::max);
     let mut first = true;
-    for command in [
-        TaskGraphCommand::Up,
-        TaskGraphCommand::Rm,
-        TaskGraphCommand::Check,
-    ] {
-        let rows = listings
+    for &command in TaskGraphCommand::value_variants() {
+        let mut rows = listings
             .iter()
             .filter(|listing| listing.commands.contains(&command))
-            .collect::<Vec<_>>();
-        if rows.is_empty() {
+            .peekable();
+        if rows.peek().is_none() {
             continue;
         }
         if !first {

@@ -60,7 +60,8 @@ pub(crate) fn active_ordering_dependencies<'a>(
 pub(crate) struct ResolvedTaskGraph {
     ids: Vec<TaskId>,
     id_to_idx: HashMap<TaskId, usize>,
-    blocking_dependencies: Vec<Vec<usize>>,
+    // Blocking edges precede ordering-only edges in each dependency list.
+    blocking_count: Vec<usize>,
     dependencies: Vec<Vec<usize>>,
     dependents: Vec<Vec<usize>>,
     execution_order: Vec<usize>,
@@ -98,41 +99,30 @@ impl ResolvedTaskGraph {
             ids.push(id);
         }
 
-        let blocking_dependencies: Vec<Vec<usize>> = tasks
-            .iter()
-            .map(|task| resolve_dependencies(task.dependencies(), &id_to_idx))
-            .collect();
-        let dependencies: Vec<Vec<usize>> = tasks
-            .iter()
-            .zip(&blocking_dependencies)
-            .map(|(task, blocking)| {
-                let mut resolved = blocking.clone();
-                let assessment = assessments.get(&task.task_id());
-                extend_resolved_dependencies(
-                    &mut resolved,
-                    active_ordering_dependencies(task, assessment),
-                    &id_to_idx,
-                );
-                resolved
-            })
-            .collect();
-
-        let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); tasks.len()];
-        for (task_idx, deps) in dependencies.iter().enumerate() {
-            for &dep_idx in deps {
+        let mut dependencies = Vec::with_capacity(tasks.len());
+        let mut blocking_count = Vec::with_capacity(tasks.len());
+        let mut dependents = vec![Vec::new(); tasks.len()];
+        for (task_idx, task) in tasks.iter().enumerate() {
+            let mut deps = Vec::new();
+            extend_resolved_dependencies(&mut deps, task.dependencies(), &id_to_idx);
+            blocking_count.push(deps.len());
+            extend_resolved_dependencies(
+                &mut deps,
+                active_ordering_dependencies(task, assessments.get(&ids[task_idx])),
+                &id_to_idx,
+            );
+            for &dep_idx in &deps {
                 dependents[dep_idx].push(task_idx);
             }
+            dependencies.push(deps);
         }
 
-        let execution_order =
-            topological_order(&dependencies, &dependents).ok_or_else(|| GraphError::Cycle {
-                path: find_cycle_path(&dependencies, tasks),
-            })?;
+        let execution_order = topological_order(&dependencies, &dependents, tasks)?;
 
         Ok(Self {
             ids,
             id_to_idx,
-            blocking_dependencies,
+            blocking_count,
             dependencies,
             dependents,
             execution_order,
@@ -159,35 +149,29 @@ impl ResolvedTaskGraph {
     /// Return a graph reflecting any ordering edges waived by `assessments`.
     ///
     /// When `self` already matches `tasks` and no active ordering-only edge is
-    /// waived, returns a clone without rebuilding or re-sorting.
+    /// waived, reuses it without cloning or re-sorting.
     ///
     /// # Errors
     ///
     /// Returns [`GraphError`] if rebuilding the assessed graph detects a
     /// duplicate task identifier or dependency cycle.
     pub(crate) fn apply_waivers(
-        &self,
+        self,
         tasks: &[&RegisteredTask],
         assessments: &HashMap<TaskId, TaskAssessment>,
     ) -> Result<Self, GraphError> {
-        if self.matches_tasks(tasks) {
-            let has_waived_edge = tasks.iter().enumerate().any(|(idx, task)| {
-                let Some(assessment) = assessments.get(&task.task_id()) else {
-                    return false;
-                };
-                task.ordering_dependencies().iter().any(|dep_id| {
-                    assessment.ordering_satisfied(dep_id)
-                        && self.id_to_idx.get(dep_id).is_some_and(|&dep_idx| {
-                            self.dependencies[idx].contains(&dep_idx)
-                                && !self.blocks_on_failure(idx, dep_idx)
-                        })
-                })
-            });
-            if !has_waived_edge {
-                return Ok(self.clone());
-            }
+        let waived = |(idx, id): (usize, &TaskId)| {
+            let ordering = &self.dependencies[idx][self.blocking_count[idx]..];
+            assessments.get(id).is_some_and(|state| {
+                ordering
+                    .iter()
+                    .any(|&dep| state.ordering_satisfied(&self.ids[dep]))
+            })
+        };
+        if !self.matches_tasks(tasks) || self.ids.iter().enumerate().any(waived) {
+            return Self::resolve_assessed(tasks, assessments);
         }
-        Self::resolve_assessed(tasks, assessments)
+        Ok(self)
     }
 
     /// Add every reachable blocking and ordering dependency of the selected tasks.
@@ -213,10 +197,6 @@ impl ResolvedTaskGraph {
         &self.dependencies[task_idx]
     }
 
-    fn blocking_dependencies(&self, task_idx: usize) -> &[usize] {
-        &self.blocking_dependencies[task_idx]
-    }
-
     /// Task indices that depend on this task.
     #[must_use]
     pub(crate) fn dependents(&self, task_idx: usize) -> &[usize] {
@@ -226,20 +206,13 @@ impl ResolvedTaskGraph {
     /// Whether failure of `dependency_idx` blocks `task_idx`.
     #[must_use]
     pub(crate) fn blocks_on_failure(&self, task_idx: usize, dependency_idx: usize) -> bool {
-        self.blocking_dependencies(task_idx)
-            .contains(&dependency_idx)
+        self.dependencies[task_idx][..self.blocking_count[task_idx]].contains(&dependency_idx)
     }
 
     /// Return task indices in dependency-safe execution order.
     pub(crate) fn execution_order(&self) -> impl Iterator<Item = usize> + '_ {
         self.execution_order.iter().copied()
     }
-}
-
-fn resolve_dependencies(dependencies: &[TaskId], id_to_idx: &HashMap<TaskId, usize>) -> Vec<usize> {
-    let mut resolved = Vec::new();
-    extend_resolved_dependencies(&mut resolved, dependencies, id_to_idx);
-    resolved
 }
 
 fn extend_resolved_dependencies<'a>(
@@ -256,7 +229,15 @@ fn extend_resolved_dependencies<'a>(
     }
 }
 
-fn topological_order(dependencies: &[Vec<usize>], dependents: &[Vec<usize>]) -> Option<Vec<usize>> {
+#[expect(
+    clippy::expect_used,
+    reason = "positive in-degree implies a remaining dependency"
+)]
+fn topological_order(
+    dependencies: &[Vec<usize>],
+    dependents: &[Vec<usize>],
+    tasks: &[&RegisteredTask],
+) -> Result<Vec<usize>, GraphError> {
     let mut in_degree: Vec<usize> = dependencies.iter().map(Vec::len).collect();
     let mut queue: VecDeque<usize> = in_degree
         .iter()
@@ -276,61 +257,30 @@ fn topological_order(dependencies: &[Vec<usize>], dependents: &[Vec<usize>]) -> 
         }
     }
 
-    (order.len() == dependencies.len()).then_some(order)
-}
-
-#[expect(
-    clippy::expect_used,
-    clippy::unreachable,
-    reason = "the DFS stack and state values are established by this traversal"
-)]
-fn find_cycle_path(dependencies: &[Vec<usize>], tasks: &[&RegisteredTask]) -> Vec<String> {
-    fn visit(
-        node: usize,
-        dependencies: &[Vec<usize>],
-        states: &mut [u8],
-        stack: &mut Vec<usize>,
-    ) -> Option<Vec<usize>> {
-        states[node] = 1;
-        stack.push(node);
-        for &dependency in &dependencies[node] {
-            match states[dependency] {
-                0 => {
-                    if let Some(path) = visit(dependency, dependencies, states, stack) {
-                        return Some(path);
-                    }
-                }
-                1 => {
-                    let start = stack
-                        .iter()
-                        .position(|&item| item == dependency)
-                        .expect("active dependency must be on the DFS stack");
-                    let mut path = stack[start..].to_vec();
-                    path.push(dependency);
-                    return Some(path);
-                }
-                2 => {}
-                _ => unreachable!("DFS state must be unvisited, active, or complete"),
-            }
+    let Some(mut node) = in_degree.iter().position(|&degree| degree != 0) else {
+        return Ok(order);
+    };
+    // Every unscheduled node still depends on another unscheduled node.
+    // Follow those edges until a node repeats, discarding any lead-in.
+    let mut positions = vec![None; tasks.len()];
+    let mut path = Vec::new();
+    let start = loop {
+        if let Some(start) = positions[node].replace(path.len()) {
+            break start;
         }
-        stack.pop();
-        states[node] = 2;
-        None
-    }
-
-    let mut states = vec![0; dependencies.len()];
-    let mut stack = Vec::new();
-    for node in 0..dependencies.len() {
-        if states[node] == 0
-            && let Some(path) = visit(node, dependencies, &mut states, &mut stack)
-        {
-            return path
-                .into_iter()
-                .map(|idx| tasks[idx].name().to_string())
-                .collect();
-        }
-    }
-    Vec::new()
+        path.push(node);
+        node = *dependencies[node]
+            .iter()
+            .find(|&&dep| in_degree[dep] != 0)
+            .expect("unscheduled task must have an unscheduled dependency");
+    };
+    path.push(node);
+    Err(GraphError::Cycle {
+        path: path[start..]
+            .iter()
+            .map(|&idx| tasks[idx].name().to_owned())
+            .collect(),
+    })
 }
 
 #[cfg(test)]

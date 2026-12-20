@@ -183,11 +183,18 @@ fn omitted_dependency_warnings_collapse_duplicate_edges() {
         .requires::<SampleTask>()
         .requires::<SampleTask>();
     assert_eq!(
-        omitted_blocking_dependencies(&[&sample, &duplicate], &[&duplicate]),
+        omitted_blocking_dependencies(
+            &[&sample, &duplicate],
+            &HashSet::from([duplicate.task_id()])
+        ),
         vec![("Duplicate edge", "Home symlinks")]
     );
     assert!(
-        omitted_blocking_dependencies(&[&sample, &duplicate], &[&sample, &duplicate]).is_empty()
+        omitted_blocking_dependencies(
+            &[&sample, &duplicate],
+            &HashSet::from([sample.task_id(), duplicate.task_id()])
+        )
+        .is_empty()
     );
 }
 
@@ -278,7 +285,8 @@ fn omitted_dependencies_are_reported_without_expanding_the_filter() {
         "targeted execution should retain its existing non-expanding semantics"
     );
 
-    let dependencies = omitted_blocking_dependencies(&all.iter().collect::<Vec<_>>(), &filtered);
+    let selected = filtered.iter().map(|task| task.task_id()).collect();
+    let dependencies = omitted_blocking_dependencies(&all.iter().collect::<Vec<_>>(), &selected);
     warn_omitted_dependencies(&dependencies, &log);
     assert_eq!(
         log.messages_of(MsgKind::Warn),
@@ -301,7 +309,8 @@ fn omitted_ordering_dependencies_do_not_warn() {
     )
     .expect("valid filter");
 
-    let dependencies = omitted_blocking_dependencies(&all.iter().collect::<Vec<_>>(), &filtered);
+    let selected = filtered.iter().map(|task| task.task_id()).collect();
+    let dependencies = omitted_blocking_dependencies(&all.iter().collect::<Vec<_>>(), &selected);
 
     assert!(
         dependencies.is_empty(),

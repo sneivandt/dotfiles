@@ -13,7 +13,7 @@ use super::{
     strip_legacy_cowork_deployments,
 };
 use crate::infra::cancellation::CancellationToken;
-use crate::infra::exec::{ExecError, ExecResult};
+use crate::infra::exec::ExecError;
 use crate::infra::fs::{reject_destination_link, resolve_directory, symlink_metadata_optional};
 
 type Id = (u64, u64);
@@ -26,16 +26,7 @@ struct WalkBudget<'a> {
 impl WalkBudget<'_> {
     fn step(&mut self) -> Result<()> {
         if self.cancelled.is_cancelled() {
-            return Err(ExecError::Cancelled {
-                command: "Cowork directory preflight".into(),
-                result: ExecResult {
-                    stdout: String::new(),
-                    stderr: String::new(),
-                    success: false,
-                    code: None,
-                },
-            }
-            .into());
+            return Err(ExecError::cancelled_before_start("Cowork directory preflight").into());
         }
         self.remaining = self
             .remaining

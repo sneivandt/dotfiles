@@ -99,14 +99,18 @@ impl TempKind {
 }
 
 impl TempGuard {
-    /// Create a guard that removes the given temporary *file* on drop.
-    #[must_use]
-    pub(crate) const fn file(path: PathBuf) -> Self {
+    const fn new(path: PathBuf, kind: TempKind) -> Self {
         Self {
             path,
             active: true,
-            kind: TempKind::File,
+            kind,
         }
+    }
+
+    /// Create a guard that removes the given temporary *file* on drop.
+    #[must_use]
+    pub(crate) const fn file(path: PathBuf) -> Self {
+        Self::new(path, TempKind::File)
     }
 
     /// Create and guard a new file in `dir` whose name cannot collide with a
@@ -167,20 +171,9 @@ impl TempGuard {
         dir: &Path,
         prefix: &str,
         suffix: &str,
-        mut create_new: impl FnMut(&Path) -> io::Result<File>,
+        create_new: impl FnMut(&Path) -> io::Result<File>,
     ) -> io::Result<(Self, File)> {
-        for _ in 0..1_024 {
-            let path = unique_path(dir, prefix, suffix);
-            match create_new(&path) {
-                Ok(file) => return Ok((Self::file(path), file)),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(error),
-            }
-        }
-        Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "could not reserve a unique temporary file",
-        ))
+        Self::reserve_with(dir, prefix, suffix, TempKind::File, create_new)
     }
 
     /// Create and guard a new directory in `dir` whose name cannot collide
@@ -206,16 +199,7 @@ impl TempGuard {
         suffix: &str,
         mode: u32,
     ) -> io::Result<Self> {
-        let builder = std::fs::DirBuilder::new();
-        #[cfg(unix)]
-        let builder = {
-            use std::os::unix::fs::DirBuilderExt as _;
-            let mut builder = builder;
-            builder.mode(mode);
-            builder
-        };
-        #[cfg(not(unix))]
-        let _ = mode;
+        let builder = super::dir_builder(mode);
         Self::reserve_dir_with(dir, prefix, suffix, |path| builder.create(path))
             .map(|(guard, ())| guard)
     }
@@ -224,19 +208,29 @@ impl TempGuard {
         dir: &Path,
         prefix: &str,
         suffix: &str,
+        create: impl FnMut(&Path) -> io::Result<T>,
+    ) -> io::Result<(Self, T)> {
+        Self::reserve_with(dir, prefix, suffix, TempKind::Dir, create)
+    }
+
+    fn reserve_with<T>(
+        dir: &Path,
+        prefix: &str,
+        suffix: &str,
+        kind: TempKind,
         mut create: impl FnMut(&Path) -> io::Result<T>,
     ) -> io::Result<(Self, T)> {
         for _ in 0..1_024 {
             let path = unique_path(dir, prefix, suffix);
             match create(&path) {
-                Ok(value) => return Ok((Self::dir(path), value)),
+                Ok(value) => return Ok((Self::new(path, kind), value)),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error),
             }
         }
         Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            "could not reserve a unique temporary directory",
+            format!("could not reserve a unique temporary {}", kind.label()),
         ))
     }
 
@@ -244,11 +238,7 @@ impl TempGuard {
     /// *directory* on drop.
     #[must_use]
     pub(crate) const fn dir(path: PathBuf) -> Self {
-        Self {
-            path,
-            active: true,
-            kind: TempKind::Dir,
-        }
+        Self::new(path, TempKind::Dir)
     }
 
     /// Borrow the underlying path.
@@ -372,6 +362,22 @@ mod tests {
         .unwrap();
         assert_eq!(dir_attempts, 2);
         drop(dir_guard);
+    }
+
+    #[test]
+    fn exhausted_reservations_report_the_requested_kind_without_claiming_a_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let collision = || io::Error::from(io::ErrorKind::AlreadyExists);
+        let file = TempGuard::reserve_file_with(dir.path(), ".busy", "tmp", |_| Err(collision()));
+        let directory =
+            TempGuard::reserve_dir_with(dir.path(), ".busy", "tmp", |_| Err::<(), _>(collision()));
+        for (error, kind) in [
+            (file.unwrap_err(), "file"),
+            (directory.unwrap_err(), "directory"),
+        ] {
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+            assert!(error.to_string().ends_with(kind), "{error}");
+        }
     }
 
     #[test]

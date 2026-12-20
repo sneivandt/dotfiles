@@ -108,40 +108,17 @@ pub(in crate::domains::system) fn load_all(path: &Path) -> Result<Vec<SystemFile
 /// TOML filename that backs this config section.
 pub(crate) const SYSTEM_FILES_TOML: &str = "system-files.toml";
 
-/// Find the active declaring section for a system file entry.
+/// With no category filter, include inactive declarations.
 pub(crate) fn declaring_section(
-    entry: &SystemFile,
-    root: &Path,
-    categories: &[crate::infra::config::category_matcher::Category],
-) -> Result<Option<String>> {
-    find_declaring_section(entry, root, Some(categories))
-}
-
-/// Find the declaring section for a system file across all categories, including inactive ones.
-pub(crate) fn declaring_section_any(entry: &SystemFile, root: &Path) -> Result<Option<String>> {
-    find_declaring_section(entry, root, None)
-}
-
-fn find_declaring_section(
     entry: &SystemFile,
     root: &Path,
     categories: Option<&[crate::infra::config::category_matcher::Category]>,
 ) -> Result<Option<String>> {
-    use crate::infra::config::toml_loader::{ConfigDocument, read_config};
+    use crate::infra::config::toml_loader::{selected_sections, with_optional_document};
     let origin = entry.origin.as_deref().unwrap_or(root);
     let path = origin.join("conf").join(SYSTEM_FILES_TOML);
-    let content = read_config(&path, false)?;
-    let sections = decode(&ConfigDocument::parse(&path, &content)?)?;
-    for (name, items) in sections {
-        if let Some(categories) = categories {
-            let selected = crate::infra::config::toml_loader::filter_by_categories(
-                vec![(name.clone(), vec![()])],
-                categories,
-            );
-            if selected.is_empty() {
-                continue;
-            }
-        }
+    let sections = with_optional_document(&path, decode)?;
+    for (name, items) in selected_sections(sections, categories) {
         if items
             .iter()
             .any(|item| item.target == entry.target && item.source == entry.source)
@@ -341,17 +318,17 @@ files = [{ target = '/etc/probe', source = 'probe', merge = 'toml' }]
         .unwrap();
         let entry = file("/etc/probe", "probe");
         assert_eq!(
-            declaring_section(&entry, dir.path(), &[Category::Base]).unwrap(),
+            declaring_section(&entry, dir.path(), Some(&[Category::Base])).unwrap(),
             None
         );
         assert_eq!(
-            declaring_section(&entry, dir.path(), &[Category::Desktop])
+            declaring_section(&entry, dir.path(), Some(&[Category::Desktop]))
                 .unwrap()
                 .as_deref(),
             Some("desktop")
         );
         assert_eq!(
-            declaring_section_any(&entry, dir.path())
+            declaring_section(&entry, dir.path(), None)
                 .unwrap()
                 .as_deref(),
             Some("desktop")

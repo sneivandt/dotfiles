@@ -19,6 +19,27 @@ pub use handle::ConfigHandle;
 pub(crate) use section_macro::config_section;
 pub(crate) use string_or_table::StringOrTable;
 
+/// Preserve comments and spacing when replacing a value in an editable TOML document.
+pub(crate) fn set_toml_item(
+    table: &mut dyn toml_edit::TableLike,
+    key: &str,
+    mut item: toml_edit::Item,
+    inline: bool,
+) {
+    if let Some(existing) = table.get_mut(key) {
+        // Direct assignment bypasses InlineTable::insert's value conversion.
+        if inline {
+            item.make_value();
+        }
+        if let (Some(old), Some(new)) = (existing.as_value(), item.as_value_mut()) {
+            *new.decor_mut() = old.decor().clone();
+        }
+        *existing = item;
+    } else {
+        table.insert(key, item);
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod test_helpers;
 

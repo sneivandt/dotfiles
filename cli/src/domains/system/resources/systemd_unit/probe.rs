@@ -78,19 +78,13 @@ impl ScopeBatchCache {
     /// processing began (so no system daemon reload occurred).
     #[must_use]
     pub(crate) fn system_units_current(&self) -> bool {
-        self.scopes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .system_units_current
+        crate::infra::lock_recover(&self.scopes).system_units_current
     }
 
     /// Look up a cached batch probe for `scope` and unit `name`.
     #[must_use]
     pub(crate) fn get(&self, scope: &UnitScope, name: &str) -> Option<BatchUnitProbe> {
-        let guard = self
-            .scopes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = crate::infra::lock_recover(&self.scopes);
         match scope {
             UnitScope::System => guard.system.get(name).cloned(),
             UnitScope::User => guard.user.get(name).cloned(),
@@ -101,10 +95,7 @@ impl ScopeBatchCache {
     /// Drop remaining cached probes for `scope` after a unit in that scope is
     /// about to mutate, so later units re-probe live.
     pub(crate) fn invalidate_scope(&self, scope: &UnitScope) {
-        let mut guard = self
-            .scopes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = crate::infra::lock_recover(&self.scopes);
         match scope {
             UnitScope::System => {
                 guard.system.clear();
@@ -246,33 +237,9 @@ impl SystemdUnitResource {
             return Ok(None);
         }
         let enablement = match probe.is_enabled.as_str() {
-            "enabled" => {
-                if self.enabled {
-                    ResourceState::Correct
-                } else {
-                    ResourceState::Incorrect {
-                        current: "enabled".into(),
-                    }
-                }
-            }
-            "disabled" | "linked" | "linked-runtime" | "masked" => {
-                if self.enabled {
-                    ResourceState::Missing
-                } else {
-                    ResourceState::Correct
-                }
-            }
-            "static" => {
-                if self.enabled {
-                    ResourceState::Invalid {
-                        reason:
-                            "static unit has no [Install] instructions for persistent enablement"
-                                .into(),
-                    }
-                } else {
-                    ResourceState::Correct
-                }
-            }
+            "enabled" => self.enabled_state(),
+            "disabled" | "linked" | "linked-runtime" | "masked" => self.disabled_state(),
+            "static" => self.static_state(),
             "not-found" if !self.enabled => return Ok(Some(PlannedState::Correct)),
             _ => return Ok(None),
         };
@@ -280,20 +247,51 @@ impl SystemdUnitResource {
             .map(Some)
     }
 
+    fn enabled_state(&self) -> ResourceState {
+        if self.enabled {
+            ResourceState::Correct
+        } else {
+            ResourceState::Incorrect {
+                current: "enabled".into(),
+            }
+        }
+    }
+
+    fn disabled_state(&self) -> ResourceState {
+        if self.enabled {
+            ResourceState::Missing
+        } else {
+            ResourceState::Correct
+        }
+    }
+
+    // A static unit has no installation instructions, but it can still be stopped.
+    fn static_state(&self) -> ResourceState {
+        if self.enabled {
+            ResourceState::Invalid {
+                reason: "static unit has no [Install] instructions for persistent enablement"
+                    .into(),
+            }
+        } else {
+            ResourceState::Correct
+        }
+    }
+
     pub(super) fn state_from_is_enabled(
         &self,
         result: &crate::infra::exec::ExecResult,
     ) -> ResourceState {
         let output = command_output(result);
+        let failed = || ResourceState::Unknown {
+            reason: format!(
+                "systemctl is-enabled {} failed ({}): {}",
+                self.name,
+                exit_status(result),
+                output_if_present(&output)
+            ),
+        };
         if result.code.is_none() {
-            return ResourceState::Unknown {
-                reason: format!(
-                    "systemctl is-enabled {} failed ({}): {}",
-                    self.name,
-                    exit_status(result),
-                    output_if_present(&output)
-                ),
-            };
+            return failed();
         }
         if !self.enabled && result.code == Some(1) && result.stdout.trim() == "masked-runtime" {
             return ResourceState::Unknown {
@@ -315,27 +313,8 @@ impl SystemdUnitResource {
         }
         if result.success {
             return match result.stdout.trim() {
-                "enabled" => {
-                    if self.enabled {
-                        ResourceState::Correct
-                    } else {
-                        ResourceState::Incorrect {
-                            current: "enabled".into(),
-                        }
-                    }
-                }
-                // A static unit has no installation instructions, but it can still be stopped.
-                "static" => {
-                    if self.enabled {
-                        ResourceState::Invalid {
-                            reason:
-                                "static unit has no [Install] instructions for persistent enablement"
-                                    .into(),
-                        }
-                    } else {
-                        ResourceState::Correct
-                    }
-                }
+                "enabled" => self.enabled_state(),
+                "static" => self.static_state(),
                 "indirect" => ResourceState::Invalid {
                     reason:
                         "indirect unit has ambiguous enablement; declare the unit with direct install links"
@@ -360,20 +339,9 @@ impl SystemdUnitResource {
                 "disabled" | "linked" | "linked-runtime" | "masked" | "masked-runtime"
             );
         if disabled {
-            return if self.enabled {
-                ResourceState::Missing
-            } else {
-                ResourceState::Correct
-            };
-        }
-
-        ResourceState::Unknown {
-            reason: format!(
-                "systemctl is-enabled {} failed ({}): {}",
-                self.name,
-                exit_status(result),
-                output_if_present(&output)
-            ),
+            self.disabled_state()
+        } else {
+            failed()
         }
     }
 

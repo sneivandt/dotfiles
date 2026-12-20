@@ -67,15 +67,11 @@ fn process_items<T: Send>(
             parallel::collect_parallel_stats(ctx, ready, |(item, _guard)| process_one(item))
         } else {
             let mut wave = BatchProgress::default();
-            let mut ready = ready.into_iter();
-            while let Some((item, _guard)) = ready.next() {
+            if let Some((item, _guard)) = ready.pop() {
                 if ctx.is_cancelled() {
-                    wave.omit(ready.len().saturating_add(1));
-                    break;
-                }
-                if wave.record(process_one(item)) {
-                    wave.omit(ready.len());
-                    break;
+                    wave.omit(1);
+                } else {
+                    wave.record(process_one(item));
                 }
             }
             wave

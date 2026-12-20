@@ -43,6 +43,22 @@ pub(crate) use planned::enable_fixture_case_sensitivity;
 pub(crate) use temp::PrivateTempDir;
 pub(crate) use temp::TempGuard;
 
+/// Apply Unix permissions at creation, without changing an existing directory.
+pub(crate) fn dir_builder(mode: u32) -> std::fs::DirBuilder {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        let mut builder = std::fs::DirBuilder::new();
+        builder.mode(mode);
+        builder
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = mode;
+        std::fs::DirBuilder::new()
+    }
+}
+
 /// Fingerprint owned file bytes without storing their contents in a ledger.
 pub(crate) fn content_hash(bytes: impl AsRef<[u8]>) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(bytes.as_ref()))

@@ -65,10 +65,7 @@ impl PacmanInventoryCache {
         if !matches!(manager, PackageManager::Pacman | PackageManager::Paru) {
             return get_installed_packages(manager, executor);
         }
-        let cached = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        let cached = crate::infra::lock_recover(&self.0)
             .installed
             .as_ref()
             .filter(|(cached_phase, _)| *cached_phase == phase)
@@ -77,10 +74,7 @@ impl PacmanInventoryCache {
             return Ok(cached);
         }
         let queried = get_installed_packages(PackageManager::Pacman, executor)?;
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .installed = Some((phase, queried.clone()));
+        crate::infra::lock_recover(&self.0).installed = Some((phase, queried.clone()));
         Ok(queried)
     }
 
@@ -88,10 +82,7 @@ impl PacmanInventoryCache {
     /// miss or phase transition without holding the mutex across subprocess
     /// execution. Probe errors are never cached.
     fn paru_health(&self, phase: InventoryPhase, executor: &dyn Executor) -> Result<ParuHealth> {
-        let cached = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        let cached = crate::infra::lock_recover(&self.0)
             .paru_health
             .as_ref()
             .filter(|(cached_phase, _)| *cached_phase == phase)
@@ -100,21 +91,13 @@ impl PacmanInventoryCache {
             return Ok(cached);
         }
         let probed = probe_paru_health(executor, Some(self), phase)?;
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .paru_health = Some((phase, probed.clone()));
+        crate::infra::lock_recover(&self.0).paru_health = Some((phase, probed.clone()));
         Ok(probed)
     }
 
     /// Drop cached snapshots so the next query reads live pacman and `paru` state.
     pub(crate) fn invalidate(&self) {
-        let mut state = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        state.installed = None;
-        state.paru_health = None;
+        *crate::infra::lock_recover(&self.0) = PacmanInventoryState::default();
     }
 }
 

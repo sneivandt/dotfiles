@@ -23,22 +23,7 @@ fn merge_table(
         ) {
             merge_table(current_table, desired_table, current_inline);
         } else {
-            let mut replacement = desired_value.clone();
-            // Direct assignment bypasses InlineTable::insert's value conversion.
-            if inline {
-                replacement.make_value();
-            }
-            if let (Some(existing), Some(value)) = (
-                current.get(key).and_then(toml_edit::Item::as_value),
-                replacement.as_value_mut(),
-            ) {
-                *value.decor_mut() = existing.decor().clone();
-            }
-            if let Some(existing) = current.get_mut(key) {
-                *existing = replacement;
-            } else {
-                current.insert(key, replacement);
-            }
+            crate::infra::config::set_toml_item(current, key, desired_value.clone(), inline);
         }
     }
 }

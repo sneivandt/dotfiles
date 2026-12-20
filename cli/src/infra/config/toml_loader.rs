@@ -72,7 +72,6 @@ pub(crate) fn read_config(path: &Path, required: bool) -> Result<String> {
     result.with_context(|| format!("Failed to read config file: {}", path.display()))
 }
 
-#[cfg(test)]
 pub(crate) fn with_optional_document<T>(
     path: &Path,
     decode: impl FnOnce(&ConfigDocument<'_>) -> Result<T>,
@@ -90,11 +89,19 @@ pub(crate) fn filter_by_categories<T>(
     items: Vec<(String, Vec<T>)>,
     active_categories: &[Category],
 ) -> Vec<T> {
-    items
-        .into_iter()
-        .filter(|(section_name, _)| matches(&parse_section_key(section_name), active_categories))
+    selected_sections(items, Some(active_categories))
         .flat_map(|(_, items)| items)
         .collect()
+}
+
+/// Keep section names for declaration lookup. `None` includes inactive sections.
+pub(crate) fn selected_sections<T>(
+    sections: Vec<(String, Vec<T>)>,
+    categories: Option<&[Category]>,
+) -> impl Iterator<Item = (String, Vec<T>)> {
+    sections.into_iter().filter(move |(name, _)| {
+        categories.is_none_or(|active| matches(&parse_section_key(name), active))
+    })
 }
 
 #[cfg(test)]

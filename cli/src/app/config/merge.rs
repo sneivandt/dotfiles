@@ -9,6 +9,8 @@ use super::{agent_settings, chmod, error, git_config, packages, registry, symlin
 use super::{shell, system_files, systemd_units};
 
 pub(super) trait OverlayEntry: Sized {
+    fn set_origin(_entries: &mut [Self], _root: &Path) {}
+
     fn same_target(&self, other: &Self, platform: Platform) -> bool;
 
     fn prepare(entries: Vec<Self>, _root: &Path) -> Result<Vec<Self>> {
@@ -110,6 +112,10 @@ impl OverlayEntry for agent_settings::AgentSetting {
 }
 
 impl OverlayEntry for symlinks::Symlink {
+    fn set_origin(entries: &mut [Self], root: &Path) {
+        symlinks::set_origin(entries, root);
+    }
+
     fn same_target(&self, other: &Self, _platform: Platform) -> bool {
         symlinks::target_identity(self) == symlinks::target_identity(other)
     }
@@ -123,6 +129,10 @@ impl OverlayEntry for symlinks::Symlink {
 }
 
 impl OverlayEntry for system_files::SystemFile {
+    fn set_origin(entries: &mut [Self], root: &Path) {
+        system_files::set_origin(entries, root);
+    }
+
     fn same_target(&self, other: &Self, _platform: Platform) -> bool {
         self.target == other.target
     }

@@ -111,17 +111,21 @@ pub struct ProcessOpts {
 }
 
 impl ProcessOpts {
+    const fn new(verb: &'static str, mode: ProcessMode) -> Self {
+        Self {
+            verb,
+            mode,
+            sequential: false,
+        }
+    }
+
     /// Fix both missing and incorrect resources, bailing on errors.
     ///
     /// This is the strict default — suitable for resources where every
     /// failure must be surfaced (e.g. symlinks, hooks, git config).
     #[must_use]
     pub const fn strict(verb: &'static str) -> Self {
-        Self {
-            verb,
-            mode: ProcessMode::Strict,
-            sequential: false,
-        }
+        Self::new(verb, ProcessMode::Strict)
     }
 
     /// Fix both missing and incorrect resources, warning on errors.
@@ -130,11 +134,7 @@ impl ProcessOpts {
     /// the batch (e.g. packages, registry entries).
     #[must_use]
     pub const fn lenient(verb: &'static str) -> Self {
-        Self {
-            verb,
-            mode: ProcessMode::Lenient,
-            sequential: false,
-        }
+        Self::new(verb, ProcessMode::Lenient)
     }
 
     /// Install only missing resources, warning on errors instead of bailing.
@@ -143,11 +143,7 @@ impl ProcessOpts {
     /// present (e.g. VS Code extensions, systemd units, Copilot plugins).
     #[must_use]
     pub const fn install_missing(verb: &'static str) -> Self {
-        Self {
-            verb,
-            mode: ProcessMode::InstallMissing,
-            sequential: false,
-        }
+        Self::new(verb, ProcessMode::InstallMissing)
     }
 
     /// Fix only incorrect resources, bailing on errors.
@@ -155,11 +151,7 @@ impl ProcessOpts {
     /// Skip missing resources — only fix existing items that have drifted.
     #[must_use]
     pub const fn fix_existing(verb: &'static str) -> Self {
-        Self {
-            verb,
-            mode: ProcessMode::FixExisting,
-            sequential: false,
-        }
+        Self::new(verb, ProcessMode::FixExisting)
     }
 
     /// Force sequential processing regardless of the context parallel flag.

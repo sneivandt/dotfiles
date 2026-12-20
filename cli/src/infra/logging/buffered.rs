@@ -69,22 +69,14 @@ impl BufferedLog {
     }
 
     fn take_entries(&self) -> Vec<LogEntry> {
-        std::mem::take(
-            &mut *self
-                .entries
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        )
+        std::mem::take(&mut *crate::infra::lock_recover(&self.entries))
     }
 
     fn push_entry(&self, entry: LogEntry) {
         if let Some(run) = &self.inner.run_log {
             entry.persist(run);
         }
-        self.entries
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(entry);
+        crate::infra::lock_recover(&self.entries).push(entry);
     }
 }
 

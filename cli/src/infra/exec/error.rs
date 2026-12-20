@@ -79,6 +79,19 @@ pub enum ExecError {
 }
 
 impl ExecError {
+    /// Cancellation before starting work, with no child output or exit status.
+    pub(crate) fn cancelled_before_start(command: impl Into<String>) -> Self {
+        Self::Cancelled {
+            command: command.into(),
+            result: ExecResult {
+                stdout: String::new(),
+                stderr: String::new(),
+                success: false,
+                code: None,
+            },
+        }
+    }
+
     /// Short command failure for a task row. Full streams belong in the run log.
     pub(crate) fn concise_message(&self) -> String {
         let (label, result) = match self {

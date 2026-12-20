@@ -56,11 +56,8 @@ impl ConfigureSystemd {
         &self,
         executor: &Arc<dyn Executor>,
     ) -> Option<HashMap<String, BatchUnitProbe>> {
-        let mut slot = self
-            .assessed_system_batch
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        slot.take()
+        crate::infra::lock_recover(&self.assessed_system_batch)
+            .take()
             .filter(|cached| Arc::ptr_eq(&cached.executor, executor))
             .map(|cached| cached.batch)
     }
@@ -70,11 +67,8 @@ impl ConfigureSystemd {
         executor: Arc<dyn Executor>,
         batch: HashMap<String, BatchUnitProbe>,
     ) {
-        let mut slot = self
-            .assessed_system_batch
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *slot = (!batch.is_empty()).then_some(AssessedSystemBatch { executor, batch });
+        *crate::infra::lock_recover(&self.assessed_system_batch) =
+            (!batch.is_empty()).then_some(AssessedSystemBatch { executor, batch });
     }
 }
 
@@ -106,15 +100,7 @@ impl Task for ConfigureSystemd {
                 let non_user_resources: Vec<_> = units
                     .iter()
                     .filter(|entry| entry.scope != UnitScope::User)
-                    .map(|entry| {
-                        SystemdUnitResource::from_entry(
-                            entry,
-                            Arc::clone(&executor),
-                            ctx.home(),
-                            target_manager_available(ctx, &entry.scope, false),
-                            false,
-                        )
-                    })
+                    .map(|entry| unit_resource(ctx, entry, false, false))
                     .collect();
                 let system_batch = match cached_system_batch {
                     Some(batch) => batch,
@@ -139,15 +125,7 @@ impl Task for ConfigureSystemd {
                 let user_resources: Vec<_> = units
                     .iter()
                     .filter(|entry| entry.scope == UnitScope::User)
-                    .map(|entry| {
-                        SystemdUnitResource::from_entry(
-                            entry,
-                            Arc::clone(&executor),
-                            ctx.home(),
-                            target_manager_available(ctx, &entry.scope, user_manager),
-                            graphical_session,
-                        )
-                    })
+                    .map(|entry| unit_resource(ctx, entry, user_manager, graphical_session))
                     .collect();
                 let user_batch = batch_probe_scope_resources(
                     executor.as_ref(),
@@ -187,15 +165,7 @@ impl Task for ConfigureSystemd {
             let executor = ctx.executor_arc();
             let resources: Vec<_> = units
                 .iter()
-                .map(|entry| {
-                    SystemdUnitResource::from_entry(
-                        entry,
-                        Arc::clone(&executor),
-                        ctx.home(),
-                        target_manager_available(ctx, &entry.scope, user_manager_available),
-                        graphical_session,
-                    )
-                })
+                .map(|entry| unit_resource(ctx, entry, user_manager_available, graphical_session))
                 .collect();
             let inspect_system_units =
                 !ctx.dry_run() && !crate::infra::provisioning::is_arch_chroot(ctx.env().as_ref());
@@ -221,12 +191,24 @@ fn systemctl_requirement() -> Requirement<'static> {
     Requirement::command("systemctl", "systemctl", "systemctl unavailable")
 }
 
-fn target_manager_available(ctx: &Context, scope: &UnitScope, user_manager: bool) -> bool {
-    match scope {
+fn unit_resource(
+    ctx: &Context,
+    entry: &SystemdUnit,
+    user_manager: bool,
+    graphical_session: bool,
+) -> SystemdUnitResource {
+    let manager_available = match entry.scope {
         UnitScope::System => !crate::infra::provisioning::is_arch_chroot(ctx.env().as_ref()),
         UnitScope::User => user_manager,
         UnitScope::Invalid(_) => false,
-    }
+    };
+    SystemdUnitResource::from_entry(
+        entry,
+        ctx.executor_arc(),
+        ctx.home(),
+        manager_available,
+        graphical_session,
+    )
 }
 
 fn probe_system_reload_state(
@@ -325,15 +307,7 @@ fn system_unit_needs_change(
     let resources: Vec<_> = units
         .iter()
         .filter(|unit| unit.scope == UnitScope::System)
-        .map(|unit| {
-            SystemdUnitResource::from_entry(
-                unit,
-                Arc::clone(&executor),
-                ctx.home(),
-                target_manager_available(ctx, &unit.scope, false),
-                false,
-            )
-        })
+        .map(|unit| unit_resource(ctx, unit, false, false))
         .collect();
     let Ok(batch) = batch_probe_scope_resources(executor.as_ref(), &UnitScope::System, &resources)
     else {

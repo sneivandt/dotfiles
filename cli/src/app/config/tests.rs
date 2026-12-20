@@ -148,11 +148,7 @@ fn active_and_validation_views_share_one_decode_per_source() {
     write_overlay_config(&overlay, "symlinks.toml", content);
     let sections = SectionLoader::new(main.path(), Some(overlay.path()), &profile, linux());
     let (active, all) = sections
-        .collect_views(
-            symlinks::SYMLINKS_TOML,
-            decode_then_remove,
-            symlinks::set_origin,
-        )
+        .collect_views(symlinks::SYMLINKS_TOML, decode_then_remove)
         .expect("both views must use the decoded snapshot, not reopen either file");
     assert_eq!(active.len(), 1);
     assert_eq!(active[0].source, "active");

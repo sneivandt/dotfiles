@@ -1,7 +1,7 @@
 //! Read-only explanation of a configured symlink or `/etc` system file.
 use std::ffi::OsString;
 use std::io::Write as _;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
@@ -44,8 +44,7 @@ struct Explanation {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     permissions: Vec<String>,
     up: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    rm: Option<String>,
+    rm: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -71,7 +70,8 @@ struct RenderedExplanation {
 pub(crate) fn run(opts: &WhyOpts, color: ColorMode) -> Result<()> {
     let env = crate::infra::env::system();
     let platform = Platform::detect();
-    let config = super::list::load_discovery_config(&opts.repository, env.as_ref(), platform)?;
+    let config =
+        super::list::load_discovery_config(&opts.repository, env.as_ref(), platform, false)?;
     let executor: Arc<dyn Executor> = Arc::new(ProcessExecutor::system());
 
     let rendered = if opts.path.starts_with("/etc") {
@@ -115,24 +115,26 @@ fn explain_symlink(
     } else {
         home.join(raw_path.strip_prefix(Path::new("~")).unwrap_or(raw_path))
     };
-    let resources = symlinks::resources_for(
-        &config.root,
-        config.overlay.as_deref(),
-        home,
-        platform,
-        executor,
-        &config.symlinks,
-    );
-    if let Some(owner) = find_link(&requested, &config.symlinks, &resources, true)? {
-        return build_active_symlink_explanation(owner, config, home, env);
+    let explain = |entries: &[config::Symlink], active| {
+        let resources = symlinks::resources_for(
+            &config.root,
+            config.overlay.as_deref(),
+            home,
+            platform,
+            executor,
+            entries,
+        );
+        find_link(&requested, entries, &resources, active)?
+            .map(|owner| build_symlink_explanation(owner, config, home, env, active))
+            .transpose()
+    };
+    if let Some(owner) = explain(&config.symlinks, true)? {
+        return Ok(owner);
     }
-
-    if let Some(inactive) = explain_inactive_symlink(config, home, platform, executor, &requested)?
-    {
-        return Ok(inactive);
-    }
-
-    anyhow::bail!("no configured symlink manages {}", requested.display());
+    let expanded =
+        config::expand_optional_glob_patterns(&config.validation_symlinks, &config.root)?;
+    explain(&expanded, false)?
+        .with_context(|| format!("no configured symlink manages {}", requested.display()))
 }
 
 fn find_link<'a>(
@@ -198,11 +200,12 @@ fn find_link<'a>(
     Ok(None)
 }
 
-fn build_active_symlink_explanation(
+fn build_symlink_explanation(
     owner: LinkMatch<'_>,
     config: &Config,
     home: &Path,
     env: &dyn Env,
+    active: bool,
 ) -> Result<RenderedExplanation> {
     let LinkMatch {
         entry,
@@ -211,42 +214,43 @@ fn build_active_symlink_explanation(
         descendant,
     } = owner;
     let origin = entry.origin.as_deref().unwrap_or(&config.root);
-    let section =
-        config::declaring_section(entry, &config.root, &config.profile.active_categories)?
-            .context("could not identify the declaring symlink section")?;
-    let declaration: PathBuf = origin.join("conf").join(config::SYMLINKS_TOML);
-    let (resolved_target, target_blocked) = match resource.checked_target() {
-        Ok(path) => (Some(path.display().to_string()), None),
-        Err(error) => (None, Some(format!("{error:#}"))),
+    let categories = active.then_some(config.profile.active_categories.as_slice());
+    let section = config::declaring_section(entry, &config.root, categories)?
+        .context("could not identify the declaring symlink section")?;
+    let chmod = if active {
+        &config.chmod
+    } else {
+        &config.validation_chmod
     };
-    let (up, up_tone) =
-        if let Err(error) = symlinks::check_install_config_home(&config.symlinks, home, env) {
-            (format!("blocked ({error})"), TextStyle::Yellow)
-        } else {
-            format_update_action(resource.current_state())
-        };
-    let (rm, rm_tone) = match resource.removal_state() {
-        Ok(state) => match RemoveOperation::from_state(&state, "copy") {
-            RemoveOperation::Remove { .. } => (
-                "replace link with an independent copy".into(),
-                TextStyle::Cyan,
-            ),
-            RemoveOperation::Noop => ("leave target as it is".into(), TextStyle::Dim),
-            RemoveOperation::Fail { reason } => (format!("blocked ({reason})"), TextStyle::Yellow),
-        },
-        Err(error) => (format!("blocked ({error:#})"), TextStyle::Yellow),
-    };
+    let declaration = origin.join("conf").join(config::SYMLINKS_TOML);
     let permissions = matching_chmod_modes(
-        &config.chmod,
+        chmod,
         home,
         &config::path_identity(&resource.target),
         resolved_identity.as_deref(),
     );
 
+    let (resolved_target, target_blocked) = match active.then(|| resource.checked_target()) {
+        Some(Ok(path)) => (Some(path.display().to_string()), None),
+        Some(Err(error)) => (None, Some(format!("{error:#}"))),
+        None => (None, None),
+    };
+    let (up, up_tone) = if !active {
+        ("inactive for this profile".into(), TextStyle::Dim)
+    } else if let Err(error) = symlinks::check_install_config_home(&config.symlinks, home, env) {
+        (format!("blocked ({error})"), TextStyle::Yellow)
+    } else {
+        format_update_action(resource.current_state())
+    };
+    let (rm, rm_tone) = if active {
+        format_removal_action(resource.removal_state())
+    } else {
+        ("inactive for this profile".into(), TextStyle::Dim)
+    };
     Ok(RenderedExplanation {
         data: Explanation {
             kind: "symlink",
-            active: true,
+            active,
             profile: config.profile.name.clone(),
             overlay: config.overlay.as_deref().map(|p| p.display().to_string()),
             declaration: declaration.display().to_string(),
@@ -259,71 +263,11 @@ fn build_active_symlink_explanation(
             merge_strategy: None,
             permissions,
             up,
-            rm: Some(rm),
+            rm,
         },
         up_tone,
         rm_tone,
     })
-}
-
-fn explain_inactive_symlink(
-    config: &Config,
-    home: &Path,
-    platform: Platform,
-    executor: &Arc<dyn Executor>,
-    requested: &Path,
-) -> Result<Option<RenderedExplanation>> {
-    let expanded =
-        config::expand_optional_glob_patterns(&config.validation_symlinks, &config.root)?;
-    let resources = symlinks::resources_for(
-        &config.root,
-        config.overlay.as_deref(),
-        home,
-        platform,
-        executor,
-        &expanded,
-    );
-    let Some(LinkMatch {
-        entry,
-        resource,
-        resolved_identity,
-        descendant,
-    }) = find_link(requested, &expanded, &resources, false)?
-    else {
-        return Ok(None);
-    };
-    let origin = entry.origin.as_deref().unwrap_or(&config.root);
-    let section = config::declaring_section_any(entry, &config.root)?
-        .context("could not identify the declaring symlink section")?;
-    let declaration: PathBuf = origin.join("conf").join(config::SYMLINKS_TOML);
-    let permissions = matching_chmod_modes(
-        &config.validation_chmod,
-        home,
-        &config::path_identity(&resource.target),
-        resolved_identity.as_deref(),
-    );
-
-    Ok(Some(RenderedExplanation {
-        data: Explanation {
-            kind: "symlink",
-            active: false,
-            profile: config.profile.name.clone(),
-            overlay: config.overlay.as_deref().map(|p| p.display().to_string()),
-            declaration: declaration.display().to_string(),
-            section,
-            source: resource.source.display().to_string(),
-            target: resource.target.display().to_string(),
-            descendant,
-            resolved_target: None,
-            target_blocked: None,
-            merge_strategy: None,
-            permissions,
-            up: "inactive for this profile".into(),
-            rm: Some("inactive for this profile".into()),
-        },
-        up_tone: TextStyle::Dim,
-        rm_tone: TextStyle::Dim,
-    }))
 }
 
 fn explain_system_file(
@@ -332,26 +276,31 @@ fn explain_system_file(
     executor: &Arc<dyn Executor>,
 ) -> Result<RenderedExplanation> {
     let identity = config::path_identity(requested);
-    if let Some(entry) = config
-        .system_files
-        .iter()
-        .find(|entry| config::path_identity(&entry.target) == identity)
-    {
+    for (active, entries) in [
+        (true, &config.system_files),
+        (false, &config.validation_system_files),
+    ] {
+        let Some(entry) = entries
+            .iter()
+            .find(|entry| config::path_identity(&entry.target) == identity)
+        else {
+            continue;
+        };
         let origin = entry.origin.as_deref().unwrap_or(&config.root);
-        let section = system_files::declaring_section(
-            entry,
-            &config.root,
-            &config.profile.active_categories,
-        )?
-        .context("could not identify the declaring system file section")?;
+        let categories = active.then_some(config.profile.active_categories.as_slice());
+        let section = system_files::declaring_section(entry, &config.root, categories)?
+            .context("could not identify the declaring system file section")?;
         let declaration = origin.join("conf").join(system_files::SYSTEM_FILES_TOML);
-        let resource = SystemFileResource::new(entry.clone(), Arc::clone(executor));
-        let (up, up_tone) =
-            format_system_file_update_action(resource.inspect_state(), entry.merge.as_str());
+        let (up, up_tone) = if active {
+            let resource = SystemFileResource::new(entry.clone(), Arc::clone(executor));
+            format_system_file_update_action(resource.inspect_state(), entry.merge.as_str())
+        } else {
+            ("inactive for this profile".into(), TextStyle::Dim)
+        };
         return Ok(RenderedExplanation {
             data: Explanation {
                 kind: "system-file",
-                active: true,
+                active,
                 profile: config.profile.name.clone(),
                 overlay: config.overlay.as_deref().map(|p| p.display().to_string()),
                 declaration: declaration.display().to_string(),
@@ -364,41 +313,9 @@ fn explain_system_file(
                 merge_strategy: Some(entry.merge.as_str().to_string()),
                 permissions: Vec::new(),
                 up,
-                rm: Some("not removed by dot rm".into()),
+                rm: "not removed by dot rm".into(),
             },
             up_tone,
-            rm_tone: TextStyle::Dim,
-        });
-    }
-
-    if let Some(entry) = config
-        .validation_system_files
-        .iter()
-        .find(|entry| config::path_identity(&entry.target) == identity)
-    {
-        let origin = entry.origin.as_deref().unwrap_or(&config.root);
-        let section = system_files::declaring_section_any(entry, &config.root)?
-            .context("could not identify the declaring system file section")?;
-        let declaration = origin.join("conf").join(system_files::SYSTEM_FILES_TOML);
-        return Ok(RenderedExplanation {
-            data: Explanation {
-                kind: "system-file",
-                active: false,
-                profile: config.profile.name.clone(),
-                overlay: config.overlay.as_deref().map(|p| p.display().to_string()),
-                declaration: declaration.display().to_string(),
-                section,
-                source: entry.source_path().display().to_string(),
-                target: entry.target.display().to_string(),
-                descendant: None,
-                resolved_target: None,
-                target_blocked: None,
-                merge_strategy: Some(entry.merge.as_str().to_string()),
-                permissions: Vec::new(),
-                up: "inactive for this profile".into(),
-                rm: Some("not removed by dot rm".into()),
-            },
-            up_tone: TextStyle::Dim,
             rm_tone: TextStyle::Dim,
         });
     }
@@ -472,9 +389,7 @@ fn build_human_rows(
         rows.push(("Up/Rm scope:", descendant.action_scope.into()));
     }
     rows.push(("Up:", style.paint(rendered.up_tone, &data.up)));
-    if let Some(rm) = &data.rm {
-        rows.push(("Rm:", style.paint(rendered.rm_tone, rm)));
-    }
+    rows.push(("Rm:", style.paint(rendered.rm_tone, &data.rm)));
     rows
 }
 
@@ -494,6 +409,22 @@ fn write_explanation_rows(
         )?;
     }
     Ok(())
+}
+
+fn format_removal_action(
+    state: crate::engine::ResourceResult<ResourceState>,
+) -> (String, TextStyle) {
+    match state {
+        Ok(state) => match RemoveOperation::from_state(&state, "copy") {
+            RemoveOperation::Remove { .. } => (
+                "replace link with an independent copy".into(),
+                TextStyle::Cyan,
+            ),
+            RemoveOperation::Noop => ("leave target as it is".into(), TextStyle::Dim),
+            RemoveOperation::Fail { reason } => (format!("blocked ({reason})"), TextStyle::Yellow),
+        },
+        Err(error) => (format!("blocked ({error:#})"), TextStyle::Yellow),
+    }
 }
 
 fn format_update_action(
@@ -530,6 +461,27 @@ fn format_system_file_update_action(
 mod tests {
     use super::*;
     use crate::engine::ResourceState;
+
+    #[test]
+    fn removal_action_distinguishes_unmanaged_targets_from_failed_inspection() {
+        assert_eq!(
+            format_removal_action(Ok(ResourceState::Missing)),
+            ("leave target as it is".into(), TextStyle::Dim)
+        );
+        assert_eq!(
+            format_removal_action(Ok(ResourceState::Unknown {
+                reason: "offline".into()
+            })),
+            (
+                "blocked (state unknown (offline))".into(),
+                TextStyle::Yellow
+            )
+        );
+        assert_eq!(
+            format_removal_action(Err(anyhow::anyhow!("cannot inspect target").into())),
+            ("blocked (cannot inspect target)".into(), TextStyle::Yellow)
+        );
+    }
 
     #[test]
     fn update_action_reports_state_errors_as_blocked() {

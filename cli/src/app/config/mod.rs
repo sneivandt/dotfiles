@@ -4,55 +4,43 @@ mod merge;
 mod preflight;
 pub(crate) mod profiles;
 
-// One inventory owns section fields, required files, ordinary loading, handles,
-// counts and empty unit fixtures. Special loaders stay explicit in Config::load.
+// Loading order and source handling stay explicit in Config::load.
 macro_rules! config_section_inventory {
     ($apply:ident) => {
         $apply! {
             packages: Vec<crate::domains::packages::config::packages::Package>,
                 doc: "Packages to install via system package managers.",
-                file: [packages::PACKAGES_TOML], decode: [packages::decode] =>
-                |config: &Config| SectionCount::new("package", "packages", config.packages.len());
+                [packages::PACKAGES_TOML] => "package", "packages";
             symlinks: Vec<crate::domains::files::config::symlinks::Symlink>,
                 doc: "Symlinks to create in the user's home directory.",
-                file: [symlinks::SYMLINKS_TOML], decode: [] =>
-                |config: &Config| SectionCount::new("symlink", "symlinks", config.symlinks.len());
+                [symlinks::SYMLINKS_TOML] => "symlink", "symlinks";
             registry: Vec<crate::domains::system::config::registry::RegistryEntry>,
                 doc: "Windows registry entries to configure.",
-                file: [registry::REGISTRY_TOML], decode: [] =>
-                |config: &Config| SectionCount::new("registry entry", "registry entries", config.registry.len());
+                [registry::REGISTRY_TOML] => "registry entry", "registry entries";
             units: Vec<crate::domains::system::config::systemd_units::SystemdUnit>,
                 doc: "Systemd user units to enable.",
-                file: [systemd_units::SYSTEMD_UNITS_TOML], decode: [] =>
-                |config: &Config| SectionCount::new("systemd unit", "systemd units", config.units.len());
+                [systemd_units::SYSTEMD_UNITS_TOML] => "systemd unit", "systemd units";
             system_files: Vec<crate::domains::system::config::system_files::SystemFile>,
                 doc: "Privileged files to merge below `/etc`.",
-                file: [system_files::SYSTEM_FILES_TOML], decode: [] =>
-                |config: &Config| SectionCount::new("system file", "system files", config.system_files.len());
+                [system_files::SYSTEM_FILES_TOML] => "system file", "system files";
             chmod: Vec<crate::domains::files::config::chmod::ChmodEntry>,
                 doc: "File permissions to apply (chmod).",
-                file: [chmod::CHMOD_TOML], decode: [] =>
-                |config: &Config| SectionCount::new("chmod entry", "chmod entries", config.chmod.len());
+                [chmod::CHMOD_TOML] => "chmod entry", "chmod entries";
             vscode_extensions: Vec<String>,
                 doc: "VS Code extensions to install.",
-                file: [vscode_extensions::VSCODE_EXTENSIONS_TOML], decode: [vscode_extensions::decode] =>
-                |config: &Config| SectionCount::new("vscode extension", "vscode extensions", config.vscode_extensions.len());
+                [vscode_extensions::VSCODE_EXTENSIONS_TOML] => "vscode extension", "vscode extensions";
             git_settings: Vec<crate::domains::git::config::git_config::GitSetting>,
                 doc: "Git configuration settings to apply globally.",
-                file: [git_config::GIT_CONFIG_TOML], decode: [git_config::decode] =>
-                |config: &Config| SectionCount::new("git setting", "git settings", config.git_settings.len());
+                [git_config::GIT_CONFIG_TOML] => "git setting", "git settings";
             agent_settings: Vec<crate::domains::ai::config::agent_settings::AgentSetting>,
                 doc: "User settings to converge for supported agent harnesses.",
-                file: [agent_settings::AGENT_SETTINGS_TOML], decode: [agent_settings::decode] =>
-                |config: &Config| SectionCount::new("agent setting", "agent settings", config.agent_settings.len());
+                [agent_settings::AGENT_SETTINGS_TOML] => "agent setting", "agent settings";
             login_shells: Vec<crate::domains::shell::config::LoginShell>,
                 doc: "Login shell for the current account, if managed.",
-                file: [shell::SHELL_TOML], decode: [shell::decode] =>
-                |config: &Config| SectionCount::new("login shell", "login shells", config.login_shells.len());
+                [shell::SHELL_TOML] => "login shell", "login shells";
             scripts: Vec<crate::domains::overlay::config::scripts::ScriptEntry>,
                 doc: "Custom scripts from the overlay repository.",
-                file: [], decode: [] =>
-                |config: &Config| SectionCount::new("overlay script", "overlay scripts", config.scripts.len());
+                [] => "overlay script", "overlay scripts";
         }
     };
 }
@@ -74,15 +62,6 @@ use crate::domains::system::config::{registry, system_files, systemd_units};
 use crate::infra::config::toml_loader::{ConfigDocument, filter_by_categories, read_config};
 use crate::infra::config::{Diagnostic, category_matcher};
 use crate::infra::platform::Platform;
-
-macro_rules! required_config_files {
-    ($($field:ident: $ty:ty, doc: $doc:literal,
-       file: [$($file:path)?], decode: [$($decode:path)?] => $count:expr;)+) => {
-        pub(crate) const REQUIRED_CONFIG_FILES: &[&str] = &[$($($file,)?)+];
-    };
-}
-
-config_section_inventory!(required_config_files);
 
 #[derive(Debug, Clone, Copy)]
 enum ConfigSource {
@@ -184,11 +163,7 @@ impl<'a> SectionLoader<'a> {
     }
 
     fn symlinks(&self) -> Result<(Vec<symlinks::Symlink>, Vec<symlinks::Symlink>)> {
-        self.collect_views(
-            symlinks::SYMLINKS_TOML,
-            symlinks::decode,
-            symlinks::set_origin,
-        )
+        self.collect_views(symlinks::SYMLINKS_TOML, symlinks::decode)
     }
 
     /// Decode once and derive active and validation views with identical origins.
@@ -196,12 +171,13 @@ impl<'a> SectionLoader<'a> {
         &self,
         file: &str,
         decode: impl Fn(&ConfigDocument<'_>) -> Result<Vec<(String, Vec<T>)>>,
-        post: impl Fn(&mut [T], &Path),
     ) -> Result<(Vec<T>, Vec<T>)> {
-        let (main, overlay) = self.collect(file, decode, |sections, root| {
-            for (_, items) in sections {
-                post(items, root);
+        let (main, overlay) = self.collect(|source| {
+            let mut sections = source.load(file, &decode)?;
+            for (_, items) in &mut sections {
+                T::set_origin(items, source.root);
             }
+            Ok(sections)
         })?;
         let active = self.merge(
             file,
@@ -219,15 +195,8 @@ impl<'a> SectionLoader<'a> {
     /// Preserve source boundaries until active entries are validated and merged.
     fn collect<T>(
         &self,
-        file: &str,
-        load: impl Fn(&ConfigDocument<'_>) -> Result<Vec<T>>,
-        post: impl Fn(&mut [T], &Path),
+        collect: impl Fn(&ConfigLoader<'_>) -> Result<Vec<T>>,
     ) -> Result<(Vec<T>, Vec<T>)> {
-        let collect = |source: &ConfigLoader<'_>| -> Result<Vec<T>> {
-            let mut batch = source.load(file, &load)?;
-            post(&mut batch, source.root);
-            Ok(batch)
-        };
         let main = collect(&self.main)?;
         let overlay = self
             .overlay
@@ -267,14 +236,6 @@ pub(crate) struct SectionCount {
 }
 
 impl SectionCount {
-    const fn new(singular: &'static str, plural: &'static str, count: usize) -> Self {
-        Self {
-            singular,
-            plural,
-            count,
-        }
-    }
-
     /// The label that agrees in number with this section's count.
     pub(crate) const fn label(&self) -> &'static str {
         if self.count == 1 {
@@ -287,7 +248,9 @@ impl SectionCount {
 
 macro_rules! define_config {
     ($($field:ident: $ty:ty, doc: $doc:literal,
-       file: [$($file:path)?], decode: [$($decode:path)?] => $count:expr;)+) => {
+       [$($file:path)?] => $singular:literal, $plural:literal;)+) => {
+        pub(crate) const REQUIRED_CONFIG_FILES: &[&str] = &[$($($file,)?)+];
+
         /// All loaded configuration for a resolved profile.
         #[derive(Debug, Clone)]
         pub struct Config {
@@ -319,6 +282,16 @@ macro_rules! define_config {
         }
 
         impl Config {
+            /// Return configured item counts for debug logging.
+            #[must_use]
+            pub(crate) fn section_counts(&self) -> Vec<SectionCount> {
+                vec![$(SectionCount {
+                    singular: $singular,
+                    plural: $plural,
+                    count: self.$field.len(),
+                }),+]
+            }
+
             /// Build an empty configuration for isolated unit fixtures.
             #[cfg(test)]
             pub(crate) const fn empty(root: PathBuf, profile: profiles::Profile) -> Self {
@@ -378,99 +351,56 @@ impl Config {
         // Collect each section with its overlay in one call; validation lists
         // retain inactive categories and their source roots.
         let (symlinks, validation_symlinks) = sections.symlinks()?;
-        let (chmod, validation_chmod) =
-            sections.collect_views(chmod::CHMOD_TOML, chmod::decode, |_, _| {})?;
+        let (chmod, validation_chmod) = sections.collect_views(chmod::CHMOD_TOML, chmod::decode)?;
         let (registry, validation_registry) = Self::load_registry(&sections, platform)?;
         let (packages, validation_packages) =
-            sections.collect_views(packages::PACKAGES_TOML, packages::decode, |_, _| {})?;
-        let (units, validation_units) = sections.collect_views(
-            systemd_units::SYSTEMD_UNITS_TOML,
-            systemd_units::decode,
-            |_, _| {},
-        )?;
+            sections.collect_views(packages::PACKAGES_TOML, packages::decode)?;
+        let (units, validation_units) =
+            sections.collect_views(systemd_units::SYSTEMD_UNITS_TOML, systemd_units::decode)?;
         let units = if platform.supports_systemd() {
             units
         } else {
             Vec::new()
         };
-        let (system_files, validation_system_files) = sections.collect_views(
-            system_files::SYSTEM_FILES_TOML,
-            system_files::decode,
-            system_files::set_origin,
-        )?;
+        let (system_files, validation_system_files) =
+            sections.collect_views(system_files::SYSTEM_FILES_TOML, system_files::decode)?;
         let (vscode_extensions, validation_vscode_extensions) = sections.collect_views(
             vscode_extensions::VSCODE_EXTENSIONS_TOML,
             vscode_extensions::decode,
-            |_, _| {},
         )?;
         let (git_settings, validation_git_settings) =
-            sections.collect_views(git_config::GIT_CONFIG_TOML, git_config::decode, |_, _| {})?;
-        let (agent_settings, validation_agent_settings) = sections.collect_views(
-            agent_settings::AGENT_SETTINGS_TOML,
-            agent_settings::decode,
-            |_, _| {},
-        )?;
-        let (login_shells, _) =
-            sections.collect_views(shell::SHELL_TOML, shell::decode, |_, _| {})?;
+            sections.collect_views(git_config::GIT_CONFIG_TOML, git_config::decode)?;
+        let (agent_settings, validation_agent_settings) =
+            sections.collect_views(agent_settings::AGENT_SETTINGS_TOML, agent_settings::decode)?;
+        let (login_shells, _) = sections.collect_views(shell::SHELL_TOML, shell::decode)?;
         let (scripts, validation_scripts) =
             sections.collect_overlay_only_views(scripts::SCRIPTS_TOML, scripts::decode)?;
-        macro_rules! load_section {
-            (packages) => {
-                packages
-            };
-            (symlinks) => {
-                symlinks
-            };
-            (chmod) => {
-                chmod
-            };
-            (system_files) => {
-                system_files
-            };
-            (registry) => {
-                registry
-            };
-            (units) => {
-                units
-            };
-            (vscode_extensions) => {
-                vscode_extensions
-            };
-            (git_settings) => {
-                git_settings
-            };
-            (agent_settings) => {
-                agent_settings
-            };
-            (login_shells) => {
-                login_shells
-            };
-            (scripts) => {
-                scripts
-            };
-        }
-        macro_rules! load_config {
-            ($($field:ident: $ty:ty, doc: $doc:literal,
-               file: [$($file:path)?], decode: [$($decode:path)?] => $count:expr;)+) => {
-                Self {
-                    root: root.to_path_buf(),
-                    overlay: overlay.map(Path::to_path_buf),
-                    profile: profile.clone(),
-                    validation_symlinks,
-                    validation_system_files,
-                    validation_chmod,
-                    validation_registry,
-                    validation_packages,
-                    validation_units,
-                    validation_vscode_extensions,
-                    validation_git_settings,
-                    validation_agent_settings,
-                    validation_scripts,
-                    $($field: load_section!($field),)+
-                }
-            };
-        }
-        let config = config_section_inventory!(load_config);
+        let config = Self {
+            root: root.to_path_buf(),
+            overlay: overlay.map(Path::to_path_buf),
+            profile: profile.clone(),
+            symlinks,
+            validation_symlinks,
+            chmod,
+            validation_chmod,
+            registry,
+            validation_registry,
+            packages,
+            validation_packages,
+            units,
+            validation_units,
+            system_files,
+            validation_system_files,
+            vscode_extensions,
+            validation_vscode_extensions,
+            git_settings,
+            validation_git_settings,
+            agent_settings,
+            validation_agent_settings,
+            login_shells,
+            scripts,
+            validation_scripts,
+        };
         config.validate_loaded()?;
         Ok(config)
     }
@@ -480,7 +410,7 @@ impl Config {
         platform: Platform,
     ) -> Result<(Vec<registry::RegistryEntry>, RegistryValidation)> {
         let (main_registry, overlay_registry) =
-            sections.collect(registry::REGISTRY_TOML, registry::decode, |_, _| {})?;
+            sections.collect(|source| source.load(registry::REGISTRY_TOML, registry::decode))?;
         if platform.has_registry() {
             Ok((
                 sections.merge(registry::REGISTRY_TOML, main_registry, overlay_registry)?,
@@ -550,18 +480,6 @@ impl Config {
         )));
         diagnostics.extend(scripts::validate_duplicates(&self.scripts));
         diagnostics
-    }
-
-    /// Return configured item counts for debug logging.
-    #[must_use]
-    pub(crate) fn section_counts(&self) -> Vec<SectionCount> {
-        macro_rules! collect_section_counts {
-            ($($field:ident: $ty:ty, doc: $doc:literal, file: [$($file:path)?], decode: [$($decode:path)?] => $count:expr;)+) => {
-                vec![$(($count)(self)),+]
-            };
-        }
-
-        config_section_inventory!(collect_section_counts)
     }
 }
 

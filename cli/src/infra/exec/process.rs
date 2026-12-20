@@ -58,7 +58,7 @@ pub(super) use take_stderr_windows as take_stderr;
 
 #[cfg(unix)]
 pub(super) fn terminate_child(child: &Child) {
-    terminate_process_tree(child);
+    signal_process_group(child, rustix::process::Signal::TERM);
 }
 
 #[cfg(windows)]
@@ -132,7 +132,7 @@ pub(super) fn wait_after_terminate_windows(child: &mut Child) {
         || child_cell.borrow_mut().try_wait(),
         || started.elapsed(),
         std::thread::sleep,
-        || force_kill_child(*child_cell.borrow_mut()),
+        || terminate_child(*child_cell.borrow_mut()),
         || child_cell.borrow_mut().wait(),
     );
 }
@@ -187,25 +187,12 @@ fn child_exited_without_reaping_fallback(_child: &Child) -> rustix::io::Result<b
 use child_exited_without_reaping_fallback as child_exited_without_reaping;
 
 #[cfg(unix)]
-fn terminate_process_tree(child: &Child) {
-    signal_process_group(child, rustix::process::Signal::TERM);
-}
-
-#[cfg(unix)]
 fn force_kill_child(child: &mut Child) {
     signal_process_group(child, rustix::process::Signal::KILL);
     if let Err(err) = child.kill() {
         tracing::debug!(target: "dotfiles::exec", "failed to force-kill child: {err}");
     }
 }
-
-#[cfg(windows)]
-fn force_kill_child_windows(child: &mut Child) {
-    terminate_child(child);
-}
-
-#[cfg(windows)]
-use force_kill_child_windows as force_kill_child;
 
 #[cfg(unix)]
 fn signal_process_group(child: &Child, signal: rustix::process::Signal) {

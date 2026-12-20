@@ -93,38 +93,17 @@ impl CommandStartup {
         interrupts: &mut InterruptInstaller<'_>,
         prompt: impl FnOnce() -> Result<String>,
     ) -> Result<Self> {
-        let mut startup = Self::resolve(runtime, log)?;
-        // Task filters control synchronization, not permission to consume a partial checkout.
-        ensure_recovery_clear(&startup.root)?;
-        // The preflight can restart before the overlay is needed. Keep the
-        // recovery check before any prompt, startup header, or restart, then
-        // check again with the overlay lock held.
-        startup.ensure_overlay_recovery_clear()?;
-        let platform = Platform::detect();
+        let mut startup = Self::resolve_for_mutation(runtime, log)?;
         let overlay_path = startup.overlay.as_ref().map(|(path, _)| path.as_path());
-        let (profile, source) =
-            resolve_profile(runtime, &startup.root, platform, overlay_path, log, prompt)?;
-        interrupts.install();
-        if token.is_cancelled() {
-            return Err(super::error::CommandInterrupted.into());
-        }
-        if super::reexec::should_check_self_update(runtime) {
-            super::reexec::prepare_self_update(
-                runtime,
-                &startup.root,
-                Some((profile.name.as_str(), source)),
-                startup.run_lock.as_ref(),
-                log,
-                token,
-            )?;
-        }
-        if token.is_cancelled() {
-            return Err(super::error::CommandInterrupted.into());
-        }
-        startup.profile = Some((profile, source));
-        startup.protect_overlay(runtime, log)?;
-        startup.ensure_overlay_recovery_clear()?;
-        Ok(startup)
+        startup.profile = Some(resolve_profile(
+            runtime,
+            &startup.root,
+            Platform::detect(),
+            overlay_path,
+            log,
+            prompt,
+        )?);
+        startup.finish_mutation_startup(runtime, log, token, interrupts)
     }
 
     pub(super) fn for_repository_mutation(
@@ -133,9 +112,7 @@ impl CommandStartup {
         token: &crate::engine::CancellationToken,
         interrupts: &mut InterruptInstaller<'_>,
     ) -> Result<Self> {
-        let mut startup = Self::resolve(runtime, log)?;
-        ensure_recovery_clear(&startup.root)?;
-        startup.ensure_overlay_recovery_clear()?;
+        let startup = Self::resolve_for_mutation(runtime, log)?;
         let platform = Platform::detect();
         let preview = if runtime.execution.dry_run {
             " · dry run"
@@ -151,6 +128,24 @@ impl CommandStartup {
             ),
             runtime.suppress_startup_header(),
         );
+        startup.finish_mutation_startup(runtime, log, token, interrupts)
+    }
+
+    fn resolve_for_mutation(runtime: &RuntimePolicy<'_>, log: &Logger) -> Result<Self> {
+        let startup = Self::resolve(runtime, log)?;
+        // Check before any prompt, header or restart, then again under the overlay lock.
+        ensure_recovery_clear(&startup.root)?;
+        startup.ensure_overlay_recovery_clear()?;
+        Ok(startup)
+    }
+
+    fn finish_mutation_startup(
+        mut self,
+        runtime: &RuntimePolicy<'_>,
+        log: &Logger,
+        token: &crate::engine::CancellationToken,
+        interrupts: &mut InterruptInstaller<'_>,
+    ) -> Result<Self> {
         interrupts.install();
         if token.is_cancelled() {
             return Err(super::error::CommandInterrupted.into());
@@ -158,9 +153,11 @@ impl CommandStartup {
         if super::reexec::should_check_self_update(runtime) {
             super::reexec::prepare_self_update(
                 runtime,
-                &startup.root,
-                None,
-                startup.run_lock.as_ref(),
+                &self.root,
+                self.profile
+                    .as_ref()
+                    .map(|(profile, source)| (profile.name.as_str(), *source)),
+                self.run_lock.as_ref(),
                 log,
                 token,
             )?;
@@ -168,9 +165,9 @@ impl CommandStartup {
         if token.is_cancelled() {
             return Err(super::error::CommandInterrupted.into());
         }
-        startup.protect_overlay(runtime, log)?;
-        startup.ensure_overlay_recovery_clear()?;
-        Ok(startup)
+        self.protect_overlay(runtime, log)?;
+        self.ensure_overlay_recovery_clear()?;
+        Ok(self)
     }
 
     fn ensure_overlay_recovery_clear(&self) -> Result<()> {

@@ -13,10 +13,10 @@ use crate::engine::{
 use crate::infra::logging::LogEvent;
 use crate::infra::logging::OutputExt as _;
 
-struct PlanHooks<W, Pr, M> {
-    warning: W,
-    preview: Pr,
-    mutate: M,
+struct PlanHooks<R, P> {
+    warning: fn(&R, &P) -> ResourceResult<Option<String>>,
+    preview: fn(&R, &P) -> Option<Vec<String>>,
+    mutate: fn(&R, P) -> ResourceResult<ResourceChange>,
 }
 
 /// Process a single resource given its current state, returning a stats delta.
@@ -31,10 +31,10 @@ pub(super) fn process_single<R: Resource>(
         resource,
         PlannedState::from(resource_state.clone()),
         opts,
-        PlanHooks {
-            warning: |r: &R, (): &()| r.pre_apply_warning(),
-            preview: |r: &R, (): &()| r.dry_run_preview(),
-            mutate: |r: &R, (): ()| r.apply(),
+        &PlanHooks {
+            warning: |r, ()| r.pre_apply_warning(),
+            preview: |r, ()| r.dry_run_preview(),
+            mutate: |r, ()| r.apply(),
         },
     )
 }
@@ -55,7 +55,7 @@ pub(super) fn process_single_planned<R: PlannedResource>(
         resource,
         planned_state,
         opts,
-        PlanHooks {
+        &PlanHooks {
             warning: PlannedResource::pre_apply_warning_plan,
             preview: PlannedResource::dry_run_preview_plan,
             mutate: PlannedResource::apply_plan,
@@ -63,26 +63,34 @@ pub(super) fn process_single_planned<R: PlannedResource>(
     )
 }
 
-fn dispatch_planned_apply<R, P, W, Pr, M>(
+fn dispatch_planned_apply<R: Resource, P>(
     ctx: &Context,
     resource: &R,
     planned_state: PlannedState<P>,
     opts: &ProcessOpts,
-    hooks: PlanHooks<W, Pr, M>,
-) -> Result<TaskStats>
-where
-    R: Resource,
-    W: FnOnce(&R, &P) -> ResourceResult<Option<String>>,
-    Pr: FnOnce(&R, &P) -> Option<Vec<String>>,
-    M: FnOnce(&R, P) -> ResourceResult<ResourceChange>,
-{
+    hooks: &PlanHooks<R, P>,
+) -> Result<TaskStats> {
     let description = resource.description();
     ctx.log().run_event(
         LogEvent::ResourceCheck,
         &format!("{description} state={planned_state}"),
     );
     let op = ApplyOperation::from_planned(planned_state, opts);
-    let dry_run_message = op.dry_run_message(&description);
+    if ctx.dry_run()
+        && let ApplyOperation::Apply { verb, plan, .. } = &op
+    {
+        if let Some(message) = op.dry_run_message(&description) {
+            ctx.log().action(verb, &description, true, &message);
+        }
+        if ctx.log().debug_enabled()
+            && let Some(preview) = (hooks.preview)(resource, plan)
+        {
+            for line in preview {
+                ctx.log().debug(line);
+            }
+        }
+        return Ok(TaskStats::changed());
+    }
     let mut delta = TaskStats::new();
     match op {
         ApplyOperation::Noop => {
@@ -104,12 +112,18 @@ where
             plan,
             ..
         } => {
+            if let Some(warning) = (hooks.warning)(resource, &plan)
+                .with_context(|| format!("failed to check pre-apply warning for {description}"))?
+            {
+                ctx.log().warn(&warning);
+            }
             return execute_mutation(
                 ctx,
-                resource,
-                ResourceMutation::apply(&description, verb, dry_run_message, bail_on_error),
-                plan,
-                hooks,
+                &description,
+                verb,
+                LogEvent::ResourceApply,
+                bail_on_error,
+                || (hooks.mutate)(resource, plan),
             );
         }
     }
@@ -156,122 +170,35 @@ fn record_resource_change(
     }
 }
 
-#[derive(Debug)]
-struct ResourceMutation<'a> {
-    description: &'a str,
-    verb: &'a str,
-    dry_run_message: Option<String>,
+fn execute_mutation(
+    ctx: &Context,
+    description: &str,
+    verb: &str,
     event: LogEvent,
     bail_on_error: bool,
-    warn_before_apply: bool,
-}
-
-impl<'a> ResourceMutation<'a> {
-    const fn apply(
-        description: &'a str,
-        verb: &'a str,
-        dry_run_message: Option<String>,
-        bail_on_error: bool,
-    ) -> Self {
-        Self {
-            description,
-            verb,
-            dry_run_message,
-            event: LogEvent::ResourceApply,
-            bail_on_error,
-            warn_before_apply: true,
-        }
-    }
-
-    const fn remove(description: &'a str, verb: &'a str, dry_run_message: Option<String>) -> Self {
-        Self {
-            description,
-            verb,
-            dry_run_message,
-            event: LogEvent::ResourceRemove,
-            bail_on_error: true,
-            warn_before_apply: false,
-        }
-    }
-}
-
-fn execute_mutation<R, P, W, Pr, M>(
-    ctx: &Context,
-    resource: &R,
-    mutation: ResourceMutation<'_>,
-    plan: P,
-    hooks: PlanHooks<W, Pr, M>,
-) -> Result<TaskStats>
-where
-    R: Resource,
-    W: FnOnce(&R, &P) -> ResourceResult<Option<String>>,
-    Pr: FnOnce(&R, &P) -> Option<Vec<String>>,
-    M: FnOnce(&R, P) -> ResourceResult<ResourceChange>,
-{
-    if ctx.dry_run() {
-        if let Some(message) = mutation.dry_run_message {
-            ctx.log()
-                .action(mutation.verb, mutation.description, true, &message);
-        }
-        if mutation.warn_before_apply
-            && ctx.log().debug_enabled()
-            && let Some(preview) = (hooks.preview)(resource, &plan)
-        {
-            for line in preview {
-                ctx.log().debug(line);
-            }
-        }
-        return Ok(TaskStats::changed());
-    }
-    if mutation.warn_before_apply
-        && let Some(warning) = (hooks.warning)(resource, &plan).with_context(|| {
-            format!(
-                "failed to check pre-apply warning for {}",
-                mutation.description
-            )
-        })?
-    {
-        ctx.log().warn(&warning);
-    }
-    ctx.log().run_event(
-        mutation.event,
-        &format!("{} {}", mutation.verb, mutation.description),
-    );
+    mutate: impl FnOnce() -> ResourceResult<ResourceChange>,
+) -> Result<TaskStats> {
+    ctx.log().run_event(event, &format!("{verb} {description}"));
     let mut delta = TaskStats::new();
-    let change = match (hooks.mutate)(resource, plan) {
-        Ok(change) => change,
+    match mutate() {
+        Ok(change) => record_resource_change(ctx, &mut delta, change, description, verb),
         Err(e) => {
-            if e.is_cancelled() {
-                return Err(anyhow::Error::new(e).context(format!(
-                    "failed to {} {}",
-                    mutation.verb, mutation.description
-                )));
+            let cancelled = e.is_cancelled();
+            if !cancelled {
+                ctx.log().run_event(
+                    LogEvent::ResourceResult,
+                    &format!("{description} error [{}]: {e:#}", e.category()),
+                );
             }
-            let category = e.category();
-            ctx.log().run_event(
-                LogEvent::ResourceResult,
-                &format!("{} error [{category}]: {e:#}", mutation.description),
-            );
-            if mutation.bail_on_error {
-                // Keep the failing resource identifiable once the error leaves
-                // the engine: the typed error alone says what went wrong, not
-                // which resource it went wrong on.
-                return Err(anyhow::Error::new(e).context(format!(
-                    "failed to {} {}",
-                    mutation.verb, mutation.description
-                )));
+            let context = format!("failed to {verb} {description}");
+            if cancelled || bail_on_error {
+                return Err(anyhow::Error::new(e).context(context));
             }
             let summary = super::task::concise_failure(&anyhow::Error::new(e));
-            ctx.log().warn(format!(
-                "failed to {} {}: {summary}",
-                mutation.verb, mutation.description
-            ));
+            ctx.log().warn(format!("{context}: {summary}"));
             delta.record(ItemOutcome::Failed);
-            return Ok(delta);
         }
-    };
-
-    record_resource_change(ctx, &mut delta, change, mutation.description, mutation.verb);
+    }
     Ok(delta)
 }
 
@@ -292,21 +219,20 @@ pub(super) fn remove_single<R: RemovableResource>(
     let plan = RemoveOperation::from_state(effective_state, verb);
     let mut delta = TaskStats::new();
     match &plan {
-        RemoveOperation::Remove { verb: remove_verb } => {
+        RemoveOperation::Remove { .. } => {
+            if ctx.dry_run() {
+                if let Some(message) = plan.dry_run_message(&description) {
+                    ctx.log().action(verb, &description, true, &message);
+                }
+                return Ok(TaskStats::changed());
+            }
             return execute_mutation(
                 ctx,
-                resource,
-                ResourceMutation::remove(
-                    &description,
-                    remove_verb,
-                    plan.dry_run_message(&description),
-                ),
-                (),
-                PlanHooks {
-                    warning: |_: &R, (): &()| Ok(None),
-                    preview: |_: &R, (): &()| None,
-                    mutate: |r: &R, (): ()| RemovableResource::remove(r),
-                },
+                &description,
+                verb,
+                LogEvent::ResourceRemove,
+                true,
+                || resource.remove(),
             );
         }
         RemoveOperation::Fail { reason } => {

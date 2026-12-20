@@ -33,25 +33,11 @@ pub(super) fn set_editable_toml(
         "value".into(),
         setting.desired_value.clone(),
     )]))?;
-    let mut value = serialized
+    let value = serialized
         .parse::<toml_edit::DocumentMut>()?
         .remove("value")
         .context("serialized setting missing")?;
-    // Replacing an entry directly bypasses InlineTable's conversion on insert.
-    if inline_parent {
-        value.make_value();
-    }
-    if let (Some(old), Some(new)) = (
-        table.get(last).and_then(toml_edit::Item::as_value),
-        value.as_value_mut(),
-    ) {
-        *new.decor_mut() = old.decor().clone();
-    }
-    if let Some(item) = table.get_mut(last) {
-        *item = value;
-    } else {
-        table.insert(last, value);
-    }
+    crate::infra::config::set_toml_item(table, last, value, inline_parent);
     Ok(())
 }
 

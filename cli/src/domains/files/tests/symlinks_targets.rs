@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn target_for_bashrc() {
     let home = PathBuf::from("/home/user");
-    let target = compute_target(&home, "bashrc");
+    let target = home.join(symlink("bashrc", None).target_path());
     assert_eq!(target, PathBuf::from("/home/user/.bashrc"));
 }
 
@@ -89,7 +89,7 @@ fn resources_for_tracks_other_checkout_and_target_validators_reject_duplicates()
 #[test]
 fn target_for_config_subpath() {
     let home = PathBuf::from("/home/user");
-    let target = compute_target(&home, "config/git/config");
+    let target = home.join(symlink("config/git/config", None).target_path());
     assert_eq!(target, PathBuf::from("/home/user/.config/git/config"));
 }
 
@@ -103,7 +103,7 @@ fn default_target_normalizes_current_directory_components() {
         ("config//git/config", ".config/git/config"),
         (".hidden", "..hidden"),
     ] {
-        let target = compute_target(&home, source);
+        let target = home.join(symlink(source, None).target_path());
         assert_eq!(target, home.join(expected), "{source}");
         assert!(
             !target
@@ -123,7 +123,7 @@ fn default_target_uses_native_separator_semantics() {
         r"..\config\.\git\config"
     };
     assert_eq!(
-        compute_target(&home, r".\config\.\git\config"),
+        home.join(symlink(r".\config\.\git\config", None).target_path()),
         home.join(expected)
     );
 }
@@ -363,6 +363,6 @@ fn unavailable_placeholder_index_is_best_effort_and_cached_for_the_pass() {
 #[test]
 fn target_for_ssh() {
     let home = PathBuf::from("/home/user");
-    let target = compute_target(&home, "ssh/config");
+    let target = home.join(symlink("ssh/config", None).target_path());
     assert_eq!(target, PathBuf::from("/home/user/.ssh/config"));
 }

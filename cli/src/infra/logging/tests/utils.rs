@@ -4,6 +4,7 @@ use crate::infra::env::MapEnv;
 #[cfg(unix)]
 #[test]
 fn new_log_directories_are_private_and_existing_parents_are_preserved() {
+    use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
 
     let fixture = tempfile::tempdir().unwrap();

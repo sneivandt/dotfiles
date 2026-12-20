@@ -382,6 +382,23 @@ fn closures_preserve_edge_kinds_after_deduplication() {
 }
 
 #[test]
+fn applying_waivers_reindexes_a_reordered_task_slice() {
+    let provider = register_task("provider".into(), numeric_task_id(0), vec![], vec![]);
+    let consumer = register_task(
+        "consumer".into(),
+        numeric_task_id(1),
+        vec![numeric_task_id(0)],
+        vec![],
+    );
+    let declared = ResolvedTaskGraph::resolve(&[&provider, &consumer]).unwrap();
+    let reordered = declared
+        .apply_waivers(&[&consumer, &provider], &HashMap::new())
+        .unwrap();
+    assert_eq!(reordered.execution_order().collect::<Vec<_>>(), [1, 0]);
+    assert!(reordered.blocks_on_failure(0, 1));
+}
+
+#[test]
 fn apply_waivers_preserves_unwaived_and_blocking_edges_while_dropping_waived_ordering_edges() {
     let provider = register_task("provider".into(), numeric_task_id(0), vec![], vec![]);
     let ordered = register_task(

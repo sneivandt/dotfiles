@@ -108,11 +108,8 @@ fn label_style(event: &str) -> TextStyle {
 
 fn verbose_event_style(event: &str) -> TextStyle {
     match event {
-        "warn" | "warn_continuation" | "task_skip" => TextStyle::Yellow,
-        "error" => TextStyle::Red,
         "action" | "resource_apply" | "resource_remove" => TextStyle::Cyan,
-        "plan" | "dry_run" => TextStyle::Magenta,
-        _ => TextStyle::Dim,
+        _ => label_style(event),
     }
 }
 

@@ -80,18 +80,29 @@ pub(crate) fn with_optional_document<T>(
     decode(&ConfigDocument::parse(path, &content)?)
 }
 
-/// Filter items from a TOML table by category matching.
-///
-/// A section is included only when all of its category tags are present in
-/// `active_categories` (AND logic).
+/// Retain every declaration for validation, cloning only active items.
 #[must_use]
-pub(crate) fn filter_by_categories<T>(
+pub(crate) fn section_views<T: Clone>(
+    items: Vec<(String, Vec<T>)>,
+    active_categories: &[Category],
+) -> (Vec<T>, Vec<T>) {
+    let mut active = Vec::new();
+    let mut all = Vec::new();
+    for (name, entries) in items {
+        if matches(&parse_section_key(&name), active_categories) {
+            active.extend_from_slice(&entries);
+        }
+        all.extend(entries);
+    }
+    (active, all)
+}
+
+#[cfg(test)]
+pub(crate) fn filter_by_categories<T: Clone>(
     items: Vec<(String, Vec<T>)>,
     active_categories: &[Category],
 ) -> Vec<T> {
-    selected_sections(items, Some(active_categories))
-        .flat_map(|(_, items)| items)
-        .collect()
+    section_views(items, active_categories).0
 }
 
 /// Keep section names for declaration lookup. `None` includes inactive sections.
@@ -311,11 +322,9 @@ items = [\"c\"]
             (vec![Category::Linux], vec![]),
             (vec![], vec![]),
         ] {
-            assert_eq!(
-                filter_by_categories(items.clone(), &active),
-                expected,
-                "{active:?}"
-            );
+            let (selected, validation) = section_views(items.clone(), &active);
+            assert_eq!(selected, expected, "{active:?}");
+            assert_eq!(validation, ["a", "b", "c", "d"]);
         }
         assert!(filter_by_categories::<String>(vec![], &[Category::Base]).is_empty());
     }

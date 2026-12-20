@@ -28,7 +28,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
-use super::records::{Record, RunOutcome, StoredRecord, elapsed_us};
+use super::records::{Record, StoredRecord};
 use super::types::LogEvent;
 use super::utils::{format_utc_compact, format_utc_datetime_us, strip_ansi};
 
@@ -197,13 +197,9 @@ impl RunLog {
         });
     }
 
-    pub(crate) fn finish(&self, outcome: RunOutcome, exit_code: i32) {
+    pub(crate) fn finish(&self, exit_code: i32) {
         if !self.finished.swap(true, Ordering::Relaxed) {
-            self.record(Record::RunFinish {
-                outcome,
-                elapsed_us: elapsed_us(self.start.elapsed()),
-                exit_code,
-            });
+            self.record(Record::run_finish(exit_code, self.start.elapsed()));
         }
     }
 

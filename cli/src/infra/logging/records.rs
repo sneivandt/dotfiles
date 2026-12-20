@@ -130,6 +130,14 @@ pub(crate) enum Record {
 }
 
 impl Record {
+    pub(super) fn run_finish(exit_code: i32, elapsed: std::time::Duration) -> Self {
+        Self::RunFinish {
+            outcome: RunOutcome::from_exit_code(exit_code),
+            elapsed_us: elapsed_us(elapsed),
+            exit_code,
+        }
+    }
+
     fn clean(&mut self) {
         fn text(value: &mut String) {
             *value = super::utils::strip_ansi(value);

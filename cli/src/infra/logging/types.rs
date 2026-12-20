@@ -381,7 +381,7 @@ pub trait Output: Send + Sync {
     /// Finish this process's run, returning the final status after output errors.
     fn finish_run(&self, code: i32) -> i32 {
         if let Some(run) = self.run_log() {
-            run.finish(super::records::RunOutcome::from_exit_code(code), code);
+            run.finish(code);
         }
         code
     }

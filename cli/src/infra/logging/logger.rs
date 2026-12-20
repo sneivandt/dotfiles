@@ -596,38 +596,27 @@ impl Output for Logger {
     fn finish_run(&self, code: i32) -> i32 {
         *self.final_exit_code.get_or_init(|| {
             self.flush_startup_transition();
-            let output_error = self.console.output_error();
-            let mut final_code = output_error.as_ref().map_or(code, |error| {
+            let report_error = |error: &str| {
                 let message = format!("writing command output: {error}");
                 if let Some(run) = &self.run_log {
                     run.emit(LogEvent::Error, &message);
                 }
                 self.console.report_output_error(&message);
                 1
-            });
+            };
+            let output_error = self.console.output_error();
+            let mut final_code = output_error.as_deref().map_or(code, report_error);
             self.console.record(
                 &super::log_thread_name(),
-                super::records::Record::RunFinish {
-                    outcome: super::records::RunOutcome::from_exit_code(final_code),
-                    elapsed_us: super::records::elapsed_us(self.start.elapsed()),
-                    exit_code: final_code,
-                },
+                super::records::Record::run_finish(final_code, self.start.elapsed()),
             );
-            if let Some(error) = self.console.output_error() {
-                final_code = 1;
-                if output_error.is_none() {
-                    let message = format!("writing command output: {error}");
-                    if let Some(run) = &self.run_log {
-                        run.emit(LogEvent::Error, &message);
-                    }
-                    self.console.report_output_error(&message);
-                }
+            if output_error.is_none()
+                && let Some(error) = self.console.output_error()
+            {
+                final_code = report_error(&error);
             }
             if let Some(run) = &self.run_log {
-                run.finish(
-                    super::records::RunOutcome::from_exit_code(final_code),
-                    final_code,
-                );
+                run.finish(final_code);
             }
             final_code
         })

@@ -126,7 +126,7 @@ LINUX_EXCLUSIONS = (
     ),
     (
         "--exclude-re",
-        r"^src/infra/exec/process\.rs:.*\b(take_stdout_windows|take_stderr_windows|terminate_child_windows|wait_after_terminate_windows|force_kill_child_windows|child_exited_without_reaping_fallback)\b",
+        r"^src/infra/exec/process\.rs:.*\b(take_stdout_windows|take_stderr_windows|terminate_child_windows|wait_after_terminate_windows|child_exited_without_reaping_fallback)\b",
     ),
     (
         "--exclude-re",

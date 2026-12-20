@@ -5,7 +5,6 @@ mod probe;
 
 #[cfg(test)]
 use install_targets::{has_install_directives, install_targets};
-use offline::LiveUserLinkAssessment;
 #[cfg(test)]
 pub(crate) use probe::BATCH_SHOW_PROPERTIES;
 pub(crate) use probe::{BatchUnitProbe, ScopeBatchCache, batch_probe_scope_resources};
@@ -299,75 +298,27 @@ impl SystemdUnitResource {
         {
             return Ok(PlannedState::Invalid { reason });
         }
-        if self.manager_available && self.enabled {
-            match enablement {
-                ResourceState::Correct => match self.live_user_link_assessment()? {
-                    LiveUserLinkAssessment::Invalid { reason } => {
-                        return Ok(PlannedState::Invalid { reason });
-                    }
-                    LiveUserLinkAssessment::NeedsReconcile {
-                        current,
-                        links,
-                        obsolete,
-                    } => {
-                        let plan = SystemdUnitPlan::LiveUserReconcileLinks {
-                            links,
-                            obsolete,
-                            follow_up: self.live_link_follow_up(),
-                        };
-                        return Ok(match current {
-                            Some(current) => PlannedState::Incorrect { current, plan },
-                            None => PlannedState::Missing(plan),
-                        });
-                    }
-                    LiveUserLinkAssessment::NotApplicable | LiveUserLinkAssessment::Correct => {}
-                },
-                ResourceState::Missing => {
-                    return match self.live_user_link_assessment()? {
-                        LiveUserLinkAssessment::Invalid { reason } => {
-                            Ok(PlannedState::Invalid { reason })
-                        }
-                        LiveUserLinkAssessment::NeedsReconcile {
-                            links, obsolete, ..
-                        } => Ok(PlannedState::Missing(
-                            SystemdUnitPlan::LiveUserReconcileLinks {
-                                links,
-                                obsolete,
-                                follow_up: self.live_link_follow_up(),
-                            },
-                        )),
-                        LiveUserLinkAssessment::NotApplicable | LiveUserLinkAssessment::Correct => {
-                            Ok(PlannedState::Missing(SystemdUnitPlan::LiveEnable(
-                                self.live_enable_action(),
-                            )))
-                        }
-                    };
+        if self.manager_available
+            && self.enabled
+            && matches!(
+                enablement,
+                ResourceState::Correct | ResourceState::Missing | ResourceState::Incorrect { .. }
+            )
+            && let Some(links) = self.live_user_link_assessment()?
+            && !matches!(links, PlannedState::Correct)
+        {
+            // Link conflicts take precedence. For repairs retain systemctl's
+            // description of drift unless it reported the unit as correct.
+            return Ok(match (enablement, links) {
+                (ResourceState::Missing, PlannedState::Incorrect { plan, .. }) => {
+                    PlannedState::Missing(plan)
                 }
-                ResourceState::Incorrect { current } => {
-                    return match self.live_user_link_assessment()? {
-                        LiveUserLinkAssessment::Invalid { reason } => {
-                            Ok(PlannedState::Invalid { reason })
-                        }
-                        LiveUserLinkAssessment::NeedsReconcile {
-                            links, obsolete, ..
-                        } => Ok(PlannedState::Incorrect {
-                            current,
-                            plan: SystemdUnitPlan::LiveUserReconcileLinks {
-                                links,
-                                obsolete,
-                                follow_up: self.live_link_follow_up(),
-                            },
-                        }),
-                        LiveUserLinkAssessment::NotApplicable | LiveUserLinkAssessment::Correct => {
-                            Ok(PlannedState::Incorrect {
-                                current,
-                                plan: SystemdUnitPlan::LiveEnable(self.live_enable_action()),
-                            })
-                        }
-                    };
-                }
-                ResourceState::Invalid { .. } | ResourceState::Unknown { .. } => {}
-            }
+                (
+                    ResourceState::Incorrect { current },
+                    PlannedState::Missing(plan) | PlannedState::Incorrect { plan, .. },
+                ) => PlannedState::Incorrect { current, plan },
+                (_, links) => links,
+            });
         }
         // Ambiguous enablement must keep its diagnostic instead of being treated as converged.
         if !self.manager_available

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use anyhow::{Result, anyhow};
 
 use crate::engine::graph::ResolvedTaskGraph;
+use crate::engine::scheduler::ExecutionSummary;
 use crate::engine::{Context, RegisteredTask, TaskId};
 use crate::infra::logging::{Logger, OutputExt as _};
 
@@ -23,23 +24,6 @@ pub(super) enum BoundaryAction {
     Continue,
     Reload,
     Stop,
-}
-
-/// A single-graph application execution plan.
-///
-/// The plan separates task discovery from execution policy. Two-phase runs
-/// that reload configuration after a boundary use [`RunCoordinator::execute_with_reload`].
-pub(crate) struct ExecutionPlan<'a> {
-    tasks: Vec<&'a RegisteredTask>,
-}
-
-impl<'a> ExecutionPlan<'a> {
-    /// Build a single-graph plan.
-    pub(crate) fn single(tasks: impl IntoIterator<Item = &'a RegisteredTask>) -> Self {
-        Self {
-            tasks: tasks.into_iter().collect(),
-        }
-    }
 }
 
 /// Coordinates application execution phases around the generic task engine.
@@ -89,20 +73,16 @@ impl<'a> RunCoordinator<'a> {
     /// # Errors
     ///
     /// Returns an error if graph validation fails, tasks fail, or work is interrupted.
-    pub(crate) fn execute(&self, plan: &ExecutionPlan<'_>) -> Result<()> {
-        elevation::validate_elevated_tasks(self.elevation, &plan.tasks)?;
+    pub(crate) fn execute<'task>(
+        &self,
+        tasks: impl IntoIterator<Item = &'task RegisteredTask>,
+    ) -> Result<()> {
+        let tasks: Vec<_> = tasks.into_iter().collect();
+        elevation::validate_elevated_tasks(self.elevation, &tasks)?;
         self.log
-            .add_task_total(visible_count(plan.tasks.iter().copied()));
+            .add_task_total(visible_count(tasks.iter().copied()));
         self.log.separate_after_transition();
-        let summary = run_task_graph(
-            &plan.tasks,
-            None,
-            self.ctx,
-            self.log,
-            None,
-            self.profile,
-            self.elevation,
-        )?;
+        let summary = self.run_task_graph(&tasks, None, None)?;
         finish_run(self.ctx, self.log, &summary, self.command_failure)
     }
 
@@ -132,15 +112,7 @@ impl<'a> RunCoordinator<'a> {
         let boundary_closure = dependency_closure_from_graph(&initial_graph, boundary);
         if boundary_closure.is_empty() {
             self.log.separate_after_transition();
-            let summary = run_task_graph(
-                &initial_refs,
-                Some(initial_graph),
-                self.ctx,
-                self.log,
-                None,
-                self.profile,
-                self.elevation,
-            )?;
+            let summary = self.run_task_graph(&initial_refs, Some(initial_graph), None)?;
             return finish_run(self.ctx, self.log, &summary, self.command_failure);
         }
         drop(initial_graph);
@@ -151,18 +123,7 @@ impl<'a> RunCoordinator<'a> {
         let remaining_visible = visible_count(remaining.iter());
         let mut next_phase = (self.ctx.parallel() && !remaining.is_empty())
             .then(|| self.log.hold_next_phase_status("Preparing tasks"));
-        let mut summary = {
-            let prefix_refs: Vec<&RegisteredTask> = prefix.iter().collect();
-            run_task_graph(
-                &prefix_refs,
-                None,
-                self.ctx,
-                self.log,
-                None,
-                self.profile,
-                self.elevation,
-            )?
-        };
+        let mut summary = self.run_task_graph(&prefix.iter().collect::<Vec<_>>(), None, None)?;
         drop(prefix);
 
         if self.ctx.is_cancelled() || summary.was_interrupted() {
@@ -199,20 +160,31 @@ impl<'a> RunCoordinator<'a> {
             }
         };
 
-        let next = {
-            let phase_two_refs: Vec<&RegisteredTask> = phase_two.iter().collect();
-            run_task_graph(
-                &phase_two_refs,
-                None,
-                self.ctx,
-                self.log,
-                Some(&summary),
-                self.profile,
-                self.elevation,
-            )?
-        };
+        let next =
+            self.run_task_graph(&phase_two.iter().collect::<Vec<_>>(), None, Some(&summary))?;
         summary.merge(next);
         finish_run(self.ctx, self.log, &summary, self.command_failure)
+    }
+
+    fn run_task_graph(
+        &self,
+        tasks: &[&RegisteredTask],
+        declared: Option<ResolvedTaskGraph>,
+        prior: Option<&ExecutionSummary>,
+    ) -> Result<ExecutionSummary> {
+        if tasks.is_empty() {
+            return Ok(ExecutionSummary::default());
+        }
+        let phase = PreparedPhase::prepare(
+            tasks,
+            declared,
+            self.ctx,
+            self.log,
+            prior,
+            self.profile,
+            self.elevation,
+        )?;
+        Ok(phase.run(self.ctx, self.log))
     }
 
     fn reload_phase_two(
@@ -250,7 +222,7 @@ pub(crate) fn run_tasks_to_completion<'a>(
     ctx: &Context,
     log: &Arc<Logger>,
 ) -> Result<()> {
-    RunCoordinator::new(ctx, log, ElevationPolicy::default()).execute(&ExecutionPlan::single(tasks))
+    RunCoordinator::new(ctx, log, ElevationPolicy::default()).execute(tasks)
 }
 
 /// Execute owned tasks and optionally reload the second phase after a boundary.
@@ -307,23 +279,6 @@ fn dependency_closure_from_graph(graph: &ResolvedTaskGraph, boundary: &TaskId) -
     closure
 }
 
-fn run_task_graph(
-    tasks: &[&RegisteredTask],
-    declared: Option<ResolvedTaskGraph>,
-    ctx: &Context,
-    log: &Arc<Logger>,
-    prior: Option<&crate::engine::scheduler::ExecutionSummary>,
-    profile: Option<&str>,
-    elevation: ElevationPolicy,
-) -> Result<crate::engine::scheduler::ExecutionSummary> {
-    if tasks.is_empty() {
-        return Ok(crate::engine::scheduler::ExecutionSummary::default());
-    }
-
-    let phase = PreparedPhase::prepare(tasks, declared, ctx, log, prior, profile, elevation)?;
-    Ok(phase.run(ctx, log))
-}
-
 fn resolve_task_graph(tasks: &[&RegisteredTask], log: &Logger) -> Result<ResolvedTaskGraph> {
     ResolvedTaskGraph::resolve(tasks).map_err(|error| {
         let message = format!("{error} detected in task graph");
@@ -335,7 +290,7 @@ fn resolve_task_graph(tasks: &[&RegisteredTask], log: &Logger) -> Result<Resolve
 fn finish_run(
     ctx: &Context,
     log: &Arc<Logger>,
-    summary: &crate::engine::scheduler::ExecutionSummary,
+    summary: &ExecutionSummary,
     command_failure: Option<&str>,
 ) -> Result<()> {
     use crate::infra::logging::CompletionDisposition;

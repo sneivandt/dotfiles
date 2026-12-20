@@ -296,7 +296,7 @@ fn winget_distinguishes_a_pending_reboot_from_completed_installation() {
         let report = WingetProvider
             .install_missing(&[&resource], &mock, &|_| {})
             .unwrap();
-        assert_eq!(report.applied_count(), 1);
+        assert_eq!(report.stats().changed_count(), 1);
         let expected: &[&str] = if pending { &["Git.Git"] } else { &[] };
         assert_eq!(report.pending_reboot(), expected);
     }

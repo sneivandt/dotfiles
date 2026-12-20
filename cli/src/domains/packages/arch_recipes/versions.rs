@@ -95,13 +95,10 @@ impl Operation for ReleaseUpdates {
                         Err(error) => failures.push(format!("{}: {error:#}", source.package_base)),
                     }
                 }
+                Err(error) if crate::infra::exec::ExecError::is_cancellation(&error) => {
+                    return Err(error);
+                }
                 Err(error) => {
-                    if error
-                        .downcast_ref::<crate::infra::exec::ExecError>()
-                        .is_some_and(crate::infra::exec::ExecError::is_cancelled)
-                    {
-                        return Err(error);
-                    }
                     failures.push(format!(
                         "{} release refresh failed; existing pins retained: {error:#}",
                         source.package_base

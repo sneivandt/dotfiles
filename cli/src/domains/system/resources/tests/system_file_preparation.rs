@@ -90,15 +90,15 @@ fn current_content_rejects_symlinks_and_fifos_without_following_or_blocking() {
     let symlink = fixture.path().join("link");
     std::os::unix::fs::symlink(&regular, &symlink).unwrap();
     assert!(matches!(
-        SystemFileResource::current_content(&symlink).unwrap(),
-        CurrentFile::NonRegular
+        observe_target(&symlink).unwrap(),
+        ObservedFile::NonRegular
     ));
 
     let fifo = fixture.path().join("fifo");
     rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, rustix::fs::Mode::RUSR).unwrap();
     assert!(matches!(
-        SystemFileResource::current_content(&fifo).unwrap(),
-        CurrentFile::NonRegular
+        observe_target(&fifo).unwrap(),
+        ObservedFile::NonRegular
     ));
 }
 

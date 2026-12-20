@@ -2,6 +2,7 @@ use super::*;
 use crate::domains::overlay::config::scripts::ScriptEntry;
 use crate::engine::{Context, Task, TaskMeta, TaskResult};
 use crate::test_helpers::{empty_config, test_task};
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 test_task! {

@@ -17,7 +17,7 @@ mod recovery;
 
 use apply::apply_repository_updates;
 use discovery::{checked_repositories, dry_run_repositories};
-use models::{CheckedRepository, RepositorySetReadiness};
+use models::CheckedRepository;
 pub(crate) use recovery::CheckoutSnapshot;
 
 #[cfg(test)]
@@ -121,18 +121,8 @@ impl Task for UpdateRepository {
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
-        process_operation(
-            ctx,
-            &UpdateRepositoryOperation {
-                repo_updated: &self.repo_updated,
-            },
-        )
+        process_operation(ctx, self)
     }
-}
-
-#[derive(Debug)]
-struct UpdateRepositoryOperation<'a> {
-    repo_updated: &'a RepositoryUpdateSignal,
 }
 
 fn git_command(ctx: &Context, root: &Path, args: &[&str]) -> CommandSpec {
@@ -163,19 +153,11 @@ fn git_command(ctx: &Context, root: &Path, args: &[&str]) -> CommandSpec {
         .remove_inherited_env(LOCAL_ENV)
 }
 
-impl Operation for UpdateRepositoryOperation<'_> {
+impl Operation for UpdateRepository {
     type Plan = Vec<CheckedRepository>;
 
     fn current_state(&self, ctx: &Context) -> Result<OperationState<Self::Plan>> {
-        match checked_repositories(ctx, self.repo_updated)? {
-            RepositorySetReadiness::Ready(repositories) => {
-                Ok(OperationState::needs_run(repositories))
-            }
-            RepositorySetReadiness::Blocked(reason) => Ok(OperationState::blocked(reason)),
-            RepositorySetReadiness::NotApplicable(reason) => {
-                Ok(OperationState::not_applicable(reason))
-            }
-        }
+        checked_repositories(ctx, &self.repo_updated)
     }
 
     fn preview(&self, ctx: &Context, repositories: &Self::Plan) -> Result<TaskResult> {
@@ -183,7 +165,7 @@ impl Operation for UpdateRepositoryOperation<'_> {
     }
 
     fn apply(&self, ctx: &Context, repositories: &Self::Plan) -> Result<TaskResult> {
-        apply_repository_updates(ctx, repositories, self.repo_updated)
+        apply_repository_updates(ctx, repositories, &self.repo_updated)
     }
 }
 

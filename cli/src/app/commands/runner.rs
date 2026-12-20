@@ -20,7 +20,7 @@ use crate::infra::ConfigHandle;
 use crate::infra::logging::{Logger, OutputExt as _};
 use crate::infra::platform::Platform;
 
-use super::execution::{BoundaryAction, ExecutionPlan, RunCoordinator};
+use super::execution::{BoundaryAction, RunCoordinator};
 pub(crate) use super::startup::resolve_root_path;
 pub(super) use super::startup::{CommandStartup, InterruptInstaller};
 #[cfg(test)]
@@ -38,45 +38,6 @@ pub(crate) struct CommandRunner {
     log: Arc<Logger>,
     store: ConfigStore,
     elevation: ElevationPolicy,
-}
-
-/// Mutable configuration state available at a reload boundary between phases.
-pub(super) struct ReloadTarget<'a> {
-    ctx: &'a Context,
-    log: &'a Logger,
-    store: &'a mut ConfigStore,
-}
-
-impl ReloadTarget<'_> {
-    pub(super) fn warn_missing_managed_sources(&self) {
-        warn_missing_managed_sources(self.ctx, self.log, self.store.symlinks.get());
-    }
-
-    /// Re-read configuration from the synced checkouts, preserving the resolved profile.
-    pub(super) fn reload_config(&mut self) -> Result<()> {
-        let root = self.ctx.root();
-        let overlay = self.ctx.overlay();
-        ensure_recovery_clear(root)?;
-        if let Some(overlay) = overlay {
-            ensure_recovery_clear(overlay)?;
-        }
-        let profile = self.store.aggregate.get().profile.clone();
-        let config = load_config(root, &profile, self.ctx.platform(), overlay, self.log)?;
-        *self.store = ConfigStore::from_config(config);
-        Ok(())
-    }
-
-    pub(super) fn update_tasks_for_run(
-        &self,
-        repository_update: &RepositoryUpdateSignal,
-        apm_mode: crate::domains::ai::apm::ApmPackageMode,
-    ) -> Vec<RegisteredTask> {
-        crate::app::catalog::update_tasks_for_run(self.store, repository_update, apm_mode)
-    }
-
-    pub(super) fn overlay_script_tasks(&self) -> Vec<RegisteredTask> {
-        overlay_script_tasks(self.ctx, self.store)
-    }
 }
 
 impl CommandRunner {
@@ -203,8 +164,7 @@ impl CommandRunner {
             repository_symlinks(runtime, &ctx, log)
         };
         let tasks: [&RegisteredTask; 1] = [task];
-        let result = RunCoordinator::new(&ctx, log, runtime.elevation)
-            .execute(&ExecutionPlan::single(tasks));
+        let result = RunCoordinator::new(&ctx, log, runtime.elevation).execute(tasks);
         if repo_updated.was_updated() {
             warn_missing_managed_sources(&ctx, log, &symlinks);
         }
@@ -235,39 +195,20 @@ impl CommandRunner {
 
     /// Build update tasks with repository reload state.
     #[must_use]
-    pub(crate) fn update_tasks_for_run(
-        &self,
-        repository_update: &RepositoryUpdateSignal,
-        apm_mode: crate::domains::ai::apm::ApmPackageMode,
-    ) -> Vec<RegisteredTask> {
-        crate::app::catalog::update_tasks_for_run(&self.store, repository_update, apm_mode)
+    pub(super) fn update_tasks(&self, signal: &RepositoryUpdateSignal) -> Vec<RegisteredTask> {
+        crate::app::catalog::update_tasks(&self.store, self.ctx.overlay(), signal)
     }
 
     /// Build the full set of remove tasks, wired to the shared config store.
     #[must_use]
     pub(crate) fn remove_tasks(&self, restore_missing: bool) -> Vec<RegisteredTask> {
-        crate::app::catalog::all_remove_tasks(&self.store, restore_missing)
+        crate::app::catalog::remove_tasks(&self.store, self.ctx.overlay(), restore_missing)
     }
 
     /// A handle to the aggregate configuration for app-owned validation tasks.
     #[must_use]
     pub(crate) fn config_handle(&self) -> ConfigHandle<Config> {
         self.store.aggregate.clone()
-    }
-
-    /// Create dynamic overlay script tasks from the current configuration.
-    #[must_use]
-    pub(crate) fn overlay_script_tasks(&self) -> Vec<RegisteredTask> {
-        overlay_script_tasks(&self.ctx, &self.store)
-    }
-
-    /// Create removal tasks for active overlay scripts.
-    #[must_use]
-    pub(crate) fn overlay_script_removal_tasks(&self) -> Vec<RegisteredTask> {
-        self.ctx.overlay().map_or_else(Vec::new, |root| {
-            let scripts = self.store.scripts.get();
-            crate::domains::overlay::scripts::overlay_script_removal_tasks(scripts, root)
-        })
     }
 
     /// Execute the given tasks to completion using the stored context.
@@ -295,7 +236,7 @@ impl CommandRunner {
         if let Some(message) = command_failure {
             coordinator = coordinator.with_command_failure(message);
         }
-        coordinator.execute(&ExecutionPlan::single(tasks))
+        coordinator.execute(tasks)
     }
 
     /// Execute owned tasks and reload configuration after a dependency boundary
@@ -310,7 +251,8 @@ impl CommandRunner {
         boundary: &TaskId,
         checkout: CheckoutSnapshot,
         decide: impl FnOnce() -> BoundaryAction,
-        reload: impl FnOnce(&mut ReloadTarget<'_>) -> Result<Vec<RegisteredTask>>,
+        signal: &RepositoryUpdateSignal,
+        select_reloaded: impl FnOnce(Vec<RegisteredTask>) -> Result<Vec<RegisteredTask>>,
     ) -> Result<()> {
         checkout.ensure_current()?;
         let decide = move || {
@@ -320,19 +262,24 @@ impl CommandRunner {
             }
             Ok(decision)
         };
-        let profile_name = self.store.aggregate.get().profile.name.clone();
-        let Self {
-            ctx,
-            log,
-            store,
-            elevation,
-            ..
-        } = self;
-        let coordinator =
-            RunCoordinator::new(ctx, log, *elevation).with_profile(profile_name.as_str());
+        let profile = self.store.aggregate.get().profile.clone();
+        let ctx = &self.ctx;
+        let log = &self.log;
+        let coordinator = RunCoordinator::new(ctx, log, self.elevation).with_profile(&profile.name);
         coordinator.execute_with_reload(tasks, boundary, decide, || {
-            let mut target = ReloadTarget { ctx, log, store };
-            reload(&mut target)
+            warn_missing_managed_sources(ctx, log, self.store.symlinks.get());
+            log.transition("Repository synced · reloading configuration");
+            ensure_recovery_clear(ctx.root())?;
+            if let Some(overlay) = ctx.overlay() {
+                ensure_recovery_clear(overlay)?;
+            }
+            let config = load_config(ctx.root(), &profile, ctx.platform(), ctx.overlay(), log)?;
+            self.store = ConfigStore::from_config(config);
+            select_reloaded(crate::app::catalog::update_tasks(
+                &self.store,
+                ctx.overlay(),
+                signal,
+            ))
         })
     }
 }
@@ -384,13 +331,6 @@ fn warn_missing_managed_sources(ctx: &Context, log: &Logger, symlinks: &[Symlink
             )),
         }
     }
-}
-
-fn overlay_script_tasks(ctx: &Context, store: &ConfigStore) -> Vec<RegisteredTask> {
-    ctx.overlay().map_or_else(Vec::new, |root| {
-        let scripts = store.scripts.get();
-        crate::domains::overlay::scripts::overlay_script_tasks(scripts, root)
-    })
 }
 
 #[cfg(test)]

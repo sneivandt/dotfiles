@@ -210,7 +210,6 @@ fn elevated_child_selection_does_not_expand_the_parents_dependency_closure() {
     let log = Logger::test();
     let selected = crate::app::filter::apply_task_filters(
         &tasks,
-        &[],
         &opts.tasks.filters.only,
         &opts.tasks.filters.skip,
         opts.tasks.with_deps,
@@ -357,7 +356,7 @@ fn elevating_task_blocked_by_prior_phase_does_not_prompt_for_elevation() {
         ),
     ]);
     let graph = ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
-    let mut prior = crate::engine::scheduler::ExecutionSummary::default();
+    let mut prior = ExecutionSummary::default();
     prior.record_outcome(
         prior_root.task_id(),
         prior_root.name(),
@@ -678,8 +677,7 @@ fn elevated_child_rejects_user_scoped_graphs_before_any_task_runs() {
             } else {
                 vec![&machine, &selected]
             };
-            let result =
-                RunCoordinator::new(&ctx, &log, elevation).execute(&ExecutionPlan::single(tasks));
+            let result = RunCoordinator::new(&ctx, &log, elevation).execute(tasks);
             assert_eq!(result.is_ok(), selector == "developer-mode", "{selector}");
             assert_eq!(
                 ran.load(Ordering::SeqCst),

@@ -25,12 +25,6 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-fn cancelled(error: &anyhow::Error) -> bool {
-    error
-        .downcast_ref::<ExecError>()
-        .is_some_and(ExecError::is_cancelled)
-}
-
 fn install_action(ctx: &Context, id: &str, planned: bool) {
     ctx.log()
         .action("install", id, planned, &format!("install {id}"));
@@ -166,7 +160,7 @@ impl<'a> Operation for ExtensionInstall<'a> {
                 ));
             }
             if let Err(error) = request_install(self.cmd, id, ctx.executor()) {
-                if cancelled(&error) {
+                if ExecError::is_cancellation(&error) {
                     return Err(plan.stopped(error, failures, true, remaining - 1));
                 }
                 failures.insert(id, format!("{id}: {error:#}"));
@@ -185,7 +179,7 @@ impl<'a> Operation for ExtensionInstall<'a> {
         {
             Ok(observed) => Ok(plan.verified(ctx, &observed, failures)),
             Err(error) => {
-                let interrupted = cancelled(&error);
+                let interrupted = ExecError::is_cancellation(&error);
                 Err(plan.stopped(error, failures, interrupted, 0))
             }
         }

@@ -280,13 +280,7 @@ impl Operation for ParuConfig<'_> {
         let validations: Vec<_> = validations
             .into_iter()
             .map(|result| match result {
-                Err(error)
-                    if error
-                        .downcast_ref::<crate::infra::exec::ExecError>()
-                        .is_some_and(crate::infra::exec::ExecError::is_cancelled) =>
-                {
-                    Err(error)
-                }
+                Err(error) if crate::infra::exec::ExecError::is_cancellation(&error) => Err(error),
                 other => Ok(other),
             })
             .collect::<Result<_>>()?;

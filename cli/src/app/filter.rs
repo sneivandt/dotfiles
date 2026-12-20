@@ -23,14 +23,12 @@ pub(crate) struct FilterSelection {
 /// Validate task selectors, then return the tasks that survive them.
 pub(crate) fn apply_task_filters<'a>(
     all_tasks: &'a [RegisteredTask],
-    additional_known_tasks: &'a [RegisteredTask],
     only: &[String],
     skip: &[String],
     with_dependencies: bool,
     log: &Logger,
 ) -> Result<Vec<&'a RegisteredTask>> {
-    let known_task_refs: Vec<&RegisteredTask> =
-        all_tasks.iter().chain(additional_known_tasks).collect();
+    let known_task_refs: Vec<_> = all_tasks.iter().collect();
     let selected = select_filtered_ids(&known_task_refs, only, skip, with_dependencies, log)?;
     Ok(known_task_refs
         .into_iter()
@@ -38,28 +36,7 @@ pub(crate) fn apply_task_filters<'a>(
         .collect())
 }
 
-/// Validate task selectors, then return the owned tasks that survive them.
-pub(crate) fn filter_owned_tasks(
-    all_tasks: Vec<RegisteredTask>,
-    additional_known_tasks: Vec<RegisteredTask>,
-    only: &[String],
-    skip: &[String],
-    with_dependencies: bool,
-    log: &Logger,
-) -> Result<Vec<RegisteredTask>> {
-    let mut known: Vec<RegisteredTask> =
-        Vec::with_capacity(all_tasks.len() + additional_known_tasks.len());
-    known.extend(all_tasks);
-    known.extend(additional_known_tasks);
-    let selected = {
-        let refs: Vec<&RegisteredTask> = known.iter().collect();
-        select_filtered_ids(&refs, only, skip, with_dependencies, log)?
-    };
-    known.retain(|task| selected.contains(&task.task_id()));
-    Ok(known)
-}
-
-fn select_filtered_ids(
+pub(crate) fn select_filtered_ids(
     known_task_refs: &[&RegisteredTask],
     only: &[String],
     skip: &[String],

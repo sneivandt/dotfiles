@@ -289,9 +289,7 @@ impl Operation for PackageInstallOperation {
                     report.merge_stats(&plan.base_stats());
                     return Err(e);
                 }
-                if e.downcast_ref::<ExecError>()
-                    .is_some_and(ExecError::is_cancelled)
-                {
+                if ExecError::is_cancellation(&e) {
                     let base_stats = plan.base_stats();
                     let completion = if base_stats.failed_count() > 0 {
                         BatchCompletion::Failed
@@ -333,7 +331,7 @@ impl Operation for PackageInstallOperation {
         }
 
         let mut stats = plan.base_stats();
-        stats.merge(&report.stats());
+        stats.merge(report.stats());
 
         if report.has_failures() {
             ctx.log().warn(format!(

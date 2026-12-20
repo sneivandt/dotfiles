@@ -473,10 +473,7 @@ impl<'a> Releases<'a> {
                         && cooldown_until(response, (self.clock)()?).is_none()
                 }
                 Err(error) => {
-                    if error
-                        .downcast_ref::<super::exec::ExecError>()
-                        .is_some_and(super::exec::ExecError::is_cancelled)
-                    {
+                    if super::exec::ExecError::is_cancellation(error) {
                         return result;
                     }
                     let message = format!("{error:#}").to_ascii_lowercase();

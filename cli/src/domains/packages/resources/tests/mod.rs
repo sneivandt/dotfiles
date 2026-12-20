@@ -325,8 +325,8 @@ fn empty_install_batch_never_queries_or_invokes_a_package_manager() {
         })
         .unwrap();
 
-        assert_eq!(report.applied_count(), 0, "{manager}");
-        assert_eq!(report.already_correct_count(), 0, "{manager}");
+        assert_eq!(report.stats().changed_count(), 0, "{manager}");
+        assert_eq!(report.stats().already_ok_count(), 0, "{manager}");
         assert!(!report.has_failures(), "{manager}");
     }
 }
@@ -375,7 +375,7 @@ fn batch_install_announces_each_package_before_execution() {
 
             assert_eq!(result.is_err(), fails);
             if let Ok(report) = result {
-                assert_eq!(report.applied_count(), 2);
+                assert_eq!(report.stats().changed_count(), 2);
             }
             assert_eq!(
                 *announced.lock().unwrap(),
@@ -400,7 +400,7 @@ fn native_batch_install_verifies_one_checked_transaction_with_one_inventory() {
             Some(Ok(ExecResult::success(after))),
         )
         .unwrap();
-        assert_eq!(report.applied_count(), 2, "{manager}");
+        assert_eq!(report.stats().changed_count(), 2, "{manager}");
         assert!(!report.has_failures(), "{manager}");
     }
 }
@@ -429,7 +429,10 @@ fn successful_native_batches_report_observed_presence_and_propagate_inventory_er
             if let Some(installed) = installed {
                 let report = result.unwrap();
                 let expected = installed.lines().count();
-                assert_eq!(report.applied_count(), expected);
+                assert_eq!(
+                    report.stats().changed_count(),
+                    u32::try_from(expected).unwrap()
+                );
                 assert_eq!(report.failures().len(), 2 - expected);
                 assert!(
                     report
@@ -484,7 +487,11 @@ fn failed_native_batch_reports_packages_that_were_actually_installed() {
             } else {
                 let report = result.unwrap();
                 let expected_applied = usize::from(!installed.is_empty());
-                assert_eq!(report.applied_count(), expected_applied, "{manager}");
+                assert_eq!(
+                    report.stats().changed_count(),
+                    u32::try_from(expected_applied).unwrap(),
+                    "{manager}"
+                );
                 assert_eq!(report.failures().len(), 2 - expected_applied, "{manager}");
                 assert!(
                     report.failures().iter().all(|failure| {
@@ -588,8 +595,8 @@ fn winget_install_report_continues_after_individual_failures_without_losing_outc
         })
         .unwrap();
 
-        assert_eq!(report.applied_count(), 1, "{case}");
-        assert_eq!(report.already_correct_count(), 1, "{case}");
+        assert_eq!(report.stats().changed_count(), 1, "{case}");
+        assert_eq!(report.stats().already_ok_count(), 1, "{case}");
         assert_eq!(report.failures().len(), 1, "{case}");
         let recorded_failure = &report.failures()[0];
         assert_eq!(recorded_failure.package, "First.App", "{case}");
@@ -615,38 +622,48 @@ fn winget_install_report_continues_after_individual_failures_without_losing_outc
 }
 
 #[test]
-fn install_report_counts_already_correct_packages_separately_from_applied() {
+fn install_report_distinguishes_already_correct_skipped_and_unmet_packages() {
     #[derive(Debug)]
-    struct AlreadyCorrectProvider;
+    struct MixedProvider;
 
-    impl PackageProvider for AlreadyCorrectProvider {
+    impl PackageProvider for MixedProvider {
         fn name(&self) -> &'static str {
-            "already-correct"
+            "mixed"
         }
 
         fn query_installed(&self, _executor: &dyn Executor) -> Result<InstalledPackages> {
             panic!("individual installs must not re-query inventory")
         }
 
-        fn install(&self, _name: &str, _executor: &dyn Executor) -> Result<ResourceChange> {
-            Ok(ResourceChange::AlreadyCorrect)
+        fn install(&self, name: &str, _executor: &dyn Executor) -> Result<ResourceChange> {
+            Ok(match name {
+                "Already.Present" => ResourceChange::AlreadyCorrect,
+                "Skipped" => ResourceChange::skipped("not applicable"),
+                "Unmet" => ResourceChange::unmet("blocked"),
+                _ => panic!("unexpected package"),
+            })
         }
     }
 
     let executor: Arc<dyn Executor> = Arc::new(MockExecutor::new());
-    let resource = PackageResource::new(
-        "Already.Present".to_string(),
-        PackageManager::Winget,
-        Arc::clone(&executor),
-    );
-
-    let report = AlreadyCorrectProvider
-        .install_missing(&[&resource], &*executor, &|_| {})
+    let [present, skipped, unmet] = ["Already.Present", "Skipped", "Unmet"].map(|name| {
+        PackageResource::new(name.into(), PackageManager::Winget, Arc::clone(&executor))
+    });
+    let report = MixedProvider
+        .install_missing(&[&present, &skipped], &*executor, &|_| {})
         .unwrap();
 
-    assert_eq!(report.applied_count(), 0);
-    assert_eq!(report.already_correct_count(), 1);
+    assert_eq!(report.stats().changed_count(), 0);
+    assert_eq!(report.stats().already_ok_count(), 1);
+    assert_eq!(report.stats().skipped_count(), 1);
     assert!(!report.has_failures());
+
+    let failed = MixedProvider
+        .install_missing(&[&unmet], &*executor, &|_| {})
+        .unwrap();
+    assert_eq!(failed.stats().failed_count(), 1);
+    assert_eq!(failed.stats().skipped_count(), 0);
+    assert_eq!(failed.failures()[0].reason, "blocked");
 }
 
 #[test]

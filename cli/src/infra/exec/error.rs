@@ -79,6 +79,11 @@ pub enum ExecError {
 }
 
 impl ExecError {
+    /// Recognize a cancelled command through anyhow context without losing its typed cause.
+    pub(crate) fn is_cancellation(error: &anyhow::Error) -> bool {
+        error.downcast_ref::<Self>().is_some_and(Self::is_cancelled)
+    }
+
     /// Cancellation before starting work, with no child output or exit status.
     pub(crate) fn cancelled_before_start(command: impl Into<String>) -> Self {
         Self::Cancelled {

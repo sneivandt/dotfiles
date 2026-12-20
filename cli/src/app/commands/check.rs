@@ -27,7 +27,7 @@ pub(crate) fn run(
     let (runner, recovery_pending) =
         super::CommandRunner::for_check(runtime, log, token, interrupts)?;
     let tasks = validation_tasks(runner.config_handle());
-    let filtered = apply_task_filters(&tasks, &[], &opts.only, &opts.skip, false, log)?;
+    let filtered = apply_task_filters(&tasks, &opts.only, &opts.skip, false, log)?;
     runner.run_with_failure(
         filtered,
         recovery_pending.then_some("the checkout needs merge recovery"),

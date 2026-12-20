@@ -32,29 +32,6 @@ impl RepoPaths {
 }
 
 #[derive(Clone)]
-enum HttpSlot {
-    Lazy(Arc<OnceLock<Arc<dyn HttpClient>>>),
-    #[cfg(test)]
-    Injected(Arc<dyn HttpClient>),
-}
-
-impl HttpSlot {
-    fn lazy() -> Self {
-        Self::Lazy(Arc::new(OnceLock::new()))
-    }
-
-    fn get(&self) -> &Arc<dyn HttpClient> {
-        match self {
-            Self::Lazy(cell) => {
-                cell.get_or_init(|| Arc::new(UreqClient::new(Duration::from_secs(60))))
-            }
-            #[cfg(test)]
-            Self::Injected(client) => client,
-        }
-    }
-}
-
-#[derive(Clone)]
 struct SharedRuntime {
     paths: RepoPaths,
     /// Optional path to a private overlay repository.
@@ -71,7 +48,7 @@ struct SharedRuntime {
     /// environment variables (`PATH`, `SHELL`, `DOTFILES_WRAPPER`) can be
     /// tested deterministically without `unsafe` process-global mutation.
     env: Arc<dyn Env>,
-    http: HttpSlot,
+    http: Arc<OnceLock<Arc<dyn HttpClient>>>,
 }
 
 impl SharedRuntime {
@@ -90,7 +67,7 @@ impl SharedRuntime {
             platform,
             executor,
             env,
-            http: HttpSlot::lazy(),
+            http: Arc::default(),
         }
     }
 }
@@ -303,12 +280,15 @@ impl Context {
     }
 
     pub(crate) fn http(&self) -> &dyn HttpClient {
-        &**self.shared.http.get()
+        self.shared
+            .http
+            .get_or_init(|| Arc::new(UreqClient::new(Duration::from_secs(60))))
+            .as_ref()
     }
 
     #[cfg(test)]
     pub(crate) fn with_http(&self, http: Arc<dyn HttpClient>) -> Self {
-        self.clone_with(|ctx| Arc::make_mut(&mut ctx.shared).http = HttpSlot::Injected(http))
+        self.clone_with(|ctx| Arc::make_mut(&mut ctx.shared).http = Arc::new(OnceLock::from(http)))
     }
 
     /// Path to the optional overlay repository, if one is configured.

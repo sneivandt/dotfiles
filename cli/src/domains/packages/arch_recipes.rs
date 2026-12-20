@@ -53,9 +53,7 @@ fn map_recipes<T: Sync, R: Send>(
         let result = work(item);
         if result
             .as_ref()
-            .err()
-            .and_then(|error| error.downcast_ref::<crate::infra::exec::ExecError>())
-            .is_some_and(crate::infra::exec::ExecError::is_cancelled)
+            .is_err_and(crate::infra::exec::ExecError::is_cancellation)
         {
             cancelled.store(true, Ordering::Release);
         }

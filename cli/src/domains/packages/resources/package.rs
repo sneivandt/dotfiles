@@ -146,7 +146,7 @@ pub(crate) trait PackageProvider: std::fmt::Debug + Send + Sync {
         progress: &dyn Fn(&str),
     ) -> Result<PackageInstallReport> {
         if resources.is_empty() {
-            return Ok(PackageInstallReport::new());
+            return Ok(PackageInstallReport::default());
         }
         let names: Vec<&str> = resources
             .iter()
@@ -169,57 +169,29 @@ pub(crate) trait PackageProvider: std::fmt::Debug + Send + Sync {
                     return Err(unverified_batch(cause, failure, resources.len()));
                 }
             };
-            if let Some(error) = failure {
-                return reconcile_failed_batch(resources, &installed, error);
-            }
-            let mut report = PackageInstallReport::new();
-            for resource in resources {
-                if resource.state_from_installed(&installed) == ResourceState::Correct {
-                    report.record_applied(resource.name.clone());
-                } else {
-                    report.record_failure(
-                        resource.name.clone(),
-                        "package manager succeeded but the requested package is still absent"
-                            .into(),
-                    );
-                }
-            }
-            return Ok(report);
+            return reconcile_batch(resources, &installed, failure);
         }
 
-        let mut report = PackageInstallReport::new();
+        let mut report = PackageInstallReport::default();
         for (index, resource) in resources.iter().enumerate() {
             progress(&resource.name);
             match self.install_with_reboot_status(&resource.name, executor) {
                 Ok((ResourceChange::Applied, reboot_required)) => {
-                    if reboot_required {
-                        report.record_pending_reboot(resource.name.clone());
-                    } else {
-                        report.record_applied(resource.name.clone());
-                    }
+                    report.record_applied(reboot_required.then(|| resource.name.clone()));
                 }
                 Ok((ResourceChange::AlreadyCorrect, _)) => {
-                    report.record_already_correct(resource.name.clone());
+                    report.record_already_correct();
                 }
                 Ok((ResourceChange::Unmet { reason }, _)) => {
                     report.record_failure(resource.name.clone(), reason);
                 }
                 Ok((ResourceChange::Skipped { .. }, _)) => {
-                    report.record_skipped(resource.name.clone());
+                    report.record_skipped();
                 }
-                Err(err) => {
-                    if err
-                        .downcast_ref::<ExecError>()
-                        .is_some_and(ExecError::is_cancelled)
-                    {
-                        return Err(report.stopped(
-                            err,
-                            1,
-                            resources.len().saturating_sub(index.saturating_add(1)),
-                        ));
-                    }
-                    report.record_failure(resource.name.clone(), err.to_string());
+                Err(err) if ExecError::is_cancellation(&err) => {
+                    return Err(report.stopped(err, 1, resources.len() - index - 1));
                 }
+                Err(err) => report.record_failure(resource.name.clone(), err.to_string()),
             }
         }
         Ok(report)
@@ -231,9 +203,7 @@ fn unverified_batch(
     transaction_failure: Option<ExecError>,
     requested: usize,
 ) -> anyhow::Error {
-    let cancelled = cause
-        .downcast_ref::<ExecError>()
-        .is_some_and(ExecError::is_cancelled);
+    let cancelled = ExecError::is_cancellation(&cause);
     let cause = match transaction_failure {
         Some(error @ ExecError::TimedOut { .. }) if !cancelled => cause
             .context("rechecking installed packages")
@@ -244,26 +214,29 @@ fn unverified_batch(
         None => cause.context("verifying installed packages after successful batch"),
     };
     // The failed inventory cannot establish even one changed or failed item.
-    PackageInstallReport::new().stopped(cause, if cancelled { requested } else { 0 }, 0)
+    PackageInstallReport::default().stopped(cause, if cancelled { requested } else { 0 }, 0)
 }
 
-fn reconcile_failed_batch(
+fn reconcile_batch(
     resources: &[&PackageResource],
     installed: &InstalledPackages,
-    error: ExecError,
+    failure: Option<ExecError>,
 ) -> Result<PackageInstallReport> {
-    let mut report = PackageInstallReport::new();
+    let mut report = PackageInstallReport::default();
     for resource in resources {
-        if matches!(
-            resource.state_from_installed(installed),
-            ResourceState::Correct
-        ) {
-            report.record_applied(resource.name.clone());
+        if resource.state_from_installed(installed) == ResourceState::Correct {
+            report.record_applied(None);
         } else {
-            report.record_failure(resource.name.clone(), error.to_string());
+            let reason = failure.as_ref().map_or_else(
+                || "package manager succeeded but the requested package is still absent".into(),
+                ToString::to_string,
+            );
+            report.record_failure(resource.name.clone(), reason);
         }
     }
-    if matches!(error, ExecError::TimedOut { .. }) || !report.has_failures() {
+    if let Some(error) = failure
+        && (matches!(error, ExecError::TimedOut { .. }) || !report.has_failures())
+    {
         // Keep a timeout typed, and never turn a failed post-transaction hook
         // into success just because all requested packages are now present.
         return Err(report.stopped(error.into(), 0, 0));

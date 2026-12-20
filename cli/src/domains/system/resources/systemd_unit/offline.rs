@@ -4,37 +4,6 @@ use super::{
     SystemdUnitResource, UnitScope,
 };
 
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum LiveUserLinkAssessment {
-    /// Not applicable (not an enabled live user unit with home, unit file
-    /// absent, no existing user links, or unsupported `[Install]` directives).
-    NotApplicable,
-    /// Existing user links already match `[Install]` with no obsolete links.
-    Correct,
-    /// A desired link path conflicts with a non-symlink or foreign entry.
-    Invalid { reason: String },
-    /// User links are missing, incomplete, or accompanied by obsolete links.
-    NeedsReconcile {
-        current: Option<String>,
-        links: Vec<(PathBuf, PathBuf)>,
-        obsolete: Vec<PathBuf>,
-    },
-}
-
-pub(super) enum EnablementLinkOutcome {
-    Correct,
-    Missing {
-        obsolete: Vec<PathBuf>,
-    },
-    Incorrect {
-        current: String,
-        obsolete: Vec<PathBuf>,
-    },
-    Invalid {
-        reason: String,
-    },
-}
-
 impl SystemdUnitResource {
     pub(super) fn offline_enablement_links(&self) -> ResourceResult<Vec<(PathBuf, PathBuf)>> {
         if self.name.contains('@') {
@@ -221,91 +190,58 @@ impl SystemdUnitResource {
             ));
         };
         let links = self.offline_enablement_links_for(&unit_path)?;
-        Ok(match self.assess_enablement_links(&links, false, None)? {
-            EnablementLinkOutcome::Correct => PlannedState::Correct,
-            EnablementLinkOutcome::Invalid { reason } => PlannedState::Invalid { reason },
-            EnablementLinkOutcome::Missing { obsolete } => {
-                PlannedState::Missing(SystemdUnitPlan::OfflineUserEnable { links, obsolete })
-            }
-            EnablementLinkOutcome::Incorrect { current, obsolete } => PlannedState::Incorrect {
-                current,
-                plan: SystemdUnitPlan::OfflineUserEnable { links, obsolete },
-            },
-        })
+        self.assess_enablement_links(links, None)
     }
 
-    pub(super) fn live_user_link_assessment(&self) -> ResourceResult<LiveUserLinkAssessment> {
+    /// `None` leaves enablement to systemctl; only reconcile existing user links.
+    pub(super) fn live_user_link_assessment(
+        &self,
+    ) -> ResourceResult<Option<PlannedState<SystemdUnitPlan>>> {
         if !self.enabled || self.scope != UnitScope::User || self.home.is_none() {
-            return Ok(LiveUserLinkAssessment::NotApplicable);
+            return Ok(None);
         }
         let unit = self.offline_user_dir()?.join(&self.name);
         match std::fs::metadata(unit) {
             Ok(metadata) if metadata.is_file() => {}
-            Ok(_) => return Ok(LiveUserLinkAssessment::NotApplicable),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(LiveUserLinkAssessment::NotApplicable);
-            }
+            Ok(_) => return Ok(None),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
         }
         let existing_links = self.offline_enabled_links()?;
         if existing_links.is_empty() {
-            return Ok(LiveUserLinkAssessment::NotApplicable);
+            return Ok(None);
         }
         let links = match self.offline_enablement_links() {
             Ok(links) => links,
             // Keep native enablement for aliases, templates and directives
             // the per-user link reconciler cannot model.
-            Err(ResourceError::NotSupported { .. }) => {
-                return Ok(LiveUserLinkAssessment::NotApplicable);
-            }
+            Err(ResourceError::NotSupported { .. }) => return Ok(None),
             Err(error) => return Err(error),
         };
-        Ok(
-            match self.assess_enablement_links(&links, true, Some(existing_links))? {
-                EnablementLinkOutcome::Correct => LiveUserLinkAssessment::Correct,
-                EnablementLinkOutcome::Invalid { reason } => {
-                    LiveUserLinkAssessment::Invalid { reason }
-                }
-                EnablementLinkOutcome::Missing { obsolete } => {
-                    LiveUserLinkAssessment::NeedsReconcile {
-                        current: None,
-                        links,
-                        obsolete,
-                    }
-                }
-                EnablementLinkOutcome::Incorrect { current, obsolete } => {
-                    LiveUserLinkAssessment::NeedsReconcile {
-                        current: Some(current),
-                        links,
-                        obsolete,
-                    }
-                }
-            },
-        )
+        self.assess_enablement_links(links, Some(existing_links))
+            .map(Some)
     }
 
     pub(super) fn assess_enablement_links(
         &self,
-        links: &[(PathBuf, PathBuf)],
-        accept_direct_links: bool,
-        existing_links: Option<Vec<PathBuf>>,
-    ) -> ResourceResult<EnablementLinkOutcome> {
+        links: Vec<(PathBuf, PathBuf)>,
+        live_links: Option<Vec<PathBuf>>,
+    ) -> ResourceResult<PlannedState<SystemdUnitPlan>> {
+        let live = live_links.is_some();
         let mut all_enabled = true;
         let mut any_enabled = false;
-        for (link, source) in links {
+        for (link, source) in &links {
             match std::fs::symlink_metadata(link) {
-                Ok(_)
-                    if symlink_references(link, source)
-                        || (accept_direct_links && symlink_points_to(link, source)) =>
-                {
+                Ok(_) if symlink_references(link, source) => {
                     any_enabled = true;
                 }
                 Ok(_) if symlink_points_to(link, source) => {
                     any_enabled = true;
-                    all_enabled = false;
+                    // Only offline enablement must go through the installed unit.
+                    all_enabled &= live;
                 }
                 Ok(_) => {
-                    return Ok(EnablementLinkOutcome::Invalid {
+                    return Ok(PlannedState::Invalid {
                         reason: format!(
                             "{} conflicts with the expected systemd enablement link",
                             link.display()
@@ -318,27 +254,37 @@ impl SystemdUnitResource {
                 Err(error) => return Err(error.into()),
             }
         }
-        let obsolete = match existing_links {
+        let obsolete = match live_links {
             Some(mut existing) => {
                 existing.retain(|link| !links.iter().any(|(wanted, _)| wanted == link));
                 existing
             }
-            None => self.offline_obsolete_links(links)?,
+            None => self.offline_obsolete_links(&links)?,
         };
-        Ok(if !obsolete.is_empty() {
-            EnablementLinkOutcome::Incorrect {
-                current: "obsolete enablement links remain".into(),
-                obsolete,
-            }
+        let current = if !obsolete.is_empty() {
+            Some("obsolete enablement links remain")
         } else if all_enabled {
-            EnablementLinkOutcome::Correct
+            return Ok(PlannedState::Correct);
         } else if any_enabled {
-            EnablementLinkOutcome::Incorrect {
-                current: "enablement links are incomplete or bypass the installed unit".to_string(),
+            Some("enablement links are incomplete or bypass the installed unit")
+        } else {
+            None
+        };
+        let plan = if live {
+            SystemdUnitPlan::LiveUserReconcileLinks {
+                links,
                 obsolete,
+                follow_up: self.live_link_follow_up(),
             }
         } else {
-            EnablementLinkOutcome::Missing { obsolete }
+            SystemdUnitPlan::OfflineUserEnable { links, obsolete }
+        };
+        Ok(match current {
+            Some(current) => PlannedState::Incorrect {
+                current: current.into(),
+                plan,
+            },
+            None => PlannedState::Missing(plan),
         })
     }
 

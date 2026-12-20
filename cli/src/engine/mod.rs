@@ -59,6 +59,7 @@ pub use resource::{IntrinsicState, ResourceChange, ResourceState};
 pub(crate) use resource::{
     PlannedResource, PlannedState, RemovableResource, Resource, ResourceResult, apply_discovered,
 };
+pub(crate) use stats::ItemOutcome;
 pub use stats::{TaskResult, TaskStats};
 #[cfg(test)]
 pub(crate) use task::requires_elevation;

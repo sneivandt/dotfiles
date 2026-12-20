@@ -475,16 +475,24 @@ fn overlay_tasks_use_the_context_overlay_and_startup_script_snapshot() {
             store: ConfigStore::from_config(config),
             elevation: ElevationPolicy::default(),
         };
-        let tasks = runner.overlay_script_tasks();
-        let selectors: Vec<_> = tasks.iter().map(RegisteredTask::selector).collect();
-        assert_eq!(
-            selectors,
-            if overlay.is_some() {
-                vec!["script-fixture"]
-            } else {
-                vec![]
-            }
-        );
+        for tasks in [
+            runner.update_tasks(&RepositoryUpdateSignal::new()),
+            runner.remove_tasks(false),
+        ] {
+            let selectors: Vec<_> = tasks
+                .iter()
+                .map(RegisteredTask::selector)
+                .filter(|selector| selector.starts_with("script-"))
+                .collect();
+            assert_eq!(
+                selectors,
+                if overlay.is_some() {
+                    vec!["script-fixture"]
+                } else {
+                    vec![]
+                }
+            );
+        }
     }
 }
 

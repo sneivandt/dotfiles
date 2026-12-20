@@ -42,6 +42,20 @@ For a single folder, VS Code saves this change in `.vscode/settings.json`.
 Check whether the project tracks that file before committing a personal
 preference.
 
+## Find out what Ctrl+R runs
+
+Run **Developer: Toggle Keyboard Shortcuts Troubleshooting** from the Command
+Palette. Return focus to the editor, press Ctrl+R, then repeat with the
+integrated terminal focused. Compare the matching commands in the Output
+panel. Run the same troubleshooting command again to stop logging.
+
+In [keybindings.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/Code/User/keybindings.json),
+the minus sign in `-workbench.action.openRecent` removes a default binding.
+It doesn't assign Ctrl+R to another command. To restore the default, remove
+just that object from the shared array and save. Test again in the editor.
+If another command wins, open **Preferences: Open Keyboard Shortcuts** and
+search for `@keybinding:ctrl+r` to compare the **When** and **Source** columns.
+
 ## Extensions
 
 Add Marketplace IDs to [conf/vscode-extensions.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/vscode-extensions.toml).

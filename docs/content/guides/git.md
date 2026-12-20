@@ -20,10 +20,28 @@ git config --show-origin --get user.name
 git config --show-origin --get user.email
 ```
 
-Check both the values and their source. A repository-local setting can
-override a shared default. The [Git config task](../reference/git-config.md)
+Check both the values and their source. The [Git config task](../reference/git-config.md)
 writes individual global keys separately from the linked file. On Windows,
 the desktop profile also [sets the editor](windows-and-wsl.md#git-editor).
+
+## Use a different identity in one repository
+
+If the shared identity is right for most projects, set an exception in the
+clone that needs it. First check the origins above: if a value already comes
+from `.git/config`, save it before replacing it. Set the shell variables
+`commit_name` and `commit_email` to the name and address you want to publish:
+
+```sh
+git config --local user.name "$commit_name"
+git config --local user.email "$commit_email"
+git var GIT_AUTHOR_IDENT
+git var GIT_COMMITTER_IDENT
+```
+
+The last two commands show the author and committer Git would use for a
+new commit, without creating one. If they still show a different address,
+check for `GIT_AUTHOR_EMAIL` or `GIT_COMMITTER_EMAIL` in your environment.
+Changing the commit identity doesn't change which account pushes to GitHub.
 
 ## Check where a push would go
 

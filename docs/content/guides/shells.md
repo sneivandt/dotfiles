@@ -36,11 +36,23 @@ files but skips `.git` directories and still respects ignore files.
 
 ## Check which command runs
 
-If `ll` looks different in two shells, run `alias ll` in each to see the
-expansion selected at startup. Then run `type -a eza` to see which copies
-of eza the shell can find. If you installed eza after opening the shell,
-the old alias can still point to ls or exa. Open a fresh shell and compare
-`alias ll` again.
+If `ll` looks different in two terminals, run these in each Bash or Zsh session:
+
+```sh
+alias ll
+type -a eza
+path
+```
+
+The alias shows what the shell chose **at startup**. The second command
+shows what it can find **now**, including any alias or function named
+`eza`. If you just installed eza but `ll` still uses ls or exa, open a
+fresh shell and check again.
+
+If the shells find different executables, compare the directory order in
+the last command's output. For example, a copy in `~/.local/bin` can take
+precedence over `/usr/bin/eza`. Run `/usr/bin/eza --version` if that file
+exists to check the system copy without changing PATH.
 
 ## Prompts
 

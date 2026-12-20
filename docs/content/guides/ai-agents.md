@@ -183,8 +183,21 @@ dot -o apm
 
 Dotfiles writes the manifest if needed, updates dependencies, then installs
 the packages even if no version changed. That last step picks up local edits.
-For the example, look for `~/.agents/skills/change-summary/SKILL.md`.
-Seeing the plugin link under `~/.apm/plugins/` alone doesn't confirm installation.
+
+### A skill passed validation but is missing
+
+For the example above, follow the skill from source to installation. Stop
+at the first mismatch:
+
+1. Open `~/.apm/plugins/example-tools/.apm/skills/change-summary/SKILL.md`.
+   If it's missing or shows the wrong instructions, check where the plugin
+   link points before changing the package list.
+1. In `~/.apm/apm.yml`, look for the plugin under `dependencies.apm` and
+   `agent-skills` under `targets`. If either is missing, correct the
+   [source fragments](#configuration-fragments), not the generated file.
+1. Compare `~/.agents/skills/change-summary/SKILL.md` with the source.
+   If the new instructions haven't arrived, [inspect the install log](#troubleshoot-deployment).
+   If they match, check that the agent reads skills from that directory.
 
 ## Configuration fragments
 
@@ -251,7 +264,7 @@ dot log --id "$run_id" --task apm -v
 | APM unavailable | Install APM and confirm it's on your PATH. |
 | Authentication required | Sign in outside the run, for example with `gh auth login` for GitHub. APM can't prompt for Git credentials here. |
 | Unexpected package or target | Check [configuration fragments](#configuration-fragments), including extra home files. |
-| Skill missing or outdated | Check the plugin link, dependency, and install output. |
+| Skill missing or outdated | [Trace the skill from the plugin to the installed file](#a-skill-passed-validation-but-is-missing). |
 | Copilot App workflow repair failed | Check Python and database access. If the database is locked, close the app and retry. |
 | Cowork copy failed | Check the [destination and conflict rules](../reference/apm-packages.md#cowork-skills). Preserve local edits before moving a conflicting file aside. |
 

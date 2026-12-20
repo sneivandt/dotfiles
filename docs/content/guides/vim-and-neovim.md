@@ -103,6 +103,21 @@ Once a server attaches, use these shortcuts alongside Neovim's `gr*` mappings:
 Completion uses `menuone,noselect,fuzzy`. Neovim 0.12+ adds proximity
 ranking and `,u` for the built-in undo tree.
 
+### Rust files have highlighting but no completion
+
+Open a Rust source file in a Cargo project. In Neovim, check each step
+before changing plugin or parser settings:
+
+| Command | What to look for |
+|---|---|
+| `:set filetype?` | `filetype=rust` selects the Rust configuration. |
+| `:echo exepath('rust-analyzer')` | A path means Neovim can find the executable. If blank, check [PATH](shells.md#check-which-command-runs) in the shell that launches Neovim. |
+| `:lua =#vim.lsp.get_clients({bufnr=0, name='rust_analyzer'})` | A count above zero means rust-analyzer is attached to this buffer. |
+
+If you installed the server or fixed PATH, restart Neovim from that shell.
+If the executable is visible but the client still doesn't attach, run
+`:checkhealth vim.lsp` and check `:messages` for startup errors.
+
 ## Troubleshoot or update a plugin
 
 When a plugin errors out, check `:messages`, `:Lazy`, the failing Git command,

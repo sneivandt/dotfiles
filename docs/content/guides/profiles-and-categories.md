@@ -47,10 +47,11 @@ dot why .config/hypr/hyprland.lua -p desktop
 On Arch with the tracked defaults, the first reports an inactive declaration.
 The second shows the source, destination, and proposed action.
 
-::: warning Profiles are roles, not safety levels
+::: warning Base can change system settings
 Even the base profile can install packages, change your login shell, or
-merge system files under `/etc`. Review a [preview](everyday-commands.md#dry-run-scope) before
-applying either profile.
+merge system files under `/etc`. Both Linux profiles select
+[automatic file cleanup](security-and-trust.md#automatic-file-cleanup).
+Review a [preview](everyday-commands.md#dry-run-scope) before applying either profile.
 :::
 
 ### Preview a different profile
@@ -90,8 +91,10 @@ Dotfiles resolves the active profile in this order:
 3. The repository-local Git setting `dotfiles.profile`.
 4. An interactive prompt, when the command supports one.
 
-A command-line choice lasts one run. Answering the prompt saves your choice
-once configuration loads, even during a check or preview.
+A command-line **profile** lasts one run. Answering the prompt saves your
+choice once configuration loads, even during a check or preview. An
+[overlay path](private-overlays.md#selection-and-persistence) works
+differently: passing it on the command line can change the saved default.
 
 To inspect the saved default from your checkout:
 
@@ -176,6 +179,11 @@ packages, services, links, and settings stay in place. The profile only
 changes what dotfiles manages from now on (see
 [Removing configuration](configuration-basics.md#removing-configuration)).
 
+If you only want future runs to manage base settings, [save base as the
+default](#resolution-priority). Bear in mind that existing desktop links
+still point to the checkout. A Git sync can change what those applications
+read even when the base profile no longer selects the links.
+
 ### Retire desktop configuration
 
 Keep the original overlay and checkout in place. Handle any cleanup you want
@@ -195,17 +203,21 @@ before changing the saved profile:
    left by removal block new links. Inspect each conflict, preserve any edits,
    and move only the copies you want re-linked to a backup directory. Preview
    again, then apply when the planned links point to the intended sources.
-   Leave desktop-only copies you still want in place. On Arch Linux, move
-   `~/.config/shell/profile-arch-desktop.sh` aside if you no longer want tty1
-   to start Hyprland automatically.
+   Leave desktop-only copies you still want in place.
 4. Save the new default in your checkout with
    `git config --local dotfiles.profile base`, make sure `DOTFILES_PROFILE` is
-   not overriding it, and preview `dot -n`. Confirm
+   not overriding it, and [review overlay scripts](everyday-commands.md#dry-run-scope)
+   before previewing `dot -n`. Confirm
    the base profile appears in the header without forcing it with a flag.
 5. Leave desktop-only package entries in place for other machines. Uninstall
    unwanted packages with your package manager after checking that the base profile
    doesn't also select or need them. Handle registry keys, system files, and
    other persistent settings manually.
+
+On Arch Linux, check `~/.config/shell/profile-arch-desktop.sh` before
+logging out. Even a standalone copy can start Hyprland on tty1. If you
+don't want that, move the home entry aside, leaving any linked source
+intact.
 
 ### Extend the built-in model
 

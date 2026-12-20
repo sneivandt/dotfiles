@@ -63,7 +63,7 @@ Here is how that single entry flows through the codebase:
 | Decode and select | The [chmod decoder](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/files/config/chmod.rs) parses `permissions` into `ChmodEntry` values while the shared loader filters active categories |
 | Share the input | The [configuration inventory](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/mod.rs) exposes the selected entries as `store.chmod` |
 | Construct the task | The update catalog registers `ApplyFilePermissions` with `store.chmod`; the remove catalog omits it |
-| Schedule it | `Task::meta` sets selector `permissions`, `app/catalog.rs` wires `.requires::<InstallSymlinks>()`, and `should_run` checks for chmod-capable platforms |
+| Schedule it | `Task::meta` sets selector `permissions`, `app/catalog.rs` wires `.requires::<InstallSymlinks>()`, and `should_run` requires chmod support and at least one active rule |
 | Inspect and apply | Each entry builds a `ChmodResource` via `from_entry` against `ctx.home()`; the adapter passes managed source roots and descendant exclusions into the shared lifecycle |
 
 Here are the core metadata, catalog registration, and lifecycle calls from the
@@ -124,15 +124,23 @@ When adding a new configuration section:
 
 1. Implement and test its decoder, path checks, duplicate rules, and semantic
    validation in the domain's config module.
-2. Register it via `config_section_inventory!` in
-   [app/config](https://github.com/sneivandt/dotfiles/tree/main/cli/src/app/config/)
-   so the inventory generates the config field, typed store handle, summary
-   count, and empty unit fixture automatically.
-3. Load the section in `Config::load` and add any semantic checks to
-   `Config::validate`, preserving source origins, category selection, and
-   overlay precedence instead of reimplementing them inside a task.
-4. Add the required main TOML file (even if empty on some platforms) and update
-   isolated config fixtures as needed.
+2. Register the field, type, filename constant, and count labels in
+   [config_section_inventory!](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/mod.rs).
+   This generates the active config field, typed store handle, summary count,
+   empty fixture value, and required-file list. Add the main TOML file and
+   update fixtures. Omit the filename only for sections loaded exclusively
+   from an overlay, such as scripts.
+3. Define what an overlay replaces in
+   [OverlayEntry::same_target](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/merge.rs).
+   Use `set_origin` for repository-relative sources and `prepare` for checks
+   that must run on each repository's active entries before replacement.
+4. Wire the decoder into `Config::load`. For category-based files, use
+   `SectionLoader::collect_views`. Pass the active entries to tasks. If
+   diagnostics need inactive or overridden entries, store the second view
+   explicitly and initialize it in `Config::empty` too.
+5. Reject unsafe combinations that only appear after merging in
+   `validate_loaded`. Put nonfatal startup diagnostics in `Config::validate`
+   and test that the diagnostics check fails on them.
 
 Check [Configuration basics](../guides/configuration-basics.md) before picking
 a merge key. Structural parsing covers inactive categories, and an overlay
@@ -159,23 +167,26 @@ helper that matches the information your task needs:
 | What discovery produces | Contract | Entry point |
 |---|---|---|
 | Current state for each item | `IntrinsicState` | `run_resource_task` |
-| One inventory for a batch | `IntrinsicState` | `run_batch_resource_task` |
+| One inventory for a batch | `Resource` plus inventory loader and per-item state function | `run_batch_resource_task` |
 | A typed plan or diff for each item | `PlannedResource` | `run_planned_resource_task` |
 | One plan for the whole workflow | `Operation` | `process_operation` |
 
-For a custom adapter, the lower-level resource helpers are `process_resources`,
-`process_planned_resources`, and `process_planned_resources_with_cache`.
-Reuse the same plan for warnings, previews, and application. Recheck safety
-immediately before writing in case the underlying state changed.
+The [resource task helpers](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/orchestrate.rs)
+return `NotApplicable` for an empty list. If discovery needs both a shared
+inventory and a typed plan per item, use `process_planned_resources_with_cache`.
+Handle empty input in the adapter: this lower-level processor returns
+`Ok` for no items.
 
 Choose the processing policy by what should happen to missing items. File
 permissions uses `fix_existing` because changing a mode must never create a file.
 
 Route subprocesses and environment lookups through the injected executor and
 environment, and declare `AccessClaim` entries whenever concurrent tasks or
-resources might edit the same file or exclusive resource. Serializing one batch
-won't stop another task from modifying that file concurrently, and batch
-discovery must never read mutable claimed state before its reservation is held.
+resources might edit the same file or exclusive resource. A shared inventory
+loads **before** individual resource claims are acquired. If another task
+could change that inventory, claim the shared state on the task itself,
+including any claims its resources need. Serializing the batch alone won't
+protect the query.
 
 Implement `RemovableResource` only when ownership and removal semantics are
 well-defined; don't add stubs that fail at runtime or assume every update task
@@ -188,6 +199,11 @@ Pick a stable public selector and a clear console label. Follow the
 both in the task's metadata. Override visibility or result display only if
 the defaults don't fit. Static tasks use their type as their identity.
 Dynamic tasks also need a stable key for each instance.
+
+Check [list discovery](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/list.rs)
+separately. If the platform, CI environment, or loaded declarations rule out
+the task, share that predicate with `potentially_applicable`. Otherwise keep
+the selector visible. Discovery must not probe tools or run the task.
 
 Keep applicability and runtime requirements cleanly separated: applicability
 decides whether the task belongs in this run, whereas a requirement checks

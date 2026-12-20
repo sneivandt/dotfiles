@@ -30,9 +30,11 @@ and files with multiple hard links.
 
 Look for blocks marked `# Added by dotfiles` in your Linux profile:
 
-- An empty profile gets one block at the start. Place your commands after it.
-- The next update adds a block at the end so commands that reset PATH
-  don't hide the launcher. Both blocks add `~/.local/bin` only if missing.
+- An empty profile gets one block at the start. It doesn't need a second
+  block until you add shell commands after the first.
+- If the profile already contains commands, dotfiles puts a block before
+  them and another after them. Each adds `~/.local/bin` only if missing,
+  so a command that resets PATH doesn't hide the launcher.
 - When both blocks exist, keep shell commands between them; blank lines and comments
   can sit outside.
 - If your profile replaces PATH and returns early, include `~/.local/bin` in that
@@ -92,5 +94,6 @@ checkout, [repair the launcher](launcher.md#preview-and-apply) first.
 ## Removal
 
 Removing the launcher leaves its directory on PATH. To retire it, edit
-the managed export in `~/.profile` on Linux or the user PATH on Windows, keeping
-unrelated entries intact, and open a new shell afterward.
+the user PATH on Windows or remove all managed PATH blocks from
+`~/.profile` on Linux. Keep unrelated entries intact and open a new shell
+afterward.

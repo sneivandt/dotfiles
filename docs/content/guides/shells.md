@@ -5,10 +5,10 @@ description: Change a shell prompt, share Bash and Zsh aliases, adjust PATH and 
 
 # Shells
 
-On Linux, both profiles load the same interactive helpers in Bash and Zsh.
-For example, `ll` uses eza when available, then exa, then ls. The `path`
-alias prints one command directory per line. Start a fresh shell after
-edits: both startup files guard against being loaded twice.
+On Linux, both profiles share aliases and PATH setup across Bash and Zsh.
+Each shell has its own prompt, completion, and key bindings. Start a fresh
+shell after edits: both interactive startup files guard against being
+loaded twice.
 
 | Setting | Source |
 |---|---|
@@ -19,6 +19,8 @@ edits: both startup files guard against being loaded twice.
 | Shared shell environment and pager defaults | [config/shell/profile.sh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/profile.sh) |
 | Shared interactive startup helpers (history, virtualenvwrapper, FZF) | [config/shell/interactive.sh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/interactive.sh) |
 | Shared commands and aliases | [config/shell/aliases.sh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/aliases.sh) |
+| Desktop shortcut for VS Code Insiders | [config/shell/aliases-desktop.sh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/aliases-desktop.sh) |
+| Zsh key bindings | [config/zsh/key-bindings.zsh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/key-bindings.zsh) |
 | Bash and Zsh completion | [config/bash/completion.bash](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/bash/completion.bash), [config/zsh/completion.zsh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/completion.zsh) |
 | Zsh command helpers | [config/zsh/functions/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/zsh/functions/) |
 
@@ -36,7 +38,9 @@ files but skips `.git` directories and still respects ignore files.
 
 ## Check which command runs
 
-If `ll` looks different in two terminals, run these in each Bash or Zsh session:
+Both shells set up PATH before loading aliases. Keep that order if you
+borrow the `ll` shortcut: it picks eza when available, then exa, then ls.
+If the output differs between terminals, run these in each Bash or Zsh session:
 
 ```sh
 alias ll
@@ -49,8 +53,8 @@ shows what it can find **now**, including any alias or function named
 `eza`. If you just installed eza but `ll` still uses ls or exa, open a
 fresh shell and check again.
 
-If the shells find different executables, compare the directory order in
-the last command's output. For example, a copy in `~/.local/bin` can take
+The shared `path` alias prints one command directory per line. If the
+shells find different executables, compare the order. A copy in `~/.local/bin` can take
 precedence over `/usr/bin/eza`. Run `/usr/bin/eza --version` if that file
 exists to check the system copy without changing PATH.
 
@@ -89,7 +93,9 @@ The shared path script puts user command directories first on PATH without
 duplicating entries. It respects CARGO_HOME, GOBIN, and GOPATH. This shell
 startup ordering is separate from the CLI's
 [PATH task](../reference/path.md), which persists `~/.local/bin`
-for the `dot` launcher. Bash and Zsh also accept `dotfiles` as an alias.
+for the `dot` launcher. Bash and Zsh define the `dotfiles` alias only if
+`command -v dot` resolves to `~/.local/bin/dot` at startup, not another
+program such as Graphviz.
 
 ## Completion
 

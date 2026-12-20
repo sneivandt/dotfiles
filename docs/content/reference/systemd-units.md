@@ -68,13 +68,15 @@ A name alone means an enabled user unit. Use a table to change the defaults:
 | `enabled` | Defaults to true. Set to false to stop and disable the unit. |
 | `graphical` | User units only. Defaults to false. Set to true to wait for a graphical session before starting. |
 
-Use one of these suffixes: .service, .timer, .socket, .target, .path,
-.mount, .automount, or .swap. If systemd reports an alias, declare the
+Use one of these suffixes: `.service`, `.timer`, `.socket`, `.target`, `.path`,
+`.mount`, `.automount`, or `.swap`. If systemd reports an alias, declare the
 underlying unit instead.
 
-While `graphical-session.target` is inactive, dotfiles enables graphical
-units for the next session but doesn't check or repair their running state
-or Thunar preferences. Once the session starts, normal checks apply.
+While `graphical-session.target` is inactive, dotfiles enables requested
+graphical units for the next session but doesn't check or repair their
+running state or Thunar preferences. Run the task again in a graphical
+session for those checks. With a live user manager, `enabled = false`
+still stops and disables a graphical unit outside the session.
 If dotfiles can't determine the session state, it stops rather than guessing.
 
 ### With a live manager

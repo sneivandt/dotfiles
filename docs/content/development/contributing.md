@@ -40,10 +40,11 @@ the live source of home-directory symlinks, so editing files under `symlinks/`
 can affect running applications right away. Always edit tracked sources rather
 than installed copies.
 
-Verify changes with isolated test fixtures rather than running a real
-`dot up` or `dot rm` against your development machine, since
-those commands modify real home files, packages, Git config, registry values,
-and system files.
+Use [read-only discovery](debugging.md#confirm-the-inputs) to inspect task
+selection and [isolated fixtures](writing-tests.md#confine-every-writable-path)
+to test changes. Don't run an update or removal against your development
+machine as a test. Even a dry-run can save profile and overlay choices,
+write logs, and execute overlay scripts.
 
 ### 2. Find the owning files
 
@@ -108,8 +109,9 @@ CLI's C dependencies: `base-devel` and `pkgconf` on Arch, or the
 C++ build tools and Windows SDK requested by the Rust installer for Windows
 MSVC builds.
 
-Entering `cli/` automatically activates the repository's pinned toolchain
-through rustup:
+Run Cargo through rustup from `cli/` so it picks up the pinned toolchain.
+Before a large build in a worktree, check the
+[validation cache](pre-push-verification.md#validation-cache).
 
 ```sh
 cd cli

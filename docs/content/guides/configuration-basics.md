@@ -37,22 +37,24 @@ for the task and add your entry to the [section](#category-sections) that
 matches the machines you want to change. Don't repeat a TOML section header.
 
 For example, after editing [symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml),
-check the source files and preview all active home links:
+check the sources, inspect one destination, then preview the whole task.
+Replace `.config/git/config` with the home path you expect to create:
 
 ```sh
 dot check -o symlink-sources
+dot why .config/git/config
 dot -n -o symlinks
 ```
 
-Look under Symlinks for the destination you intended, including the
-[leading dot](#path-conventions). If the preview doesn't mention it, inspect
-the home path with `dot why .config/git/config` (substitute your
-destination). It may already be linked or belong to another profile.
-Back up and move aside only conflicts you want to replace, then preview
-again. Resolve failed checks and understand any skips. If **all** planned
-links are correct, run `dot -o symlinks`. Repeat the lookup and check for
-`already linked` and the expected source. Other changes have their own
-[task selectors](../reference/task-reference.md).
+| Step | What to look for |
+|---|---|
+| Check | Missing sources, including those in inactive categories. Fix errors before continuing. |
+| Lookup | Compare **Source** and **Target**, including the [leading dot](#path-conventions). An inactive or already linked entry won't appear as a planned change. |
+| Preview | Check **all active links**, not just the one you edited. [Back up](quickstart.md#back-up-and-restore-a-file) any conflicts you intend to move aside, then preview again. |
+
+When the plan is correct, run `dot -o symlinks`. Repeat the lookup and
+confirm **Up** says `already linked` for the expected source. Other changes
+have their own [task selectors](../reference/task-reference.md).
 
 ## Files
 
@@ -134,13 +136,20 @@ Deleting a declaration tells dotfiles to **stop managing it**, not to **undo
 it**. Already-installed packages, Git and agent settings, registry values,
 systemd units, and merged system files remain untouched.
 
-For managed symlinks or overlay scripts, keep the declaration in place while
-you run the matching [remove task](../reference/task-reference.md#remove-tasks),
-then delete the declaration afterward. Remember that symlink removal replaces
-live links with standalone copies of their current sources rather than
-restoring pre-install backups; see
-[Symlinks removal](../reference/symlinks.md#removal) and
-[Removing agent packages](ai-agents.md#removing-packages-and-targets).
+Decide what should happen to the installed item **before** editing the list:
+
+- **One home link:** [restore the original](quickstart.md#back-up-and-restore-a-file)
+  if you have a backup. Deleting the declaration alone leaves a live link.
+- **All active links:** [preview removal](everyday-commands.md#remove-integrations)
+  while the declarations and sources still exist. Removal replaces the links
+  with independent copies of today's contents, not pre-install backups.
+- **A service or timer:** [disable it](../reference/systemd-units.md#configuration)
+  and verify it stopped before dropping its declaration.
+- **An overlay script:** run its [removal action](../reference/overlay-scripts.md#script-protocol)
+  while the old overlay is still selected.
+
+[Agent packages and targets](ai-agents.md#removing-packages-and-targets)
+have their own cleanup procedure.
 
 ## Validation
 
@@ -149,8 +158,8 @@ link sources, and invalid local APM packages. Configuration warnings fail
 the diagnostics check. Without APM, the plugin check skips.
 
 A passing check doesn't mean a destination is free or the app is installed.
-Use [explain](everyday-commands.md#inspect-a-managed-path) for one path or
-[preview the task](everyday-commands.md#select-tasks) for the whole machine.
+[Inspect one path](everyday-commands.md#inspect-a-managed-path) or
+[preview a task](everyday-commands.md#select-tasks) to check the machine.
 If you're changing the Rust loader or configuration schemas, also run
 [CLI validation](../development/testing.md#cli-validation).
 

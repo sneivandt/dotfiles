@@ -28,17 +28,27 @@ cargo run --locked --profile ci -- --version
 cargo run --locked --profile ci -- --help
 ```
 
-For a task-selection bug, inspect the graph. This example uses the base
-profile from the parent checkout:
+For a missing task, compare discovery with the command graph. From `cli/`,
+use the same profile, overlay, and filters as the failing run. This example
+inspects the base profile and expands the dependencies of Symlinks:
 
 ```sh
+cargo run --locked --profile ci -- list --root .. -p base
+cargo run --locked --profile ci -- list --root .. -p base --all
 cargo run --locked --profile ci -- graph up --root .. -p base -o symlinks --with-deps
 ```
 
-The graph shows selected tasks and declared dependencies.
-It doesn't probe runtime prerequisites or save your choices. Include the relevant
-profile and overlay when reproducing locally, while keeping private overlay
-data out of shared bug reports.
+- **Only in the full list:** check the platform, whether `CI` is set, and
+  which declarations survived profile filtering. The default list hides
+  tasks it can rule out without inspecting live prerequisites.
+- **In neither list:** check command registration, task visibility, and
+  overlay script discovery. The full list still excludes internal tasks.
+- **In the graph but not running:** look for `filtered` or `skipped` beside
+  the selector. For selected tasks, inspect the original run for applicability,
+  blocked dependencies, missing tools, or elevation decisions.
+
+These commands don't probe runtime prerequisites or save your choices.
+Keep private overlay data out of shared bug reports.
 
 ## Locate the failing boundary
 
@@ -95,12 +105,12 @@ unreadable, regular file vs. symlink, or managed vs. foreign target.
 Run the targeted test binary from `cli/`:
 
 ```sh
-cargo test --locked --profile ci --test integration up_command -- --list
-cargo test --locked --profile ci --test integration up_command::repository -- --nocapture
+cargo test --locked --profile ci --test integration list_command:: -- --list
+cargo test --locked --profile ci --test integration list_command::list_hides_empty_configuration_and_all_restores_the_catalog -- --exact --nocapture
 ```
 
-Replace `up_command::repository` with a test name from the listing and verify the filter
-actually matches tests. Assert on filesystem state, executed commands, task
+Use the full test name from the listing, including its module, and verify
+that one test ran. Assert on filesystem state, executed commands, task
 results, and visible diagnostics rather than leaving temporary print debugging
 behind.
 

@@ -70,9 +70,20 @@ If the failure was an interrupted Git merge, follow
 [Recover from an interrupted merge](../reference/repository.md#recover-from-an-interrupted-merge)
 first; narrowing task filters will not bypass its recovery marker.
 
+Separate the original failure from its consequences. In the
+[failed run](#read-the-failed-run), look for these cases:
+
+| What happened | Where to start |
+|---|---|
+| A task was blocked | Find the named prerequisite and fix its failure or skip first. |
+| Several tasks failed | Check whether they depend on the same missing package, file, or permission. Tasks can finish out of order. |
+| A task changed some items before failing | Inspect what actually changed. Don't assume the failed task left every item untouched. |
+
+### Retry a missing systemd unit
+
 If systemd reported a missing user unit, check the home link and package
-results in the same run. The service task waits for those tasks but can run
-after they fail. Restore a missing tracked source or resolve a link conflict
+results in the same run. The service task can run after either fails.
+Restore a missing tracked source or [resolve the link conflict](#link-conflict-or-edits-have-no-effect)
 before retrying. Keep the original profile and overlay.
 
 On an already-configured machine, inspect the expanded selection, then
@@ -83,9 +94,11 @@ dot graph up -o systemd --with-deps -s repo
 dot -n -o systemd --with-deps --no-git-sync
 ```
 
-Review the entire preview before applying. It can include package installs
-and other setup work. If the prerequisites are already in place, omit
-`--with-deps` from both commands.
+Review the entire selection. It can include home links, the launcher, and
+package installs. On Arch, installing a missing package can upgrade the
+system. If the prerequisites are already in place, omit `--with-deps`
+from both commands and preview again. To apply, repeat the preview
+command without `-n`, keeping `--no-git-sync`.
 
 After applying, repeat the focused preview: expect no further planned work
 for the repaired task and no unresolved skips, blocks, or failures. A clean
@@ -194,17 +207,21 @@ copying an old binary into `bin/` to mask a build error.
 
 ### No profile selected
 
+From the checkout, compare a one-time selection with the saved default:
+
 ```sh
 dot list -p base
 git config --local --get dotfiles.profile
 ```
 
-Profiles must be exactly `base` or `desktop` (invalid values, including stray
-whitespace, fail instead of falling back). `DOTFILES_PROFILE` overrides the
-saved Git setting, and `--profile` overrides both for one run without saving.
-You won't get a profile prompt when listing tasks, inspecting a path, or
-running unattended (redirected input, JSON Lines, or CI). See
-[Resolution priority](profiles-and-categories.md#resolution-priority).
+If the list works but Git prints nothing and exits with code 1, there's
+no saved profile. [Save a default](profiles-and-categories.md#resolution-priority)
+or pass a profile each time. Listing tasks, viewing a graph, inspecting
+a path, and unattended runs won't prompt you.
+
+If Git shows the right profile but the CLI doesn't, check `DOTFILES_PROFILE`.
+It overrides the saved value. Use exactly `base` or `desktop`. Even stray
+whitespace makes a value invalid rather than falling back to the next choice.
 
 ### Configuration does not parse
 
@@ -287,7 +304,7 @@ dot graph up -o systemd
 
 | What you see | What to check |
 |---|---|
-| Unknown selector | Use an exact selector or full label from `dot list`, not a substring or package ID |
+| Unknown selector | Copy the **Selector** column from `dot list`, not the label or a package ID. For example, use `repo`, not `Repository`. |
 | Missing from the command | Look in the update, removal, or check group of `dot list --all` |
 | `filtered` or `skipped` in the graph | Check both `--only` and `--skip` flags |
 | Omitted prerequisite warning | Decide whether to include `--with-deps` |
@@ -583,7 +600,13 @@ not the files you had before setup. It also deletes matching Git hooks and
 launchers and runs active overlay removal scripts. Packages and settings
 stay in place.
 
-Use the original profile and overlay and keep the checkout until removal
-succeeds. See
-[Remove integrations](everyday-commands.md#remove-integrations) for the full
-breakdown of what stays behind.
+If a link **still points into the checkout**, inspect it with
+[dot why](everyday-commands.md#inspect-a-managed-path) using the original
+profile and overlay. Removal uses today's declarations, not a record of
+what was installed. Restore missing declarations or sources before
+[previewing removal again](everyday-commands.md#remove-integrations).
+
+If **reinstallation reports a conflict**, compare the standalone copy
+with the intended source. Save any edits, move just that copy aside, and
+preview the links again. Don't delete the checkout or overlay while any
+links still depend on it.

@@ -5,24 +5,24 @@ description: Set up dotfiles on Arch Linux, Windows, or WSL. Choose a profile, p
 
 # Quickstart
 
-This setup can install software, change system settings, and link files in
-your home directory to your local copy of the repository (the checkout).
-To see the plan without applying it,
-**stop after the [preview in step 3](#3-preview-the-selected-work)**.
+Use this guide to set up a new machine or try the configuration on an
+existing one. To see the plan without applying it,
+**stop after [step 3](#3-preview-the-selected-work)**.
+Already installed? See [Everyday commands](everyday-commands.md).
 
-You can borrow a [shell prompt](shells.md#prompts),
+For just a [shell prompt](shells.md#prompts),
 [Git alias](git.md#try-a-git-alias-without-installing-dotfiles), or
-[desktop shortcut](arch-desktop.md#everyday-shortcuts) without installing
-dotfiles. Already installed? See [Everyday commands](everyday-commands.md).
+[desktop shortcut](arch-desktop.md#everyday-shortcuts), follow the app
+guide instead. You don't need to install dotfiles.
 
 ## 1. Clone into a permanent directory
 
-Install **Git** to clone the repository. For a published release, you also
-need an authenticated **GitHub CLI** to
-[verify the download](security-and-trust.md#build-provenance-verification),
-but you don't need Rust. Verification disables desktop keyring access.
-If that's where your credentials are stored, supply `GH_TOKEN` or
-`GITHUB_TOKEN` in the invoking environment, never in a tracked file.
+Install **Git** to clone the repository. To run the published CLI, you
+also need an authenticated **GitHub CLI** to
+[verify the download](security-and-trust.md#build-provenance-verification).
+You don't need Rust. On Linux, including WSL, verification can't read the
+desktop keyring. If that's where your credentials are stored, supply
+`GH_TOKEN` or `GITHUB_TOKEN` in the invoking environment, never in a tracked file.
 
 | Published CLI | Also needed |
 |---|---|
@@ -39,8 +39,9 @@ git clone https://github.com/sneivandt/dotfiles.git
 cd dotfiles
 ```
 
-Keep this directory. Your settings and the installed command will
-[point back to it](everyday-commands.md#move-a-checkout).
+Keep this directory (the checkout). The installed command and
+[links in your home directory](configuration-basics.md) point back to it.
+Editing a linked file changes the copy in the checkout.
 
 ## 2. Review the configuration
 
@@ -59,9 +60,16 @@ especially these personal defaults:
 |---|---|
 | Git | The linked file sets [my name and email](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config) and [rewrites push URLs](git.md). [Git templates](git.md#git-templates) can delete merged local branches in new repositories. |
 | Coding agents | [Agent packages](ai-agents.md#deployment-targets) can install executable integrations. Managed Copilot App workflows run in autopilot mode. |
-| Linux | Review [system files](../reference/system-files.md#configuration) and [services](../reference/systemd-units.md#configuration). |
+| Linux | Review [system files](../reference/system-files.md#configuration) and [services](../reference/systemd-units.md#configuration), especially the cleanup timers below. |
 | Arch Linux | [Package recipes](../reference/package-recipes.md) run PKGBUILD code and replace Paru settings. |
 | Windows | Review [registry preferences](windows-and-wsl.md#registry-settings) and [Developer Mode](windows-and-wsl.md#developer-mode-and-symlinks). |
+
+::: warning Automatic file cleanup on Linux
+Both profiles schedule daily cleanup of old files in `~/tmp`. The Arch
+desktop also removes old captures from `~/screenshots`. Before applying,
+move files you want to keep or [disable the timers](security-and-trust.md#automatic-file-cleanup).
+Removing dotfiles later won't disable them.
+:::
 
 ### Inspect one link
 
@@ -89,17 +97,20 @@ a profile.
 
 Compare **Source** (the file Git would read) with **Target** (the path in
 your home directory). If **Up** says `create managed link`, applying
-will link those paths, not copy the file. Edits to the source will affect
-Git immediately. If it says `blocked`, read the reason before moving anything.
-To use your own identity, review the [Git settings](git.md)
-or use a [private overlay](private-overlays.md).
+will link those paths, not copy the file. If it says `blocked`, read the
+reason before moving anything.
+
+Before installing the public file, [review your Git identity](git.md) or
+[supply a private copy](private-overlays.md#replace-an-application-file).
+If you chose a private copy, add `--overlay ../dotfiles-private` to the
+lookup above and confirm the source changed. Use your actual overlay path
+in the preview and apply commands too.
 
 ## 3. Preview the selected work
 
-Run the wrapper again from the checkout. With no command specified,
-the CLI defaults to `up`, the update
-command. If prompted, choose your profile. The CLI saves your answer once
-configuration loads.
+Run the wrapper again from the checkout. It defaults to an update.
+The earlier lookup used base for that command only. If prompted now,
+choose your profile. The CLI saves your answer once configuration loads.
 
 ::: warning A preview is not a sandbox
 The wrapper can download the CLI. A preview can write a log and save your
@@ -125,10 +136,8 @@ as your user. Read any scripts first.
 </template>
 </PlatformCommands>
 
-`-n` makes this a dry run: a preview rather than an actual update.
-`--no-git-sync` keeps the checkout and overlay at the versions you
-reviewed. Look for `dry run` and the right profile in the header.
-For example, on Windows:
+`-n` requests a dry run. `--no-git-sync` keeps the checkout and overlay
+at the versions you reviewed. Here's part of a Windows preview:
 
 ```text
 Up · dry run · desktop profile · Windows
@@ -139,13 +148,19 @@ Up · dry run · desktop profile · Windows
   link ~/.config/git/config → symlinks/config/git/config
 ```
 
-Each status line names a task, one part of the update. Here the Symlinks
-task plans to create a symbolic link: Git will read the file in your
-checkout through the path in your home directory. Each indented line is
-one action, so a single task can cover many files. The VS Code extensions
-task was skipped because it needs the VS Code CLI.
+Each task handles one part of setup. Here, Symlinks plans to create a
+link for Git. The indented line shows where it will point. VS Code
+extensions can't be installed yet because the editor's CLI is missing.
 
-Review the whole plan, including packages, services, and skips.
+Before proceeding, check three things:
+
+1. Does the header say `dry run` and show the right profile and overlay?
+2. Do you want **every** planned change, including packages and services?
+   To narrow the scope, [select tasks](everyday-commands.md#select-tasks)
+   and preview again. Selecting Symlinks means all active links, not just Git.
+3. Can you explain each skip or failure? [Resolve unexpected results](troubleshooting.md)
+   before applying. A missing tool may become available during installation.
+
 **If you're just exploring, stop here.**
 
 ## 4. Apply what you reviewed
@@ -215,8 +230,13 @@ Get-Item "$HOME/.config/git/config" | Select-Object FullName, LinkType, Target
 - **Launcher:** look for `dot` in `~/.local/bin`. If it's missing or runs
   Graphviz, [check command lookup](troubleshooting.md#dot-is-missing-or-runs-graphviz).
 - **Git:** the link should point into your checkout or overlay. Before
-  committing, run `git config --show-origin --get user.email` in the
-  repository where you'll work. Confirm the email is yours.
+  committing, check both values in the repository where you'll work.
+  Confirm they're yours and note which file supplies each one:
+
+```sh
+git config --show-origin --get user.name
+git config --show-origin --get user.email
+```
 
 ## After setup: updates and logs
 

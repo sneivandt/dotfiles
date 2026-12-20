@@ -216,6 +216,54 @@ mod tests {
     }
 
     #[test]
+    fn only_an_unqualified_repository_selection_can_bypass_configuration() {
+        let repo = RegisteredTask::new(UpdateRepository::standalone(RepositoryUpdateSignal::new()));
+        let mut opts = UpOpts::default();
+        assert!(!is_repository_only_selected(&opts, &repo));
+        opts.filters.only.push("repo".into());
+        assert!(is_repository_only_selected(&opts, &repo));
+        opts.filters.skip.push("symlinks".into());
+        assert!(!is_repository_only_selected(&opts, &repo));
+        opts.filters.skip.clear();
+        opts.filters.only.push("symlinks".into());
+        assert!(!is_repository_only_selected(&opts, &repo));
+    }
+
+    #[test]
+    fn verbose_selection_names_remaining_tasks_only_when_filtered() {
+        for (only, skip, disabled, expected) in [
+            (vec![], vec![], false, None),
+            (vec!["symlinks".into()], vec![], false, Some("symlinks")),
+            (vec![], vec!["symlinks".into()], false, Some("Repository")),
+            (vec![], vec![], true, Some("symlinks")),
+        ] {
+            let mut log = Logger::test();
+            log.set_verbose(true);
+            let mut tasks = vec![
+                RegisteredTask::new(UpdateRepository::new(RepositoryUpdateSignal::new())),
+                RegisteredTask::new(StubTask("symlinks")),
+            ];
+            let opts = UpOpts {
+                filters: TaskFilters { skip, only },
+                with_deps: false,
+            };
+            select_update_tasks(
+                &mut tasks,
+                &TaskId::of::<UpdateRepository>(),
+                &opts,
+                disabled,
+                &log,
+            )
+            .unwrap();
+            let lines = log.captured_lines();
+            let names = lines
+                .iter()
+                .find_map(|line| line.split_once("selected tasks: ").map(|(_, names)| names));
+            assert_eq!(names, expected, "{opts:?}, disabled={disabled}");
+        }
+    }
+
+    #[test]
     fn reloaded_selection_does_not_widen_when_every_only_target_is_skipped_and_retired() {
         let reload = |only, skip| {
             let tasks = vec![

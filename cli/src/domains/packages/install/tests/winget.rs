@@ -41,7 +41,10 @@ fn cancelled_winget_task_preserves_completed_and_initially_current_counts() {
         mock,
     );
 
-    let error = InstallPackages::new(packages).run(&ctx).unwrap_err();
+    let error = InstallPackages::new(packages)
+        .with_inventory_cache(PacmanInventoryCache::new())
+        .run(&ctx)
+        .unwrap_err();
     let report = error.downcast_ref::<BatchReport>().unwrap();
     assert_eq!(report.completion(), BatchCompletion::Interrupted);
     assert_eq!(report.stats().changed_count(), 1);

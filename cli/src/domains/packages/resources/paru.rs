@@ -1,7 +1,5 @@
 //! Paru package provider.
 
-use std::path::PathBuf;
-
 use anyhow::{Context as _, Result};
 
 use super::super::PARU_EXECUTABLE;
@@ -14,11 +12,10 @@ use crate::infra::exec::{CommandSpec, Executor};
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ParuProvider;
 
-/// Build the argument vector for a `paru -S` invocation over `names`.
-fn paru_args<'a>(names: &[&'a str]) -> Vec<&'a str> {
-    let mut args = vec!["-S", "--needed", "--noconfirm"];
-    args.extend_from_slice(names);
-    args
+fn paru_invocation(names: &[&str]) -> CommandSpec {
+    CommandSpec::new(PARU_EXECUTABLE)
+        .args(&["-S", "--needed", "--noconfirm"])
+        .args(names)
 }
 
 impl PackageProvider for ParuProvider {
@@ -33,15 +30,15 @@ impl PackageProvider for ParuProvider {
     }
 
     fn install(&self, name: &str, executor: &dyn Executor) -> Result<ResourceChange> {
-        executor.execute(CommandSpec::new(PARU_EXECUTABLE).args(&paru_args(&[name])))?;
+        executor.execute(paru_invocation(&[name]))?;
         Ok(ResourceChange::Applied)
     }
 
-    fn batch_invocation<'a>(
+    fn batch_invocation(
         &self,
-        names: &[&'a str],
+        names: &[&str],
         _executor: &dyn Executor,
-    ) -> Result<Option<(PathBuf, Vec<&'a str>)>> {
-        Ok(Some((PathBuf::from(PARU_EXECUTABLE), paru_args(names))))
+    ) -> Result<Option<CommandSpec>> {
+        Ok(Some(paru_invocation(names)))
     }
 }

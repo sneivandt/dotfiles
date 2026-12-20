@@ -11,7 +11,7 @@ use super::winget::{mock_inventory, parse_winget_ids};
 use crate::domains::packages::test_fixture::{
     inventory, native_install, pacman_uses_sudo, winget_install,
 };
-use crate::engine::{Resource, ResourceChange, ResourceState};
+use crate::engine::ResourceChange;
 use crate::infra::exec::{ExecError, ExecResult, Executor, MockExecutor};
 
 fn expect_sudo_lookup_if_needed(mock: &mut MockExecutor) {
@@ -21,25 +21,6 @@ fn expect_sudo_lookup_if_needed(mock: &mut MockExecutor) {
             .with(crate::infra::exec::mock::eq("sudo"))
             .returning(|_| true);
     }
-}
-
-fn install_batch(
-    manager: PackageManager,
-    names: &[&str],
-    mock: MockExecutor,
-    progress: &dyn Fn(&str),
-) -> Result<PackageInstallReport> {
-    let executor: Arc<dyn Executor> = Arc::new(mock);
-    let resources: Vec<_> = names
-        .iter()
-        .map(|&name| PackageResource::new(name.into(), manager, Arc::clone(&executor)))
-        .collect();
-    install_missing_packages(
-        manager,
-        &resources.iter().collect::<Vec<_>>(),
-        &*executor,
-        progress,
-    )
 }
 
 /// A started transaction is reconciled against exactly one fresh inventory.
@@ -64,7 +45,7 @@ fn native_batch(
             .with(crate::infra::exec::mock::eq(command))
             .return_once(|_| result);
     }
-    install_batch(manager, names, mock, &|_| {})
+    manager.provider().install_missing(names, &mock, &|_| {})
 }
 
 #[test]
@@ -74,29 +55,24 @@ fn description_includes_manager() {
         (PackageManager::Paru, "paru-bin", "paru-bin (paru)"),
         (PackageManager::Winget, "Git.Git", "Git.Git (winget)"),
     ] {
-        let resource = PackageResource::new(name.into(), manager, Arc::new(MockExecutor::new()));
-        assert_eq!(resource.description(), label);
+        assert_eq!(manager.description(name), label);
     }
 }
 
 #[test]
 fn state_from_installed_distinguishes_present_and_missing() {
     let manager = PackageManager::Pacman;
-    let resource = PackageResource::new("git".into(), manager, Arc::new(MockExecutor::new()));
     for (names, expected) in [
-        (
-            HashSet::from(["git".into(), "vim".into()]),
-            ResourceState::Correct,
-        ),
-        (HashSet::new(), ResourceState::Missing),
+        (HashSet::from(["git".into(), "vim".into()]), true),
+        (HashSet::new(), false),
     ] {
         let installed = InstalledPackages::new(manager, names);
-        assert_eq!(resource.state_from_installed(&installed), expected);
+        assert_eq!(installed.contains_package("git"), expected);
     }
 }
 
 // ------------------------------------------------------------------
-// get_installed_packages
+// Inventory queries
 // ------------------------------------------------------------------
 
 #[test]
@@ -107,7 +83,10 @@ fn get_installed_pacman_parses_name_version_lines() {
             "git 2.39.0\nvim 9.0.0\nbase-devel 1.0\n",
         ))
     });
-    let installed = get_installed_packages(PackageManager::Pacman, &mock).unwrap();
+    let installed = PackageManager::Pacman
+        .provider()
+        .query_installed(&mock)
+        .unwrap();
     assert_eq!(
         installed,
         InstalledPackages::new(
@@ -153,7 +132,7 @@ fn inventory_failures_are_not_reported_as_an_empty_package_set() {
                     ))
                 }
             });
-            let error = get_installed_packages(manager, &mock).unwrap_err();
+            let error = manager.provider().query_installed(&mock).unwrap_err();
             assert!(
                 format!("{error:#}").contains("fixture inventory failure"),
                 "{manager}, spawn={spawn_failure}: {error:#}"
@@ -176,7 +155,10 @@ fn get_installed_winget_parses_id_tokens() {
         mock_inventory(&spec, &["Git.Git", "Microsoft.PowerShell"]);
         Ok(ExecResult::success(""))
     });
-    let installed = get_installed_packages(PackageManager::Winget, &mock).unwrap();
+    let installed = PackageManager::Winget
+        .provider()
+        .query_installed(&mock)
+        .unwrap();
     assert!(installed.contains_package("Git.Git"));
     assert!(installed.contains_package("Microsoft.PowerShell"));
     assert!(
@@ -232,7 +214,7 @@ fn get_installed_winget_does_not_depend_on_localized_names() {
 }
 
 // ------------------------------------------------------------------
-// PackageResource::apply
+// Individual installs
 // ------------------------------------------------------------------
 
 #[test]
@@ -252,8 +234,10 @@ fn native_apply_returns_applied_on_success() {
                 &[name],
             )))
             .returning(|_| Ok(ExecResult::success("")));
-        let resource = PackageResource::new(name.into(), manager, Arc::new(mock));
-        assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
+        assert_eq!(
+            manager.provider().install(name, &mock).unwrap(),
+            ResourceChange::Applied
+        );
     }
 }
 
@@ -287,9 +271,10 @@ fn apply_preserves_executor_failure_types() {
             mock.expect_execute()
                 .once()
                 .return_once(move |_| Err(exec_error));
-            let resource = PackageResource::new("fixture".into(), manager, Arc::new(mock));
-
-            let error = resource.apply().unwrap_err();
+            let failure = manager.provider().install("fixture", &mock).unwrap_err();
+            let error = crate::engine::resource::ResourceError::from(
+                failure.downcast::<ExecError>().unwrap(),
+            );
 
             assert!(matches!(
                 error,
@@ -310,7 +295,7 @@ fn apply_preserves_executor_failure_types() {
 }
 
 // ------------------------------------------------------------------
-// install_missing_packages
+// Batch installs
 // ------------------------------------------------------------------
 
 #[test]
@@ -320,10 +305,12 @@ fn empty_install_batch_never_queries_or_invokes_a_package_manager() {
         PackageManager::Paru,
         PackageManager::Winget,
     ] {
-        let report = install_missing_packages(manager, &[], &MockExecutor::new(), &|_| {
-            panic!("an empty batch must not announce package work");
-        })
-        .unwrap();
+        let report = manager
+            .provider()
+            .install_missing(&[], &MockExecutor::new(), &|_| {
+                panic!("an empty batch must not announce package work");
+            })
+            .unwrap();
 
         assert_eq!(report.stats().changed_count(), 0, "{manager}");
         assert_eq!(report.stats().already_ok_count(), 0, "{manager}");
@@ -369,9 +356,12 @@ fn batch_install_announces_each_package_before_execution() {
                     })
                     .returning(|_| Ok(ExecResult::success("first 1.0\nsecond 1.0\n")));
             }
-            let result = install_batch(manager, &["first", "second"], mock, &|package| {
-                announced.lock().unwrap().push(package.to_string());
-            });
+            let result =
+                manager
+                    .provider()
+                    .install_missing(&["first", "second"], &mock, &|package| {
+                        announced.lock().unwrap().push(package.to_string());
+                    });
 
             assert_eq!(result.is_err(), fails);
             if let Ok(report) = result {
@@ -590,10 +580,12 @@ fn winget_install_report_continues_after_individual_failures_without_losing_outc
                     outcome
                 });
         }
-        let report = install_batch(PackageManager::Winget, &names, mock, &|package| {
-            events.lock().unwrap().push(format!("progress:{package}"));
-        })
-        .unwrap();
+        let report = PackageManager::Winget
+            .provider()
+            .install_missing(&names, &mock, &|package| {
+                events.lock().unwrap().push(format!("progress:{package}"));
+            })
+            .unwrap();
 
         assert_eq!(report.stats().changed_count(), 1, "{case}");
         assert_eq!(report.stats().already_ok_count(), 1, "{case}");
@@ -645,12 +637,9 @@ fn install_report_distinguishes_already_correct_skipped_and_unmet_packages() {
         }
     }
 
-    let executor: Arc<dyn Executor> = Arc::new(MockExecutor::new());
-    let [present, skipped, unmet] = ["Already.Present", "Skipped", "Unmet"].map(|name| {
-        PackageResource::new(name.into(), PackageManager::Winget, Arc::clone(&executor))
-    });
+    let executor = MockExecutor::new();
     let report = MixedProvider
-        .install_missing(&[&present, &skipped], &*executor, &|_| {})
+        .install_missing(&["Already.Present", "Skipped"], &executor, &|_| {})
         .unwrap();
 
     assert_eq!(report.stats().changed_count(), 0);
@@ -659,7 +648,7 @@ fn install_report_distinguishes_already_correct_skipped_and_unmet_packages() {
     assert!(!report.has_failures());
 
     let failed = MixedProvider
-        .install_missing(&[&unmet], &*executor, &|_| {})
+        .install_missing(&["Unmet"], &executor, &|_| {})
         .unwrap();
     assert_eq!(failed.stats().failed_count(), 1);
     assert_eq!(failed.stats().skipped_count(), 0);
@@ -713,12 +702,8 @@ fn cancellation_retains_completed_packages_and_prior_failures() {
             first,
             calls: std::sync::atomic::AtomicUsize::new(0),
         };
-        let executor: Arc<dyn Executor> = Arc::new(MockExecutor::new());
-        let resources = ["first", "second", "third"].map(|name| {
-            PackageResource::new(name.into(), PackageManager::Winget, Arc::clone(&executor))
-        });
         let error = provider
-            .install_missing(&resources.iter().collect::<Vec<_>>(), &*executor, &|_| {})
+            .install_missing(&["first", "second", "third"], &MockExecutor::new(), &|_| {})
             .unwrap_err();
         let report = error.downcast_ref::<crate::engine::BatchReport>().unwrap();
         let stats = report.stats();
@@ -774,20 +759,8 @@ fn install_report_propagates_cancellation_without_starting_later_packages() {
     let provider = CancellingProvider {
         calls: Arc::clone(&calls),
     };
-    let executor: Arc<dyn Executor> = Arc::new(MockExecutor::new());
-    let first = PackageResource::new(
-        "First.App".to_string(),
-        PackageManager::Winget,
-        Arc::clone(&executor),
-    );
-    let second = PackageResource::new(
-        "Second.App".to_string(),
-        PackageManager::Winget,
-        Arc::clone(&executor),
-    );
-
     let err = provider
-        .install_missing(&[&first, &second], &*executor, &|_| {})
+        .install_missing(&["First.App", "Second.App"], &MockExecutor::new(), &|_| {})
         .expect_err("cancellation must stop per-package installation");
 
     assert!(

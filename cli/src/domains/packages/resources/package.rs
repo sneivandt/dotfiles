@@ -1,4 +1,4 @@
-//! Package installation resource.
+//! Package inventory and installation providers.
 //!
 //! The [`PackageProvider`] trait abstracts over different package managers
 //! (pacman, paru, winget). Adding support for a new manager requires a focused
@@ -6,12 +6,11 @@
 //! [`PackageManager`].
 
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Result;
 
-use crate::engine::{Resource, ResourceChange, ResourceResult, ResourceState};
+use crate::engine::ResourceChange;
 use crate::infra::exec::{CommandSpec, ExecError, Executor};
 
 use super::pacman::PacmanProvider;
@@ -110,15 +109,15 @@ pub(crate) trait PackageProvider: std::fmt::Debug + Send + Sync {
     ///
     /// Returns an error if the invocation cannot be constructed, for example
     /// when a required privilege-escalation helper is unavailable.
-    fn batch_invocation<'a>(
+    fn batch_invocation(
         &self,
-        _names: &[&'a str],
+        _names: &[&str],
         _executor: &dyn Executor,
-    ) -> Result<Option<(PathBuf, Vec<&'a str>)>> {
+    ) -> Result<Option<CommandSpec>> {
         Ok(None)
     }
 
-    /// Install all missing package resources using this provider's preferred
+    /// Install all missing packages using this provider's preferred
     /// strategy.
     ///
     /// Providers with native batch support (see
@@ -141,22 +140,18 @@ pub(crate) trait PackageProvider: std::fmt::Debug + Send + Sync {
     /// cannot be reconciled, or fails after installing every requested package.
     fn install_missing(
         &self,
-        resources: &[&PackageResource],
+        names: &[&str],
         executor: &dyn Executor,
         progress: &dyn Fn(&str),
     ) -> Result<PackageInstallReport> {
-        if resources.is_empty() {
+        if names.is_empty() {
             return Ok(PackageInstallReport::default());
         }
-        let names: Vec<&str> = resources
-            .iter()
-            .map(|resource| resource.name.as_str())
-            .collect();
-        if let Some((program, args)) = self.batch_invocation(&names, executor)? {
-            for name in &names {
+        if let Some(command) = self.batch_invocation(names, executor)? {
+            for name in names {
                 progress(name);
             }
-            let failure = match executor.execute(CommandSpec::new(program).args(&args)) {
+            let failure = match executor.execute(command) {
                 Ok(_) => None,
                 Err(error @ (ExecError::NonZero { .. } | ExecError::TimedOut { .. })) => {
                     Some(error)
@@ -166,32 +161,32 @@ pub(crate) trait PackageProvider: std::fmt::Debug + Send + Sync {
             let installed = match self.query_installed(executor) {
                 Ok(installed) => installed,
                 Err(cause) => {
-                    return Err(unverified_batch(cause, failure, resources.len()));
+                    return Err(unverified_batch(cause, failure, names.len()));
                 }
             };
-            return reconcile_batch(resources, &installed, failure);
+            return reconcile_batch(names, &installed, failure);
         }
 
         let mut report = PackageInstallReport::default();
-        for (index, resource) in resources.iter().enumerate() {
-            progress(&resource.name);
-            match self.install_with_reboot_status(&resource.name, executor) {
+        for (index, &name) in names.iter().enumerate() {
+            progress(name);
+            match self.install_with_reboot_status(name, executor) {
                 Ok((ResourceChange::Applied, reboot_required)) => {
-                    report.record_applied(reboot_required.then(|| resource.name.clone()));
+                    report.record_applied(reboot_required.then(|| name.to_owned()));
                 }
                 Ok((ResourceChange::AlreadyCorrect, _)) => {
                     report.record_already_correct();
                 }
                 Ok((ResourceChange::Unmet { reason }, _)) => {
-                    report.record_failure(resource.name.clone(), reason);
+                    report.record_failure(name.to_owned(), reason);
                 }
                 Ok((ResourceChange::Skipped { .. }, _)) => {
                     report.record_skipped();
                 }
                 Err(err) if ExecError::is_cancellation(&err) => {
-                    return Err(report.stopped(err, 1, resources.len() - index - 1));
+                    return Err(report.stopped(err, 1, names.len() - index - 1));
                 }
-                Err(err) => report.record_failure(resource.name.clone(), err.to_string()),
+                Err(err) => report.record_failure(name.to_owned(), err.to_string()),
             }
         }
         Ok(report)
@@ -218,20 +213,20 @@ fn unverified_batch(
 }
 
 fn reconcile_batch(
-    resources: &[&PackageResource],
+    names: &[&str],
     installed: &InstalledPackages,
     failure: Option<ExecError>,
 ) -> Result<PackageInstallReport> {
     let mut report = PackageInstallReport::default();
-    for resource in resources {
-        if resource.state_from_installed(installed) == ResourceState::Correct {
+    for &name in names {
+        if installed.contains_package(name) {
             report.record_applied(None);
         } else {
             let reason = failure.as_ref().map_or_else(
                 || "package manager succeeded but the requested package is still absent".into(),
                 ToString::to_string,
             );
-            report.record_failure(resource.name.clone(), reason);
+            report.record_failure(name.to_owned(), reason);
         }
     }
     if let Some(error) = failure
@@ -260,6 +255,10 @@ pub(crate) enum PackageManager {
 }
 
 impl PackageManager {
+    pub(crate) fn description(self, name: &str) -> String {
+        format!("{name} ({self})")
+    }
+
     /// Return the [`PackageProvider`] implementation for this manager.
     #[must_use]
     pub(crate) fn provider(self) -> &'static dyn PackageProvider {
@@ -274,96 +273,5 @@ impl PackageManager {
 impl std::fmt::Display for PackageManager {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.provider().name())
-    }
-}
-
-/// A system package resource that can be checked and installed.
-#[derive(Debug, Clone)]
-pub(crate) struct PackageResource {
-    /// Package name (or winget ID).
-    pub name: String,
-    /// Package manager to use.
-    pub manager: PackageManager,
-    /// Provider implementation for this package manager.
-    provider: &'static dyn PackageProvider,
-    /// Executor for running package manager commands.
-    executor: Arc<dyn Executor>,
-}
-
-impl PackageResource {
-    /// Create a new package resource.
-    #[must_use]
-    pub(crate) fn new(name: String, manager: PackageManager, executor: Arc<dyn Executor>) -> Self {
-        Self {
-            name,
-            manager,
-            provider: manager.provider(),
-            executor,
-        }
-    }
-
-    /// Determine the resource state from a pre-fetched set of installed package names.
-    ///
-    /// This avoids running a per-package query when used with
-    /// [`get_installed_packages`].
-    #[must_use]
-    pub(crate) fn state_from_installed(&self, installed: &InstalledPackages) -> ResourceState {
-        if installed.contains_package(&self.name) {
-            ResourceState::Correct
-        } else {
-            ResourceState::Missing
-        }
-    }
-}
-
-/// Query and index installed package names for a given manager.
-///
-/// Delegates to the manager's [`PackageProvider::query_installed`]
-/// implementation, running a **single** command regardless of how many
-/// packages need to be checked.
-///
-/// # Errors
-///
-/// Returns an error if the package manager command fails to execute or if
-/// the output cannot be parsed.
-pub(crate) fn get_installed_packages(
-    manager: PackageManager,
-    executor: &dyn Executor,
-) -> Result<InstalledPackages> {
-    manager.provider().query_installed(executor)
-}
-
-/// Install missing package resources through the selected manager's batch API.
-///
-/// `progress` is called with each package name before its batch or individual
-/// install starts, so callers can show what a long-running install is working on.
-///
-/// # Errors
-///
-/// Returns an error when the package manager's batch operation fails before it
-/// can produce a per-package report.
-pub(crate) fn install_missing_packages(
-    manager: PackageManager,
-    resources: &[&PackageResource],
-    executor: &dyn Executor,
-    progress: &dyn Fn(&str),
-) -> Result<PackageInstallReport> {
-    manager
-        .provider()
-        .install_missing(resources, executor, progress)
-}
-
-impl Resource for PackageResource {
-    fn description(&self) -> String {
-        format!("{} ({})", self.name, self.manager)
-    }
-
-    fn apply(&self) -> ResourceResult<ResourceChange> {
-        self.provider
-            .install(&self.name, &*self.executor)
-            .map_err(|error| match error.downcast::<ExecError>() {
-                Ok(error) => error.into(),
-                Err(error) => error.into(),
-            })
     }
 }

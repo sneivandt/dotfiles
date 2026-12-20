@@ -288,13 +288,8 @@ fn winget_distinguishes_a_pending_reboot_from_completed_installation() {
             assert_install_command(&spec, true);
             Ok(result)
         });
-        let resource = crate::domains::packages::resources::package::PackageResource::new(
-            "Git.Git".into(),
-            PackageManager::Winget,
-            std::sync::Arc::new(MockExecutor::new()),
-        );
         let report = WingetProvider
-            .install_missing(&[&resource], &mock, &|_| {})
+            .install_missing(&["Git.Git"], &mock, &|_| {})
             .unwrap();
         assert_eq!(report.stats().changed_count(), 1);
         let expected: &[&str] = if pending { &["Git.Git"] } else { &[] };

@@ -5,10 +5,7 @@ use std::path::Path;
 use anyhow::{Context as _, Result};
 
 use crate::domains::packages::config::packages::Package;
-use crate::domains::packages::resources::package::{
-    PackageManager, PackageResource, install_missing_packages,
-};
-use crate::engine::Resource as _;
+use crate::domains::packages::resources::package::PackageManager;
 use crate::engine::{
     BatchCompletion, BatchReport, Context, Operation, OperationState, TaskResult, TaskStats,
     process_operation,
@@ -244,8 +241,8 @@ impl Operation for PackageInstallOperation {
                 "Installing missing packages with pacman -Syu will sync package databases and may upgrade other installed packages.",
             );
         }
-        for resource in &plan.missing {
-            let description = resource.description();
+        for name in &plan.missing {
+            let description = self.manager.description(name);
             ctx.log().action(
                 "install",
                 &description,
@@ -265,7 +262,7 @@ impl Operation for PackageInstallOperation {
             "installing {} missing packages",
             plan.missing.len()
         ));
-        let missing_refs: Vec<&PackageResource> = plan.missing.iter().collect();
+        let names: Vec<_> = plan.missing.iter().map(String::as_str).collect();
         // Name packages before their batch or individual install starts;
         // slow installs and Windows UAC prompts otherwise hide the active work.
         let progress = |package: &str| {
@@ -277,12 +274,8 @@ impl Operation for PackageInstallOperation {
         {
             cache.invalidate();
         }
-        let report = match install_missing_packages(
-            self.manager,
-            &missing_refs,
-            ctx.executor(),
-            &progress,
-        ) {
+        let provider = self.manager.provider();
+        let report = match provider.install_missing(&names, ctx.executor(), &progress) {
             Ok(report) => report,
             Err(mut e) => {
                 if let Some(report) = e.downcast_mut::<BatchReport>() {

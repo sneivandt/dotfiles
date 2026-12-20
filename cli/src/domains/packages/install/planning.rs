@@ -1,17 +1,15 @@
 use anyhow::Result;
 
 use crate::domains::packages::config::packages::Package;
-use crate::domains::packages::resources::package::{PackageManager, PackageResource};
-use crate::engine::{
-    Context, Requirement, RequirementState, Resource as _, ResourceState, TaskStats,
-};
+use crate::domains::packages::resources::package::PackageManager;
+use crate::engine::{Context, Requirement, RequirementState, TaskStats};
 use crate::infra::logging::OutputExt as _;
 
 use super::{InventoryPhase, PacmanInventoryCache, query_installed_with_cache};
 
 #[derive(Debug, Clone)]
 pub(super) struct PackageInstallPlan {
-    pub(super) missing: Vec<PackageResource>,
+    pub(super) missing: Vec<String>,
     pub(super) already_ok: usize,
     pub(super) unavailable: Vec<(String, String)>,
 }
@@ -135,17 +133,13 @@ pub(super) fn build_install_plan(
     for pkg in packages {
         // Use the package manager's host configuration, including repository
         // selection and policies such as IgnorePkg, for the whole transaction.
-        let resource = PackageResource::new(pkg.name.clone(), manager, ctx.executor_arc());
-        if matches!(
-            resource.state_from_installed(&installed),
-            ResourceState::Correct
-        ) {
-            ctx.debug_fmt(|| format!("ok {}", resource.description()));
+        if installed.contains_package(&pkg.name) {
+            ctx.debug_fmt(|| format!("ok {}", manager.description(&pkg.name)));
             already_ok = already_ok.saturating_add(1);
         } else if let Some(reason) = unavailable_custom.get(&pkg.name) {
             unavailable.push((pkg.name.clone(), reason.clone()));
         } else {
-            missing.push(resource);
+            missing.push(pkg.name.clone());
         }
     }
 

@@ -5,7 +5,7 @@ description: Prepare Windows, handle elevation and symlink requirements, and man
 
 # Windows and WSL
 
-Run setup in **unelevated PowerShell in your normal Windows account**.
+Run setup in PowerShell as your usual Windows user, **not as Administrator**.
 If you also use Windows Subsystem for Linux (WSL), keep a separate Linux
 checkout inside each distribution you want to configure.
 
@@ -48,8 +48,9 @@ save a profile during bootstrap, specify one on both commands, for example
 .\dotfiles.ps1 -n -o symlinks --with-deps
 ```
 
-Omit `--with-deps` to check links without asking dotfiles to enable
-Developer Mode. The Symlinks task still checks what your account can do.
+Omit `--with-deps` to select only the links. A preview can list file
+links even if your account can't create them. Dotfiles checks permissions
+when it applies the plan.
 
 If a link fails, use the reported path to choose a fix:
 
@@ -183,11 +184,16 @@ Edit the tracked
 not the installed copy. It configures command history and predictive suggestions
 when PSReadLine supports them. On Windows and Linux, the profile loads
 [prompt.ps1](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/powershell/prompt.ps1)
-from `~/.config/powershell` before local overrides in `profile.d`. The prompt
+from `~/.config/powershell`. The prompt
 shows the current path and Git branch and highlights failed commands, detached
-refs, and commands lasting 5 seconds or longer. If any
-startup fragment errors, the profile warns and keeps loading the rest so you
-can fix the named fragment and reload. `dotfiles` is an alias for `dot`.
+refs, and commands lasting 5 seconds or longer.
+
+For a local override, put a `.ps1` file in `~/.config/powershell/profile.d/`
+instead of editing the shared profile. The profile runs these files in
+filename order after loading the prompt. If a fragment throws an error,
+the profile warns and keeps loading the rest.
+
+The profile aliases `dotfiles` to `dot` when `~/.local/bin/dot.cmd` exists.
 The profile sets `code` for VS Code Insiders and `ai` for Codex
 when those commands are available; it preserves read-only and constant aliases.
 
@@ -221,6 +227,11 @@ scroll bindings matching Alacritty. It defaults to PowerShell 7 and
 includes an Arch WSL profile; if either isn't installed on your machine, edit
 the tracked JSON before applying. Changes made in Windows Terminal's settings UI
 may write back through the symlink, so check `git diff` afterward.
+
+To borrow only the colors, copy the **Tokyo Night** object into the
+`schemes` array of your existing settings file. Set `colorScheme` to
+`"Tokyo Night"` in one profile or under `profiles.defaults` for all profiles
+that don't override it. This keeps your profile list and default shell intact.
 
 ## WSL
 

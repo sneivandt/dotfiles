@@ -29,15 +29,17 @@ I'm Stuart Neivandt. I've kept my dotfiles here since 2014. I use the same
 Git aliases and editor settings on Arch Linux and Windows, with a Hyprland
 desktop on my Arch workstation.
 
-You can copy a setting without installing anything. To use the whole setup,
-choose a profile: terminal basics or the full desktop.
+To borrow a setting, pick an app below. Each guide points to the files
+you can read or copy without installing dotfiles.
 
-I update my machine with one command, `dot up`. It runs several tasks.
-One installs missing packages. Another links files in my home directory
-to this repository, so editing my local copy changes what my apps read.
+For the whole setup, I use `dot up`. It installs missing packages and
+links files in my home directory to this checkout. When I edit a linked
+file, I'm editing the repository itself.
 
-Review my defaults (including my Git identity), preview the changes, and
-back up your files before applying them.
+Before trying it, [review the defaults](guides/quickstart.md#2-review-the-configuration),
+including my Git identity and automatic file cleanup. You can
+[preview an update](guides/quickstart.md#3-preview-the-selected-work)
+without applying the plan.
 
 </section>
 

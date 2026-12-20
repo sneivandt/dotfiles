@@ -13,7 +13,7 @@ see [Git templates](../guides/git.md#git-templates).
 |---|---|
 | Selector | `git-hooks` |
 | Commands | `up`, `rm` |
-| Availability | Git checkout with hook sources |
+| Availability | Git checkout; hook sources required only for update |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Repository](repository.md) during update |
 | Implementation | [git/hooks.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/git/hooks.rs) |

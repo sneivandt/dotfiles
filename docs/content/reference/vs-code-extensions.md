@@ -13,7 +13,7 @@ Both editions can still share [editor settings](../guides/visual-studio-code.md)
 |---|---|
 | Selector | `vscode` |
 | Commands | `up` |
-| Availability | Configured extensions |
+| Availability | Configured extensions or a deferred first-login install |
 | [Requires success](task-reference.md#scheduling-model) | None |
 | [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) and [AUR packages](aur-packages.md) (conditional); [Systemd units](systemd-units.md) (first-login setup) |
 | Implementation | [editors/vscode_extensions.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/editors/vscode_extensions.rs) |
@@ -38,11 +38,16 @@ be present. Retry the task to get a fresh list and install only missing IDs.
 
 ### First graphical login on Arch
 
-Because an Arch chroot has no graphical user session, deferring installs requires the
-selected configuration to both symlink `dotfiles-first-login.service` and declare that
-user service enabled. During apply, dotfiles verifies the unit is installed and enabled
-before queuing the extension list, profile, and overlay for first graphical login. If
-deferral fails, rerun this task after logging in.
+In an Arch chroot, the selected configuration must link
+`dotfiles-first-login.service` and enable it as a user unit. A preview
+checks those declarations, not the editor or the installed service.
+During apply, dotfiles verifies that the unit is installed and enabled for
+the graphical session before queuing the extension IDs, profile, and overlay.
+Selecting only `vscode` doesn't install or enable the service.
+
+At first graphical login, the [service](systemd-units.md#first-login-and-thunar-services)
+uses the queued IDs, even if the declarations have changed since provisioning.
+If deferral failed, rerun the task after logging in.
 
 ## Configuration
 

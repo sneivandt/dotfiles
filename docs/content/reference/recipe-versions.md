@@ -25,9 +25,9 @@ in the main checkout, including software your profile doesn't install.
 It stores the selected version and checksums in a generated `version.sh`.
 
 A failed refresh is still a task failure. Existing pins may still produce a usable
-snapshot, but they do not make the refresh itself successful. [Package
-recipes](package-recipes.md) prepares those snapshots next, and [AUR
-packages](aur-packages.md) installs any selected packages.
+snapshot, but they do not make the refresh itself successful. If selected,
+[Package recipes](package-recipes.md) prepares those snapshots next, and
+[AUR packages](aur-packages.md) installs missing packages.
 
 ## Configuration
 

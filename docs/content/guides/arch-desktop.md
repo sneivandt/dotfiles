@@ -54,7 +54,11 @@ than adding another autostart command.
 
 Use the Windows logo key for Super. See
 [binds.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/conf/binds.lua)
-for the complete mapping.
+for the complete mapping. To borrow one shortcut, use your own modifier
+variable in place of `mod` in the Lua binding. Super + Return launches
+Alacritty directly, but shortcuts that call a script also need that
+[helper](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/hypr/scripts/)
+at the path in the binding.
 
 ### Applications and windows
 
@@ -62,8 +66,8 @@ for the complete mapping.
 |---|---|
 | Super + Return | Open Alacritty |
 | Super + E | Open your home folder in Thunar |
-| Super + P | Open the application launcher |
-| Super + O / V | Choose a browser / editor |
+| Super + P | Open the Fuzzel application launcher |
+| Super + O / V | Launch the first available browser / editor from the lists below |
 | Super + G / C | Open GitHub Copilot / ChatGPT |
 | Super + Q | Close the focused window |
 | Super + J / K | Focus the next / previous window in the layout |
@@ -76,6 +80,12 @@ for the complete mapping.
 | Super + Shift + 1–9 | Move the window to a workspace without following it |
 | Super + Tab / Shift + Super + Tab | Cycle through occupied workspaces forward / backward |
 | Super + End | Lock the session |
+
+Super + O and Super + V launch apps without opening a chooser. The
+[browser script](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/scripts/choose-browser.sh)
+tries `chromium-dev` before `chromium`. The
+[editor script](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/scripts/choose-editor.sh)
+looks for `code-insiders`, then `code`, then `gvim`.
 
 ChatGPT uses native Wayland through `~/.config/chatgpt-flags.conf`. The packaged
 launcher reads this file whether you open ChatGPT from the app menu, with

@@ -1,6 +1,6 @@
 ---
 title: Package management
-description: Declare, preview, install, upgrade, and remove packages with pacman, Paru, the Arch User Repository (AUR), custom Arch recipes, and WinGet.
+description: Install missing software with dotfiles, update packages with pacman, Paru, or WinGet, and remove applications without reinstalling them on the next run.
 ---
 
 # Package management
@@ -15,9 +15,9 @@ missing official package can also upgrade the system.
 | [Arch User Repository (AUR)](../reference/aur-packages.md) and [custom recipes](#custom-arch-packages) | Paru | `aur` |
 | [Windows applications](#windows) | WinGet | `packages` |
 
-For [linked application preferences](configuration-basics.md), [VS Code extensions](../reference/vs-code-extensions.md),
-or [the dotfiles CLI itself](../reference/cli-reference.md#cli-self-update),
-use their own settings and update procedures.
+Installing an app and configuring it are separate jobs. For example,
+installing VS Code doesn't [link its settings](visual-studio-code.md)
+or [install extensions](../reference/vs-code-extensions.md).
 
 ## Choose packages
 
@@ -60,6 +60,11 @@ but need to install prerequisites with your own package manager.
 
 ## Install and upgrade
 
+To **update packages you already have**, use your package manager.
+On Arch, [upgrade with Paru](#upgrade-with-paru) if you use AUR or
+custom packages. On [Windows](#windows), `winget upgrade` lists available
+upgrades without installing them.
+
 For a first installation, use [Quickstart](quickstart.md). On an
 existing setup, preview missing official Arch packages or WinGet apps:
 
@@ -72,17 +77,20 @@ and package names. A failed inventory query stops planning. Before applying,
 review the [Arch upgrade risk](#arch-linux) or [Windows installer behavior](#windows).
 Repeat without `-n` to install.
 
-For AUR or custom packages, selecting `aur` alone assumes Paru and local
-recipes are ready. To include their preparation, inspect the graph first:
+### Install AUR and custom packages
+
+If Paru and the local recipes are ready, `dot -n -o aur` previews just
+the missing AUR and custom packages. Otherwise, inspect what setup would
+add before previewing it:
 
 ```sh
 dot graph up -o aur --with-deps
 dot -n -o aur --with-deps
 ```
 
-This selection also includes native package installation, Paru setup,
-release checks, and recipe preparation. Review both warnings below before
-applying it.
+This also selects native packages, Paru setup, release checks, and recipe
+preparation. Before applying, review the [system upgrade risk](#arch-linux)
+and [what happens to Paru settings](#upgrade-with-paru).
 
 ### Arch Linux
 
@@ -96,20 +104,15 @@ packages, not every package pacman may upgrade.
 When every declared native package is already installed, dotfiles queries the
 inventory but does not run a pacman installation or upgrade.
 
-After a pacman or Paru install finishes (or fails or times out), dotfiles
-rechecks which requested packages are now present. Missing packages and
-timeouts still fail the task. A nonzero exit also remains a failure if every
-requested package is now present: a post-transaction hook may have failed. A
-retry requests only missing packages; it won't replay a hook for a package
-that is already installed.
-
 Dotfiles installs Paru or rebuilds it if a library upgrade breaks it.
 Run dotfiles as your normal user so Paru can build AUR packages without
 elevation. Review the recipes and upstream sources before trusting them.
 
-To upgrade installed packages, refresh the dotfiles recipes first, then review
-Paru's transaction. The first command is a **full dotfiles update**, not just
-a package refresh.
+### Upgrade with Paru
+
+Paru reads the last prepared [recipe snapshots](#custom-arch-packages),
+not the files in your checkout. If you use the custom packages, refresh
+the snapshots before upgrading.
 
 ::: warning Preparation executes recipes and replaces Paru preferences
 A normal Arch update prepares every managed recipe, not just packages your
@@ -118,9 +121,13 @@ replaces the entire Paru configuration without merging or backing up your
 preferences. Review the recipes and preserve settings you need before applying.
 :::
 
-1. Run `dot`. Check that recipe preparation succeeded, not just
-   that the command exited successfully. Resolve any skips or failures first.
-2. Run `paru -Syu` and review its transaction before confirming. The upgrade
+1. Preview `dot -n -o recipe-versions,recipes`. This selects the pin
+   refresh and snapshot preparation without asking dotfiles to install
+   packages or sync the checkout.
+2. If the recipe sources and Paru changes are what you expect, repeat
+   without `-n`. Check **both** task results. A snapshot can still use
+   an older pin if the refresh failed.
+3. Run `paru -Syu` and review its transaction before confirming. The upgrade
    covers official, AUR, and custom packages, not just your declarations.
 
 ### Arch mirrors and package cache
@@ -193,9 +200,13 @@ dot log --id "$run_id" --task aur -v
 ```
 
 Use `aur` for Arch AUR and custom-recipe installs. Fix the reported
-package-manager error before retrying; packages that already installed earlier
-in the batch stay installed.
+package-manager error before retrying. Packages already installed stay
+installed.
 
+- **Installed but reported as failed:** dotfiles rechecks the inventory
+  after pacman or Paru exits. A timeout, nonzero exit, or missing package
+  still fails the task. A retry won't replay a failed post-transaction
+  hook for an already installed package.
 - **Missing from the plan:** check inventory, active categories, spelling,
   overlays, and task filters. An inventory query error stops planning; it
   doesn't mean nothing is installed.
@@ -231,11 +242,9 @@ recipe itself.
 
 During a normal Arch update, dotfiles checks upstream releases and prepares
 local Git snapshots for every managed recipe in the checkout, regardless of
-whether your current profile installs all of them. **Preparing a recipe does
-not upgrade an already-installed application**: follow up with
-[Arch Linux upgrades](#arch-linux) (`paru -Syu`) afterward. Running Paru on its
-own builds from the last prepared snapshot, not directly from edits in this
-checkout.
+whether your current profile installs all of them. **Preparing a recipe
+doesn't upgrade an installed application.** [Upgrade with Paru](#upgrade-with-paru)
+to use the new snapshot.
 
 ```mermaid
 flowchart TB

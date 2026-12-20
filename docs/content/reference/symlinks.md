@@ -28,12 +28,11 @@ Existing files, directories, and unrelated links are left untouched and reported
 as conflicts rather than merged into the source. Back up and move conflicting files
 aside before applying.
 
-On removal, a managed directory link stays in place if copying it would relocate a
-relative symlink that points outside the copied directory.
-
-On Windows, home links run in the original user's process. After Developer Mode runs,
-the task checks file-link capability: if file links are unavailable, they are skipped
-without blocking directory links or already-correct links. It also rejects Git symlink
+On Windows, preview lists planned file links even if your account can't
+create them yet. Applying checks your original account's permissions after
+[Developer Mode](developer-mode.md) runs, if selected. If file links are
+unavailable, dotfiles reports pending file links as unmet but can still create
+directory junctions and recognize correct links. It rejects Git symlink
 placeholders checked out as plain files.
 
 ## Configuration
@@ -206,6 +205,11 @@ dot rm -n -o symlinks
 Review the preview before re-running without `-n`. Add `--copy-missing`
 to both preview and apply only if you also want source copies created at absent
 targets. Remember that removal detaches live sources rather than restoring a backup.
+
+If you reinstall links later, the local copies count as existing files or
+directories, even when their contents still match the sources. Compare and
+preserve any edits, move only the copies you intend to replace aside, and
+preview the links again.
 
 If a removal or link replacement was interrupted, dotfiles blocks changes to
 that target and reports a recovery directory. Once no run is active, inspect

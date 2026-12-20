@@ -21,11 +21,14 @@ flag a missing Windows configuration file.
 
 - **[Symlinks](symlinks.md#configuration):** Expands [glob patterns](symlinks.md#glob-patterns)
   and inspects each source in the checkout or overlay that declared it.
-  An installed home file can't stand in for a missing link source.
+  An overlay replacement doesn't exempt the original source from this
+  check. An installed home file can't stand in for a missing link source.
 - **[File permissions](file-permissions.md#configuration):** For a path
   covered by a declared link, checks the corresponding source, including
-  paths inside a linked directory. For other paths, an existing entry under
-  either `symlinks/` tree or in the current home can satisfy the check.
+  paths inside a linked directory. If an overlay replaces the exact link
+  target, the permission path must exist in the overlay source. For other
+  paths not covered by a link, an existing entry under either `symlinks/`
+  tree or in the current home can satisfy the check.
 
 A pass doesn't prove that every file is tracked by Git, that home destinations
 are free, or that installed permissions match. To inspect the machine,

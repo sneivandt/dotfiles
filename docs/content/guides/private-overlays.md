@@ -18,10 +18,14 @@ public checkout, but it isn't a secret store.
 | Your own version of a linked file | [A replacement file and its link declaration](#replace-an-application-file) |
 | Extra software on a work machine | Just the additional entries in [conf/packages.toml](package-management.md#choose-packages) |
 
+**Before installation**, substitute `./dotfiles.sh` on Linux or
+`.\dotfiles.ps1` in PowerShell for `dot` below. Add `-p base` or
+`-p desktop` if you haven't saved a profile.
+
 ## Create an overlay
 
-Create a directory next to the main checkout and add only the files you
-need. Overlay declarations use the same
+Create `dotfiles-private` next to the main checkout and add a `conf`
+directory inside it. Add only the files you need. Overlays use the same
 [configuration formats](configuration-basics.md) and
 [category rules](profiles-and-categories.md) as the main repository. For
 example, one file is enough to set your preferred Git editor:
@@ -31,11 +35,10 @@ example, one file is enough to set your preferred Git editor:
 core.editor = "nvim"
 ```
 
-This sets the global Git editor to Neovim without installing it. Other
-keys keep their values. The next preview **saves the overlay path** for
-later runs. To inspect the selection without saving it, use
-[list](#select-and-preview) instead. With Neovim installed and a saved
-profile, run this from the main checkout:
+This tells Git to use Neovim. It doesn't install Neovim or replace the
+linked Git file. From the main checkout, preview **all active global Git
+keys**, including those from the main checkout. The preview **saves the
+overlay path**. To avoid saving it, [list tasks instead](#select-and-preview).
 
 ```sh
 dot -n --overlay ../dotfiles-private -o git
@@ -58,11 +61,14 @@ mkdir ../dotfiles-private
 ```
 
 Confirm the directory is yours and doesn't already contain a Git config
-at the destination. Then copy the public file as a starting point:
+at the destination. Then copy the public file as a starting point. On
+Windows, create the same folders and copy the file in File Explorer.
 
 ```sh
-mkdir -p ../dotfiles-private/conf ../dotfiles-private/symlinks/config/git &&
-cp -i symlinks/config/git/config ../dotfiles-private/symlinks/config/git/config
+private=../dotfiles-private
+dest="$private/symlinks/config/git"
+mkdir -p "$private/conf" "$dest" &&
+cp -i symlinks/config/git/config "$dest/"
 ```
 
 Update `[user]` name and email in the copied file and review `[github]` and the
@@ -73,30 +79,34 @@ other defaults. Then create `../dotfiles-private/conf/symlinks.toml`:
 symlinks = ["config/git/config"]
 ```
 
-Because both declarations target `~/.config/git/config`, the overlay entry
-replaces the main one whole rather than merging the two files. On Windows,
-create the same folder structure and copy the file using PowerShell or File
-Explorer.
+Both declarations target `~/.config/git/config`, so dotfiles selects
+the private file instead of the public one. It doesn't merge their contents.
 
-With a saved profile and installed launcher, inspect the source from the main
-checkout before changing your saved overlay:
+From the main checkout, inspect the source without changing your saved overlay:
 
 ```sh
 dot why .config/git/config --overlay ../dotfiles-private
 ```
 
-Look for the private copy on the Source line. The update may still be
-blocked: **changing a declaration doesn't retarget an installed link**.
+Look for the private copy on the **Source** line. **Changing a declaration
+doesn't retarget an installed link.** Check **Up** to decide what to do:
+
+| Result | Next step |
+|---|---|
+| `create managed link` | On a fresh machine, return to [setup](quickstart.md#3-preview-the-selected-work) with the overlay selected. On an existing installation, preview below. |
+| `already linked` | Check the effective Git identity. There's no link to replace. |
+| `blocked` | Read the reason. If the old link occupies the destination, follow the steps below. |
+
+### Switch an installed link
+
 When you're ready to save this overlay, preview all active links:
 
 ```sh
 dot -n --overlay ../dotfiles-private -o symlinks
 ```
 
-This preview saves the overlay path once configuration loads. Check the
-header and review every planned link. If the Git destination is vacant,
-expect a new link. If it still points to the main checkout, expect a
-conflict. Inspect the existing destination before touching it:
+Check the overlay path in the header. If the Git link still points to
+the main checkout, expect a conflict. Inspect it before touching it:
 
 <PlatformCommands>
 <template #linux>
@@ -116,13 +126,16 @@ Get-Item -LiteralPath "$HOME/.config/git/config" |
 </template>
 </PlatformCommands>
 
-Confirm it is the old link you intend to replace. Back up its resolved contents
-and recorded target using the
-[backup procedure](quickstart.md#back-up-and-restore-a-file), then
-move the symlink itself aside rather than the file it points to (and preserve
-ordinary files or unrelated links instead of assuming they are managed). Re-run
-the preview until it plans the overlay link cleanly, then drop `-n` to
-apply. Verify both parts afterward:
+If the destination is an ordinary file or an unrelated link, stop and
+identify its owner. For a link to the old checkout:
+
+1. [Back up its contents](quickstart.md#back-up-and-restore-a-file)
+   and record its target.
+2. Move **only the symlink** aside. Leave the original source in place.
+3. Repeat the preview. Apply without `-n` only when it proposes the
+   private source and you want every other planned link too.
+
+Verify both parts afterward:
 
 1. Run `dot why .config/git/config` to confirm the source is in the
    overlay and the result says `Up: already linked`.
@@ -166,13 +179,26 @@ Dotfiles resolves the overlay path in this order:
 2. A nonempty `DOTFILES_OVERLAY` environment variable
 3. The repository-local Git setting `dotfiles.overlay`
 
-Relative paths start at your **current working directory**. The directory
-must already exist.
+Relative paths supplied by flag or environment start at your **current
+working directory**. A relative path set manually in Git starts at the
+main checkout. The directory must already exist.
 
 Updates, removals, and checks save an explicit `--overlay` as an absolute
 path once configuration loads, even during previews. A repository-only
-update saves it at startup without loading TOML. Listing tasks, inspecting
-a path, or choosing an overlay through the environment never saves the path.
+update saves it at startup without loading TOML. Listing tasks, viewing a
+graph, inspecting a path, or choosing an overlay through the environment
+never saves the path.
+
+For a one-off preview in a POSIX shell, set the variable for just that
+command. This example previews only home links. It leaves the saved
+overlay alone:
+
+```sh
+DOTFILES_OVERLAY=../dotfiles-private dot -n -o symlinks
+```
+
+Run `git config --local --get dotfiles.overlay` from the checkout to
+inspect the saved path. It may differ from the one in the preview header.
 
 <details>
 <summary>Linked worktrees and read-only overlays</summary>

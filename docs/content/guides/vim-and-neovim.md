@@ -7,8 +7,8 @@ description: Find shared editor mappings, set up plugins on first launch, config
 
 On Linux, both profiles link `~/.vim` and `~/.config/nvim` to the same
 [Vim directory](https://github.com/sneivandt/dotfiles/tree/main/symlinks/vim).
-Plain Vim uses the shared settings
-with no third-party plugins, while Neovim loads lazy.nvim plugins. Because
+Plain Vim uses the shared settings without third-party plugins, while
+Neovim adds plugins through lazy.nvim. Because
 those directories link directly into the checkout, edits and plugin lockfile
 updates appear in `git diff`.
 
@@ -22,8 +22,14 @@ updates appear in `git diff`.
 | [lazy-config.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lua/lazy-config.lua) | Plugin settings and mappings, including FZF, Dispatch, and vim-go, plus lazy.nvim options |
 | [lazy-lock.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/vim/lazy-lock.json) | Recorded plugin revisions |
 
-The leader key is comma. Shared mappings include `,w` (toggle wrapping), `,k`
-(spell checking), and `,v` (open configuration). In Insert mode, Ctrl-V pastes
+If you're borrowing the Neovim setup, `init.vim` alone isn't enough. It
+loads `~/.vim/vimrc` first, then `~/.vim/nvimrc`. Keep both paths available
+or adapt them to your layout. Restart the editor after changing startup files.
+
+For a single shortcut, copy its mapping from `vimrc` and keep your own
+leader key. This setup uses comma for `<leader>`, so `,w` toggles wrapping, `,k`
+toggles spell checking, and `,v` opens the startup file named by `$MYVIMRC`
+(`init.vim` in Neovim). In Insert mode, Ctrl-V pastes
 without reindenting the text. With ripgrep installed, `,g` searches hidden files
 but skips `.git` directories even in nested repositories.
 

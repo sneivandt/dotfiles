@@ -16,6 +16,10 @@ preference in one edition can affect the other. Extensions, by contrast,
 - [keybindings.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/Code/User/keybindings.json)
   removes several default Ctrl+R bindings, including Open Recent.
 
+To borrow just the colors, install `enkia.tokyo-night` in the edition
+you use and select **Tokyo Night** as the color theme. Copying
+`workbench.colorTheme` alone doesn't install the extension.
+
 Editor and extension updates are manual. Changes in the settings UI can
 write through the link, so review `git diff` afterward.
 
@@ -51,8 +55,12 @@ panel. Run the same troubleshooting command again to stop logging.
 
 In [keybindings.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/Code/User/keybindings.json),
 the minus sign in `-workbench.action.openRecent` removes a default binding.
-It doesn't assign Ctrl+R to another command. To restore the default, remove
-just that object from the shared array and save. Test again in the editor.
+It doesn't assign Ctrl+R to another command. To remove only Open Recent,
+add only that object to your existing keybindings array. The other entries
+also remove shortcuts such as Ctrl+R Ctrl+R for Rename.
+
+To restore Open Recent, remove just its object from the shared array and
+save. Test again in the editor.
 If another command wins, open **Preferences: Open Keyboard Shortcuts** and
 search for `@keybinding:ctrl+r` to compare the **When** and **Source** columns.
 

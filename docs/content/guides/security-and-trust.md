@@ -26,6 +26,28 @@ Verifying a CLI download doesn't tell you whether you want its configuration.
 | Enable a service or timer | Check what it will do after dotfiles exits, including [automatic file cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-home-tmp.service). |
 | Share diagnostics | Read the excerpt for private paths, arguments, or tool output before posting it. |
 
+### Automatic file cleanup
+
+The [Linux unit list](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml)
+selects two daily user timers. Both can catch up after a missed run.
+The preview shows changes to the timers, **not the files they'll delete**.
+
+- **Both Linux profiles:** [clean-home-tmp](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-home-tmp.service)
+  searches inside `~/tmp`, including subdirectories. It deletes files,
+  symbolic links, and empty directories only when the modification, metadata
+  change, and access times are all at least eight full days old.
+- **Arch desktop:** [clean-screenshots](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-screenshots.service)
+  deletes regular files directly in `~/screenshots` whose names match
+  `YYYYMMDD-HHMMSS-PID.png` and whose modification times are at least
+  31 full days old. The date in the filename doesn't determine age.
+
+To opt out, replace the timer's bare name in the unit list with a
+[disabled unit declaration](../reference/systemd-units.md#configuration)
+or override it in your private overlay. Set `enabled = false` for
+`clean-home-tmp.timer` or `clean-screenshots.timer` as appropriate.
+Preview **all** selected units before applying. Simply deleting the entry
+or switching profiles won't stop an already enabled timer.
+
 ## Release downloads
 
 Both the [Linux](https://github.com/sneivandt/dotfiles/blob/main/dotfiles.sh)

@@ -21,10 +21,14 @@ those snapshots. It doesn't create a pacman repository of binary packages.
 
 ## What it does
 
-Prepares disposable Git snapshots for every managed Arch recipe under the main
-checkout's `packages/` directory (even recipes not selected by your current
-profile) after the version check finishes, then writes Paru's local
-repository configuration.
+Dotfiles prepares disposable Git snapshots for every managed Arch recipe in
+the main checkout's `packages/` directory, including recipes your profile
+doesn't install. It then writes Paru's local repository configuration.
+
+Selecting only `recipes` uses existing release pins. If you also select
+[Recipe versions](recipe-versions.md), preparation waits for the refresh
+to finish. A failed refresh can leave older pins usable, so a successful
+snapshot doesn't prove the recipe is current.
 
 A broken custom recipe does not block unrelated AUR packages; if a selected
 custom package's snapshot fails, that package is recorded as failed and never
@@ -35,7 +39,8 @@ for the tracked recipes.
 
 Preparation and installation are separate: applying this task executes PKGBUILD
 metadata generation and writes snapshots plus `paru.conf`, without installing
-the packages themselves. A preview neither executes recipes nor writes files.
+the packages themselves. A preview doesn't execute recipes, publish snapshots,
+or replace Paru's configuration.
 
 ::: warning Review recipes before preparing packages
 PKGBUILDs execute shell code during metadata generation, even without building
@@ -95,9 +100,13 @@ Preview snapshot and Paru config updates:
 dot -n -o recipes
 ```
 
-Changed snapshots appear as `refresh <recipe>` (for example `refresh
-openai-codex`), and Paru config updates appear as `update paru configuration`
-(add `--verbose` to see snapshot and output paths). Resolve any ownership
+Snapshot changes appear as `refresh <recipe>`, for example `refresh openai-codex`.
+Paru settings changes appear as `update paru configuration`. Use `--verbose`
+to see snapshot and output paths.
+
+On a fresh checkout, preview can propose a snapshot even when `version.sh`
+is missing. Apply [Recipe versions](recipe-versions.md#preview-and-apply)
+first to generate the pins, then preview again. Resolve any ownership
 conflicts, back up existing Paru preferences, and review every recipe before
 [applying](task-reference.md#preview-and-apply), since metadata generation runs
 PKGBUILD code for all tracked recipes.

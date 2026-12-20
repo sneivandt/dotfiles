@@ -149,7 +149,8 @@ resources report conflicts instead of overwriting mismatched files):
 
 | Starting state | Assertion |
 |---|---|
-| Missing | Intended content is created, or missing state stays visibly unmet if creation is unsupported |
+| Missing | Create the item if the task owns creation. For a repair-only policy, assert a skip and verify the path stays absent. |
+| Missing prerequisite | Report unmet work rather than a benign skip, and verify that blocking dependents cannot run |
 | Already correct | No mutation occurs and the result reports current state |
 | Different but repairable | Only the owned setting changes |
 | Foreign or unsafe | User state stays untouched and the conflict is reported |
@@ -157,6 +158,13 @@ resources report conflicts instead of overwriting mismatched files):
 | Preview | Planned outcome is reported without changing managed state |
 | Repeated apply | A second run makes no unnecessary writes |
 | Partial failure | Completed work is accounted for while the command still fails |
+
+For a batch, distinguish a failed inventory query from a failed item.
+If the shared query fails, assert that every item is unattempted and no
+apply call ran. If a single apply fails under a continuing
+[processing mode](architecture.md#resources), check that later work
+completes without losing the failure. Use sequential dispatch when the
+assertion depends on which item ran first.
 
 Look at the
 [PATH tests](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/dotfiles/path.rs)

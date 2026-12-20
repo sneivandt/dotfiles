@@ -20,23 +20,24 @@ the machine. The [repository layout](#repository-layout) maps these steps to cod
 ```mermaid
 flowchart TB
     accTitle: Tasks, resources, and operations
-    accDescr: The command loads configuration and schedules tasks. A task may converge independent resources or a whole-workflow operation; both report outcomes to the command summary and run log.
-    Command["Load configuration"] --> Task["Schedule a task"]
-    Task --> Work["Converge individual resources<br/>or run one operation"]
-    Work --> Result["Results & run log"]
+    accDescr: The scheduler runs a task. It can process individual resources such as links, or run one operation such as a Git sync. Both paths report results to the summary and log.
+    Task["Scheduled task"] --> Resources(("Resources"))
+    Task --> Operation(("Operation"))
+    Resources --> Result["Summary and run log"]
+    Operation --> Result
 ```
 
-Three core boundaries shape the CLI:
+Choose the unit of work by asking what can succeed or fail independently:
 
 | Boundary | Responsibility |
 |---|---|
-| Task | Decides whether work applies and what must finish before it, such as the Symlinks task |
-| Resource | Inspects and converges one independent item, such as a single home symlink |
-| Operation | Plans and executes a single multi-step workflow, such as repository synchronization |
+| Task | Decides whether work applies. The catalog declares what must finish first. |
+| Resource | Inspects one item and brings it into the requested state, such as creating one home link. |
+| Operation | Plans and runs a coordinated sequence, such as fetching and fast-forwarding a checkout. |
 
-Two smaller primitives support them: a `Requirement` checks a runtime input
-without creating it, and an `AccessClaim` keeps concurrent work from colliding
-on shared state. Neither replaces graph dependencies.
+A `Requirement` checks a runtime input without creating it. An `AccessClaim`
+prevents concurrent tasks from changing the same state. Neither replaces
+graph dependencies.
 
 For example, an occupied home path can block one link while other links
 in the same task succeed. The task reports the partial result. A task
@@ -126,21 +127,30 @@ logs, taking run locks, or saving selections.
 
 | Command | What it inspects |
 |---|---|
-| `list`, `graph` | Task metadata, platform, and configuration. The graph shows selection, not whether runtime prerequisites are ready. |
-| `why` | The requested destination and its declaration. For home paths it also checks active symlink targets for collisions. |
+| `list` | Visible selectors across commands. By default it omits work ruled out by the platform, CI environment, or configuration. `--all` bypasses that filter. |
+| `graph` | One command's declared dependencies and selection, including internal tasks. It doesn't assess runtime readiness or waive waits. |
+| `why` | The declaration and observed state of a home link or system file. For a path inside a linked directory, the actions describe the directory link, not the child. |
 
 ## Configuration flow
 
-The loader resolves the active profile and overlay, parses every required main
-TOML file, filters entries by active categories, and applies overlay overrides.
-Each entry retains its source origin so relative paths inside an overlay stay
-anchored to that overlay. Script tasks can only come from an overlay.
+After profile and overlay resolution, the
+[section loader](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/mod.rs)
+decodes each category-based file once per repository. It records source roots
+for links and system files, then derives two views:
 
-Structural parsing covers inactive categories too, and active declarations are
-checked for conflicts within each repository before merging so an overlay can't
-mask an invalid base file. Symlinks additionally expand globs and check for
-merged target collisions; some domains also retain unfiltered views for source
-validation.
+- **Active entries** drive tasks. The loader filters by category and prepares
+  each repository separately before applying
+  [overlay precedence](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/merge.rs).
+  For example, it expands link globs and rejects conflicting targets before
+  an overlay can replace a main declaration. It checks the merged targets
+  again because a new child path can overlap a main directory link.
+- **Unfiltered declarations** include inactive categories and entries replaced
+  by the overlay. Domains can retain these for validation. A missing link
+  source can therefore fail a repository check even when the selected
+  profile wouldn't install that link.
+
+Registry files use a separate, platform-specific path. Script declarations
+come only from the overlay.
 
 Loading errors abort normal startup before tasks are built.
 [Repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
@@ -283,8 +293,9 @@ registry:
 - A task acquires its full claim set after dependency waits and before running
   its body. Tasks and resources with no claims take a zero-cost empty
   `AccessGuard`.
-- A resource acquires its claims before discovery and holds them through
-  preview, apply, or removal.
+- A resource acquires its claims before per-item discovery and holds them
+  through preview, apply, or removal. A shared batch query runs earlier and
+  needs task-level claims if it reads contested state.
 - A task that holds claims must declare every claim its nested resources need;
   undeclared nested claims fail fast instead of risking deadlock.
 - Resource dispatch waits on the caller thread rather than tying up Rayon
@@ -346,9 +357,9 @@ manages one independent item, such as a link, package, or registry value.
 The engine inspects it, plans any changes, then previews or applies them.
 Choose the discovery contract based on what the next step needs:
 
-- Use `IntrinsicState` when knowing the current state is enough. The engine
-  can query items individually or share one inventory query across a batch.
-  Internally, simple items use the same pipeline with an empty plan.
+- Use `IntrinsicState` when each item can report its own state. If a single
+  query covers a whole batch, supply a function that looks up each item's
+  state in that inventory instead. Both paths use an empty plan.
 - Use `PlannedResource` when discovery computes a diff or another costly
   plan. Warnings, previews, and application all receive that same immutable
   plan. For example, a system file preview shows the merge the resource
@@ -365,9 +376,18 @@ determines what happens to missing or incorrect items:
 | `InstallMissing` | Create missing items and leave existing items alone; record apply errors and continue |
 | `FixExisting` | Repair existing items and leave missing items absent; stop on the first apply error |
 
-Unknown state is **never** treated as missing state: failed discovery must
-never trigger speculative creation, and discovery or pre-apply warning errors
-stay fatal even in `Lenient` mode (continuation applies only to apply errors).
+Distinguish a returned state from a failed query.
+[Planning](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/plan.rs)
+maps `Invalid` and `Unknown` to a failed item without attempting a write.
+An error returned by discovery or a pre-apply warning stops dispatch even
+in `Lenient` mode. Continuing after an apply error still counts the failed
+item and doesn't turn the task into a success.
+
+For a planned change, [dispatch](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/apply.rs)
+counts the action in dry-run and requests preview details only when debug
+logging is enabled. A real update checks the warning hook before handing
+the plan to apply. Keep required validation out of optional preview output
+and recheck safety before writing.
 
 Report unmet prerequisites separately from items that are already correct
 (see [Execution outcome model](#execution-outcome-model)). Removal uses a

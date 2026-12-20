@@ -21,9 +21,11 @@ Keep credentials out of both checkouts.
 
 ## Agent preferences
 
-Edit [conf/agent-settings.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/agent-settings.toml).
-For example, to change the model for both profiles, edit `model` in
-`[base.copilot]` or `[base.codex]`. Each tool has its own reasoning setting:
+If you're borrowing a preference, copy the setting, not the table header.
+In [conf/agent-settings.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/agent-settings.toml),
+`[base.copilot]` and `[base.codex]` tell dotfiles which tool to configure
+for both profiles. In your own settings, `model` belongs in the top-level
+JSON object for Copilot or above the first TOML table for Codex.
 
 | Tool | Reasoning effort | File dotfiles updates |
 |---|---|---|
@@ -33,8 +35,10 @@ For example, to change the model for both profiles, edit `model` in
 If you set `CODEX_HOME`, use the same absolute path for dotfiles and Codex.
 Dotfiles writes `config.toml` there without moving the old file.
 
-Preview just the settings. Review the diff locally because it can show
-private values:
+If you use dotfiles, edit the source table for the tool you want to change.
+The preview covers **all declared preferences for both tools**, including
+Codex permissions and memory settings. Review the diff locally because it
+can show private values:
 
 ```sh
 dot -n -o agent-settings -v

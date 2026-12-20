@@ -6,9 +6,12 @@ description: Look up dot up options and dot log filters, then check task selecto
 # CLI reference
 
 Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command selects `up`.**
-Use `dot help up` or `dot help log` for the full option lists.
-Square brackets mark optional arguments. Examples assume you've set shell
-variables such as `run_id` to the values you want to use.
+Square brackets mark optional arguments. Use `dot help up` or `dot help log`
+for command-specific help.
+
+For automation, see [output formats](#choose-an-output-format),
+[JSON Lines records](#execution-output-for-scripts), and [exit codes](#exit-behavior).
+Set variables such as `run_id` to your own values before running examples.
 
 ## Update and log
 
@@ -109,7 +112,7 @@ Available for updates, removals, and checks:
 |---|---|
 | `-v`, `--verbose` | Show unchanged tasks, decisions, timings, and unified diffs for readable merged files in previews. Also available when reading logs. |
 | `-q`, `--quiet` | Send only warnings, incomplete outcomes, failure details, and recovery hints to stderr |
-| `--format human\|jsonl` | Choose human-readable or [JSON Lines output for scripts](#execution-output-for-scripts) |
+| `--format` | Choose an [output format](#choose-an-output-format) |
 | `--serial` | Run selected work sequentially. The older `--no-parallel` spelling still works. |
 | `--non-interactive` | Disable CLI prompts; does not by itself make skipped work fail |
 | `--fail-on-skip` | Fail if applicable tasks cannot complete |
@@ -120,33 +123,36 @@ Unlike `DOTFILES_SKIP_ATTESTATION=1`, the flag cannot bypass wrapper
 provenance checks. Neither disables SHA-256 checksums. Investigate an
 unexplained verification failure rather than bypassing it.
 
+### Choose an output format
+
+| Command | Default | Other values for `--format` |
+|---|---|---|
+| `up`, `rm`, `check` | `human` | `jsonl` (one record per line) |
+| `list`, `graph`, `log --list` | `table` | `tsv`, `json` |
+| `why` | `human` | `json` (one object) |
+
+`tsv` writes tab-separated rows without a header. The older `plain`
+spelling produces the same output. Reading a single log doesn't accept
+`--format`. Use `--raw` for the original stored records, or
+`dot log -l --format json` for machine-readable history.
+
 ### Discovery and history
 
-| Option | Where it applies |
-|---|---|
-| `--format table\|tsv\|json` | Task listing, graphs, or `log --list` |
-| `--format human\|json` | Choose text or JSON for a path lookup |
-| `list --graph "$command"` | Older spelling of `graph "$command"` |
-| `--all` | Include inapplicable tasks in the list (not available for graphs) |
-
-`--format tsv` writes tab-separated rows without a header. The older
-`--format plain` spelling produces the same output.
-See [Task discovery output](#task-discovery-output) for graph notation and
-[Logs](#logs) for log filtering.
+Use `dot list --all` to include inactive tasks. Graphs don't accept
+`--all`. The older `list --graph "$command"` spelling still works for
+`graph "$command"`. See [Task discovery output](#task-discovery-output)
+for graph notation and [Logs](#logs) for history filters.
 
 ## Logs
 
-`dot log [INDEX]` counts back from the newest run (index 0).
-After a failure, run the exact `dot log --id ...` command printed by the
-CLI. Run IDs stay stable across later runs, unlike numeric history indexes.
-In the history list, copy the ID beside a timestamp. The PARENT column
-identifies runs started by a restart or elevation.
+`dot log [INDEX]` counts back from the newest matching run (index 0).
+After a failure, use the exact `dot log --id ...` command printed by the
+CLI. A run ID stays stable across retries. A history index doesn't.
 
 ```sh
 dot log                    # newest run
 dot log -v                 # newest run, with diagnostics
 dot log -l                 # history and stable run IDs
-dot log -l --format json
 dot log 2                  # third-newest run
 dot log --task symlinks -v # one task in the newest run
 dot log --raw              # original stored records
@@ -168,27 +174,35 @@ if it failed or changed nothing. History shows the mode in the **Mode**
 column, the JSON `mode` field, and the last TSV field. Runs without recorded
 context show `unknown` rather than counting as applied updates.
 
-Default log output shows task outcomes, actions, warnings, and failed-command
-output; add `-v` for passing-check counts, task starts, resource operations,
-successful and unchecked command diagnostics, timings, and event IDs. Both views
-escape NUL bytes as `\0` and keep
-unrecognized lines visible. `--raw` copies stored records verbatim. With
-`--task`, it preserves the matching records' original bytes and line endings.
-Routine successful stdout isn't saved in the first place, and oversized
-command output is marked truncated rather than treated as a complete inventory.
+### Read a single run
 
-Restarted or elevated child processes write their own logs linked to the parent.
+- **Default:** task outcomes, actions, warnings, and failed command output.
+- **Verbose:** adds passing check counts, task starts, resource operations,
+  diagnostics for successful and unchecked commands, timings, and event IDs.
+- **Raw:** copies stored records verbatim. A task filter preserves the
+  original bytes and line endings of matching records.
+
+Default and verbose views escape NUL bytes as `\0` and keep unrecognized
+lines visible. Raw output can't recover anything the logger didn't save.
+It normally omits successful command stdout and marks oversized output
+as truncated.
+
+### Follow restarts and elevation
+
+Restarted or elevated child processes write separate logs. Find the original
+run in the **Parent** column of `dot log -l` and set `run_id` to its ID.
 `dot log --id "$run_id" --tree` prints an indented outline of IDs and
 outcomes, then the logs in the same order: parent first, each child's branch
 before the next sibling, oldest sibling first. It follows only links through
 logs retained in the same directory. Selecting a child doesn't include its
 ancestors or siblings.
 
-`unfinished` indicates no finish record yet (the process may still be
-running or was killed). Retention keeps the newest 50 Dotfiles logs plus any
-older runs still active. The next run can prune those older logs once they
-close. Unrelated files are left alone. Reading logs never starts a new logged
-run.
+### Retention and unfinished runs
+
+`unfinished` means there's no finish record. The process may still be
+running or may have been killed. Dotfiles keeps the newest 50 logs plus
+any older runs still active. The next run can prune those older logs once
+they close. Unrelated files are left alone. Reading logs never creates a log.
 
 ### Log locations
 
@@ -228,8 +242,8 @@ dot graph up
 dot list --format json
 ```
 
-The default list groups tasks by command and hides those ruled out by
-platform or configuration. Adding `--all` includes
+The default list groups tasks by command. It hides tasks ruled out by
+platform, configuration, or the CI environment. Add `--all` to include
 those tasks too. Neither option tests installed tools or predicts changes.
 
 The table sorts selectors alphabetically within each group. Tab-separated
@@ -277,19 +291,21 @@ interactive terminal.
 
 ## Why
 
+Pass a **destination**, not the source in the checkout. For example,
+use `.bashrc`, not `symlinks/bashrc`. Relative paths start at home, even
+when you run the command from another directory.
+
 ```sh
 dot why .bashrc
-dot why ~/.config/git/config
 dot why .config/nvim/init.vim
 dot why /etc/pacman.conf
 dot why .bashrc --format json
 ```
 
 The lookup shows which declaration owns a home link or system file and
-what an update or removal would do. Absolute paths are checked as given.
-Relative paths and paths starting with a tilde resolve from your home
-directory. The command accepts the [configuration options](#configuration-selection),
-output format, and color controls above.
+what an update or removal would do. It accepts absolute paths and paths
+starting with a tilde. Use the same [profile and overlay](#configuration-selection)
+as the run you're investigating.
 
 For a home path, the CLI checks all active symlink targets for collisions.
 A collision elsewhere can fail the command even if the requested path
@@ -302,6 +318,8 @@ source path as well as the owning link. For example, on Linux,
 `.config/nvim/init.vim` maps to `symlinks/vim/init.vim`. **Up** and
 **Rm** describe the whole `.config/nvim` link, not just that file.
 
+### Read the result
+
 **A successful lookup doesn't mean the change can proceed.** Read the
 Up and Rm lines for any reason the action is blocked.
 
@@ -313,11 +331,15 @@ Up and Rm lines for any reason the action is blocked.
 | Declaration | Path and section in the symlink or system file configuration |
 | Source | Tracked source file or directory |
 | Target | Declared home link or system destination |
+| Requested path / Requested source | File inside a linked directory and its corresponding source |
+| Up/Rm scope | For a nested path, the action applies to the directory link |
 | Resolved target / Target blocked | Verified destination for an active home link, or why it couldn't be resolved |
 | Merge strategy | How the [system file](system-files.md#configuration) will be updated |
 | Permissions | Declared home file mode, if any |
 | Up | Current state, proposed action, inactive selection, or reason the update is blocked |
 | Rm | Whether removal would copy the source, leave the target alone, or be blocked |
+
+### Path lookup JSON
 
 JSON output is one object, not JSON Lines. Read the boolean `active`
 instead of parsing the status label. Optional fields are omitted when absent.

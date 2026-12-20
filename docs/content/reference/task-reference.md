@@ -5,21 +5,22 @@ description: Look up task selectors for dot up, dot rm, and dot check. Find what
 
 # Task reference
 
-Each task handles one part of a command. For example, the Symlinks task
-creates home links during an update and replaces managed links with copies
-during removal. Choose the command first:
-[update](#catalog-overview), [remove](#remove-tasks), or
-[check](#validation-tasks).
+Choose the command first. [Update](#catalog-overview) applies configuration,
+[remove](#remove-tasks) detaches selected integrations, and
+[check](#validation-tasks) validates the declarations. The same selector
+can do different work: `symlinks` creates links on update and replaces
+managed links with copies on removal.
 
 ## Find the right task
 
-Run `dot list` to see which tasks apply to your machine. Without a saved
-profile, use `dot list -p base` or `dot list -p desktop`. Add `--all` to
-include inactive tasks. Listing doesn't check for missing tools.
+Run `dot list` for your profile, or `dot list -p base` if you haven't
+saved one. Add `--all` to include inactive tasks. Listing doesn't check
+for missing tools.
 
-The selector is the name you pass to `--only` to include a task or `--skip`
-to exclude it. For example, `dot up -n --only symlinks` previews **all active
-home links**. To inspect just one, [look up its destination](cli-reference.md#why).
+Use the **Selector** column with `--only` or `--skip`, not the display
+name. For example, the Git config task uses `git`, but the linked Git
+file belongs to `symlinks`. To inspect a single home link or system file,
+[look up its destination](cli-reference.md#why).
 
 ## Catalog overview
 
@@ -34,7 +35,7 @@ availability, configuration, prerequisites, and removal rules. Private
 | `aur` | [AUR packages](aur-packages.md): install missing Arch User Repository packages with Paru |
 | `completions` | [Completions](completions.md): enable Tab completion for dot in Zsh or PowerShell |
 | `developer-mode` | [Developer Mode](developer-mode.md): allow Windows file symlinks without elevation |
-| `git` | [Git config](git-config.md): set individual global keys in `~/.gitconfig` |
+| `git` | [Git config](git-config.md): set individual global Git keys |
 | `git-hooks` | [Git hooks](git-hooks.md): install hooks in this checkout |
 | `launcher` | [Launcher](launcher.md): install the dot command and its dotfiles alias |
 | `login-shell` | [Login shell](login-shell.md): change the shell for future Linux logins |
@@ -81,7 +82,8 @@ installation. [Preserve edits before relinking](../guides/profiles-and-categorie
 
 ## Validation tasks
 
-Checks inspect the checkout and active overlay, not installed state. Set
+Checks validate the checkout and active overlay. They don't tell you
+whether an update is needed. Set
 `selector` to a value from the table and run `dot check -o "$selector"`:
 
 | Selector | What it checks |

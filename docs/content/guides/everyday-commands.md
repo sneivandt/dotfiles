@@ -1,63 +1,51 @@
 ---
 title: Everyday commands
-description: Preview and apply changes with dot up, then use dot log to see what changed, find previous updates, and diagnose a failed run.
+description: Preview and apply changes with dot up, inspect a failed run with dot log, move a checkout, or remove dotfiles while keeping local copies.
 ---
 
 # Everyday commands
 
-Use [dot up](#update) to sync the checkout and apply your profile, and
-[dot log](#logs) to see what happened. **Running `dot` alone applies an
-update.** If your last run failed, read its log before trying again.
+**Running `dot` alone applies an update.** Start with a preview instead.
+[Review overlay scripts](#dry-run-scope) first: even previews can execute them.
 
-The command tells `dot` what to do. For example, `up` runs a series of
-tasks, each responsible for one part of your setup. The Symlinks task
-creates links in your home directory. The Packages task installs missing
-software. In contrast, `log` reads a record of a previous run without
-repeating any of its tasks.
+| Goal | Start here |
+|---|---|
+| [Preview an update](#update) | `dot up -n` |
+| [Read the latest run](#logs) | `dot log` |
+| [Investigate a failure](#find-a-failed-update) | `dot log -l` |
+| [Find the file to edit](#inspect-a-managed-path) | `dot why .config/git/config` |
+| [Validate the checkout](#check-configuration) | `dot check` |
+| [Preview just the home links](#select-tasks) | `dot -n -o symlinks` |
+| [Preview removal](#remove-integrations) | `dot rm -n` |
 
-To see where one file comes from, [inspect its path](#inspect-a-managed-path).
-To update all your home links without installing packages,
-[select the Symlinks task](#select-tasks). To stop managing links, see
-[Remove integrations](#remove-integrations).
+These examples assume you've [installed the launcher](quickstart.md#5-verify-the-installation).
+If you've moved the checkout, [repair the launcher and links](#move-a-checkout)
+before using it.
 
 ## Update
 
-Start with a preview. Review [overlay scripts](#dry-run-scope) first:
-even a preview can run them. If you haven't installed the launcher yet,
-use the [checkout wrapper](quickstart.md#3-preview-the-selected-work).
+A normal update can pull new commits and apply settings that weren't in
+the preview. To stay on the checkout and overlay you reviewed, skip Git
+sync for **both** preview and apply. This doesn't prevent
+[CLI self-update](#control-what-advances) or package downloads.
 
-```sh
-dot up -n
-```
+| Settings to use | Preview | Apply |
+|---|---|---|
+| After sync | `dot up -n` | `dot up` |
+| Without sync | `dot up -n --no-git-sync` | `dot up --no-git-sync` |
 
-Check the profile and overlay in the header, then read the planned changes,
-skips, and failures. A preview can query Git but can't show the effects of
-commits it hasn't fetched. To stay on the checkout you reviewed, add
-`--no-git-sync` to **both** preview and apply.
+Check the profile and overlay in the preview header. Review planned changes,
+skips, and failures. On Arch, installing one missing package can upgrade
+the system.
 
-When you're ready to sync and apply, remove only `-n`. Keep any profile,
-overlay, or [task filters](#select-tasks) you used. On Arch, installing
-one missing package can upgrade the system.
-
-```sh
-dot up
-```
-
-Read the [summary](#console-output) even on success: the CLI may have
-skipped tasks.
+Remove only `-n` to apply. Keep any [task filters](#select-tasks) or
+other options you used. Read the [summary](#console-output) even on success.
 
 ## Logs
 
-Read the latest run to see what changed, which tasks the CLI skipped,
-and why a task failed:
-
-```sh
-dot log
-```
-
-**A preview gets its own log.** Reading logs doesn't create a new one.
-If you've run a check or another preview since the update, find the run
-you want by time and outcome:
+**A preview gets its own log.** If you've run a check or another preview
+since the update, find the run you want by time and outcome. Reading logs
+doesn't create a new one.
 
 | What to read | Command |
 |---|---|
@@ -104,13 +92,14 @@ that validate configuration. The **Selector** column gives the name to
 use on the command line to [narrow a run](#select-tasks).
 
 ```sh
-dot list          # tasks for this profile and platform
-dot list --all    # include inactive tasks
-dot graph up      # see which tasks wait for others
+dot list
+dot list --all
+dot graph up
 ```
 
-Neither listing tasks nor viewing a graph tests installed tools or predicts
-changes. A listed task can still skip if a tool is missing. With an existing
+The second command includes inactive tasks. The graph shows which tasks
+wait for others. Neither view checks installed tools or predicts changes.
+A listed task can still skip if a tool is missing. With an existing
 binary, discovery runs no tasks or overlay scripts, takes no run locks,
 writes no log, and saves no selections. See [Task reference](../reference/task-reference.md)
 for what each task owns.
@@ -127,7 +116,8 @@ dot why .config/git/config
 ```
 
 Use the same profile and overlay as the update you're investigating.
-Read **Source** to find the file to edit and **Up** to decide what to do next.
+**Source** is the file dotfiles wants to link, not necessarily the one
+your app reads today. Check **Up** before editing.
 
 | Up says | What to do |
 |---|---|
@@ -136,9 +126,10 @@ Read **Source** to find the file to edit and **Up** to decide what to do next.
 | `blocked` | Read the reason. For an occupied destination, [back it up](quickstart.md#back-up-and-restore-a-file) before moving it aside. Repeat the lookup. |
 
 An inactive declaration belongs to another profile or platform. For a
-linked directory, you can look up a file inside it, such as
-`dot why .config/nvim/init.vim`. Update and removal act on the whole
-directory link. On Linux you can also inspect a system file with
+file inside a linked directory, try `dot why .config/nvim/init.vim` on
+Linux. **Requested source** identifies the individual file. **Target**
+identifies the whole directory link that update and removal act on.
+On Linux you can also inspect a system file with
 `dot why /etc/pacman.conf`. A lookup doesn't start tasks or write a
 run log. See [Why](../reference/cli-reference.md#why) for JSON
 output and path resolution.
@@ -338,21 +329,27 @@ A force quit can leave external installers running. Check for them before
 
 ## Remove integrations
 
-If you're only changing the checkout's location, [move it](#move-a-checkout)
-without removing integrations first.
+`dot rm` detaches integrations. It doesn't uninstall software
+or restore the files you had before setup. Choose the scope first:
 
-Always preview removal using the same profile and overlay that originally
-managed the integrations, while the source checkout is still available.
-Review any [overlay scripts](private-overlays.md#overlay-scripts) first:
-even a removal preview can execute them.
+- **One file:** [restore that file](quickstart.md#back-up-and-restore-a-file)
+  rather than removing every home link.
+- **All active home links:** preview `dot rm -n -o symlinks`. This keeps the
+  launcher and Git hooks and doesn't select overlay scripts.
+- **All removable integrations:** [preview the full removal](#remove-dotfiles-from-a-machine).
+- **Moving the checkout:** [repair paths](#move-a-checkout) instead.
+
+### Remove dotfiles from a machine
+
+Keep the checkout, overlay, and declarations intact. Use the same profile
+and overlay you installed with. If your defaults have changed, pass the
+original choices explicitly. A preview saves an explicit overlay path and
+can execute [overlay scripts](private-overlays.md#overlay-scripts), so
+read them first.
 
 ```sh
 dot rm -n
 ```
-
-If your saved choices have changed, specify the original profile and overlay
-on the command line. An explicit overlay path becomes the saved choice even
-in a preview. Drop `-n` only after checking the plan.
 
 | Removed integration | Result |
 |---|---|
@@ -360,43 +357,36 @@ in a preview. Drop `-n` only after checking the plan.
 | Managed Git hooks and launcher | Deleted only if they still match their managed contents |
 | Active overlay scripts | Run their removal action if the script's check finds managed state |
 
-Home-link removals print as `copy <home path> from <source>`. **Remove is not
-a rollback:** the copies contain the checkout's current contents, not whatever
-existed before you installed dotfiles. Ordinary files, unrelated links, and
-missing targets are untouched (pass `--copy-missing` to also create copies
-at missing symlink targets). Keep the checkout intact until removal succeeds; see
-[Symlinks removal](../reference/symlinks.md#removal) for metadata,
-permission, and nested-link rules.
+Check each `copy <home path> from <source>` line. Ordinary files and
+unrelated links stay untouched. Missing destinations stay empty unless
+you request [copies at missing paths](../reference/symlinks.md#removal)
+with `--copy-missing`.
 
-Packages, registry values, PATH entries, services, system files, file
-permissions, login shell, Git and agent settings, completions, editor
-extensions, and agent deployments stay in place. Review
-[Remove tasks](../reference/task-reference.md#remove-tasks) before planning a
-broader cleanup.
+Review [what stays installed](../reference/task-reference.md#remove-tasks).
+In particular, services and [cleanup timers](security-and-trust.md#automatic-file-cleanup)
+can keep running. Disable unwanted units before removing the launcher.
 
-Before deleting or moving the checkout, verify that no links still point
-into it. If you reinstall later, the independent copies will block new
-links. Preserve any edits and move only the copies you want to replace
-aside before previewing again.
+When the plan looks right, repeat the preview without `-n`. After a full
+removal, the launcher may be gone. To read the log, run `./dotfiles.sh log`
+or `.\dotfiles.ps1 log` from the checkout.
+
+Keep the sources until removal succeeds and no links point into them.
+If you reinstall, the copies will block new links. Preserve your edits
+and move aside only the copies you intend to replace.
 
 ## Move a checkout
 
-Keep your checkout in a permanent directory whenever possible. Moving the
-folder does not automatically retarget existing home symlinks or the launcher,
-and `dot rm` is not a relocation tool. The steps below assume an
-already-configured machine with its tools, profile, and overlay still intact:
+Moving the checkout leaves the launcher and home links pointing to the
+old location. Use the wrapper in the new checkout to repair them.
+Don't run removal first.
 
-1. Stop any running dotfiles commands and save work in applications that read
-   linked configuration. Note your active profile and overlay, keep any local
-   edits safe, and keep a recoverable copy of your sources. Move an ordinary
-   checkout with your regular file tools, or use Git's worktree relocation flow
+1. **Before moving**, wait for dotfiles commands to finish. Save work in
+   affected apps, back up local edits, and note your profile and overlay.
+   Use your usual file tools for a normal clone or `git worktree move`
    for a linked worktree.
-2. Open a terminal in the new checkout path. Update any `DOTFILES_ROOT`
-   environment override still pointing to the old location (and update your
-   overlay selection or `DOTFILES_OVERLAY` if the overlay moved too). Use the
-   new checkout's wrapper rather than the old launcher.
-3. Preview the path-dependent tasks with the same profile and overlay you used
-   previously:
+2. **In the new checkout**, correct `DOTFILES_ROOT` if set. If the
+   overlay moved too, [update its path](private-overlays.md#selection-and-persistence).
+3. **Preview the repair** with your original profile and overlay:
 
    <PlatformCommands>
    <template #linux>
@@ -415,18 +405,13 @@ already-configured machine with its tools, profile, and overlay still intact:
    </template>
    </PlatformCommands>
 
-4. Review each reported conflict before touching it. The symlinks task leaves
-   links pointing to old locations alone rather than overwriting them. Confirm
-   each old target with `readlink` on Linux (or `Get-Item` with `LinkType` and
-   `Target` on Windows), then move only the obsolete symlink itself aside.
-   Never move or delete the underlying directory contents reached through a
-   link or junction, and preserve unrelated files or modified hooks and
-   launchers.
-5. Re-run the preview until it proposes the new paths cleanly with no
-   unresolved conflicts, then run the same command without `-n` (keep
-   `--build` right after the wrapper name if you build from source). Open a new
-   shell and repeat the
-   [verification checks](quickstart.md#5-verify-the-installation).
+4. **Resolve conflicts.** [Inspect each old target](private-overlays.md#switch-an-installed-link).
+   Move only the obsolete link or junction aside, never the directory it
+   points to. Preserve unrelated files and modified hooks or launchers.
+5. **Preview again.** When the new paths are correct and conflicts are
+   resolved, repeat without `-n`. For source builds, keep `--build` right
+   after the wrapper name. Open a new shell and
+   [verify the installation](quickstart.md#5-verify-the-installation).
 
 Keep the old sources and backups until the relocated links, launcher, and
 affected applications are all working cleanly. Custom scripts and application

@@ -30,13 +30,15 @@ stuck pending.
 flowchart TB
     accTitle: CI gates documentation and binary publication separately
     accDescr: Changed paths select CI jobs. After successful same-repository push CI on main, Pages deploys a built site only while its commit is current. Release selection separately checks for pending binary or publishing changes.
-    Changes["Changed paths"] --> Jobs["Selected CI jobs"]
-    Jobs --> Gate["Main push passes CI"]
-    Gate --> Publish["Publish eligible outputs:<br/>site, CLI release, or both"]
+    Gate["Main push passes CI"] --> Pages(("Pages"))
+    Gate --> Release(("Release"))
+    Pages --> Site(("Check<br/>site build"))
+    Release --> Binary(("Check<br/>CLI inputs"))
 ```
 
-Only successful, same-repository **push** runs on `main` can publish.
-Pull request runs never publish either output.
+Each workflow can publish or skip independently. Only successful
+**push** runs on `main` in this repository can publish. Pull request
+runs never publish either output.
 
 Every run checks Markdown links, link and metadata fixtures, skill metadata,
 the commit range for sensitive data, workflow syntax with actionlint and

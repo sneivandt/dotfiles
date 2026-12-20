@@ -10,7 +10,9 @@ contains my name and email, rebases on pull, and rewrites GitHub HTTPS push
 URLs to SSH. A clone over HTTPS can therefore succeed even if you haven't
 set up SSH for pushing. Review the [hook templates](#git-templates) and
 [replace the identity](private-overlays.md#replace-an-application-file)
-before adopting the file.
+before adopting the file. If you only want a shortcut,
+[try the alias for one command](#try-a-git-alias-without-installing-dotfiles)
+without changing any of those defaults.
 
 To check your configured identity, run these in the repository where
 you intend to commit:
@@ -42,6 +44,9 @@ The last two commands show the author and committer Git would use for a
 new commit, without creating one. If they still show a different address,
 check for `GIT_AUTHOR_EMAIL` or `GIT_COMMITTER_EMAIL` in your environment.
 Changing the commit identity doesn't change which account pushes to GitHub.
+It also doesn't change `github.user`. Review that separate setting if you
+borrow the [push-protection hook](#git-templates): the hook exempts GitHub
+repositories owned by that username.
 
 ## Check where a push would go
 
@@ -84,8 +89,12 @@ If you copy `git lo`, take the `compact` format from the `[pretty]` section too.
 
 ## Branch cleanup
 
-To clean up local branches merged into the current commit, run
-`git delete-merged`. It uses Git's safe branch deletion, leaves tags alone,
+Before running `git delete-merged`, inspect `git branch --merged HEAD`.
+This lists local branches merged into the current commit, including some
+the alias will protect. The alias calls a
+[cleanup script](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/clean-merged-branches)
+under `~/.config/git/templates/hooks.local/`, so copying the alias alone
+isn't enough. The script uses Git's safe branch deletion, leaves tags alone,
 and protects the default branch of origin (if known), main, master, dev,
 develop, and any branch checked out in a worktree.
 

@@ -472,11 +472,11 @@ fn offline_enablement_and_reconcile_propagate_filesystem_errors() {
     // reconcile_planned_user_links: non-NotFound symlink_metadata error (ENAMETOOLONG) propagates as Err.
     let long_name = "x".repeat(300);
     let long_link = conflict_wants.join(&long_name);
-    assert!(
-        conflict_unit
-            .reconcile_planned_user_links(&[(long_link, conflict_unit_file)], Vec::new(), false)
-            .is_err()
-    );
+    let error = conflict_unit
+        .reconcile_planned_user_links(&[(long_link, conflict_unit_file)], Vec::new(), false)
+        .unwrap_err();
+    assert_eq!(error.category(), "io");
+    assert!(error.to_string().contains(&long_name));
 
     // enablement_links_in: non-NotFound read_dir error (ENOTDIR) and symlink_metadata error
     // (ENAMETOOLONG) both propagate as Err via global_enablement_conflict_reason / apply.

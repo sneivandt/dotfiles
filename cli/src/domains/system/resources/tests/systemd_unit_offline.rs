@@ -422,9 +422,16 @@ fn offline_rechecks_redirected_ancestors_and_preserves_foreign_links_before_appl
     assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
     std::fs::remove_file(&wants).unwrap();
     std::fs::create_dir(&wants).unwrap();
+    let PlannedState::Missing(plan) = resource.discover().unwrap() else {
+        panic!("expected a plan to create the missing enablement link");
+    };
     let target = wants.join("audit.service");
     std::os::unix::fs::symlink(outside.path().join("foreign"), &target).unwrap();
     assert!(resource.apply().is_err());
+    assert!(matches!(
+        resource.apply_plan(plan),
+        Err(ResourceError::ConflictingState { .. })
+    ));
     assert_eq!(
         std::fs::read_link(target).unwrap(),
         outside.path().join("foreign")

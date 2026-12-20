@@ -370,27 +370,29 @@ impl SystemdUnitResource {
             std::fs::create_dir_all(parent)?;
             let checked_user_dir = self.offline_user_dir()?;
             crate::infra::fs::checked_directory_chain(&checked_user_dir, relative_parent)?;
-            match std::fs::symlink_metadata(link) {
-                Ok(_)
+            match crate::infra::fs::symlink_metadata_optional(
+                link,
+                "inspect systemd enablement link",
+            )? {
+                Some(_)
                     if symlink_references(link, source)
                         || (accept_direct_links && symlink_points_to(link, source)) =>
                 {
                     continue;
                 }
-                Ok(metadata)
+                Some(metadata)
                     if metadata.file_type().is_symlink() && symlink_points_to(link, source) =>
                 {
                     std::fs::remove_file(link)?;
                 }
-                Ok(_) => {
+                Some(_) => {
                     return Err(ResourceError::conflicting_state(
                         link.display().to_string(),
                         "systemd enablement symlink",
-                        "non-symlink filesystem entry",
+                        "foreign link or non-symlink filesystem entry",
                     ));
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error.into()),
+                None => {}
             }
             create_symlink(source, link)?;
         }

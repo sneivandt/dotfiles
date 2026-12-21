@@ -120,7 +120,7 @@ impl Drop for AccessGuard {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct AccessScope {
     /// Active registry for acquiring claims in this scope (run-wide at root;
     /// task-local nested registry when inside a claimed task scope).
@@ -130,13 +130,6 @@ pub(crate) struct AccessScope {
 }
 
 impl AccessScope {
-    pub(crate) fn new() -> Self {
-        Self {
-            registry: Arc::default(),
-            allowed: None,
-        }
-    }
-
     pub(crate) fn validate(&self, claims: &[AccessClaim]) -> Result<()> {
         if let Some(allowed) = &self.allowed {
             anyhow::ensure!(
@@ -180,63 +173,6 @@ impl AccessScope {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct ConcurrencyScope {
-    cancelled: CancellationToken,
-    access: AccessScope,
-}
-
-impl ConcurrencyScope {
-    pub(crate) fn new(cancelled: CancellationToken) -> Self {
-        Self {
-            cancelled,
-            access: AccessScope::new(),
-        }
-    }
-
-    #[must_use]
-    pub(crate) fn cancellation_token(&self) -> CancellationToken {
-        self.cancelled.clone()
-    }
-
-    #[must_use]
-    pub(crate) fn is_cancelled(&self) -> bool {
-        self.cancelled.is_cancelled()
-    }
-
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn with_cancellation(&self, cancelled: CancellationToken) -> Self {
-        Self {
-            cancelled,
-            access: self.access.clone(),
-        }
-    }
-
-    pub(crate) fn validate_access(&self, claims: &[AccessClaim]) -> Result<()> {
-        self.access.validate(claims)
-    }
-
-    pub(crate) fn try_access(&self, claims: &[AccessClaim]) -> Result<Option<AccessGuard>> {
-        self.access.try_acquire(claims)
-    }
-
-    pub(crate) fn wait_for_access(&self) -> Result<()> {
-        self.access.wait(&self.cancelled)
-    }
-
-    pub(crate) fn enter_access(&self, claims: Vec<AccessClaim>) -> Result<(Self, AccessGuard)> {
-        let (access, guard) = self.access.enter(claims, &self.cancelled)?;
-        Ok((
-            Self {
-                cancelled: self.cancelled.clone(),
-                access,
-            },
-            guard,
-        ))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,7 +212,7 @@ mod tests {
 
     #[test]
     fn nested_access_scope_enforces_exclusion_and_subset_boundaries() {
-        let root = AccessScope::new();
+        let root = AccessScope::default();
         let token = CancellationToken::new();
         let (parent, _parent_guard) = root.enter(vec![claim("a"), claim("b")], &token).unwrap();
 

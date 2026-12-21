@@ -54,10 +54,6 @@ FOCUSED = {
                 r"replace Context::try_access -> \S+ with Ok\(None\)",
                 r"replace Context::cancellation_token -> CancellationToken with Default::default\(\)",
             ),
-            "src/engine/access.rs": (
-                r"replace ConcurrencyScope::try_access -> \S+ with Ok\(None\)",
-                r"replace ConcurrencyScope::cancellation_token -> CancellationToken with Default::default\(\)",
-            ),
         },
         "engine::context::tests::",
     ),

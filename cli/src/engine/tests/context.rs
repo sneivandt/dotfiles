@@ -139,6 +139,11 @@ fn scoped_resources_use_a_separate_lock_and_inherit_claims() {
     assert!(scoped.try_access(claims).unwrap().is_none());
     drop(resource_guard);
     assert!(scoped.try_access(claims).unwrap().is_some());
+
+    nested.cancellation_token().cancel();
+    assert!(ctx.is_cancelled());
+    assert!(scoped.wait_for_access().is_err());
+    assert!(ctx.try_access(claims).unwrap().is_none());
 }
 
 #[test]

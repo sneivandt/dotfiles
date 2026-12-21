@@ -879,12 +879,7 @@ class GateTests(unittest.TestCase):
             ),
             (
                 "context",
-                "src/engine/access.rs:230:9: replace ConcurrencyScope::try_access -> Result<Option<AccessGuard>> with Ok(None)",
-                "engine::context::tests::",
-            ),
-            (
-                "context",
-                "src/engine/access.rs:208:9: replace ConcurrencyScope::cancellation_token -> CancellationToken with Default::default()",
+                "src/engine/context.rs:421:9: replace Context::cancellation_token -> CancellationToken with Default::default()",
                 "engine::context::tests::",
             ),
             (

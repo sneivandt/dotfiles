@@ -22,6 +22,36 @@ fn assert_recording_metadata(entry: &TaskEntry, task: &TestTask) {
 }
 
 #[test]
+fn skipped_batches_preserve_the_reason_for_not_applying_items() {
+    for (stats, reason) in [
+        (TaskStats::new().with_skipped(1), "1 item skipped"),
+        (TaskStats::new().with_skipped(2), "2 items skipped"),
+        (
+            TaskStats::new().with_skipped(1).with_unmet(2),
+            "0 changed, 0 already ok, 1 skipped, 2 unmet",
+        ),
+        (
+            TaskStats::new()
+                .with_skipped(2)
+                .with_message("optional tools"),
+            "optional tools",
+        ),
+    ] {
+        conformance(reason, |mode, ctx, log| {
+            let task = TestTask::builder("skips")
+                .returning(Behavior::Return(stats.clone().finish()))
+                .build();
+            let summary = mode.run(&[&task], ctx, log, None);
+            let entries = log.task_entries();
+            assert_eq!(entries[0].status, TaskStatus::Skipped);
+            assert_eq!(entries[0].message.as_deref(), Some(reason));
+            assert!(!entries[0].message_is_summary);
+            summary
+        });
+    }
+}
+
+#[test]
 fn normal_recording_preserves_metadata_and_summary_classification() {
     for (case, stats, status, is_summary) in [
         ("changed", TaskStats::changed(), TaskStatus::Changed, true),

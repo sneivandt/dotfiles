@@ -285,8 +285,7 @@ impl TaskRecording<'_> {
                         Some(reason.as_str())
                     }
                     TaskResult::Batch(stats) => {
-                        self.record_batch_outcome(stats, classified);
-                        return classified.execution;
+                        return self.record_batch_outcome(stats, classified);
                     }
                 };
                 self.record(classified.execution, message, classified.actions, false)
@@ -347,26 +346,45 @@ impl TaskRecording<'_> {
         self.record(execution, Some(&message), actions, false)
     }
 
-    fn record_batch_outcome(&self, stats: &TaskStats, classified: ClassifiedResult) {
-        let message = stats
-            .message()
-            .map_or_else(|| stats.summary(self.ctx.dry_run()), str::to_string);
-        let display_status = classified.execution.status;
-        if display_status == TaskStatus::Failed {
-            self.ctx.log().warn(format!("failed: {message}"));
-        } else if stats.message().is_none() {
-            self.ctx.log().summary(&message);
-        } else {
-            self.ctx.log().info(&message);
-        }
-        let recorded_message = batch_reason(stats, display_status, &message);
-        self.record(
-            classified.execution,
-            recorded_message.as_deref(),
-            classified.actions,
-            stats.message().is_none()
-                && matches!(display_status, TaskStatus::Changed | TaskStatus::Failed),
+    fn record_batch_outcome(
+        &self,
+        stats: &TaskStats,
+        classified: ClassifiedResult,
+    ) -> TaskExecution {
+        use std::borrow::Cow;
+
+        let ClassifiedResult { execution, actions } = classified;
+        let custom = stats.message();
+        let message = custom.map_or_else(
+            || Cow::Owned(stats.summary(self.ctx.dry_run())),
+            Cow::Borrowed,
         );
+        if execution.status == TaskStatus::Failed {
+            self.ctx.log().warn(format!("failed: {message}"));
+        } else if custom.is_some() {
+            self.ctx.log().info(message.as_ref());
+        } else {
+            self.ctx.log().summary(message.as_ref());
+        }
+        let skipped;
+        let (reason, is_summary) = match execution.status {
+            _ if custom.is_some() => (custom, false),
+            TaskStatus::Changed | TaskStatus::Failed => (Some(message.as_ref()), true),
+            TaskStatus::Skipped if actions.unmet > 0 => (Some(message.as_ref()), false),
+            TaskStatus::Skipped => {
+                let count = actions.skipped;
+                let noun = if count == 1 { "item" } else { "items" };
+                skipped = format!("{count} {noun} skipped");
+                (Some(skipped.as_str()), false)
+            }
+            TaskStatus::Ok
+            | TaskStatus::Passed
+            | TaskStatus::DryRun
+            | TaskStatus::NotApplicable
+            | TaskStatus::Blocked
+            | TaskStatus::Interrupted => (None, false),
+        };
+        self.record(execution, reason, actions, is_summary)
     }
 }
 
@@ -399,26 +417,21 @@ fn classify_result(result: &TaskResult, dry_run: bool, require_complete: bool) -
         TaskResult::Unmet { .. } => TaskExecution::unmet(require_complete),
         TaskResult::Failed(_) => TaskExecution::FAILED,
         TaskResult::Batch(stats) => {
-            let execution = if stats.failed_count() > 0 {
+            let actions = batch_actions(stats, dry_run);
+            let execution = if actions.failed > 0 {
                 TaskExecution::FAILED
-            } else if stats.unmet_count() > 0 {
+            } else if actions.unmet > 0 {
                 TaskExecution::unmet(require_complete)
+            } else if actions.planned > 0 {
+                TaskExecution::satisfied(TaskStatus::DryRun)
+            } else if actions.applied > 0 {
+                TaskExecution::satisfied(TaskStatus::Changed)
+            } else if actions.skipped > 0 {
+                TaskExecution::satisfied(TaskStatus::Skipped)
             } else {
-                let display_status = if stats.changed_count() > 0 && dry_run {
-                    TaskStatus::DryRun
-                } else if stats.changed_count() > 0 {
-                    TaskStatus::Changed
-                } else if stats.skipped_count() > 0 {
-                    TaskStatus::Skipped
-                } else {
-                    TaskStatus::Ok
-                };
-                TaskExecution::satisfied(display_status)
+                TaskExecution::satisfied(TaskStatus::Ok)
             };
-            return ClassifiedResult {
-                execution,
-                actions: batch_actions(stats, dry_run),
-            };
+            return ClassifiedResult { execution, actions };
         }
     };
     ClassifiedResult::single(execution)
@@ -474,41 +487,6 @@ fn batch_actions(stats: &TaskStats, dry_run: bool) -> ActionCounts {
         unmet: stats.unmet_count(),
         failed: stats.failed_count(),
         ..ActionCounts::default()
-    }
-}
-
-/// The reason shown on a batch task's status row.
-///
-/// A skipped batch always states why it did nothing: the aggregate counters are
-/// the only reason available once per-item detail has been filtered out, and a
-/// bare `SKIPPED` row is the outcome users most often have to ask about.
-fn batch_reason(stats: &TaskStats, outcome: TaskStatus, message: &str) -> Option<String> {
-    if let Some(custom) = stats.message() {
-        return Some(custom.to_string());
-    }
-    match outcome {
-        TaskStatus::Changed | TaskStatus::Failed => Some(message.to_string()),
-        TaskStatus::Skipped => {
-            if stats.unmet_count() > 0 {
-                Some(message.to_string())
-            } else {
-                Some(format!(
-                    "{} {} skipped",
-                    stats.skipped_count(),
-                    if stats.skipped_count() == 1 {
-                        "item"
-                    } else {
-                        "items"
-                    }
-                ))
-            }
-        }
-        TaskStatus::Ok
-        | TaskStatus::Passed
-        | TaskStatus::DryRun
-        | TaskStatus::NotApplicable
-        | TaskStatus::Blocked
-        | TaskStatus::Interrupted => None,
     }
 }
 

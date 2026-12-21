@@ -97,33 +97,20 @@ fn index_log(reader: &mut impl BufRead, task: Option<&str>, raw: bool) -> Result
         let Some(stored) = StoredRecord::from_line(line) else {
             continue;
         };
-        match stored.record {
-            Record::TaskStart { selector, name } => {
-                if let (Some(identities), Some(normalized)) =
-                    (&mut index.selected_task_ids, &normalized)
-                    && crate::app::filter::normalize_task_filter(&selector) == *normalized
-                {
-                    identities.insert(stored.context.clone());
-                }
-                index.task_names.insert(stored.context, name);
-            }
+        let (task_id, selector, name) = match stored.record {
+            Record::TaskStart { selector, name } => (stored.context, Some(selector), name),
             Record::TaskResult {
                 task_id,
                 selector,
                 name,
                 ..
             } => {
-                if let (Some(identities), Some(normalized), Some(selector)) =
-                    (&mut index.selected_task_ids, &normalized, selector)
-                    && crate::app::filter::normalize_task_filter(&selector) == *normalized
-                {
-                    identities.insert(task_id.clone());
-                }
-                index.task_names.insert(task_id, name);
                 index.results.insert(stored.context);
+                (task_id, selector, name)
             }
             Record::TaskDuration { .. } => {
                 index.durations.insert(stored.context);
+                continue;
             }
             Record::Message { event, text } => {
                 if event == "task_start" {
@@ -131,14 +118,22 @@ fn index_log(reader: &mut impl BufRead, task: Option<&str>, raw: bool) -> Result
                 } else if event == "startup" {
                     index.has_startup = true;
                 }
+                continue;
             }
             Record::RunStart { .. }
             | Record::RunContext { .. }
             | Record::RunScope { .. }
             | Record::RunFinish { .. }
             | Record::Action { .. }
-            | Record::Command { .. } => {}
+            | Record::Command { .. } => continue,
+        };
+        if let (Some(identities), Some(normalized), Some(selector)) =
+            (&mut index.selected_task_ids, &normalized, selector)
+            && crate::app::filter::normalize_task_filter(&selector) == *normalized
+        {
+            identities.insert(task_id.clone());
         }
+        index.task_names.insert(task_id, name);
     }
     Ok(index)
 }

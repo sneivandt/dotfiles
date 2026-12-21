@@ -481,9 +481,9 @@ fn lists_runs_as_plain_text_and_json() {
         },
         false,
     );
-    assert!(
-        plain.starts_with("0\t2026-07-31 15:42:10Z\tinstall\t"),
-        "{plain}"
+    assert_eq!(
+        plain,
+        "0\t2026-07-31 15:42:10Z\tinstall\tunknown\t-\t-\t1\t20260731T154210Z-install-1\t-\tunknown\n"
     );
 
     let json = capture(

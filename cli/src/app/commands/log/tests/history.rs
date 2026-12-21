@@ -370,6 +370,13 @@ fn read_run_metadata_tolerates_invalid_utf8_bytes_in_small_and_large_logs() {
 }
 
 #[test]
+fn incomplete_run_stamps_are_shown_verbatim() {
+    for stamp in ["legacy", "20260101T12"] {
+        assert_eq!(format_stamp(stamp), stamp);
+    }
+}
+
+#[test]
 fn format_size_switches_units_at_exact_kb_and_mb_boundaries() {
     assert_eq!(format_size(0), "0 B");
     assert_eq!(format_size(1_023), "1023 B");
@@ -378,6 +385,7 @@ fn format_size_switches_units_at_exact_kb_and_mb_boundaries() {
     assert_eq!(format_size(1_048_575), "1023.9 KB");
     assert_eq!(format_size(1_048_576), "1.0 MB");
     assert_eq!(format_size(2_621_440), "2.5 MB");
+    assert_eq!(format_size(u64::MAX), "17592186044415.9 MB");
 }
 
 #[test]

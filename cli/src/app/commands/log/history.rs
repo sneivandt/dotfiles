@@ -15,117 +15,12 @@ pub(super) fn write_run_list(
     match format {
         DiscoveryFormat::Table => write_run_table(runs, style, out),
         DiscoveryFormat::Tsv => write_run_tsv(runs, out),
-        DiscoveryFormat::Json => write_run_json(runs, out),
+        DiscoveryFormat::Json => {
+            serde_json::to_writer_pretty(&mut *out, &listings(runs).collect::<Vec<_>>())
+                .context("writing log output")?;
+            writeln!(out).context("writing log output")
+        }
     }
-}
-
-struct RunRow<'a> {
-    index: String,
-    when: String,
-    id: String,
-    command: &'a str,
-    mode: &'static str,
-    outcome: &'static str,
-    duration: String,
-    profile: &'a str,
-    size: String,
-    parent: &'a str,
-}
-
-fn write_run_table(
-    runs: &[RunEntry],
-    style: StyleChoice,
-    out: &mut dyn std::io::Write,
-) -> Result<()> {
-    let rows: Vec<_> = runs
-        .iter()
-        .enumerate()
-        .map(|(index, run)| RunRow {
-            index: index.to_string(),
-            when: format_stamp(&run.stamp),
-            id: run.id(),
-            command: &run.command,
-            mode: run.mode_label(),
-            outcome: run.outcome_label(),
-            duration: run.elapsed_us.map_or_else(|| "-".into(), format_duration),
-            profile: run.profile.as_deref().unwrap_or("-"),
-            size: format_size(run.size),
-            parent: run.parent_run_id.as_deref().unwrap_or("-"),
-        })
-        .collect();
-    let column_width =
-        |minimum, width: fn(&RunRow<'_>) -> usize| rows.iter().map(width).fold(minimum, usize::max);
-    let index_width = column_width(3, |row| row.index.len());
-    let when_width = column_width(20, |row| row.when.len());
-    let id_width = column_width("ID".len(), |row| row.id.len());
-    let command_width = column_width("Command".len(), |row| row.command.len());
-    let mode_width = column_width("Mode".len(), |row| row.mode.len());
-    let outcome_width = column_width("Outcome".len(), |row| row.outcome.len());
-    let duration_width = column_width("Duration".len(), |row| row.duration.len());
-    let profile_width = column_width("Profile".len(), |row| row.profile.len());
-    let size_width = column_width("Size".len(), |row| row.size.len());
-    let header = format!(
-        "{:>index_width$}  {:<when_width$}  {:<id_width$}  {:<command_width$}  {:<mode_width$}  {:<outcome_width$}  {:>duration_width$}  {:<profile_width$}  {:>size_width$}  Parent",
-        "#", "When", "ID", "Command", "Mode", "Outcome", "Duration", "Profile", "Size"
-    );
-    writeln!(out, "{}", style.paint(TextStyle::Dim, &header)).context("writing log output")?;
-    for row in rows {
-        let outcome_tone = match row.outcome {
-            "succeeded" => TextStyle::Green,
-            "failed" => TextStyle::Red,
-            "interrupted" => TextStyle::Yellow,
-            _ => TextStyle::Dim,
-        };
-        let profile_tone = (row.profile == "-").then_some(TextStyle::Dim);
-        writeln!(
-            out,
-            "{}  {}  {}  {}  {:<mode_width$}  {}  {}  {}  {}  {}",
-            pad_right(&row.index, index_width, style, Some(TextStyle::Dim)),
-            pad_left(&row.when, when_width, style, Some(TextStyle::Dim)),
-            pad_left(&row.id, id_width, style, None),
-            pad_left(row.command, command_width, style, Some(TextStyle::Cyan)),
-            row.mode,
-            pad_left(row.outcome, outcome_width, style, Some(outcome_tone)),
-            pad_right(&row.duration, duration_width, style, Some(TextStyle::Dim)),
-            pad_left(row.profile, profile_width, style, profile_tone),
-            pad_right(&row.size, size_width, style, Some(TextStyle::Dim)),
-            style.paint(TextStyle::Dim, row.parent),
-        )
-        .context("writing log output")?;
-    }
-    Ok(())
-}
-
-fn pad_left(text: &str, width: usize, style: StyleChoice, tone: Option<TextStyle>) -> String {
-    let pad = width.saturating_sub(text.len());
-    let rendered = tone.map_or_else(|| text.to_string(), |tone| style.paint(tone, text));
-    format!("{rendered}{:pad$}", "")
-}
-
-fn pad_right(text: &str, width: usize, style: StyleChoice, tone: Option<TextStyle>) -> String {
-    let pad = width.saturating_sub(text.len());
-    let rendered = tone.map_or_else(|| text.to_string(), |tone| style.paint(tone, text));
-    format!("{:pad$}{rendered}", "")
-}
-
-fn write_run_tsv(runs: &[RunEntry], out: &mut dyn std::io::Write) -> Result<()> {
-    for (index, run) in runs.iter().enumerate() {
-        writeln!(
-            out,
-            "{index}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
-            format_stamp(&run.stamp),
-            run.command,
-            run.outcome_label(),
-            run.elapsed_us.map_or_else(|| "-".into(), format_duration),
-            run.profile.as_deref().unwrap_or("-"),
-            run.size,
-            run.id(),
-            run.parent_run_id.as_deref().unwrap_or("-"),
-            run.mode_label(),
-        )
-        .context("writing log output")?;
-    }
-    Ok(())
 }
 
 #[derive(Serialize)]
@@ -142,25 +37,123 @@ struct RunListing<'a> {
     parent_id: Option<&'a str>,
 }
 
-fn write_run_json(runs: &[RunEntry], out: &mut dyn std::io::Write) -> Result<()> {
-    let listings = runs
-        .iter()
-        .enumerate()
-        .map(|(index, run)| RunListing {
-            index,
-            when: format_stamp(&run.stamp),
-            command: &run.command,
-            mode: run.mode_label(),
-            outcome: run.outcome_label(),
-            duration_us: run.elapsed_us,
-            profile: run.profile.as_deref(),
-            size_bytes: run.size,
-            id: run.id(),
-            parent_id: run.parent_run_id.as_deref(),
+fn listings(runs: &[RunEntry]) -> impl Iterator<Item = RunListing<'_>> {
+    runs.iter().enumerate().map(|(index, run)| RunListing {
+        index,
+        when: format_stamp(&run.stamp),
+        command: &run.command,
+        mode: run.mode_label(),
+        outcome: run.outcome_label(),
+        duration_us: run.elapsed_us,
+        profile: run.profile.as_deref(),
+        size_bytes: run.size,
+        id: run.id(),
+        parent_id: run.parent_run_id.as_deref(),
+    })
+}
+
+impl RunListing<'_> {
+    fn duration(&self) -> String {
+        self.duration_us.map_or_else(|| "-".into(), format_duration)
+    }
+}
+
+fn write_run_table(
+    runs: &[RunEntry],
+    style: StyleChoice,
+    out: &mut dyn std::io::Write,
+) -> Result<()> {
+    struct TableRow<'a> {
+        run: RunListing<'a>,
+        index: String,
+        duration: String,
+        size: String,
+    }
+    let rows: Vec<_> = listings(runs)
+        .map(|run| TableRow {
+            index: run.index.to_string(),
+            duration: run.duration(),
+            size: format_size(run.size_bytes),
+            run,
         })
-        .collect::<Vec<_>>();
-    serde_json::to_writer_pretty(&mut *out, &listings).context("writing log output")?;
-    writeln!(out).context("writing log output")
+        .collect();
+    let column_width = |minimum, width: fn(&TableRow<'_>) -> usize| {
+        rows.iter().map(width).fold(minimum, usize::max)
+    };
+    let index_width = column_width(3, |row| row.index.len());
+    let when_width = column_width(20, |row| row.run.when.len());
+    let id_width = column_width("ID".len(), |row| row.run.id.len());
+    let command_width = column_width("Command".len(), |row| row.run.command.len());
+    let mode_width = column_width("Mode".len(), |row| row.run.mode.len());
+    let outcome_width = column_width("Outcome".len(), |row| row.run.outcome.len());
+    let duration_width = column_width("Duration".len(), |row| row.duration.len());
+    let profile_width = column_width("Profile".len(), |row| row.run.profile.map_or(0, str::len));
+    let size_width = column_width("Size".len(), |row| row.size.len());
+    let header = format!(
+        "{:>index_width$}  {:<when_width$}  {:<id_width$}  {:<command_width$}  {:<mode_width$}  {:<outcome_width$}  {:>duration_width$}  {:<profile_width$}  {:>size_width$}  Parent",
+        "#", "When", "ID", "Command", "Mode", "Outcome", "Duration", "Profile", "Size"
+    );
+    writeln!(out, "{}", style.paint(TextStyle::Dim, &header)).context("writing log output")?;
+    for table in rows {
+        let row = table.run;
+        let outcome_tone = match row.outcome {
+            "succeeded" => TextStyle::Green,
+            "failed" => TextStyle::Red,
+            "interrupted" => TextStyle::Yellow,
+            _ => TextStyle::Dim,
+        };
+        let profile = row.profile.unwrap_or("-");
+        let profile_tone = (profile == "-").then_some(TextStyle::Dim);
+        writeln!(
+            out,
+            "{}  {}  {}  {}  {:<mode_width$}  {}  {}  {}  {}  {}",
+            pad_right(&table.index, index_width, style),
+            pad_left(&row.when, when_width, style, Some(TextStyle::Dim)),
+            pad_left(&row.id, id_width, style, None),
+            pad_left(row.command, command_width, style, Some(TextStyle::Cyan)),
+            row.mode,
+            pad_left(row.outcome, outcome_width, style, Some(outcome_tone)),
+            pad_right(&table.duration, duration_width, style),
+            pad_left(profile, profile_width, style, profile_tone),
+            pad_right(&table.size, size_width, style),
+            style.paint(TextStyle::Dim, row.parent_id.unwrap_or("-")),
+        )
+        .context("writing log output")?;
+    }
+    Ok(())
+}
+
+fn pad_left(text: &str, width: usize, style: StyleChoice, tone: Option<TextStyle>) -> String {
+    let pad = width.saturating_sub(text.len());
+    let rendered = tone.map_or_else(|| text.to_string(), |tone| style.paint(tone, text));
+    format!("{rendered}{:pad$}", "")
+}
+
+fn pad_right(text: &str, width: usize, style: StyleChoice) -> String {
+    let pad = width.saturating_sub(text.len());
+    let rendered = style.paint(TextStyle::Dim, text);
+    format!("{:pad$}{rendered}", "")
+}
+
+fn write_run_tsv(runs: &[RunEntry], out: &mut dyn std::io::Write) -> Result<()> {
+    for row in listings(runs) {
+        writeln!(
+            out,
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            row.index,
+            row.when,
+            row.command,
+            row.outcome,
+            row.duration(),
+            row.profile.unwrap_or("-"),
+            row.size_bytes,
+            row.id,
+            row.parent_id.unwrap_or("-"),
+            row.mode,
+        )
+        .context("writing log output")?;
+    }
+    Ok(())
 }
 
 /// Render `YYYYMMDDTHHMMSSZ` as `YYYY-MM-DD HH:MM:SSZ`.
@@ -168,21 +161,17 @@ fn write_run_json(runs: &[RunEntry], out: &mut dyn std::io::Write) -> Result<()>
 /// Falls back to the raw stamp if it is not the expected shape, so listing
 /// never fails on an unfamiliar file name.
 fn format_stamp(stamp: &str) -> String {
-    let Some(date) = stamp.get(0..8) else {
+    let (Some(date), Some(time)) = (stamp.get(..8), stamp.get(9..15)) else {
         return stamp.to_string();
     };
-    let Some(time) = stamp.get(9..15) else {
-        return stamp.to_string();
-    };
-    let part = |s: &str, range: std::ops::Range<usize>| s.get(range).unwrap_or("??").to_string();
     format!(
         "{}-{}-{} {}:{}:{}Z",
-        part(date, 0..4),
-        part(date, 4..6),
-        part(date, 6..8),
-        part(time, 0..2),
-        part(time, 2..4),
-        part(time, 4..6),
+        date.get(..4).unwrap_or("??"),
+        date.get(4..6).unwrap_or("??"),
+        date.get(6..).unwrap_or("??"),
+        time.get(..2).unwrap_or("??"),
+        time.get(2..4).unwrap_or("??"),
+        time.get(4..).unwrap_or("??"),
     )
 }
 
@@ -193,12 +182,8 @@ fn format_size(bytes: u64) -> String {
         return format!("{bytes} B");
     }
     let (unit, scale) = if bytes < MB { ("KB", KB) } else { ("MB", MB) };
-    let whole = bytes.checked_div(scale).unwrap_or(0);
-    let tenths = bytes
-        .checked_rem(scale)
-        .and_then(|rem| rem.checked_mul(10))
-        .and_then(|scaled| scaled.checked_div(scale))
-        .unwrap_or(0);
+    let whole = bytes / scale;
+    let tenths = (bytes % scale) * 10 / scale;
     format!("{whole}.{tenths} {unit}")
 }
 

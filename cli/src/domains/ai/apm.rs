@@ -30,7 +30,7 @@ mod validation;
 
 use crate::engine::TaskResult;
 
-pub(crate) use fragments::{ApmFragmentSource, InactiveApmFragments};
+pub(crate) use fragments::{ApmFragmentSource, InactiveApmFragments, is_yaml_fragment};
 pub(crate) use install::{ApmPackageMode, InstallApmPackages};
 pub(crate) use validation::validate;
 

@@ -7,7 +7,7 @@
 //! repository updates restart the command to publish a fresh snapshot.
 
 use crate::app::config::Config;
-use crate::domains::ai::apm::{ApmFragmentSource, InactiveApmFragments};
+use crate::domains::ai::apm::{ApmFragmentSource, InactiveApmFragments, is_yaml_fragment};
 use crate::domains::files::config::symlinks::{
     Symlink, expand_optional_glob_patterns, path_identity, resolve_symlinks_dir, target_identity,
 };
@@ -41,15 +41,8 @@ macro_rules! define_config_store {
             /// Split an aggregate [`Config`] into per-domain handles.
             #[must_use]
             pub fn from_config(config: Config) -> Self {
-                let apm_fragments = apm_fragment_sources(&config.symlinks, &config.root);
-                let (expanded_validation_apm, inactive_apm_errors) =
-                    expand_apm_validation_symlinks(&config.validation_symlinks, &config.root);
-                let inactive_sources = apm_fragment_sources(&expanded_validation_apm, &config.root)
-                    .into_iter()
-                    .filter(|fragment| !apm_fragments.contains(fragment))
-                    .collect();
-                let inactive_apm_fragments =
-                    InactiveApmFragments::new(inactive_sources, inactive_apm_errors);
+                let apm_fragments: Vec<_> = apm_fragment_sources(&config.symlinks, &config.root).collect();
+                let inactive_apm_fragments = inactive_apm_fragments(&config, &apm_fragments);
                 let paru_target = path_identity(Path::new(".config/paru/paru.conf.base"));
                 let paru_base = config.symlinks.iter().find_map(|link| {
                     (target_identity(link) == paru_target)
@@ -72,75 +65,53 @@ macro_rules! define_config_store {
 
 config_section_inventory!(define_config_store);
 
-fn expand_apm_validation_symlinks(
-    symlinks: &[Symlink],
-    root: &Path,
-) -> (Vec<Symlink>, Vec<String>) {
-    let mut expanded = Vec::new();
+fn inactive_apm_fragments(config: &Config, active: &[ApmFragmentSource]) -> InactiveApmFragments {
+    let mut sources = Vec::new();
     let mut errors = Vec::new();
-    for symlink in symlinks {
-        let is_glob = symlink.source.contains('*')
-            || symlink.target.as_deref().is_some_and(|t| t.contains('*'));
-        if !is_glob {
-            if targets_apm_config(symlink) {
-                expanded.push(symlink.clone());
-            }
+    for symlink in &config.validation_symlinks {
+        if !may_target_apm_config(symlink) {
             continue;
         }
-        if may_target_apm_config(symlink) {
-            match expand_optional_glob_patterns(std::slice::from_ref(symlink), root) {
-                Ok(matches) => expanded.extend(matches),
-                Err(error) => errors.push(format!("{error:#}")),
-            }
+        match expand_optional_glob_patterns(std::slice::from_ref(symlink), &config.root) {
+            Ok(matches) => sources.extend(apm_fragment_sources(&matches, &config.root)),
+            Err(error) => errors.push(format!("{error:#}")),
         }
     }
-    (expanded, errors)
+    sources.retain(|fragment| !active.contains(fragment));
+    InactiveApmFragments::new(sources, errors)
 }
 
 fn may_target_apm_config(symlink: &Symlink) -> bool {
-    if targets_apm_config(symlink) {
-        return true;
-    }
-    symlink
-        .target_path()
-        .parent()
-        .and_then(|parent| parent.to_str())
-        .is_some_and(|parent| parent.contains('*'))
+    symlink.target_path().parent().is_some_and(|parent| {
+        is_apm_config_dir(parent) || parent.to_str().is_some_and(|path| path.contains('*'))
+    })
 }
 
-fn targets_apm_config(symlink: &Symlink) -> bool {
-    symlink
-        .target_path()
-        .parent()
-        .is_some_and(|parent| path_identity(parent) == path_identity(Path::new(".apm/config")))
+fn is_apm_config_dir(parent: &Path) -> bool {
+    path_identity(parent) == path_identity(Path::new(".apm/config"))
 }
 
-fn apm_fragment_sources(symlinks: &[Symlink], root: &Path) -> Vec<ApmFragmentSource> {
-    symlinks
-        .iter()
-        .filter_map(|symlink| {
-            let target = apm_fragment_target(symlink)?;
-            let source = resolve_symlinks_dir(symlink, root).join(&symlink.source);
-            Some(ApmFragmentSource::new(source, target))
-        })
-        .collect()
+fn apm_fragment_sources(
+    symlinks: &[Symlink],
+    root: &Path,
+) -> impl Iterator<Item = ApmFragmentSource> {
+    symlinks.iter().filter_map(move |symlink| {
+        let target = apm_fragment_target(symlink)?;
+        let source = resolve_symlinks_dir(symlink, root).join(&symlink.source);
+        Some(ApmFragmentSource::new(source, target))
+    })
 }
 
 fn apm_fragment_target(symlink: &Symlink) -> Option<std::path::PathBuf> {
     let path = symlink.target_path();
-    if path_identity(path.parent()?) != path_identity(Path::new(".apm/config")) {
+    if !is_yaml_fragment(&path) || !is_apm_config_dir(path.parent()?) {
         return None;
     }
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            extension.eq_ignore_ascii_case("yml") || extension.eq_ignore_ascii_case("yaml")
-        })
-        .then(|| {
-            path.components()
-                .filter(|part| *part != std::path::Component::CurDir)
-                .collect()
-        })
+    Some(
+        path.components()
+            .filter(|part| *part != std::path::Component::CurDir)
+            .collect(),
+    )
 }
 
 #[cfg(test)]

@@ -185,7 +185,7 @@ fn discover_yaml_files_filtered(
 }
 
 /// Return whether a path has a YAML extension supported by APM fragments.
-fn is_yaml_fragment(path: &Path) -> bool {
+pub(crate) fn is_yaml_fragment(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))

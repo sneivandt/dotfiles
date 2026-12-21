@@ -672,20 +672,23 @@ Item {
             compare(menu.closing, false);
         }
 
-        function test_power_confirmation_shows_copy_and_unwinds_on_escape() {
+        function test_power_confirmation_names_action_and_unwinds_on_escape() {
             const menu = make(powerComponent);
             menu.visible = true;
             tryCompare(menu, "reveal", 1);
-            menu.confirmation = "reboot";
-            const title = findChild(menu, "powerConfirmationTitle");
-            const detail = findChild(menu, "powerConfirmationDetail");
-            verify(title !== null && detail !== null);
-            compare(title.text, "Restart this computer?");
-            verify(detail.text.length > 0);
+            const header = findChild(menu, "powerHeader");
+            const button = findChild(menu, "powerConfirmButton");
+            for (const [action, label] of [["logout", "Log out"], ["reboot", "Restart"], ["shutdown", "Shut down"]]) {
+                menu.confirmation = action;
+                compare(header.title, "Confirm");
+                compare(header.subtitle, "");
+                compare(button.label, label);
+            }
             compare(menu.dismissOnEscape, false);
 
             keyClick(Qt.Key_Escape);
             compare(menu.confirmation, "");
+            compare(header.title, "Power");
             compare(menu.visible, true);
             compare(menu.closing, false);
 

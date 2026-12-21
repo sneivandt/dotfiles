@@ -26,23 +26,6 @@ ShellPopup {
                 command: ["systemctl", "poweroff"]
             }
         })
-    readonly property var confirmationCopy: ({
-            logout: {
-                icon: "\uf2f5",
-                title: "Log out of this session?",
-                detail: "Open applications will close and return you to login."
-            },
-            reboot: {
-                icon: "\uf2f1",
-                title: "Restart this computer?",
-                detail: "Unsaved work in open applications may be lost."
-            },
-            shutdown: {
-                icon: "\uf011",
-                title: "Shut down this computer?",
-                detail: "Unsaved work in open applications may be lost."
-            }
-        })
 
     function run(command) {
         if (_actionActive || actionProcess.running)
@@ -92,10 +75,11 @@ ShellPopup {
         spacing: Theme.spacing
 
         MenuHeader {
+            objectName: "powerHeader"
             Layout.fillWidth: true
             icon: "\uf011"
-            title: "Power"
-            subtitle: "Session and system"
+            title: root.confirmation ? "Confirm" : "Power"
+            subtitle: root.confirmation ? "" : "Session and system"
         }
         ColumnLayout {
             visible: root.confirmation.length === 0
@@ -149,102 +133,34 @@ ShellPopup {
                 }
             }
         }
-        ColumnLayout {
+        RowLayout {
             visible: root.confirmation.length > 0
             Layout.fillWidth: true
             spacing: Theme.spacing
 
-            Rectangle {
+            MenuButton {
+                id: cancelButton
+                objectName: "powerCancelButton"
                 Layout.fillWidth: true
-                implicitHeight: confirmCard.implicitHeight + 20
-                radius: Theme.itemRadius
-                color: Theme.raised
-                border.width: 1
-                border.color: Theme.borderSubtle
-
-                RowLayout {
-                    id: confirmCard
-
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    spacing: 12
-
-                    Rectangle {
-                        Layout.preferredWidth: 32
-                        Layout.preferredHeight: 32
-                        Layout.alignment: Qt.AlignTop
-                        radius: Theme.controlRadius
-                        color: root.confirmation === "shutdown" ? Theme.redSoft : Theme.yellowSoft
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.confirmation ? root.confirmationCopy[root.confirmation].icon : ""
-                            color: root.confirmation === "shutdown" ? Theme.red : Theme.yellow
-                            font.family: Theme.iconFont
-                            font.pixelSize: 14
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-
-                        Text {
-                            objectName: "powerConfirmationTitle"
-                            Layout.fillWidth: true
-                            text: root.confirmation ? root.confirmationCopy[root.confirmation].title : ""
-                            textFormat: Text.PlainText
-                            color: Theme.foreground
-                            font.family: Theme.font
-                            font.pixelSize: Theme.textBody
-                            font.weight: Font.DemiBold
-                            wrapMode: Text.WordWrap
-                        }
-
-                        Text {
-                            objectName: "powerConfirmationDetail"
-                            Layout.fillWidth: true
-                            text: root.confirmation ? root.confirmationCopy[root.confirmation].detail : ""
-                            textFormat: Text.PlainText
-                            color: Theme.mutedStrong
-                            font.family: Theme.font
-                            font.pixelSize: Theme.textSmall
-                            wrapMode: Text.WordWrap
-                        }
-                    }
-                }
+                implicitHeight: 40
+                label: "Cancel"
+                centerLabel: true
+                showChevron: false
+                enabled: !root._actionActive
+                onTriggered: root.confirmation = ""
             }
-
-            RowLayout {
+            MenuButton {
+                objectName: "powerConfirmButton"
                 Layout.fillWidth: true
-                spacing: Theme.spacing
-                MenuButton {
-                    id: cancelButton
-                    objectName: "powerCancelButton"
-                    Layout.fillWidth: true
-                    implicitHeight: 40
-                    label: "Cancel"
-                    centerLabel: true
-                    showChevron: false
-                    enabled: !root._actionActive
-                    onTriggered: root.confirmation = ""
-                }
-                MenuButton {
-                    objectName: "powerConfirmButton"
-                    Layout.fillWidth: true
-                    implicitHeight: 40
-                    label: root._actionActive ? "Working..." : (root.confirmation ? root.actions[root.confirmation].label : "")
-                    danger: true
-                    selected: true
-                    centerLabel: true
-                    showSelectionIndicator: false
-                    showChevron: false
-                    enabled: !root._actionActive
-                    onTriggered: root.run(root.actions[root.confirmation].command)
-                }
+                implicitHeight: 40
+                label: root._actionActive ? "Working..." : (root.confirmation ? root.actions[root.confirmation].label : "")
+                danger: true
+                selected: true
+                centerLabel: true
+                showSelectionIndicator: false
+                showChevron: false
+                enabled: !root._actionActive
+                onTriggered: root.run(root.actions[root.confirmation].command)
             }
         }
         MenuBanner {

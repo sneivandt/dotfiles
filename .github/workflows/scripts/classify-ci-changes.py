@@ -137,6 +137,9 @@ DISPATCH_RULES: tuple[PathRule, ...] = (
     PathRule(prefixes=("tests/desktop/quickshell/python/",), flags=("desktop_python",)),
     PathRule(prefixes=("tests/desktop/hypr/",), flags=("lock",)),
     PathRule(
+        exact=frozenset({"tests/fixtures/legacy_code_insiders.py"}), flags=("lock",), apps=("zsh",)
+    ),
+    PathRule(
         exact=frozenset(
             {
                 "tests/integration/test_nvim.py",

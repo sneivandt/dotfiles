@@ -225,6 +225,10 @@ class ClassificationTests(unittest.TestCase):
             ),
             ("tests/desktop/hypr/test_lock_screen.py", {"desktop_scripts", "lock", "lint"}),
             (
+                "tests/fixtures/legacy_code_insiders.py",
+                {"desktop_scripts", "lock", "app_tests", "build_linux", "lint"},
+            ),
+            (
                 "symlinks/config/hypr/hypridle.conf",
                 config | {"desktop_scripts", "lock", "desktop_qml"},
             ),

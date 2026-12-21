@@ -298,6 +298,22 @@ Item {
             compare(dismissButton.visible, false);
         }
 
+        function test_device_list_shrinks_when_boost_warning_appears() {
+            const speakers = [];
+            for (let i = 0; i < 20; ++i)
+                speakers.push(node({name: "speaker-" + i}));
+            const menu = createMenu(make(speakers));
+            menu.visible = true;
+            menu.devicesExpanded = true;
+            const scroll = findChild(menu, "volumeDeviceScroll");
+            tryVerify(() => scroll.height > 0 && scroll.contentHeight > scroll.height);
+            const normalHeight = scroll.height;
+            speakers[0].audio.volume = 1.2;
+            tryVerify(() => scroll.height > 0 && scroll.height < normalHeight);
+            speakers[0].audio.volume = 0.5;
+            tryCompare(scroll, "height", normalHeight);
+        }
+
         function test_volume_menu_nominal_shortcut_and_mute_state() {
             const speaker = node();
             const audio = make([speaker]);

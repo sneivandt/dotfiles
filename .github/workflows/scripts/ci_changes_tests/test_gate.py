@@ -23,6 +23,23 @@ COLLECT_CHILD_MUTANT = "src/infra/exec/mod.rs:176:22: replace || with && in coll
 
 
 class GateTests(unittest.TestCase):
+    def test_step_aliases_resolve_across_jobs(self):
+        text = """jobs:
+  a:
+    steps:
+      - &shared
+        run: echo ok
+  b:
+    steps:
+      - *shared
+"""
+        jobs = CONTRACT["parse_workflow"](text)["jobs"]
+        self.assertEqual(jobs["b"]["steps"], [{"run": "echo ok"}])
+        with self.assertRaisesRegex(ValueError, "unknown alias"):
+            CONTRACT["parse_workflow"](text.replace("*shared", "*missing"))
+        with self.assertRaisesRegex(ValueError, "duplicate anchor"):
+            CONTRACT["parse_workflow"](text.replace("*shared", "&shared"))
+
     def test_archlinux_image_digest_must_be_consistent(self):
         workflow = CONTRACT["WORKFLOW"].read_text(encoding="utf-8")
         CONTRACT["check"](workflow)
@@ -247,8 +264,9 @@ class GateTests(unittest.TestCase):
         jobs = CONTRACT["job_blocks"](workflow)
         self.assertNotIn("cargo clippy", jobs["build-windows"])
         self.assertNotIn("test_ci_changes.py", jobs["classify-changes"])
+        parsed_jobs = CONTRACT["parse_workflow"](workflow)["jobs"]
         for job in ("clippy-windows", "build-windows", "docs-links"):
-            self.assertEqual(set(CONTRACT["job_needs"](jobs[job])), {"classify-changes"})
+            self.assertEqual(CONTRACT["job_needs"](parsed_jobs[job]), {"classify-changes"})
         for platform in ("linux", "windows"):
             build = jobs["build-" + platform]
             for step in ("Clippy", "Tests", "Rustdoc") if platform == "linux" else ("Tests",):

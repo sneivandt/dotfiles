@@ -253,6 +253,7 @@ class _Parser:
         self.lines = text.replace("\r\n", "\n").splitlines()
         self.n = len(self.lines)
         self.pos = 0
+        self.anchors: dict[str, object] = {}
 
     def _indent_of(self, line_no_0: int) -> int:
         raw = self.lines[line_no_0]
@@ -437,6 +438,21 @@ class _Parser:
             line_no = self.pos + 1
             self.pos += 1
             after = text[1:].lstrip(" \t")
+            # CI shares complete steps, never partial mappings or merge keys.
+            anchor = re.fullmatch(r"([&*])([\w-]+)", _strip_inline_comment(after))
+            if anchor:
+                marker, name = anchor.groups()
+                if marker == "&":
+                    if name in self.anchors:
+                        raise ValueError(f"{self.source}:{line_no}: duplicate anchor {name}")
+                    step = self._parse_value("", seq_indent, line_no)
+                    if not isinstance(step, dict):
+                        raise ValueError(f"{self.source}:{line_no}: expected anchored mapping")
+                    self.anchors[name] = step
+                if name not in self.anchors:
+                    raise ValueError(f"{self.source}:{line_no}: unknown alias {name}")
+                items.append(self.anchors[name])
+                continue
             if not after or after.startswith("#"):
                 items.append(self._parse_value("", seq_indent, line_no))
                 continue

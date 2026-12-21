@@ -487,47 +487,7 @@ class ExtractAndLaunchersTests(ShellConfigTestCase):
             thread.join()
 
     def test_desktop_code_alias_requires_usable_code_insiders(self):
-        legacy_shim = (
-            b"#!/usr/bin/env python3\n"
-            b"\n"
-            b"import os\n"
-            b"import sys\n"
-            b"\n"
-            b'REAL_BINARY = "/usr/bin/code-insiders"\n'
-            b'PASSWORD_STORE = "--password-store=gnome-libsecret"\n'
-            b"\n"
-            b"\n"
-            b"def normalized_args(arguments: list[str]) -> list[str]:\n"
-            b"    forwarded: list[str] = []\n"
-            b"    index = 0\n"
-            b"\n"
-            b"    while index < len(arguments):\n"
-            b"        argument = arguments[index]\n"
-            b'        if argument == "--":\n'
-            b"            forwarded.extend(arguments[index:])\n"
-            b"            break\n"
-            b'        if argument == "--password-store":\n'
-            b"            index += 1\n"
-            b'            if index < len(arguments) and not arguments[index].startswith("-"):\n'
-            b"                index += 1\n"
-            b"            continue\n"
-            b'        if argument.startswith("--password-store="):\n'
-            b"            index += 1\n"
-            b"            continue\n"
-            b"\n"
-            b"        forwarded.append(argument)\n"
-            b"        index += 1\n"
-            b"\n"
-            b"    return [PASSWORD_STORE, *forwarded]\n"
-            b"\n"
-            b"\n"
-            b"def main() -> None:\n"
-            b"    os.execv(REAL_BINARY, [REAL_BINARY, *normalized_args(sys.argv[1:])])\n"
-            b"\n"
-            b"\n"
-            b'if __name__ == "__main__":\n'
-            b"    main()\n"
-        )
+        legacy_shim = (ROOT / "tests/fixtures/legacy_code_insiders.py").read_bytes()
         self.assertEqual(
             hashlib.sha256(legacy_shim).hexdigest(),
             "abbafb0e03fa9c8534a5a74a46cbfc4357e73a34497da0966f96cddd6017eec9",

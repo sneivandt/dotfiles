@@ -31,11 +31,10 @@ ShellPopup {
 
     ColumnLayout {
         width: parent.width
+        height: Math.max(Layout.minimumHeight, Math.min(implicitHeight, root.availableContentHeight))
         spacing: Theme.spacing
 
         RowLayout {
-            id: directionRow
-
             Layout.fillWidth: true
             spacing: Theme.spacing
 
@@ -65,8 +64,6 @@ ShellPopup {
         }
 
         MenuHeader {
-            id: header
-
             Layout.fillWidth: true
             title: root.levelName
             subtitle: root.endpoint.deviceName || (root.endpoint.loading ? "Finding devices..." : "No " + root.direction + " device")
@@ -76,8 +73,6 @@ ShellPopup {
         }
 
         RowLayout {
-            id: readoutRow
-
             Layout.fillWidth: true
             spacing: Theme.spacing
 
@@ -129,8 +124,6 @@ ShellPopup {
         }
 
         Item {
-            id: scaleRow
-
             Layout.fillWidth: true
             implicitHeight: nominalButton.implicitHeight
 
@@ -189,8 +182,6 @@ ShellPopup {
         }
 
         MenuBanner {
-            id: boostBanner
-
             Layout.fillWidth: true
             visible: root.endpoint.available && !root.endpoint.muted && levelSlider.value > 1
             tone: "warning"
@@ -230,11 +221,12 @@ ShellPopup {
 
         ScrollView {
             id: deviceScroll
-
-            readonly property real fixedChromeHeight: directionRow.implicitHeight + header.implicitHeight + readoutRow.implicitHeight + levelSlider.implicitHeight + scaleRow.implicitHeight + deviceToggle.implicitHeight + (boostBanner.visible ? boostBanner.implicitHeight + Theme.spacing : 0) + (statusBanner.visible ? statusBanner.implicitHeight + Theme.spacing : 0) + (dismissErrorButton.visible ? dismissErrorButton.implicitHeight + Theme.spacing : 0) + Theme.spacing * 6 + 4
+            objectName: "volumeDeviceScroll"
 
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(deviceList.implicitHeight, Math.max(58, root.availableContentHeight - fixedChromeHeight))
+            Layout.fillHeight: true
+            Layout.minimumHeight: Math.min(58, deviceList.implicitHeight)
+            Layout.preferredHeight: deviceList.implicitHeight
             visible: root.devicesExpanded && root.endpoint.devices.length > 0
             clip: true
             contentWidth: availableWidth
@@ -286,8 +278,6 @@ ShellPopup {
         }
 
         MenuBanner {
-            id: statusBanner
-
             Layout.fillWidth: true
             visible: root.endpoint.error.length > 0 || root.endpoint.switchingDevice || (root.devicesExpanded && root.endpoint.devices.length === 0)
             tone: root.endpoint.error.length > 0 ? "error" : "info"
@@ -296,7 +286,6 @@ ShellPopup {
         }
 
         MenuButton {
-            id: dismissErrorButton
             objectName: "volumeDismissErrorButton"
             Layout.fillWidth: true
             visible: root.endpoint.actionError.length > 0

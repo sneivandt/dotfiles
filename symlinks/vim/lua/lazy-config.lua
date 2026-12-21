@@ -194,12 +194,13 @@ local plugins = {
     build = ":TSUpdate",
     config = function()
       local treesitter = require("nvim-treesitter")
-      local parsers = {
+      local languages = {
         "python", "javascript", "typescript", "lua", "vim", "vimdoc",
         "rust", "go", "c", "cpp", "java", "haskell", "bash",
-        "json", "yaml", "toml", "markdown", "markdown_inline",
-        "qmljs", "powershell", "dockerfile", "diff", "gitcommit",
+        "json", "yaml", "toml", "markdown", "qmljs", "dockerfile", "diff", "gitcommit",
       }
+      local parsers = vim.list_extend(vim.list_slice(languages), { "markdown_inline", "powershell" })
+      local filetypes = vim.list_extend(vim.list_slice(languages), { "help", "sh", "jsonc", "qml", "ps1" })
       if vim.treesitter and vim.treesitter.language and vim.treesitter.language.register then
         vim.treesitter.language.register("bash", "sh")
         vim.treesitter.language.register("json", "jsonc")
@@ -213,12 +214,7 @@ local plugins = {
       local group = vim.api.nvim_create_augroup("TreesitterConfig", { clear = true })
       vim.api.nvim_create_autocmd("FileType", {
         group = group,
-        pattern = {
-          "python", "javascript", "typescript", "lua", "vim", "vimdoc", "help",
-          "rust", "go", "c", "cpp", "java", "haskell", "bash", "sh",
-          "json", "jsonc", "yaml", "toml", "markdown",
-          "qml", "qmljs", "ps1", "dockerfile", "diff", "gitcommit",
-        },
+        pattern = filetypes,
         callback = function(args)
           if not vim.api.nvim_buf_is_valid(args.buf) or not vim.treesitter then
             return

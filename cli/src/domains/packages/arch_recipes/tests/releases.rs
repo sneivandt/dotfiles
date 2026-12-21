@@ -173,6 +173,38 @@ fn release_update_preview_failure_apply_and_repeat() {
 }
 
 #[test]
+fn obstructed_pins_are_failures_not_updates_during_discovery_or_publication() {
+    use crate::infra::logging::MsgKind;
+    use crate::test_helpers::CapturingOutput;
+
+    let dir = fixture();
+    let log = Arc::new(CapturingOutput::default());
+    let ctx = release_context(dir.path(), false).with_log(log.clone());
+    let OperationState::NeedsRun { plan } = ReleaseUpdates.current_state(&ctx).unwrap() else {
+        panic!("fresh release must produce a plan")
+    };
+    let target = dir.path().join("packages/tool-bin/version.sh");
+    std::fs::remove_file(&target).unwrap();
+    std::fs::create_dir(&target).unwrap();
+    let applied = ReleaseUpdates.apply(&ctx, &plan).unwrap();
+    let preview = task()
+        .run(
+            &release_context(dir.path(), false)
+                .with_dry_run(true)
+                .with_log(log.clone()),
+        )
+        .unwrap();
+    for result in [applied, preview] {
+        assert_eq!(task_batch(&result).changed_count(), 0);
+        assert_eq!(task_batch(&result).failed_count(), 1);
+    }
+    assert!(target.is_dir());
+    assert!(log.messages_of(MsgKind::Info).is_empty());
+    assert!(log.messages_of(MsgKind::DryRun).is_empty());
+    assert_eq!(log.messages_of(MsgKind::Warn).len(), 2);
+}
+
+#[test]
 fn fresh_checkout_generates_pins_only_when_applied() {
     let dir = fixture();
     let target = dir.path().join("packages/tool-bin/version.sh");

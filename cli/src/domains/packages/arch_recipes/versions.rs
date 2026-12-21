@@ -7,14 +7,13 @@ use anyhow::{Context as _, Result, ensure};
 use serde::Deserialize;
 
 use super::{
-    ReleaseSource, check_publication, read_optional, recipes, report_failures, safe_component,
+    RecipeReport, ReleaseSource, check_publication, read_optional, recipes, safe_component,
 };
 use crate::engine::{
-    Context, Operation, OperationState, Task, TaskMeta, TaskResult, TaskStats, process_operation,
+    Context, Operation, OperationState, Task, TaskMeta, TaskResult, process_operation,
 };
 use crate::infra::fs::write_atomic;
 use crate::infra::github::{CacheWrites, Releases, github_token};
-use crate::infra::logging::OutputExt as _;
 
 /// Refresh release pins for the tracked Arch package recipe directories.
 #[derive(Debug)]
@@ -119,49 +118,27 @@ impl Operation for ReleaseUpdates {
     }
 
     fn preview(&self, ctx: &Context, plan: &Self::Plan) -> Result<TaskResult> {
+        let mut report = RecipeReport::new(ctx, true);
         for pins in &plan.files {
-            ctx.log().debug(format!("write {}", pins.path.display()));
-            ctx.log().action(
-                "update",
-                &pins.recipe,
-                true,
-                &format!("update {}", pins.recipe),
-            );
+            report.update(&pins.recipe, &pins.path);
         }
-        report_failures(ctx, &plan.failures);
-        Ok(TaskStats::new()
-            .with_changed(u32::try_from(plan.files.len())?)
-            .with_failed(u32::try_from(plan.failures.len())?)
-            .finish())
+        report.finish(&plan.failures)
     }
 
     fn apply(&self, ctx: &Context, plan: &Self::Plan) -> Result<TaskResult> {
         check_publication(ctx)?;
         plan.cache.persist();
         let mut failures = plan.failures.clone();
-        let mut changed = 0;
+        let mut report = RecipeReport::new(ctx, false);
         for pins in &plan.files {
             check_publication(ctx)?;
             let path = &pins.path;
             match write_atomic(path, &pins.content) {
-                Ok(()) => {
-                    changed += 1;
-                    ctx.log().debug(format!("write {}", path.display()));
-                    ctx.log().action(
-                        "update",
-                        &pins.recipe,
-                        false,
-                        &format!("update {}", pins.recipe),
-                    );
-                }
+                Ok(()) => report.update(&pins.recipe, path),
                 Err(error) => failures.push(format!("writing {}: {error:#}", path.display())),
             }
         }
-        report_failures(ctx, &failures);
-        Ok(TaskStats::new()
-            .with_changed(changed)
-            .with_failed(u32::try_from(failures.len())?)
-            .finish())
+        report.finish(&failures)
     }
 }
 

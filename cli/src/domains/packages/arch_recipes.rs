@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
 
-use crate::engine::Context;
+use crate::engine::{Context, TaskResult, TaskStats};
 #[cfg(test)]
-use crate::engine::{Operation, OperationState, Task, TaskResult};
+use crate::engine::{Operation, OperationState, Task};
 use crate::infra::logging::OutputExt as _;
 
 mod prepare;
@@ -65,13 +65,10 @@ fn map_recipes<T: Sync, R: Send>(
     let task_name = crate::infra::logging::log_thread_name();
     items
         .par_chunks(items.len().div_ceil(4))
-        .map(|chunk| {
+        .flat_map_iter(|chunk| {
             crate::infra::logging::set_log_thread_name(&task_name);
-            chunk.iter().map(evaluate).collect::<Vec<_>>()
+            chunk.iter().map(evaluate)
         })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .flatten()
         .collect()
 }
 
@@ -207,9 +204,46 @@ fn read_optional(path: &Path) -> Result<Option<String>> {
     }
 }
 
-fn report_failures(ctx: &Context, failures: &[String]) {
-    for failure in failures {
-        ctx.log().warn(failure);
+struct RecipeReport<'a> {
+    ctx: &'a Context,
+    planned: bool,
+    changed: usize,
+}
+
+impl<'a> RecipeReport<'a> {
+    fn new(ctx: &'a Context, planned: bool) -> Self {
+        Self {
+            ctx,
+            planned,
+            changed: 0,
+        }
+    }
+
+    fn update(&mut self, subject: &str, path: &Path) {
+        self.ctx.log().debug(format!("write {}", path.display()));
+        self.action("update", subject);
+    }
+
+    fn refresh(&mut self, recipe: &str, path: &Path) {
+        self.ctx.log().debug(format!("snapshot {}", path.display()));
+        self.action("refresh", recipe);
+    }
+
+    fn action(&mut self, verb: &str, subject: &str) {
+        self.ctx
+            .log()
+            .action(verb, subject, self.planned, &format!("{verb} {subject}"));
+        self.changed += 1;
+    }
+
+    fn finish(self, failures: &[String]) -> Result<TaskResult> {
+        for failure in failures {
+            self.ctx.log().warn(failure);
+        }
+        Ok(TaskStats::new()
+            .with_changed(u32::try_from(self.changed)?)
+            .with_failed(u32::try_from(failures.len())?)
+            .finish())
     }
 }
 

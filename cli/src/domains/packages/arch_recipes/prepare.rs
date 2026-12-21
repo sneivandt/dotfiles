@@ -5,14 +5,11 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, ensure};
 
 use super::snapshots::Snapshot;
-use super::{
-    ReleaseSource, check_publication, map_recipes, read_optional, recipes, report_failures,
-};
+use super::{RecipeReport, ReleaseSource, check_publication, map_recipes, read_optional, recipes};
 use crate::engine::{
-    Context, Operation, OperationState, Task, TaskMeta, TaskResult, TaskStats, process_operation,
+    Context, Operation, OperationState, Task, TaskMeta, TaskResult, process_operation,
 };
 use crate::infra::ConfigHandle;
-use crate::infra::logging::OutputExt as _;
 
 /// Prepare package recipe snapshots and Paru local-repository configuration.
 #[derive(Debug)]
@@ -230,47 +227,21 @@ impl Operation for ParuConfig<'_> {
     }
 
     fn preview(&self, ctx: &Context, plan: &Self::Plan) -> Result<TaskResult> {
+        let mut report = RecipeReport::new(ctx, true);
         for prepared in &plan.snapshots {
-            if !prepared.changed {
-                continue;
+            if prepared.changed {
+                report.refresh(&prepared.recipe, &prepared.snapshot.path);
             }
-            ctx.log()
-                .debug(format!("snapshot {}", prepared.snapshot.path.display()));
-            ctx.log().action(
-                "refresh",
-                &prepared.recipe,
-                true,
-                &format!("refresh {}", prepared.recipe),
-            );
         }
-        let config_changed = plan.previous_config.contents.as_deref() != Some(&plan.config);
-        if config_changed {
-            ctx.log()
-                .debug(format!("write {}", plan.config_path.display()));
-            ctx.log().action(
-                "update",
-                "paru configuration",
-                true,
-                "update paru configuration",
-            );
+        if plan.previous_config.contents.as_deref() != Some(&plan.config) {
+            report.update("paru configuration", &plan.config_path);
         }
-        report_failures(ctx, &plan.failures);
-        Ok(TaskStats::new()
-            .with_changed(u32::try_from(
-                usize::from(config_changed)
-                    + plan
-                        .snapshots
-                        .iter()
-                        .filter(|prepared| prepared.changed)
-                        .count(),
-            )?)
-            .with_failed(u32::try_from(plan.failures.len())?)
-            .finish())
+        report.finish(&plan.failures)
     }
 
     fn apply(&self, ctx: &Context, plan: &Self::Plan) -> Result<TaskResult> {
         let mut content = plan.config.clone();
-        let mut changed = 0;
+        let mut report = RecipeReport::new(ctx, false);
         let mut failures = plan.failures.clone();
         let validations = map_recipes(ctx, &plan.snapshots, |prepared| {
             prepared.snapshot.validate_metadata(ctx, &prepared.source)
@@ -298,19 +269,8 @@ impl Operation for ParuConfig<'_> {
                 Ok(write_inputs || prepared.changed)
             });
             match result {
-                Ok(snapshot_changed) => {
-                    if snapshot_changed {
-                        changed += 1;
-                        ctx.log()
-                            .debug(format!("snapshot {}", snapshot.path.display()));
-                        ctx.log().action(
-                            "refresh",
-                            &prepared.recipe,
-                            false,
-                            &format!("refresh {}", prepared.recipe),
-                        );
-                    }
-                }
+                Ok(true) => report.refresh(&prepared.recipe, &snapshot.path),
+                Ok(false) => {}
                 Err(error) => {
                     let base = snapshot
                         .path
@@ -330,22 +290,11 @@ impl Operation for ParuConfig<'_> {
             crate::infra::fs::write_atomic_checked(path, &content, || {
                 plan.previous_config.verify(path)
             })?;
-            changed += 1;
-            ctx.log().debug(format!("write {}", path.display()));
-            ctx.log().action(
-                "update",
-                "paru configuration",
-                false,
-                "update paru configuration",
-            );
+            report.update("paru configuration", path);
         }
-        report_failures(ctx, &failures);
-        if changed == 0 && failures.is_empty() {
+        if report.changed == 0 && failures.is_empty() {
             return Ok(TaskResult::Ok);
         }
-        Ok(TaskStats::new()
-            .with_changed(changed)
-            .with_failed(u32::try_from(failures.len())?)
-            .finish())
+        report.finish(&failures)
     }
 }

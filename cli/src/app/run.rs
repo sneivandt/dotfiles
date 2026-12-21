@@ -31,7 +31,7 @@ pub(crate) fn run() -> ExitCode {
     // Meta commands run standalone and exit before the logging subsystem,
     // elevation, and task engine are initialised. Narrowing to `EngineCommand`
     // here keeps the engine dispatch in `run_engine` total.
-    let command = match args.command {
+    let (global, command) = match args.command {
         cli::Command::SystemFileHelper(opts) => {
             return standalone(
                 crate::domains::system::resources::system_file::privileged_prepare(
@@ -72,35 +72,12 @@ pub(crate) fn run() -> ExitCode {
         cli::Command::Why(opts) => {
             return standalone(commands::why::run(&opts, color), color);
         }
-        cli::Command::Up(opts) => up_command(opts, color),
-        cli::Command::Rm(opts) => {
-            let (global, opts, verbose) = opts.into_engine_parts(color);
-            cli::EngineCommand::Rm {
-                global,
-                opts,
-                verbose,
-            }
-        }
-        cli::Command::Check(opts) => {
-            let (global, opts, verbose) = opts.into_engine_parts(color);
-            cli::EngineCommand::Check {
-                global,
-                opts,
-                verbose,
-            }
-        }
+        cli::Command::Up(opts) => opts.into_engine_parts(color),
+        cli::Command::Rm(opts) => opts.into_engine_parts(color),
+        cli::Command::Check(opts) => opts.into_engine_parts(color),
     };
 
-    run_engine(&command, args.parent_run_id.as_deref())
-}
-
-fn up_command(opts: cli::UpCommandOpts, color: logging::ColorMode) -> cli::EngineCommand {
-    let (global, opts, verbose) = opts.into_engine_parts(color);
-    cli::EngineCommand::Up {
-        global,
-        opts,
-        verbose,
-    }
+    run_engine(&global, &command, args.parent_run_id.as_deref())
 }
 
 fn write_completions(
@@ -145,9 +122,12 @@ fn standalone(result: anyhow::Result<()>, color: logging::ColorMode) -> ExitCode
 }
 
 /// Initialise the runtime and dispatch a command through the task engine.
-fn run_engine(command: &cli::EngineCommand, parent_run_id: Option<&str>) -> ExitCode {
-    let global = command.global();
-    let runtime = commands::RuntimePolicy::detect(global, command.verbose());
+fn run_engine(
+    global: &cli::GlobalOpts,
+    command: &cli::EngineCommand,
+    parent_run_id: Option<&str>,
+) -> ExitCode {
+    let runtime = commands::RuntimePolicy::detect(global);
     if let Err(error) = commands::validate_elevated_child_command(command, &runtime) {
         return standalone(Err(error), global.color);
     }
@@ -155,11 +135,11 @@ fn run_engine(command: &cli::EngineCommand, parent_run_id: Option<&str>) -> Exit
         elevation::mark_elevated_child();
     }
     let mut raw_log = logging::init(
-        runtime.verbose,
-        !runtime.global.no_symbols,
+        global.verbose,
+        !global.no_symbols,
         command.name(),
-        runtime.global.output_mode,
-        runtime.global.color,
+        global.output_mode,
+        global.color,
     );
     raw_log.set_dry_run(runtime.execution.dry_run);
     raw_log.start_run(parent_run_id.map(str::to_string));
@@ -179,13 +159,13 @@ fn run_engine(command: &cli::EngineCommand, parent_run_id: Option<&str>) -> Exit
 
     let progress = log.start_progress();
     let result = match command {
-        cli::EngineCommand::Up { opts, .. } => {
+        cli::EngineCommand::Up(opts) => {
             commands::up::run(&runtime, opts, &log, &token, &mut interrupts)
         }
-        cli::EngineCommand::Rm { opts, .. } => {
+        cli::EngineCommand::Rm(opts) => {
             commands::rm::run(&runtime, opts, &log, &token, &mut interrupts)
         }
-        cli::EngineCommand::Check { opts, .. } => {
+        cli::EngineCommand::Check(opts) => {
             commands::check::run(&runtime, opts, &log, &token, &mut interrupts)
         }
     };
@@ -301,8 +281,8 @@ mod tests {
         for args in [vec!["dotfiles"], vec!["dotfiles", "up"]] {
             let mut invocation = args.clone();
             invocation.extend(["--only", "apm", "--with-deps", "--dry-run", "--no-git-sync"]);
-            let command = match cli::Cli::parse_from(invocation).command {
-                cli::Command::Up(opts) => up_command(opts, logging::ColorMode::Auto),
+            let (global, command) = match cli::Cli::parse_from(invocation).command {
+                cli::Command::Up(opts) => opts.into_engine_parts(logging::ColorMode::Auto),
                 cli::Command::Rm(_)
                 | cli::Command::Check(_)
                 | cli::Command::List(_)
@@ -313,7 +293,7 @@ mod tests {
                 | cli::Command::Completions(_) => panic!("expected update"),
             };
             assert_eq!(command.name(), "up");
-            let cli::EngineCommand::Up { global, opts, .. } = command else {
+            let cli::EngineCommand::Up(opts) = command else {
                 panic!("expected shared update pipeline");
             };
             assert!(global.dry_run, "{args:?}");

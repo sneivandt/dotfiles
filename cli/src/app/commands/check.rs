@@ -74,7 +74,7 @@ mod tests {
             .with("DOTFILES_PROFILE", "base");
         let mut global = super::super::tests::global(&[]);
         global.root = Some(root.path().to_path_buf());
-        let runtime = RuntimePolicy::new(&global, false, env.into_handle(), false, false);
+        let runtime = RuntimePolicy::new(&global, env.into_handle(), false, false);
         let log = Arc::new(Logger::new_in("check", &home.path().join("logs")));
         let token = crate::engine::CancellationToken::new();
         let mut interrupts = InterruptInstaller::noop();

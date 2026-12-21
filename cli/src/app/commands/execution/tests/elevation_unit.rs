@@ -80,7 +80,7 @@ fn windows_elevation_only_prompts_for_interactive_pending_work() {
 }
 
 fn elevated_child_scope_result(command_args: &[&str], marker: bool) -> anyhow::Result<()> {
-    use crate::app::cli::{Cli, Command, EngineCommand};
+    use crate::app::cli::{Cli, Command};
 
     let root = std::path::absolute("fixture-root").unwrap();
     let parsed = Cli::try_parse_from(
@@ -91,31 +91,10 @@ fn elevated_child_scope_result(command_args: &[&str], marker: bool) -> anyhow::R
     )
     .unwrap();
     let color = parsed.color.into_color_mode();
-    let command = match parsed.command {
-        Command::Up(opts) => {
-            let (global, opts, verbose) = opts.into_engine_parts(color);
-            EngineCommand::Up {
-                global,
-                opts,
-                verbose,
-            }
-        }
-        Command::Rm(opts) => {
-            let (global, opts, verbose) = opts.into_engine_parts(color);
-            EngineCommand::Rm {
-                global,
-                opts,
-                verbose,
-            }
-        }
-        Command::Check(opts) => {
-            let (global, opts, verbose) = opts.into_engine_parts(color);
-            EngineCommand::Check {
-                global,
-                opts,
-                verbose,
-            }
-        }
+    let (global, command) = match parsed.command {
+        Command::Up(opts) => opts.into_engine_parts(color),
+        Command::Rm(opts) => opts.into_engine_parts(color),
+        Command::Check(opts) => opts.into_engine_parts(color),
         Command::List(_)
         | Command::Graph(_)
         | Command::Why(_)
@@ -127,13 +106,7 @@ fn elevated_child_scope_result(command_args: &[&str], marker: bool) -> anyhow::R
     if marker {
         env = env.with(crate::infra::elevation::ELEVATED_CHILD_VAR, "1");
     }
-    let runtime = super::super::super::RuntimePolicy::new(
-        command.global(),
-        false,
-        env.into_handle(),
-        false,
-        false,
-    );
+    let runtime = super::super::super::RuntimePolicy::new(&global, env.into_handle(), false, false);
     validate_elevated_child_command(&command, &runtime)
 }
 
@@ -211,7 +184,7 @@ fn elevated_child_scope_rejects_user_work_before_startup() {
 
 #[test]
 fn elevated_child_scope_requires_resolved_absolute_paths() {
-    use crate::app::cli::{Cli, Command, EngineCommand};
+    use crate::app::cli::{Cli, Command};
 
     let root = std::path::absolute("fixture-root")
         .unwrap()
@@ -250,16 +223,9 @@ fn elevated_child_scope_requires_resolved_absolute_paths() {
         else {
             panic!("path fixture must use update")
         };
-        let (global, opts, verbose) =
-            opts.into_engine_parts(crate::infra::logging::ColorMode::Auto);
-        let command = EngineCommand::Up {
-            global,
-            opts,
-            verbose,
-        };
+        let (global, command) = opts.into_engine_parts(crate::infra::logging::ColorMode::Auto);
         let runtime = super::super::super::RuntimePolicy::new(
-            command.global(),
-            false,
+            &global,
             crate::infra::env::MapEnv::new().into_handle(),
             false,
             false,

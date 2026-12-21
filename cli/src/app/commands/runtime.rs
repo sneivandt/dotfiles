@@ -46,7 +46,6 @@ pub(crate) struct RuntimePolicy<'a> {
     pub(crate) env: Arc<dyn Env>,
     pub(crate) execution: ExecutionPolicy,
     pub(crate) elevation: ElevationPolicy,
-    pub(crate) verbose: bool,
     pub(crate) reexec_guarded: bool,
     pub(crate) self_update_child: bool,
     pub(crate) self_update_header_emitted: bool,
@@ -55,10 +54,9 @@ pub(crate) struct RuntimePolicy<'a> {
 impl<'a> RuntimePolicy<'a> {
     /// Capture process capabilities once at the command entry point.
     #[must_use]
-    pub(crate) fn detect(global: &'a GlobalOpts, verbose: bool) -> Self {
+    pub(crate) fn detect(global: &'a GlobalOpts) -> Self {
         Self::new(
             global,
-            verbose,
             crate::infra::env::system(),
             std::io::stdin().is_terminal(),
             std::io::stdout().is_terminal(),
@@ -69,7 +67,6 @@ impl<'a> RuntimePolicy<'a> {
     #[must_use]
     pub(crate) fn new(
         global: &'a GlobalOpts,
-        verbose: bool,
         env: Arc<dyn Env>,
         stdin_terminal: bool,
         stdout_terminal: bool,
@@ -98,7 +95,6 @@ impl<'a> RuntimePolicy<'a> {
                 elevated_child,
                 stdout_terminal,
             },
-            verbose,
             reexec_guarded,
             self_update_child,
             self_update_header_emitted,
@@ -176,7 +172,7 @@ mod tests {
                 .with(INVOCATION_START_VAR, &micros)
                 .with(STARTUP_TRANSITION_VAR, "CLI upgraded · old → new")
                 .with(REEXEC_GUARD_VAR, if guarded { "1" } else { "" });
-            let runtime = RuntimePolicy::new(&global, false, env.into_handle(), false, false);
+            let runtime = RuntimePolicy::new(&global, env.into_handle(), false, false);
             let mut log = Logger::test();
             let original = log.invocation_start();
             runtime.restore_output(&mut log).unwrap();
@@ -213,7 +209,7 @@ mod tests {
             .with(SELF_UPDATE_REEXEC_GUARD_VAR, "1")
             .with(SELF_UPDATE_HEADER_EMITTED_VAR, "1")
             .with(STARTUP_TRANSITION_VAR, "stale notice");
-        let runtime = RuntimePolicy::new(&global, false, env.clone().into_handle(), false, false);
+        let runtime = RuntimePolicy::new(&global, env.clone().into_handle(), false, false);
         assert!(runtime.self_update_header_emitted);
         assert!(runtime.suppress_startup_header());
 
@@ -229,7 +225,7 @@ mod tests {
         assert_eq!(output, "Repository synced · reloading configuration\n");
 
         let elevated_global = super::super::tests::global(&["--elevated-child"]);
-        let elevated = RuntimePolicy::new(&elevated_global, false, env.into_handle(), false, false);
+        let elevated = RuntimePolicy::new(&elevated_global, env.into_handle(), false, false);
         assert!(!elevated.self_update_header_emitted);
         assert!(!elevated.suppress_startup_header());
 
@@ -239,8 +235,7 @@ mod tests {
                 .with(REEXEC_GUARD_VAR, "1")
                 .with(SELF_UPDATE_REEXEC_GUARD_VAR, "1"),
         ] {
-            let partial =
-                RuntimePolicy::new(&global, false, partial_env.into_handle(), false, false);
+            let partial = RuntimePolicy::new(&global, partial_env.into_handle(), false, false);
             assert!(!partial.self_update_header_emitted);
             assert!(!partial.suppress_startup_header());
         }
@@ -253,7 +248,7 @@ mod tests {
             let env = MapEnv::new()
                 .with(REEXEC_GUARD_VAR, "1")
                 .with(super::super::reexec::INVOCATION_START_VAR, timestamp);
-            let runtime = RuntimePolicy::new(&global, false, env.into_handle(), false, false);
+            let runtime = RuntimePolicy::new(&global, env.into_handle(), false, false);
             let error = runtime
                 .restore_output(&mut crate::infra::logging::Logger::test())
                 .unwrap_err();
@@ -267,7 +262,7 @@ mod tests {
     #[test]
     fn structured_output_disables_prompts_with_terminal_input() {
         let global = super::super::tests::global(&["--format", "jsonl"]);
-        let runtime = RuntimePolicy::new(&global, false, MapEnv::new().into_handle(), true, true);
+        let runtime = RuntimePolicy::new(&global, MapEnv::new().into_handle(), true, true);
         assert!(runtime.execution.non_interactive);
         assert!(!runtime.elevation.can_prompt(runtime.execution));
     }
@@ -325,8 +320,7 @@ mod tests {
                     } else {
                         env
                     };
-                    let runtime =
-                        RuntimePolicy::new(&global, false, env.into_handle(), stdin, stdout);
+                    let runtime = RuntimePolicy::new(&global, env.into_handle(), stdin, stdout);
                     let ctx = Context::new_with_policy(
                         "/fixture-repo".into(),
                         None,
@@ -370,7 +364,7 @@ mod tests {
                 let env = value.map_or_else(MapEnv::new, |value| {
                     MapEnv::new().with(crate::infra::elevation::ELEVATED_CHILD_VAR, value)
                 });
-                let runtime = RuntimePolicy::new(&global, false, env.into_handle(), true, true);
+                let runtime = RuntimePolicy::new(&global, env.into_handle(), true, true);
                 assert_eq!(runtime.elevation.elevated_child, flag || marked);
                 for updated in [false, true] {
                     assert_eq!(
@@ -389,7 +383,7 @@ mod tests {
         use std::os::unix::ffi::OsStringExt as _;
         let global = super::super::tests::global(&[]);
         let env = MapEnv::new().with("CI", std::ffi::OsString::from_vec(vec![0xff]));
-        let runtime = RuntimePolicy::new(&global, false, env.into_handle(), true, true);
+        let runtime = RuntimePolicy::new(&global, env.into_handle(), true, true);
         assert!(runtime.execution.is_ci);
         assert!(runtime.execution.require_complete);
         assert!(runtime.execution.non_interactive);

@@ -4,9 +4,9 @@ use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueEnum};
 
 pub(crate) use super::cli_opts::{
-    CheckCommandOpts, CheckOpts, CompletionsOpts, DiscoveryFormat, GlobalOpts, GraphOpts, ListOpts,
-    LogCommand, LogMode, LogOpts, RepositoryOpts, RmCommandOpts, RmOpts, SystemFileHelperOpts,
-    TaskFilters, TaskGraphCommand, UpCommandOpts, UpOpts, WhyFormat, WhyOpts,
+    CheckCommandOpts, CheckOpts, CompletionsOpts, DiscoveryFormat, EngineCommand, GlobalOpts,
+    GraphOpts, ListOpts, LogCommand, LogMode, LogOpts, RepositoryOpts, RmCommandOpts, RmOpts,
+    SystemFileHelperOpts, TaskFilters, TaskGraphCommand, UpCommandOpts, UpOpts, WhyFormat, WhyOpts,
 };
 
 fn cli_styles() -> Styles {
@@ -238,70 +238,6 @@ JSON Lines output disables prompts."
     /// Prepare a system file inside the scoped privileged installer.
     #[command(hide = true)]
     SystemFileHelper(SystemFileHelperOpts),
-}
-
-/// Subcommands that drive the task engine.
-#[derive(Debug)]
-pub(crate) enum EngineCommand {
-    /// Apply dotfiles and system configuration.
-    Up {
-        /// Shared task-engine options.
-        global: GlobalOpts,
-        /// Task selectors.
-        opts: UpOpts,
-        /// Whether diagnostic output is enabled.
-        verbose: bool,
-    },
-    /// Remove managed integrations.
-    Rm {
-        /// Shared task-engine options.
-        global: GlobalOpts,
-        /// Remove options.
-        opts: RmOpts,
-        /// Whether diagnostic output is enabled.
-        verbose: bool,
-    },
-    /// Validate the repository configuration.
-    Check {
-        /// Shared task-engine options.
-        global: GlobalOpts,
-        /// Check selectors.
-        opts: CheckOpts,
-        /// Whether diagnostic output is enabled.
-        verbose: bool,
-    },
-}
-
-impl EngineCommand {
-    /// Name used for run logs and progress output.
-    #[must_use]
-    pub(crate) const fn name(&self) -> &'static str {
-        match self {
-            Self::Up { .. } => "up",
-            Self::Rm { .. } => "rm",
-            Self::Check { .. } => "check",
-        }
-    }
-
-    /// Shared execution options.
-    #[must_use]
-    pub(crate) const fn global(&self) -> &GlobalOpts {
-        match self {
-            Self::Up { global, .. } | Self::Rm { global, .. } | Self::Check { global, .. } => {
-                global
-            }
-        }
-    }
-
-    /// Whether diagnostic output is enabled.
-    #[must_use]
-    pub(crate) const fn verbose(&self) -> bool {
-        match self {
-            Self::Up { verbose, .. } | Self::Rm { verbose, .. } | Self::Check { verbose, .. } => {
-                *verbose
-            }
-        }
-    }
 }
 
 #[cfg(test)]

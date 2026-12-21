@@ -175,22 +175,10 @@ fn engine_option_conversion_preserves_command_and_output_flags() {
         }
         let parsed = Cli::parse_from(args);
         let color = parsed.color.into_color_mode();
-        let (global, verbose) = match parsed.command {
-            Command::Up(opts) => {
-                let (global, _, verbose) = opts.into_engine_parts(color);
-                assert!(global.no_repo_update);
-                (global, verbose)
-            }
-            Command::Rm(opts) => {
-                let (global, _, verbose) = opts.into_engine_parts(color);
-                assert!(!global.no_repo_update);
-                (global, verbose)
-            }
-            Command::Check(opts) => {
-                let (global, _, verbose) = opts.into_engine_parts(color);
-                assert!(!global.no_repo_update);
-                (global, verbose)
-            }
+        let (global, command) = match parsed.command {
+            Command::Up(opts) => opts.into_engine_parts(color),
+            Command::Rm(opts) => opts.into_engine_parts(color),
+            Command::Check(opts) => opts.into_engine_parts(color),
             Command::List(_)
             | Command::Graph(_)
             | Command::Why(_)
@@ -200,9 +188,10 @@ fn engine_option_conversion_preserves_command_and_output_flags() {
                 panic!("expected engine command")
             }
         };
+        assert_eq!(command.name(), name);
+        assert_eq!(global.no_repo_update, name == "up");
         let runtime = crate::app::commands::RuntimePolicy::new(
             &global,
-            verbose,
             crate::infra::env::MapEnv::new().into_handle(),
             true,
             true,
@@ -213,7 +202,7 @@ fn engine_option_conversion_preserves_command_and_output_flags() {
             global.overlay.as_deref(),
             Some(std::path::Path::new("/overlay"))
         );
-        assert!(runtime.verbose);
+        assert!(runtime.global.verbose);
         assert!(runtime.global.no_symbols);
         assert!(!runtime.execution.parallel);
         assert!(runtime.execution.require_complete);

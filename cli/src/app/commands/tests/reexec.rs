@@ -25,7 +25,7 @@ fn restart_child() {
     let root = std::path::PathBuf::from(std::env::var_os(CHILD_ROOT).unwrap());
     if matches!(role.as_str(), "output" | "output-tail") {
         let global = super::super::tests::global(&[]);
-        let runtime = RuntimePolicy::new(&global, false, crate::infra::env::system(), false, false);
+        let runtime = RuntimePolicy::new(&global, crate::infra::env::system(), false, false);
         let mut log = crate::infra::logging::Logger::new_in("up", &root.join(&role));
         runtime.restore_output(&mut log).unwrap();
         if role == "output" {

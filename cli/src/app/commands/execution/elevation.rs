@@ -27,7 +27,7 @@ pub(crate) fn validate_elevated_child_command(
     if !runtime.elevation.elevated_child {
         return Ok(());
     }
-    let crate::app::cli::EngineCommand::Up { opts, global, .. } = command else {
+    let crate::app::cli::EngineCommand::Up(opts) = command else {
         anyhow::bail!("elevated children may only update machine-scoped tasks");
     };
     anyhow::ensure!(
@@ -41,6 +41,7 @@ pub(crate) fn validate_elevated_child_command(
             && !opts.with_deps,
         "elevated children require an exact --only developer-mode scope without --skip or --with-deps"
     );
+    let global = runtime.global;
     anyhow::ensure!(
         global
             .root

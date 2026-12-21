@@ -38,7 +38,7 @@ fn only_parent_commands_acquire_the_repository_lock() {
             let env = env
                 .with("HOME", root.path())
                 .with("USERPROFILE", root.path());
-            let runtime = RuntimePolicy::new(&global, false, env.into_handle(), true, true);
+            let runtime = RuntimePolicy::new(&global, env.into_handle(), true, true);
             let lock = CommandRunner::acquire_run_lock(&runtime, root.path(), &log).unwrap();
             assert_eq!(
                 lock.is_some(),
@@ -70,7 +70,7 @@ fn delegated_overlay_is_not_a_new_saved_selection() {
     let env = MapEnv::new()
         .with("HOME", root.path())
         .with("USERPROFILE", root.path());
-    let runtime = RuntimePolicy::new(&global, false, env.into_handle(), true, true);
+    let runtime = RuntimePolicy::new(&global, env.into_handle(), true, true);
     for _ in 0..2 {
         let mut interrupts = InterruptInstaller::noop();
         let runner = CommandRunner::new_with_profile_prompt(
@@ -111,7 +111,7 @@ fn startup_saves_selections_only_after_configuration_loads() {
     let env = MapEnv::new()
         .with("HOME", root.path())
         .with("USERPROFILE", root.path());
-    let runtime = RuntimePolicy::new(&global, false, env.into_handle(), true, true);
+    let runtime = RuntimePolicy::new(&global, env.into_handle(), true, true);
     let log = Arc::new(Logger::test());
     let token = crate::engine::CancellationToken::new();
     let start = || {
@@ -152,7 +152,7 @@ fn startup_saves_selections_only_after_configuration_loads() {
         .with("USERPROFILE", root.path())
         .with("DOTFILES_PROFILE", "base")
         .with("DOTFILES_OVERLAY", &previous);
-    let unattended = RuntimePolicy::new(&global, false, overrides.into_handle(), false, false);
+    let unattended = RuntimePolicy::new(&global, overrides.into_handle(), false, false);
     let mut interrupts = InterruptInstaller::noop();
     let (overridden, recovery_pending) =
         CommandRunner::for_check(&unattended, &log, &token, &mut interrupts).unwrap();
@@ -197,8 +197,7 @@ fn self_update_child_reuses_handed_off_prompt_profile_without_repeating_header()
     let base_env = MapEnv::new()
         .with("HOME", home.path())
         .with("USERPROFILE", home.path());
-    let parent_runtime =
-        RuntimePolicy::new(&global, false, base_env.clone().into_handle(), true, true);
+    let parent_runtime = RuntimePolicy::new(&global, base_env.clone().into_handle(), true, true);
     let parent_log = Arc::new(Logger::test());
     let parent_token = crate::engine::CancellationToken::new();
     let mut parent_interrupts = InterruptInstaller::noop();
@@ -243,7 +242,7 @@ fn self_update_child_reuses_handed_off_prompt_profile_without_repeating_header()
         .with(SELF_UPDATE_HEADER_EMITTED_VAR, "1")
         .with(SELF_UPDATE_PROFILE_VAR, "desktop")
         .with(SELF_UPDATE_PROFILE_PROMPTED_VAR, "1");
-    let child_runtime = RuntimePolicy::new(&global, false, child_env.into_handle(), true, true);
+    let child_runtime = RuntimePolicy::new(&global, child_env.into_handle(), true, true);
     let child_log = Arc::new(Logger::test());
     let token = crate::engine::CancellationToken::new();
     let mut child_interrupts = InterruptInstaller::noop();
@@ -304,8 +303,7 @@ fn self_update_profile_handoff_respects_guard_elevation_and_prompt_flag() {
         .with(REEXEC_GUARD_VAR, "1")
         .with(SELF_UPDATE_REEXEC_GUARD_VAR, "1")
         .with(SELF_UPDATE_PROFILE_VAR, "base");
-    let non_prompt_runtime =
-        RuntimePolicy::new(&global, false, non_prompt_env.into_handle(), false, true);
+    let non_prompt_runtime = RuntimePolicy::new(&global, non_prompt_env.into_handle(), false, true);
     let (non_prompt_profile, non_prompt_source) = resolve_profile(
         &non_prompt_runtime,
         root.path(),
@@ -325,13 +323,8 @@ fn self_update_profile_handoff_respects_guard_elevation_and_prompt_flag() {
         .with(REEXEC_GUARD_VAR, "1")
         .with(SELF_UPDATE_REEXEC_GUARD_VAR, "1")
         .with(SELF_UPDATE_PROFILE_PROMPTED_VAR, "1");
-    let orphan_runtime = RuntimePolicy::new(
-        &arg_global,
-        false,
-        orphan_prompt_env.into_handle(),
-        false,
-        true,
-    );
+    let orphan_runtime =
+        RuntimePolicy::new(&arg_global, orphan_prompt_env.into_handle(), false, true);
     let (arg_profile, arg_source) = resolve_profile(
         &orphan_runtime,
         root.path(),
@@ -357,7 +350,7 @@ fn self_update_profile_handoff_respects_guard_elevation_and_prompt_flag() {
         } else {
             env
         };
-        let rt = RuntimePolicy::new(&g, false, env.into_handle(), false, true);
+        let rt = RuntimePolicy::new(&g, env.into_handle(), false, true);
         let (fallback_profile, fallback_source) = resolve_profile(
             &rt,
             root.path(),
@@ -397,8 +390,7 @@ fn repository_mutation_startup_emits_or_suppresses_profileless_header() {
     for (dry_run, expected_dry_run) in [(false, false), (true, true)] {
         let mut global = super::super::tests::global(if dry_run { &["--dry-run"] } else { &[] });
         global.root = Some(root.path().to_path_buf());
-        let runtime =
-            RuntimePolicy::new(&global, false, base_env.clone().into_handle(), false, true);
+        let runtime = RuntimePolicy::new(&global, base_env.clone().into_handle(), false, true);
         let log = Arc::new(Logger::test());
         let token = crate::engine::CancellationToken::new();
         let mut interrupts = InterruptInstaller::noop();
@@ -432,8 +424,7 @@ fn repository_mutation_startup_emits_or_suppresses_profileless_header() {
                 .with(REEXEC_GUARD_VAR, lease.marker().unwrap())
                 .with(SELF_UPDATE_REEXEC_GUARD_VAR, "1")
                 .with(SELF_UPDATE_HEADER_EMITTED_VAR, "1");
-            let child_runtime =
-                RuntimePolicy::new(&global, false, child_env.into_handle(), false, true);
+            let child_runtime = RuntimePolicy::new(&global, child_env.into_handle(), false, true);
             let child_log = Arc::new(Logger::test());
             let mut child_interrupts = InterruptInstaller::noop();
             let _child_startup = CommandStartup::for_repository_mutation(
@@ -629,7 +620,7 @@ fn profile_precedence_and_prompt_policy_use_the_same_runtime_environment() {
                     .with("DOTFILES_PROFILE", name)
             },
         );
-        let runtime = RuntimePolicy::new(&global, false, env.into_handle(), false, true);
+        let runtime = RuntimePolicy::new(&global, env.into_handle(), false, true);
         let profile = resolve_profile(
             &runtime,
             root.path(),
@@ -647,7 +638,7 @@ fn profile_precedence_and_prompt_policy_use_the_same_runtime_environment() {
 
     repo.config().unwrap().remove("dotfiles.profile").unwrap();
     let global = super::super::tests::global(&[]);
-    let runtime = RuntimePolicy::new(&global, false, MapEnv::new().into_handle(), false, true);
+    let runtime = RuntimePolicy::new(&global, MapEnv::new().into_handle(), false, true);
     let error = resolve_profile(
         &runtime,
         root.path(),
@@ -681,7 +672,7 @@ fn interrupt_handler_installation_is_deferred_until_after_interactive_startup_pr
     let base_env = MapEnv::new()
         .with("HOME", home.path())
         .with("USERPROFILE", home.path());
-    let runtime = RuntimePolicy::new(&global, false, base_env.into_handle(), true, true);
+    let runtime = RuntimePolicy::new(&global, base_env.into_handle(), true, true);
     let log = Arc::new(Logger::test());
     let token = crate::engine::CancellationToken::new();
 
@@ -790,7 +781,7 @@ fn cancelled_startup_aborts_before_persisting_profile_or_overlay() {
     let env = MapEnv::new()
         .with("HOME", home.path())
         .with("USERPROFILE", home.path());
-    let runtime = RuntimePolicy::new(&global, false, env.into_handle(), true, true);
+    let runtime = RuntimePolicy::new(&global, env.into_handle(), true, true);
     let log = Arc::new(Logger::test());
 
     // Cancelling during mutation startup returns CommandInterrupted without persisting anything.

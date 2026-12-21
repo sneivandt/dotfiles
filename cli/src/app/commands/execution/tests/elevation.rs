@@ -593,7 +593,6 @@ fn elevated_child_context() -> (Context, Arc<Logger>, ElevationPolicy) {
     let global = super::super::super::tests::global(&["--elevated-child", "--non-interactive"]);
     let runtime = crate::app::commands::RuntimePolicy::new(
         &global,
-        false,
         crate::infra::env::MapEnv::new()
             .with("HOME", "/fixture-home")
             .into_handle(),

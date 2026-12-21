@@ -69,32 +69,6 @@ pub(super) fn validate_elevated_tasks(
     Ok(())
 }
 
-/// Outcome of arranging privilege for the tasks that declared they need it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ElevationPlan {
-    /// Privilege is available to this process; run the tasks normally.
-    Ready,
-    /// The tasks already ran elsewhere; drop them from this run's graph.
-    #[cfg_attr(
-        not(any(windows, test)),
-        expect(dead_code, reason = "only the Windows broker delegates to a child")
-    )]
-    Delegated,
-    /// Elevation was interrupted by cancellation before completing.
-    Interrupted,
-    /// Privilege could not be arranged; skip the tasks and continue.
-    Unavailable { reason: &'static str },
-    /// The elevated child ran but failed; fail its tasks and block dependents.
-    #[cfg_attr(
-        not(any(windows, test)),
-        expect(
-            dead_code,
-            reason = "only the Windows broker reports elevated child failures"
-        )
-    )]
-    Failed { reason: &'static str },
-}
-
 /// Application-level broker for platform-specific elevation.
 ///
 /// Low-level sudo and UAC mechanisms remain in [`crate::infra::elevation`].
@@ -149,28 +123,25 @@ impl<'a> ElevationBroker<'a> {
             &[&str],
             Option<&str>,
             ElevationPolicy,
-        ) -> ElevationPlan,
+        ) -> Option<TaskSeed>,
     ) -> HashMap<TaskId, TaskSeed> {
+        if self.elevation.elevated_child {
+            return HashMap::new();
+        }
         let blocked_by_prior = scheduler::blocked_by_prior(tasks, graph, assessments, prior);
-        let elevating: Vec<&RegisteredTask> = if self.elevation.elevated_child {
-            // The child was spawned precisely to run these tasks; it must not
-            // recurse into another elevation request.
-            Vec::new()
-        } else {
-            tasks
-                .iter()
-                .filter(|task| {
-                    let id = task.task_id();
-                    !blocked_by_prior.contains(&id)
-                        && (!self.ctx.platform().is_windows()
-                            || machine_scoped_selector(task.selector()))
-                        && assessments
-                            .get(&id)
-                            .is_some_and(TaskAssessment::requires_elevation)
-                })
-                .copied()
-                .collect()
-        };
+        let elevating: Vec<&RegisteredTask> = tasks
+            .iter()
+            .filter(|task| {
+                let id = task.task_id();
+                !blocked_by_prior.contains(&id)
+                    && (!self.ctx.platform().is_windows()
+                        || machine_scoped_selector(task.selector()))
+                    && assessments
+                        .get(&id)
+                        .is_some_and(TaskAssessment::requires_elevation)
+            })
+            .copied()
+            .collect();
 
         if elevating.is_empty() {
             return HashMap::new();
@@ -179,7 +150,7 @@ impl<'a> ElevationBroker<'a> {
         self.log.set_phase_status("Checking privileges");
         let names: Vec<&str> = elevating.iter().map(|task| task.name()).collect();
         let selectors: Vec<&str> = elevating.iter().map(|task| task.selector()).collect();
-        let plan = arrange(
+        let seed = arrange(
             self.ctx,
             self.log,
             &names,
@@ -188,52 +159,23 @@ impl<'a> ElevationBroker<'a> {
             self.elevation,
         );
         self.log.clear_phase_status();
-        let plan = if self.ctx.is_cancelled()
-            && matches!(
-                plan,
-                ElevationPlan::Ready | ElevationPlan::Unavailable { .. }
-            ) {
-            ElevationPlan::Interrupted
-        } else {
-            plan
+        // Parent cancellation cannot undo a completed or failed child run.
+        let seed = match seed {
+            None | Some(TaskSeed::Unmet(_)) if self.ctx.is_cancelled() => TaskSeed::Cancelled,
+            Some(seed) => seed,
+            None => return HashMap::new(),
         };
-        if plan == ElevationPlan::Interrupted {
+        if seed == TaskSeed::Cancelled {
             self.ctx.cancellation_token().cancel();
         }
-
-        // Delegation is not degradation: the tasks really ran, just in the
-        // elevated child, so their dependents must still run here. Unavailable,
-        // failed, and interrupted plans seed the elevating tasks and let the
-        // scheduler propagate dependency signals uniformly.
-        let Some(seed) = elevation_plan_seed(plan) else {
-            return HashMap::new();
-        };
         elevating
             .into_iter()
-            .map(|task| (task.task_id(), seed.clone()))
+            .map(|task| (task.task_id(), seed))
             .collect()
     }
 }
 
-fn elevation_plan_seed(plan: ElevationPlan) -> Option<TaskSeed> {
-    match plan {
-        ElevationPlan::Ready => None,
-        ElevationPlan::Delegated => Some(TaskSeed::Delegated {
-            reason: "ran in elevated session".to_string(),
-        }),
-        ElevationPlan::Interrupted => Some(TaskSeed::Cancelled {
-            reason: "cancelled".to_string(),
-        }),
-        ElevationPlan::Unavailable { reason } => Some(TaskSeed::Unmet {
-            reason: reason.to_string(),
-        }),
-        ElevationPlan::Failed { reason } => Some(TaskSeed::Failed {
-            reason: reason.to_string(),
-        }),
-    }
-}
-
-/// Arrange privilege for `names`, or report that it is unavailable.
+/// Return no seed when the current process can run the tasks normally.
 ///
 /// Prime credentials in the foreground: executor commands run in their own
 /// process groups and cannot safely prompt through the controlling terminal.
@@ -245,7 +187,7 @@ fn prepare_elevation(
     _selectors: &[&str],
     _profile: Option<&str>,
     _elevation: ElevationPolicy,
-) -> ElevationPlan {
+) -> Option<TaskSeed> {
     prepare_sudo_elevation(
         ctx,
         log,
@@ -264,19 +206,17 @@ fn prepare_sudo_elevation(
     sudo_available: bool,
     credentials_cached: impl FnOnce() -> bool,
     prime_credentials: impl FnOnce() -> std::io::Result<bool>,
-) -> ElevationPlan {
+) -> Option<TaskSeed> {
     if !sudo_available {
         log.separate_from_startup();
         log.warn("sudo not found on PATH");
-        return ElevationPlan::Unavailable {
-            reason: "sudo not found on PATH",
-        };
+        return Some(TaskSeed::Unmet("sudo not found on PATH"));
     }
     log.debug("priming sudo credential cache");
 
     if credentials_cached() {
         log.debug("sudo credentials already cached");
-        return ElevationPlan::Ready;
+        return None;
     }
 
     if ctx.non_interactive() {
@@ -284,9 +224,9 @@ fn prepare_sudo_elevation(
             "sudo credentials are required for: {}",
             names.join(", ")
         ));
-        return ElevationPlan::Unavailable {
-            reason: "sudo credentials unavailable in a non-interactive session",
-        };
+        return Some(TaskSeed::Unmet(
+            "sudo credentials unavailable in a non-interactive session",
+        ));
     }
 
     log.separate_from_startup();
@@ -298,24 +238,20 @@ fn prepare_sudo_elevation(
     log.separate_console_block();
 
     if ctx.is_cancelled() {
-        return ElevationPlan::Interrupted;
+        return Some(TaskSeed::Cancelled);
     }
 
     match result {
-        Ok(true) => ElevationPlan::Ready,
+        Ok(true) => None,
         Ok(false) => {
             log.separate_from_startup();
             log.error("could not authenticate with sudo");
-            ElevationPlan::Unavailable {
-                reason: "sudo credentials unavailable",
-            }
+            Some(TaskSeed::Unmet("sudo credentials unavailable"))
         }
         Err(error) => {
             log.separate_from_startup();
             log.error(format!("failed to run sudo: {error:#}"));
-            ElevationPlan::Unavailable {
-                reason: "sudo credentials unavailable",
-            }
+            Some(TaskSeed::Unmet("sudo credentials unavailable"))
         }
     }
 }
@@ -334,11 +270,11 @@ fn prepare_windows_elevation(
     selectors: &[&str],
     profile: Option<&str>,
     elevation: ElevationPolicy,
-) -> ElevationPlan {
+) -> Option<TaskSeed> {
     use crate::infra::elevation::run_elevated_child;
 
     if selectors.is_empty() {
-        return ElevationPlan::Ready;
+        return None;
     }
 
     // A UAC consent dialog is drawn on the interactive secure desktop. In CI or
@@ -350,9 +286,9 @@ fn prepare_windows_elevation(
             "administrator access is required for: {}",
             names.join(", ")
         ));
-        return ElevationPlan::Unavailable {
-            reason: "elevation unavailable in a non-interactive session",
-        };
+        return Some(TaskSeed::Unmet(
+            "elevation unavailable in a non-interactive session",
+        ));
     }
 
     let args = match collect_utf8_args(std::env::args_os().skip(1)) {
@@ -363,9 +299,9 @@ fn prepare_windows_elevation(
                 "cannot pass non-UTF-8 argument to elevated child: {}",
                 invalid.to_string_lossy()
             ));
-            return ElevationPlan::Failed {
-                reason: "elevated child arguments contain non-UTF-8 text",
-            };
+            return Some(TaskSeed::Failed(
+                "elevated child arguments contain non-UTF-8 text",
+            ));
         }
     };
     let resolved_paths = std::path::absolute(ctx.root()).and_then(|root| {
@@ -378,9 +314,7 @@ fn prepare_windows_elevation(
         Ok(paths) => paths,
         Err(error) => {
             log.error(format!("failed to resolve elevated child paths: {error}"));
-            return ElevationPlan::Failed {
-                reason: "elevated child paths unavailable",
-            };
+            return Some(TaskSeed::Failed("elevated child paths unavailable"));
         }
     };
     let child_args =
@@ -394,7 +328,10 @@ fn prepare_windows_elevation(
     log.always("A UAC prompt will open; the rest of this run stays unelevated.");
     drop(std::io::Write::flush(&mut std::io::stdout()));
 
-    windows_elevation_result(log, run_elevated_child(ctx.executor(), &**log, &child_args))
+    Some(windows_elevation_result(
+        log,
+        run_elevated_child(ctx.executor(), &**log, &child_args),
+    ))
 }
 
 #[cfg_attr(
@@ -417,32 +354,28 @@ const WINDOWS_STATUS_CONTROL_C_EXIT: i32 = -1_073_741_510;
 pub(super) fn windows_elevation_result(
     log: &Logger,
     result: anyhow::Result<crate::infra::elevation::ElevationOutcome>,
-) -> ElevationPlan {
+) -> TaskSeed {
     use crate::infra::elevation::ElevationOutcome;
 
     match result {
         Ok(ElevationOutcome::Completed) => {
             log.always("Elevated step finished.");
-            ElevationPlan::Delegated
+            TaskSeed::Delegated
         }
         Ok(ElevationOutcome::Declined) => {
             log.separate_from_startup();
             log.warn("elevation declined; continuing without it");
-            ElevationPlan::Unavailable {
-                reason: "elevation declined",
-            }
+            TaskSeed::Unmet("elevation declined")
         }
         Ok(ElevationOutcome::Failed(130 | WINDOWS_STATUS_CONTROL_C_EXIT)) => {
             log.separate_from_startup();
             log.warn("elevated step interrupted");
-            ElevationPlan::Interrupted
+            TaskSeed::Cancelled
         }
         Ok(ElevationOutcome::Failed(code)) => {
             log.separate_from_startup();
             log.error(format!("elevated step failed (exit code {code})"));
-            ElevationPlan::Failed {
-                reason: "elevated step failed",
-            }
+            TaskSeed::Failed("elevated step failed")
         }
         Err(error)
             if error.chain().any(|cause| {
@@ -453,14 +386,12 @@ pub(super) fn windows_elevation_result(
         {
             log.separate_from_startup();
             log.warn("elevated step interrupted");
-            ElevationPlan::Interrupted
+            TaskSeed::Cancelled
         }
         Err(error) => {
             log.separate_from_startup();
             log.error(format!("failed to request elevation: {error:#}"));
-            ElevationPlan::Failed {
-                reason: "failed to request elevation",
-            }
+            TaskSeed::Failed("failed to request elevation")
         }
     }
 }
@@ -474,8 +405,8 @@ const fn prepare_elevation_fallback(
     _selectors: &[&str],
     _profile: Option<&str>,
     _elevation: ElevationPolicy,
-) -> ElevationPlan {
-    ElevationPlan::Ready
+) -> Option<TaskSeed> {
+    None
 }
 
 #[cfg(not(any(unix, windows)))]

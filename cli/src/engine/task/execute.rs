@@ -34,30 +34,26 @@ impl TaskOutcome {
 ///
 /// Seeds model elevation and delegation outcomes semantically so inconsistent
 /// `(TaskStatus, TaskOutcome)` combinations are unrepresentable.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TaskSeed {
     /// The task already ran in a delegated elevated session; dependents may run.
-    Delegated {
-        /// Human-readable message recorded in the parent run summary.
-        reason: String,
-    },
+    #[cfg_attr(
+        not(any(windows, test)),
+        expect(dead_code, reason = "Windows delegation only")
+    )]
+    Delegated,
     /// The task could not run because a prerequisite condition (such as
     /// elevation) was unavailable; classifies identically to [`TaskResult::Unmet`].
-    Unmet {
-        /// Explanation recorded for the skipped or failed task.
-        reason: String,
-    },
+    Unmet(&'static str),
     /// The task failed before normal dispatch (for example, an elevated child
     /// exited unsuccessfully).
-    Failed {
-        /// Failure explanation recorded for the task.
-        reason: String,
-    },
+    #[cfg_attr(
+        not(any(windows, test)),
+        expect(dead_code, reason = "Windows delegation only")
+    )]
+    Failed(&'static str),
     /// The task was cancelled before normal dispatch.
-    Cancelled {
-        /// Cancellation message recorded for the task.
-        reason: String,
-    },
+    Cancelled,
 }
 
 impl TaskSeed {
@@ -66,22 +62,21 @@ impl TaskSeed {
     #[must_use]
     pub(crate) fn classify(&self, require_complete: bool) -> ClassifiedResult {
         let execution = match self {
-            Self::Delegated { .. } => TaskExecution::satisfied(TaskStatus::Skipped),
-            Self::Unmet { .. } => TaskExecution::unmet(require_complete),
-            Self::Failed { .. } => TaskExecution::FAILED,
-            Self::Cancelled { .. } => TaskExecution::INTERRUPTED,
+            Self::Delegated => TaskExecution::satisfied(TaskStatus::Skipped),
+            Self::Unmet(_) => TaskExecution::unmet(require_complete),
+            Self::Failed(_) => TaskExecution::FAILED,
+            Self::Cancelled => TaskExecution::INTERRUPTED,
         };
         ClassifiedResult::single(execution)
     }
 
     /// Human-readable reason recorded with the seeded task entry.
     #[must_use]
-    pub(crate) fn reason(&self) -> &str {
+    pub(crate) const fn reason(self) -> &'static str {
         match self {
-            Self::Delegated { reason }
-            | Self::Unmet { reason }
-            | Self::Failed { reason }
-            | Self::Cancelled { reason } => reason,
+            Self::Delegated => "ran in elevated session",
+            Self::Cancelled => "cancelled",
+            Self::Unmet(reason) | Self::Failed(reason) => reason,
         }
     }
 }
@@ -513,9 +508,7 @@ mod classification_tests {
         for (label, seed, require_complete, status, outcome, actions) in [
             (
                 "delegated local",
-                TaskSeed::Delegated {
-                    reason: "ran in elevated session".into(),
-                },
+                TaskSeed::Delegated,
                 false,
                 TaskStatus::Skipped,
                 TaskOutcome::Satisfied,
@@ -523,9 +516,7 @@ mod classification_tests {
             ),
             (
                 "delegated strict",
-                TaskSeed::Delegated {
-                    reason: "ran in elevated session".into(),
-                },
+                TaskSeed::Delegated,
                 true,
                 TaskStatus::Skipped,
                 TaskOutcome::Satisfied,
@@ -533,9 +524,7 @@ mod classification_tests {
             ),
             (
                 "unmet local",
-                TaskSeed::Unmet {
-                    reason: "unavailable".into(),
-                },
+                TaskSeed::Unmet("unavailable"),
                 false,
                 TaskStatus::Skipped,
                 TaskOutcome::Unmet,
@@ -546,9 +535,7 @@ mod classification_tests {
             ),
             (
                 "unmet strict",
-                TaskSeed::Unmet {
-                    reason: "unavailable".into(),
-                },
+                TaskSeed::Unmet("unavailable"),
                 true,
                 TaskStatus::Failed,
                 TaskOutcome::Unmet,
@@ -559,9 +546,7 @@ mod classification_tests {
             ),
             (
                 "failed",
-                TaskSeed::Failed {
-                    reason: "elevated step failed".into(),
-                },
+                TaskSeed::Failed("elevated step failed"),
                 false,
                 TaskStatus::Failed,
                 TaskOutcome::Failed,
@@ -572,9 +557,7 @@ mod classification_tests {
             ),
             (
                 "cancelled",
-                TaskSeed::Cancelled {
-                    reason: "cancelled".into(),
-                },
+                TaskSeed::Cancelled,
                 true,
                 TaskStatus::Interrupted,
                 TaskOutcome::Cancelled,

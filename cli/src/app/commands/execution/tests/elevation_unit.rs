@@ -7,32 +7,23 @@ fn elevation_helper_failure_is_not_a_benign_skip() {
 
     let (_, log) = make_static_context("fixture-root".into(), None);
     for (result, expected) in [
-        (Ok(ElevationOutcome::Completed), ElevationPlan::Delegated),
+        (Ok(ElevationOutcome::Completed), TaskSeed::Delegated),
         (
             Ok(ElevationOutcome::Declined),
-            ElevationPlan::Unavailable {
-                reason: "elevation declined",
-            },
+            TaskSeed::Unmet("elevation declined"),
         ),
-        (
-            Ok(ElevationOutcome::Failed(130)),
-            ElevationPlan::Interrupted,
-        ),
+        (Ok(ElevationOutcome::Failed(130)), TaskSeed::Cancelled),
         (
             Ok(ElevationOutcome::Failed(-1_073_741_510)),
-            ElevationPlan::Interrupted,
+            TaskSeed::Cancelled,
         ),
         (
             Ok(ElevationOutcome::Failed(7)),
-            ElevationPlan::Failed {
-                reason: "elevated step failed",
-            },
+            TaskSeed::Failed("elevated step failed"),
         ),
         (
             Err(anyhow::anyhow!("fixture: helper unavailable")),
-            ElevationPlan::Failed {
-                reason: "failed to request elevation",
-            },
+            TaskSeed::Failed("failed to request elevation"),
         ),
     ] {
         assert_eq!(windows_elevation_result(&log, result), expected);
@@ -58,7 +49,7 @@ fn windows_elevation_only_prompts_for_interactive_pending_work() {
             None,
             interactive_elevation
         ),
-        ElevationPlan::Ready
+        None
     );
     assert_eq!(
         prepare_windows_elevation(
@@ -69,9 +60,9 @@ fn windows_elevation_only_prompts_for_interactive_pending_work() {
             None,
             interactive_elevation,
         ),
-        ElevationPlan::Unavailable {
-            reason: "elevation unavailable in a non-interactive session",
-        }
+        Some(TaskSeed::Unmet(
+            "elevation unavailable in a non-interactive session"
+        ))
     );
     assert_eq!(
         prepare_windows_elevation(
@@ -82,9 +73,9 @@ fn windows_elevation_only_prompts_for_interactive_pending_work() {
             None,
             headless_elevation,
         ),
-        ElevationPlan::Unavailable {
-            reason: "elevation unavailable in a non-interactive session",
-        }
+        Some(TaskSeed::Unmet(
+            "elevation unavailable in a non-interactive session"
+        ))
     );
 }
 
@@ -313,7 +304,7 @@ fn sudo_primes_foreground_credentials_for_single_and_sequential_tasks() {
             },
         );
 
-        assert_eq!(plan, ElevationPlan::Ready, "{case}");
+        assert_eq!(plan, None, "{case}");
         assert!(
             primed.get(),
             "{case}: uncached credentials must be primed before executor commands run"
@@ -324,14 +315,14 @@ fn sudo_primes_foreground_credentials_for_single_and_sequential_tasks() {
 #[test]
 fn sudo_does_not_prompt_when_cached_or_non_interactive() {
     for (cached, non_interactive, expected) in [
-        (true, false, ElevationPlan::Ready),
-        (true, true, ElevationPlan::Ready),
+        (true, false, None),
+        (true, true, None),
         (
             false,
             true,
-            ElevationPlan::Unavailable {
-                reason: "sudo credentials unavailable in a non-interactive session",
-            },
+            Some(TaskSeed::Unmet(
+                "sudo credentials unavailable in a non-interactive session",
+            )),
         ),
     ] {
         let (ctx, log) = make_static_context("fixture-root".into(), None);
@@ -362,12 +353,7 @@ fn sudo_unavailable_does_not_check_credentials_or_prompt() {
         || panic!("missing sudo must not be invoked"),
         || panic!("missing sudo must not prompt"),
     );
-    assert_eq!(
-        plan,
-        ElevationPlan::Unavailable {
-            reason: "sudo not found on PATH",
-        }
-    );
+    assert_eq!(plan, Some(TaskSeed::Unmet("sudo not found on PATH")));
 }
 
 #[test]
@@ -393,7 +379,7 @@ fn sudo_interrupted_during_prime_returns_interrupted_without_auth_error() {
         );
         assert_eq!(
             plan,
-            ElevationPlan::Interrupted,
+            Some(TaskSeed::Cancelled),
             "require_complete={require_complete}"
         );
     }
@@ -449,7 +435,7 @@ fn broker_records_interrupted_elevation_and_dependents_without_failures() {
         let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default())
             .prepare_with(&tasks, &assessments, &graph, None, |_, _, _, _, _, _| {
                 token.cancel();
-                ElevationPlan::Interrupted
+                Some(TaskSeed::Cancelled)
             });
         let phase = scheduler::ScheduledPhase::new(&tasks, graph, assessments, seeded, None)
             .expect("valid phase");
@@ -554,7 +540,7 @@ fn interrupted_elevation_cancels_parent_token_and_skips_remaining_tasks() {
         // Windows elevated child that exited with Ctrl-C (130).
         let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default())
             .prepare_with(&tasks, &assessments, &graph, None, |_, _, _, _, _, _| {
-                ElevationPlan::Interrupted
+                Some(TaskSeed::Cancelled)
             });
         assert!(ctx.is_cancelled());
 
@@ -608,12 +594,7 @@ fn sudo_priming_failure_leaves_elevation_unavailable() {
             || false,
             || result,
         );
-        assert_eq!(
-            plan,
-            ElevationPlan::Unavailable {
-                reason: "sudo credentials unavailable",
-            }
-        );
+        assert_eq!(plan, Some(TaskSeed::Unmet("sudo credentials unavailable")));
     }
 }
 
@@ -624,9 +605,9 @@ fn elevation_seed_distinguishes_delegation_unavailability_and_failure() {
 
     for strict in [false, true] {
         for (plan, expected) in [
-            (ElevationPlan::Ready, None),
+            (None, None),
             (
-                ElevationPlan::Delegated,
+                Some(TaskSeed::Delegated),
                 Some((
                     "ran in elevated session",
                     TaskOutcome::Satisfied,
@@ -634,9 +615,7 @@ fn elevation_seed_distinguishes_delegation_unavailability_and_failure() {
                 )),
             ),
             (
-                ElevationPlan::Unavailable {
-                    reason: "unavailable",
-                },
+                Some(TaskSeed::Unmet("unavailable")),
                 Some((
                     "unavailable",
                     TaskOutcome::Unmet,
@@ -648,9 +627,7 @@ fn elevation_seed_distinguishes_delegation_unavailability_and_failure() {
                 )),
             ),
             (
-                ElevationPlan::Failed {
-                    reason: "elevated step failed",
-                },
+                Some(TaskSeed::Failed("elevated step failed")),
                 Some((
                     "elevated step failed",
                     TaskOutcome::Failed,
@@ -658,16 +635,14 @@ fn elevation_seed_distinguishes_delegation_unavailability_and_failure() {
                 )),
             ),
         ] {
-            let actual = elevation_plan_seed(plan).map(|seed| {
+            let actual = plan.map(|seed| {
                 let classified = seed.classify(strict);
                 (
-                    seed.reason().to_string(),
+                    seed.reason(),
                     classified.execution.outcome,
                     classified.execution.status,
                 )
             });
-            let expected =
-                expected.map(|(reason, outcome, status)| (reason.to_string(), outcome, status));
             assert_eq!(actual, expected, "{plan:?}, strict={strict}");
         }
     }
@@ -675,16 +650,20 @@ fn elevation_seed_distinguishes_delegation_unavailability_and_failure() {
 
 #[test]
 fn elevation_broker_sets_and_clears_checking_privileges_for_all_plans() {
-    for plan in [
-        ElevationPlan::Ready,
-        ElevationPlan::Delegated,
-        ElevationPlan::Unavailable {
-            reason: "unavailable",
-        },
-        ElevationPlan::Interrupted,
-        ElevationPlan::Failed {
-            reason: "elevated step failed",
-        },
+    let delegated = Some(TaskSeed::Delegated);
+    let unmet = Some(TaskSeed::Unmet("unavailable"));
+    let cancelled = Some(TaskSeed::Cancelled);
+    let failed = Some(TaskSeed::Failed("elevated step failed"));
+    for (plan, cancel, expected) in [
+        (None, false, None),
+        (delegated, false, delegated),
+        (unmet, false, unmet),
+        (cancelled, false, cancelled),
+        (failed, false, failed),
+        (None, true, cancelled),
+        (unmet, true, cancelled),
+        (delegated, true, delegated),
+        (failed, true, failed),
     ] {
         let root = RegisteredTask::new(RecordingStubTask {
             id: 1,
@@ -700,18 +679,23 @@ fn elevation_broker_sets_and_clears_checking_privileges_for_all_plans() {
         let (ctx, log) = make_static_context("fixture-root".into(), None);
         let observed = std::cell::RefCell::new(None);
 
-        let _seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default())
+        let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default())
             .prepare_with(
                 &tasks,
                 &assessments,
                 &graph,
                 None,
-                |_, arrange_log, _, _, _, _| {
+                |ctx, arrange_log, _, _, _, _| {
                     *observed.borrow_mut() = arrange_log.phase_status_labels().0;
+                    if cancel {
+                        ctx.cancellation_token().cancel();
+                    }
                     plan
                 },
             );
 
+        assert_eq!(seeded.get(&root.task_id()).copied(), expected, "{plan:?}");
+        assert_eq!(ctx.is_cancelled(), cancel || plan == cancelled);
         assert_eq!(
             observed.borrow().as_deref(),
             Some("Checking privileges"),

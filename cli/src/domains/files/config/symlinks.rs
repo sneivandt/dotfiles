@@ -272,11 +272,9 @@ fn default_target(source: &str) -> String {
     format!(".{normalized}")
 }
 
-pub(super) fn path_segments(path: &str) -> Vec<String> {
+fn path_segments(path: &str) -> impl Iterator<Item = &str> + Clone {
     path.split(std::path::is_separator)
         .filter(|segment| !segment.is_empty())
-        .map(ToOwned::to_owned)
-        .collect()
 }
 
 /// Validate symlink entries and return any warnings.

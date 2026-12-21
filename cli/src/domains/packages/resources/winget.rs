@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
 
-use super::package::{InstalledPackages, PackageManager, PackageProvider};
+use super::package::{InstalledPackages, PackageManager};
 use crate::engine::ResourceChange;
 use crate::infra::exec::{CommandSpec, Executor};
 
@@ -173,89 +173,70 @@ fn install_args<'a>(name: &'a str, scope: Option<&'a str>) -> Vec<&'a str> {
     args
 }
 
-/// Winget provider for Windows packages.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct WingetProvider;
-
-impl PackageProvider for WingetProvider {
-    fn name(&self) -> &'static str {
-        "winget"
-    }
-
-    fn query_installed(&self, executor: &dyn Executor) -> Result<InstalledPackages> {
-        let staging = crate::infra::fs::TempGuard::create_unique_dir_with_mode(
-            &std::env::temp_dir(),
-            "dotfiles-winget",
-            "inventory",
-            0o700,
-        )
-        .context("creating temporary winget inventory directory")?;
-        let output = staging.path().join("packages.json");
-        executor
-            .execute(
-                CommandSpec::new("winget")
-                    .arg("export")
-                    .arg("--output")
-                    .arg(&output)
-                    .args(&["--accept-source-agreements", "--disable-interactivity"]),
-            )
-            .context("querying installed winget packages")?;
-        let json = std::fs::read_to_string(&output).context("reading winget export inventory")?;
-        parse_winget_ids(&json).map(|ids| InstalledPackages::new(PackageManager::Winget, ids))
-    }
-
-    /// Install `name`, preferring a per-user installer.
-    ///
-    /// Trying `--scope user` first means the common case installs without any
-    /// UAC prompt at all. Packages that only ship a machine-scope installer
-    /// report `NO_APPLICABLE_INSTALLER`, and are retried unscoped so winget can
-    /// raise its own elevation prompt for just that package.
-    fn install(&self, name: &str, executor: &dyn Executor) -> Result<ResourceChange> {
-        self.install_with_reboot_status(name, executor)
-            .map(|(change, _)| change)
-    }
-
-    fn install_with_reboot_status(
-        &self,
-        name: &str,
-        executor: &dyn Executor,
-    ) -> Result<(ResourceChange, bool)> {
-        let mut result = executor.execute(
+pub(super) fn query_installed(executor: &dyn Executor) -> Result<InstalledPackages> {
+    let staging = crate::infra::fs::TempGuard::create_unique_dir_with_mode(
+        &std::env::temp_dir(),
+        "dotfiles-winget",
+        "inventory",
+        0o700,
+    )
+    .context("creating temporary winget inventory directory")?;
+    let output = staging.path().join("packages.json");
+    executor
+        .execute(
             CommandSpec::new("winget")
-                .args(&install_args(name, Some("user")))
+                .arg("export")
+                .arg("--output")
+                .arg(&output)
+                .args(&["--accept-source-agreements", "--disable-interactivity"]),
+        )
+        .context("querying installed winget packages")?;
+    let json = std::fs::read_to_string(&output).context("reading winget export inventory")?;
+    parse_winget_ids(&json).map(|ids| InstalledPackages::new(PackageManager::Winget, ids))
+}
+
+/// Install `name`, preferring a per-user installer.
+///
+/// Trying `--scope user` first means the common case installs without any
+/// UAC prompt at all. Packages that only ship a machine-scope installer
+/// report `NO_APPLICABLE_INSTALLER`, and are retried unscoped so winget can
+/// raise its own elevation prompt for just that package.
+pub(super) fn install(name: &str, executor: &dyn Executor) -> Result<(ResourceChange, bool)> {
+    let mut result = executor.execute(
+        CommandSpec::new("winget")
+            .args(&install_args(name, Some("user")))
+            .unchecked(),
+    )?;
+
+    if !result.success && classify_install(result.code) == InstallVerdict::RetryWithoutScope {
+        result = executor.execute(
+            CommandSpec::new("winget")
+                .args(&install_args(name, None))
                 .unchecked(),
         )?;
+    }
 
-        if !result.success && classify_install(result.code) == InstallVerdict::RetryWithoutScope {
-            result = executor.execute(
-                CommandSpec::new("winget")
-                    .args(&install_args(name, None))
-                    .unchecked(),
-            )?;
-        }
+    if result.success {
+        return Ok((ResourceChange::Applied, false));
+    }
 
-        if result.success {
-            return Ok((ResourceChange::Applied, false));
-        }
-
-        match classify_install(result.code) {
-            InstallVerdict::PendingReboot => Ok((ResourceChange::Applied, true)),
-            InstallVerdict::AlreadyInstalled => Ok((ResourceChange::AlreadyCorrect, false)),
-            InstallVerdict::Refused(reason) => Err(anyhow::anyhow!(reason)),
-            InstallVerdict::RetryWithoutScope | InstallVerdict::Failed => {
-                let status = match result.code {
-                    Some(code) if code < 0 => format!("exit {code}, {code:#010X}"),
-                    Some(code) => format!("exit {code}"),
-                    None => "no exit code".to_string(),
-                };
-                let reason = format!("winget install failed ({status})");
-                let reason = match (result.stdout.trim(), result.stderr.trim()) {
-                    ("", "") => reason,
-                    ("", text) | (text, "") => format!("{reason}: {text}"),
-                    (stdout, stderr) => format!("{reason}: {stdout}\n{stderr}"),
-                };
-                Err(anyhow::anyhow!(reason))
-            }
+    match classify_install(result.code) {
+        InstallVerdict::PendingReboot => Ok((ResourceChange::Applied, true)),
+        InstallVerdict::AlreadyInstalled => Ok((ResourceChange::AlreadyCorrect, false)),
+        InstallVerdict::Refused(reason) => Err(anyhow::anyhow!(reason)),
+        InstallVerdict::RetryWithoutScope | InstallVerdict::Failed => {
+            let status = match result.code {
+                Some(code) if code < 0 => format!("exit {code}, {code:#010X}"),
+                Some(code) => format!("exit {code}"),
+                None => "no exit code".to_string(),
+            };
+            let reason = format!("winget install failed ({status})");
+            let reason = match (result.stdout.trim(), result.stderr.trim()) {
+                ("", "") => reason,
+                ("", text) | (text, "") => format!("{reason}: {text}"),
+                (stdout, stderr) => format!("{reason}: {stdout}\n{stderr}"),
+            };
+            Err(anyhow::anyhow!(reason))
         }
     }
 }

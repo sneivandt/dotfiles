@@ -45,44 +45,22 @@ impl UpdateTarget {
 /// A repository whose HEAD is on a branch and whose worktree is clean, ready
 /// to be considered for a pull.
 #[derive(Debug, Clone)]
-pub(super) struct CheckedRepository {
+pub(crate) struct CheckedRepository {
     pub(super) target: UpdateTarget,
     pub(super) head_ref: String,
 }
 
-#[derive(Debug)]
-pub(super) enum RepositoryReadiness {
-    Ready(CheckedRepository),
-    Blocked(String),
-    NotApplicable(String),
-}
-
-#[derive(Debug)]
-pub(super) enum RepositorySetReadiness {
-    Ready(Vec<CheckedRepository>),
-    Blocked(String),
-    NotApplicable(String),
-}
-
 /// A repository and the exact commit eligible for a fast-forward.
 #[derive(Debug)]
-pub(super) struct RepositoryUpdatePlan {
-    pub(super) repository: CheckedRepository,
-    pub(super) original_head: String,
+pub(super) struct RepositoryUpdatePlan<'a> {
+    pub(super) repository: &'a CheckedRepository,
+    pub(super) original_head: &'a str,
     pub(super) commit: Option<String>,
 }
 
 #[derive(Debug)]
-pub(super) enum RepositoryPlanReadiness {
-    Ready(RepositoryUpdatePlan),
-    Skipped(String),
-}
-
-/// Ancestry relationship between two locally available commits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum CommitRelationship {
+pub(super) enum UpdateStatus {
     AlreadyCurrent,
-    WouldUpdate,
-    Ahead,
-    Diverged,
+    FastForward(String),
+    Blocked(&'static str),
 }

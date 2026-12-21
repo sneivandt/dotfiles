@@ -2,6 +2,7 @@ use super::*;
 use crate::domains::overlay::config::scripts::ScriptEntry;
 use crate::engine::{Context, Task, TaskMeta, TaskResult};
 use crate::test_helpers::{empty_config, test_task};
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 test_task! {
@@ -120,7 +121,7 @@ fn configured_packages_remain_visible_without_tool_probes() {
 #[test]
 fn documented_selectors_match_catalog() {
     let store = ConfigStore::from_config(empty_config(PathBuf::from("/fixture")));
-    let actual: HashSet<_> = collect_listings(&store, None)
+    let actual: HashSet<_> = collect_listings(&store)
         .expect("collect static public tasks")
         .into_iter()
         .map(|listing| listing.selector)
@@ -161,7 +162,7 @@ fn task_membership_merges_by_selector() {
 #[test]
 fn apm_lists_install_and_update_membership() {
     let store = ConfigStore::from_config(empty_config(PathBuf::from("/tmp")));
-    let listings = collect_listings(&store, None).expect("collect task listings");
+    let listings = collect_listings(&store).expect("collect task listings");
     let apm = listings
         .iter()
         .find(|listing| listing.selector == "apm")
@@ -184,9 +185,9 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
         description: None,
         check_remove: false,
     }];
+    config.overlay = Some(PathBuf::from("/tmp/overlay"));
     let store = ConfigStore::from_config(config);
-    let overlay = std::path::Path::new("/tmp/overlay");
-    let listings = collect_listings(&store, Some(overlay)).expect("task discovery");
+    let listings = collect_listings(&store).expect("task discovery");
     let script = listings
         .iter()
         .find(|listing| listing.selector == "script-private-tools")
@@ -204,7 +205,7 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
         TaskGraphCommand::Rm,
         TaskGraphCommand::Check,
     ] {
-        let graph = command_tasks(&store, Some(overlay), command);
+        let graph = command_tasks(&store, command);
         let expected = graph
             .iter()
             .filter(|task| task.visibility().is_visible())
@@ -221,7 +222,7 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
         );
     }
 
-    let graph = command_tasks(&store, Some(overlay), TaskGraphCommand::Rm);
+    let graph = command_tasks(&store, TaskGraphCommand::Rm);
     assert!(
         graph
             .iter()
@@ -320,7 +321,7 @@ fn output_formats_are_stable() {
 #[test]
 fn table_groups_shared_tasks_under_each_command_alphabetically() {
     let store = ConfigStore::from_config(empty_config(PathBuf::from("/fixture")));
-    let listings = collect_listings(&store, None).unwrap();
+    let listings = collect_listings(&store).unwrap();
     let mut output = Vec::new();
     write_table(&listings, StyleChoice::plain(), &mut output).unwrap();
     let output = String::from_utf8(output).unwrap();

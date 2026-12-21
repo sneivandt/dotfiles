@@ -173,9 +173,9 @@ helper that matches the information your task needs:
 
 The [resource task helpers](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/orchestrate.rs)
 return `NotApplicable` for an empty list. If discovery needs both a shared
-inventory and a typed plan per item, use `process_planned_resources_with_cache`.
-Handle empty input in the adapter: this lower-level processor returns
-`Ok` for no items.
+inventory and a typed plan per item, pass a closure that borrows the inventory
+to `process_planned_resources_with`. Handle empty input in the adapter:
+this lower-level processor returns `Ok` for no items.
 
 Choose the processing policy by what should happen to missing items. File
 permissions uses `fix_existing` because changing a mode must never create a file.

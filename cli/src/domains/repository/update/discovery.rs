@@ -2,14 +2,11 @@
 use anyhow::Result;
 use std::path::Path;
 
-use crate::engine::{Context, TaskResult, TaskStats};
+use crate::engine::{Context, OperationState, TaskResult, TaskStats};
 use crate::infra::exec::ExecError;
 
 use super::git_command;
-use super::models::{
-    CheckedRepository, CommitRelationship, RepositoryReadiness, RepositorySetReadiness,
-    UpdateTarget, UpdateTargetKind,
-};
+use super::models::{CheckedRepository, UpdateStatus, UpdateTarget, UpdateTargetKind};
 use crate::infra::logging::OutputExt as _;
 
 fn optional_git_output(
@@ -49,7 +46,7 @@ pub(super) fn update_targets(ctx: &Context) -> Vec<UpdateTarget> {
 pub(super) fn checked_repositories(
     ctx: &Context,
     signal: &super::RepositoryUpdateSignal,
-) -> Result<RepositorySetReadiness> {
+) -> Result<OperationState<Vec<CheckedRepository>>> {
     let targets = update_targets(ctx);
     // A dirty or detached first checkout must not hide an unfinished merge in another.
     for target in &targets {
@@ -59,60 +56,21 @@ pub(super) fn checked_repositories(
     }
     let mut repositories = Vec::with_capacity(targets.len());
     for target in targets {
-        match check_repository_ready(ctx, target)? {
-            RepositoryReadiness::Ready(repository) => repositories.push(repository),
-            RepositoryReadiness::Blocked(reason) => {
-                return Ok(RepositorySetReadiness::Blocked(reason));
-            }
-            RepositoryReadiness::NotApplicable(reason) => {
-                return Ok(RepositorySetReadiness::NotApplicable(reason));
-            }
-        }
-    }
-    Ok(RepositorySetReadiness::Ready(repositories))
-}
-
-/// Verify that a single repository is on a branch and has no tracked-file
-/// changes, returning a [`CheckedRepository`] when safe to proceed.
-pub(super) fn check_repository_ready(
-    ctx: &Context,
-    target: UpdateTarget,
-) -> Result<RepositoryReadiness> {
-    // Skip when not on a branch (e.g. detached HEAD in CI checkouts).
-    let head_ref = match ctx.executor().execute(git_command(
-        ctx,
-        &target.root,
-        &["symbolic-ref", "--quiet", "HEAD"],
-    )) {
-        Ok(result) => result.stdout.trim().to_string(),
-        Err(ExecError::NonZero { result, .. }) if result.code == Some(1) => {
+        let Some(head_ref) =
+            optional_git_output(ctx, &target.root, &["symbolic-ref", "--quiet", "HEAD"], 1)?
+        else {
             let reason = target.reason("detached HEAD");
             ctx.log().info(format!("{reason}, skipping pull"));
-            return Ok(RepositoryReadiness::NotApplicable(reason));
+            return Ok(OperationState::not_applicable(reason));
+        };
+        if worktree_has_local_changes(ctx, &target.root)? {
+            return Ok(OperationState::blocked(
+                target.reason("local changes present"),
+            ));
         }
-        Err(error) => return Err(error.into()),
-    };
-
-    // Refuse to pull when tracked files are dirty. Untracked files do not
-    // block a fast-forward pull, so they should not prevent updates.
-    if worktree_has_local_changes(ctx, &target.root)? {
-        return Ok(RepositoryReadiness::Blocked(
-            target.reason("local changes present"),
-        ));
+        repositories.push(CheckedRepository { target, head_ref });
     }
-
-    Ok(RepositoryReadiness::Ready(CheckedRepository {
-        target,
-        head_ref,
-    }))
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DryRunUpdateStatus {
-    Known(CommitRelationship),
-    NoUpstream,
-    MissingRemoteRef,
-    UnknownWithoutFetch,
+    Ok(OperationState::needs_run(repositories))
 }
 
 /// Produce a dry-run result by comparing HEAD against the known upstream SHA
@@ -123,46 +81,11 @@ pub(super) fn dry_run_repositories(
 ) -> Result<TaskResult> {
     let mut updates = Vec::new();
     for repository in repositories {
-        match dry_run_update_status(ctx, &repository.target.root, &repository.head_ref)? {
-            DryRunUpdateStatus::Known(CommitRelationship::AlreadyCurrent) => {
-                ctx.log().debug(format!(
-                    "{} already up to date",
-                    repository.target.description()
-                ));
-            }
-            DryRunUpdateStatus::Known(CommitRelationship::WouldUpdate) => {
-                updates.push(&repository.target);
-            }
-            DryRunUpdateStatus::Known(CommitRelationship::Ahead) => {
-                return Ok(TaskResult::unmet(
-                    repository
-                        .target
-                        .reason("local branch is ahead of upstream"),
-                ));
-            }
-            DryRunUpdateStatus::Known(CommitRelationship::Diverged) => {
-                return Ok(TaskResult::unmet(
-                    repository
-                        .target
-                        .reason("local branch diverged from upstream"),
-                ));
-            }
-            DryRunUpdateStatus::NoUpstream => {
-                return Ok(TaskResult::unmet(
-                    repository.target.reason("no upstream tracking branch"),
-                ));
-            }
-            DryRunUpdateStatus::MissingRemoteRef => {
-                return Ok(TaskResult::unmet(
-                    repository
-                        .target
-                        .reason("upstream branch not found on remote"),
-                ));
-            }
-            DryRunUpdateStatus::UnknownWithoutFetch => {
-                return Ok(TaskResult::unmet(repository.target.reason(
-                    "cannot determine fast-forward eligibility without fetching",
-                )));
+        match dry_run_update_status(ctx, repository)? {
+            UpdateStatus::AlreadyCurrent => {}
+            UpdateStatus::FastForward(_) => updates.push(&repository.target),
+            UpdateStatus::Blocked(reason) => {
+                return Ok(TaskResult::unmet(repository.target.reason(reason)));
             }
         }
     }
@@ -186,50 +109,58 @@ pub(super) fn dry_run_repositories(
 
 /// Determine whether a pull would change HEAD by comparing it against the
 /// upstream SHA without fetching.
-fn dry_run_update_status(ctx: &Context, root: &Path, head_ref: &str) -> Result<DryRunUpdateStatus> {
+fn dry_run_update_status(ctx: &Context, repository: &CheckedRepository) -> Result<UpdateStatus> {
+    let root = &repository.target.root;
     let head = ctx
         .executor()
         .execute(git_command(ctx, root, &["rev-parse", "HEAD"]))?;
     let head = head.stdout.trim();
-    let Some((remote, merge_ref)) = upstream(ctx, root, head_ref)? else {
-        return Ok(DryRunUpdateStatus::NoUpstream);
+    let Some((remote, merge_ref)) = upstream(ctx, root, &repository.head_ref)? else {
+        return Ok(UpdateStatus::Blocked("no upstream tracking branch"));
     };
     let Some(upstream) = remote_ref_sha(ctx, root, &remote, &merge_ref)? else {
-        return Ok(DryRunUpdateStatus::MissingRemoteRef);
+        return Ok(UpdateStatus::Blocked("upstream branch not found on remote"));
     };
     if head == upstream {
-        return Ok(DryRunUpdateStatus::Known(
-            CommitRelationship::AlreadyCurrent,
-        ));
+        return compare_commits(ctx, &repository.target, head, &upstream);
     }
     let commit = format!("{upstream}^{{commit}}");
     let Some(commit) =
         optional_git_output(ctx, root, &["rev-parse", "--verify", "--quiet", &commit], 1)?
     else {
-        return Ok(DryRunUpdateStatus::UnknownWithoutFetch);
+        return Ok(UpdateStatus::Blocked(
+            "cannot determine fast-forward eligibility without fetching",
+        ));
     };
-    compare_commits(ctx, root, head, &commit).map(DryRunUpdateStatus::Known)
+    compare_commits(ctx, &repository.target, head, &commit)
 }
 
 pub(super) fn compare_commits(
     ctx: &Context,
-    root: &Path,
+    target: &UpdateTarget,
     head: &str,
     upstream: &str,
-) -> Result<CommitRelationship> {
+) -> Result<UpdateStatus> {
     if head == upstream {
-        return Ok(CommitRelationship::AlreadyCurrent);
+        ctx.log()
+            .debug(format!("{} already up to date", target.description()));
+        return Ok(UpdateStatus::AlreadyCurrent);
     }
     let is_ancestor = |older: &str, newer: &str| {
-        optional_git_output(ctx, root, &["merge-base", "--is-ancestor", older, newer], 1)
-            .map(|result| result.is_some())
+        optional_git_output(
+            ctx,
+            &target.root,
+            &["merge-base", "--is-ancestor", older, newer],
+            1,
+        )
+        .map(|result| result.is_some())
     };
     Ok(if is_ancestor(head, upstream)? {
-        CommitRelationship::WouldUpdate
+        UpdateStatus::FastForward(upstream.to_owned())
     } else if is_ancestor(upstream, head)? {
-        CommitRelationship::Ahead
+        UpdateStatus::Blocked("local branch is ahead of upstream")
     } else {
-        CommitRelationship::Diverged
+        UpdateStatus::Blocked("local branch diverged from upstream")
     })
 }
 

@@ -107,11 +107,11 @@ fn native_inventory_failure_prevents_planning_and_installation() {
         let packages = packages(&[("git", false)]);
         let mut mock = MockExecutor::new();
         mock.expect_which()
-            .once()
+            .times(2)
             .withf(|program| program == "pacman")
             .return_const(true);
         mock.expect_execute()
-            .once()
+            .times(2)
             .withf(is_native_inventory)
             .returning(|_| {
                 Err(ExecError::non_zero(
@@ -125,7 +125,12 @@ fn native_inventory_failure_prevents_planning_and_installation() {
             });
         let ctx = make_package_context(fixture.path().to_path_buf(), None, Os::Linux, true, mock)
             .with_dry_run(dry_run);
-        let error = InstallPackages::new(packages).run(&ctx).unwrap_err();
+        let task = InstallPackages::new(packages);
+        assert!(
+            !task.needs_elevation(&ctx),
+            "failed inventory cannot justify a sudo prompt"
+        );
+        let error = task.run(&ctx).unwrap_err();
         let details = format!("{error:#}");
         assert!(details.contains("fixture corrupt database"), "{details}");
         assert!(details.contains("42"), "{details}");
@@ -242,7 +247,12 @@ fn native_batch_timeout_preserves_observed_progress_and_retries_only_missing_pac
         }
     });
     let ctx = make_package_context(root.path().into(), None, Os::Linux, true, mock);
-    let operation = PackageInstallOperation::new(packages.get().clone(), PackageManager::Paru);
+    let names = PackageTaskKind::Aur.select(packages.get());
+    let operation = PackageInstallOperation {
+        packages: &names,
+        manager: PackageManager::Paru,
+        inventory_cache: None,
+    };
     let error = process_operation(&ctx, &operation).unwrap_err();
     assert!(matches!(
         error.downcast_ref::<ExecError>(),
@@ -314,16 +324,11 @@ fn interrupted_package_install_with_unavailable_custom_package_reports_failed_co
 
         let ctx = make_package_context(dir.path().into(), None, Os::Linux, true, mock)
             .with_home(dir.path().join("home"));
-        let operation = PackageInstallOperation::new(
-            ["local-tool", "existing", "unrelated"]
-                .into_iter()
-                .map(|name| Package {
-                    name: name.into(),
-                    is_aur: true,
-                })
-                .collect(),
-            PackageManager::Paru,
-        );
+        let operation = PackageInstallOperation {
+            packages: &["local-tool", "existing", "unrelated"],
+            manager: PackageManager::Paru,
+            inventory_cache: None,
+        };
 
         let error = process_operation(&ctx, &operation).unwrap_err();
         assert!(
@@ -355,12 +360,11 @@ fn interrupted_package_install_without_prior_failures_reports_interrupted_comple
         }),
     );
     let ctx = make_package_context(dir.path().into(), None, Os::Linux, true, mock);
-    let operation = PackageInstallOperation::new(
-        packages(&[("existing", false), ("git", false)])
-            .get()
-            .clone(),
-        PackageManager::Pacman,
-    );
+    let operation = PackageInstallOperation {
+        packages: &["existing", "git"],
+        manager: PackageManager::Pacman,
+        inventory_cache: None,
+    };
 
     let error = process_operation(&ctx, &operation).unwrap_err();
     assert!(
@@ -499,10 +503,11 @@ fn failed_timeout_recheck_preserves_the_timeout_or_new_cancellation() {
             }
         });
         let ctx = make_package_context(root.path().into(), None, Os::Linux, true, mock);
-        let operation = PackageInstallOperation::new(
-            packages(&[("missing", true)]).get().clone(),
-            PackageManager::Paru,
-        );
+        let operation = PackageInstallOperation {
+            packages: &["missing"],
+            manager: PackageManager::Paru,
+            inventory_cache: None,
+        };
         let error = process_operation(&ctx, &operation).unwrap_err();
         let detail = format!("{error:#}");
         assert!(detail.contains("fixture timeout") && detail.contains("fixture recheck failure"));

@@ -174,69 +174,56 @@ pub(super) fn write_selected_log(
             wrote_line = true;
             continue;
         }
-        let record = StoredRecord::from_line(line);
-        let context = record
-            .as_ref()
-            .map(|r| r.context.as_str())
-            .or_else(|| line_context(line));
-        if let Some(stored) = record {
+        let mut emit = |context: &str, event: &str, message: &str| -> Result<()> {
+            if !verbose {
+                if index.completed_resource_attempt(context, event) {
+                    return Ok(());
+                }
+                write_section_break(
+                    out,
+                    &mut last_section,
+                    record_section(context, event, message),
+                )?;
+            }
+            write_rendered_record(
+                out,
+                context,
+                &index.task_names,
+                event,
+                message,
+                verbose.then_some(line),
+                style,
+            )?;
+            wrote_line = true;
+            Ok(())
+        };
+        if let Some(stored) = StoredRecord::from_line(line) {
             // The startup header also identifies WSL and the selected overlay.
             if !verbose && index.has_startup && matches!(stored.record, Record::RunContext { .. }) {
                 continue;
             }
             if let Some((event, message)) = render_record(stored.record, verbose) {
-                if !verbose && index.completed_resource_attempt(&stored.context, &event) {
-                    continue;
-                }
-                if !verbose {
-                    write_section_break(
-                        out,
-                        &mut last_section,
-                        record_section(&stored.context, &event, &message),
-                    )?;
-                }
-                write_rendered_record(
-                    out,
-                    &stored.context,
-                    &index.task_names,
-                    &event,
-                    &message,
-                    verbose.then_some(line),
-                    style,
-                )?;
-                wrote_line = true;
+                emit(&stored.context, &event, &message)?;
             }
-        } else if !legacy_duplicate(line, context, &index.results, &index.durations)
-            && (verbose || line_event(line).is_none_or(|event| !diagnostic_event(event)))
+            continue;
+        }
+        if legacy_duplicate(line, line_context(line), &index.results, &index.durations)
+            || (!verbose && line_event(line).is_some_and(diagnostic_event))
         {
-            if !verbose && let Some((text_context, event, message)) = text_record_parts(line) {
-                if index.completed_resource_attempt(text_context, event) {
-                    continue;
-                }
-                write_section_break(
-                    out,
-                    &mut last_section,
-                    record_section(text_context, event, message),
-                )?;
-                write_rendered_record(
-                    out,
-                    text_context,
-                    &index.task_names,
-                    event,
-                    message,
-                    None,
-                    style,
-                )?;
-            } else if !verbose && line.starts_with("# Dotfiles ") {
-                write_section_break(out, &mut last_section, LogSection::Header)?;
-                write_human_line(out, &style.paint(TextStyle::Dim, line))?;
-            } else {
-                // Include unrecognized lines and record schemas in human views too.
-                if !verbose {
-                    write_section_break(out, &mut last_section, LogSection::Body)?;
-                }
-                write_human_line(out, line)?;
+            continue;
+        }
+        if !verbose && let Some((context, event, message)) = text_record_parts(line) {
+            emit(context, event, message)?;
+        } else if !verbose && line.starts_with("# Dotfiles ") {
+            write_section_break(out, &mut last_section, LogSection::Header)?;
+            write_human_line(out, &style.paint(TextStyle::Dim, line))?;
+            wrote_line = true;
+        } else {
+            // Include unrecognized lines and record schemas in human views too.
+            if !verbose {
+                write_section_break(out, &mut last_section, LogSection::Body)?;
             }
+            write_human_line(out, line)?;
             wrote_line = true;
         }
     }

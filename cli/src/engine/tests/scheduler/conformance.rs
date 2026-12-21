@@ -832,7 +832,7 @@ fn assert_seeded_propagation(
         let child = TestTask::builder("child").after(&[&root]).build();
         let leaf = TestTask::builder("leaf").after(&[&child]).build();
         let ordered = TestTask::builder("ordered").ordered_after(&[&root]).build();
-        let seeded = HashMap::from([(root.task_id(), seed.clone())]);
+        let seeded = HashMap::from([(root.task_id(), *seed)]);
 
         let summary = mode.run_seeded(&[&leaf, &ordered, &child, &root], seeded, &ctx, log, None);
 
@@ -865,9 +865,7 @@ fn seeded_tasks_propagate_dependency_signals_identically_to_executed_tasks() {
     assert_seeded_propagation(
         "unmet local",
         false,
-        &TaskSeed::Unmet {
-            reason: "sudo unavailable".into(),
-        },
+        &TaskSeed::Unmet("sudo unavailable"),
         (TaskStatus::Skipped, TaskOutcome::Unmet, 0),
         (
             TaskStatus::Blocked,
@@ -879,9 +877,7 @@ fn seeded_tasks_propagate_dependency_signals_identically_to_executed_tasks() {
     assert_seeded_propagation(
         "unmet require_complete",
         true,
-        &TaskSeed::Unmet {
-            reason: "sudo unavailable".into(),
-        },
+        &TaskSeed::Unmet("sudo unavailable"),
         (TaskStatus::Failed, TaskOutcome::Unmet, 1),
         (
             TaskStatus::Blocked,
@@ -893,9 +889,7 @@ fn seeded_tasks_propagate_dependency_signals_identically_to_executed_tasks() {
     assert_seeded_propagation(
         "failed",
         false,
-        &TaskSeed::Failed {
-            reason: "elevated step failed".into(),
-        },
+        &TaskSeed::Failed("elevated step failed"),
         (TaskStatus::Failed, TaskOutcome::Failed, 1),
         (
             TaskStatus::Blocked,
@@ -907,9 +901,7 @@ fn seeded_tasks_propagate_dependency_signals_identically_to_executed_tasks() {
     assert_seeded_propagation(
         "cancelled",
         true,
-        &TaskSeed::Cancelled {
-            reason: "cancelled".into(),
-        },
+        &TaskSeed::Cancelled,
         (TaskStatus::Interrupted, TaskOutcome::Cancelled, 0),
         (
             TaskStatus::Interrupted,
@@ -921,9 +913,7 @@ fn seeded_tasks_propagate_dependency_signals_identically_to_executed_tasks() {
     assert_seeded_propagation(
         "delegated",
         true,
-        &TaskSeed::Delegated {
-            reason: "ran in elevated session".into(),
-        },
+        &TaskSeed::Delegated,
         (TaskStatus::Skipped, TaskOutcome::Satisfied, 0),
         (TaskStatus::Ok, TaskOutcome::Satisfied, None),
         true,
@@ -1011,12 +1001,7 @@ fn scheduled_phase_rejects_mismatched_graph_and_unknown_seeds() {
         .is_err()
     );
     // Seed targeting a task absent from the phase.
-    let unknown_seed = HashMap::from([(
-        third.task_id(),
-        TaskSeed::Failed {
-            reason: "orphan seed".into(),
-        },
-    )]);
+    let unknown_seed = HashMap::from([(third.task_id(), TaskSeed::Failed("orphan seed"))]);
     assert!(
         ScheduledPhase::new(
             &[&first, &second],

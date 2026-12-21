@@ -131,13 +131,13 @@ fn pacman_inventory_cache_invalidate_and_paru_wiring_and_preview_warning() {
     );
     let op = PackageInstallOperation {
         manager: PackageManager::Pacman,
-        packages: vec![],
+        packages: &[],
         inventory_cache: None,
     };
     let plan = PackageInstallPlan {
         already_ok: 1,
         missing: vec![],
-        unavailable: vec![("missing-pkg".into(), "not built".into())],
+        unavailable: vec![("missing-pkg", "not built".into())],
     };
     let result = op.preview(&ctx, &plan).unwrap();
     assert!(!matches!(result, TaskResult::Skipped { .. }));
@@ -159,13 +159,7 @@ fn predict_sudo_empty_packages_and_custom_package_name_matching() {
         crate::infra::platform::Platform::new(Os::Linux, true),
         Arc::new(mock_empty),
     );
-    assert!(!predict_sudo(
-        &ctx_empty,
-        PackageManager::Pacman,
-        "pacman",
-        &[],
-        None,
-    ));
+    assert!(!predict_sudo(&ctx_empty, PackageManager::Pacman, &[], None,));
 
     // build_install_plan matches a single requested custom package by exact name (kills == -> !=).
     let dir = tempfile::tempdir().unwrap();
@@ -193,16 +187,8 @@ fn predict_sudo_empty_packages_and_custom_package_name_matching() {
         home,
         crate::engine::ContextOpts::default(),
     );
-    let custom_plan = build_install_plan(
-        &ctx_paru,
-        &[Package {
-            name: "apm-dotfiles".into(),
-            is_aur: true,
-        }],
-        PackageManager::Paru,
-        None,
-    )
-    .unwrap();
+    let custom_plan =
+        build_install_plan(&ctx_paru, &["apm-dotfiles"], PackageManager::Paru, None).unwrap();
     assert_eq!(custom_plan.unavailable.len(), 1, "{custom_plan:?}");
     assert_eq!(custom_plan.unavailable[0].0, "apm-dotfiles");
     assert!(custom_plan.missing.is_empty(), "{custom_plan:?}");

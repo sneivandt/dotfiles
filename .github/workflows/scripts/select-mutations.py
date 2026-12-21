@@ -215,7 +215,6 @@ def linux_only_source(path):
             "cli/src/domains/packages/arch_recipes.rs",
             "cli/src/domains/packages/install/paru.rs",
             "cli/src/domains/packages/resources/pacman.rs",
-            "cli/src/domains/packages/resources/paru.rs",
             "cli/src/domains/shell/login_shell.rs",
             "cli/src/domains/shell/resources/shell.rs",
             "cli/src/domains/system/config/system_files.rs",

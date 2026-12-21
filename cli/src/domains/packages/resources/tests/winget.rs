@@ -44,7 +44,7 @@ fn try_install_with_results(
                 Ok(result)
             });
     }
-    WingetProvider.install("Git.Git", &mock)
+    install("Git.Git", &mock).map(|(change, _)| change)
 }
 
 fn install_with_result(result: ExecResult) -> ResourceChange {
@@ -104,7 +104,7 @@ fn winget_inventory_ignores_localized_console_output_and_cleans_export() {
         Ok(ExecResult::success("Имя  ИД  Версия\nЭкспорт завершён"))
     });
 
-    let ids = WingetProvider.query_installed(&mock).unwrap();
+    let ids = query_installed(&mock).unwrap();
 
     assert_eq!(
         ids,
@@ -128,7 +128,7 @@ fn winget_export_success_without_output_is_not_empty_inventory() {
     mock.expect_execute()
         .once()
         .returning(|_| Ok(ExecResult::success("")));
-    let error = WingetProvider.query_installed(&mock).unwrap_err();
+    let error = query_installed(&mock).unwrap_err();
     assert!(
         error
             .to_string()
@@ -288,15 +288,10 @@ fn winget_distinguishes_a_pending_reboot_from_completed_installation() {
             assert_install_command(&spec, true);
             Ok(result)
         });
-        let resource = crate::domains::packages::resources::package::PackageResource::new(
-            "Git.Git".into(),
-            PackageManager::Winget,
-            std::sync::Arc::new(MockExecutor::new()),
-        );
-        let report = WingetProvider
-            .install_missing(&[&resource], &mock, &|_| {})
+        let report = PackageManager::Winget
+            .install_missing(&["Git.Git"], &mock, &|_| {})
             .unwrap();
-        assert_eq!(report.applied_count(), 1);
+        assert_eq!(report.stats().changed_count(), 1);
         let expected: &[&str] = if pending { &["Git.Git"] } else { &[] };
         assert_eq!(report.pending_reboot(), expected);
     }
@@ -361,7 +356,7 @@ fn winget_install_preserves_transport_errors_without_retrying() {
                     assert_install_command(&spec, !retry);
                     Err(error)
                 });
-            let observed = WingetProvider.install("Git.Git", &mock).unwrap_err();
+            let observed = install("Git.Git", &mock).unwrap_err();
             assert_eq!(observed.to_string(), expected, "{label}, retry={retry}");
             assert_eq!(
                 std::mem::discriminant(observed.downcast_ref::<ExecError>().unwrap()),

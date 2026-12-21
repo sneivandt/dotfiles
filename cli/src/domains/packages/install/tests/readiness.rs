@@ -191,16 +191,11 @@ fn unavailable_custom_package_preserves_failure_counts_and_diagnostics() {
         if other_install_fails {
             names.push("unrelated");
         }
-        let operation = PackageInstallOperation::new(
-            names
-                .into_iter()
-                .map(|name| Package {
-                    name: name.into(),
-                    is_aur: true,
-                })
-                .collect(),
-            PackageManager::Paru,
-        );
+        let operation = PackageInstallOperation {
+            packages: &names,
+            manager: PackageManager::Paru,
+            inventory_cache: None,
+        };
         let result = process_operation(&ctx, &operation).unwrap();
         if installed {
             assert_task_ok(&result);

@@ -1,4 +1,5 @@
 use super::*;
+use crate::infra::logging::records::RunOutcome;
 
 fn isolated_run_log() -> (RunLog, tempfile::TempDir) {
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -422,8 +423,8 @@ fn run_log_strips_ansi_from_message() {
 fn lifecycle_preserves_parent_and_records_one_finish() {
     let (log, _tmp) = isolated_run_log();
     log.start_run("install", Some("parent-id".into()));
-    log.finish(RunOutcome::Failed, 1);
-    log.finish(RunOutcome::Succeeded, 0);
+    log.finish(1);
+    log.finish(0);
     let content = fs::read_to_string(log.path()).unwrap();
     let records: Vec<_> = content
         .lines()

@@ -571,7 +571,7 @@ fn offline_enablement_propagates_non_missing_link_errors() {
     let resource = offline_unit(home.path(), "audit.service", true);
     assert!(
         resource
-            .assess_enablement_links(&[(not_a_dir.join("audit.service"), unit)], false, None)
+            .assess_enablement_links(vec![(not_a_dir.join("audit.service"), unit)], None)
             .is_err(),
         "ENOTDIR on enablement link lookup must fail rather than report Missing"
     );

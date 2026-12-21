@@ -77,6 +77,8 @@ fn expands_glob_declared_inactive_apm_fragments() {
     config.validation_symlinks = vec![
         symlink(&root, "apm/config/*"),
         symlink(&missing_overlay, "apm/config/*"),
+        symlink(&root, "apm/config/retained.YAML"),
+        symlink(&root, "unrelated/**"),
     ];
 
     let store = ConfigStore::from_config(config);
@@ -90,10 +92,16 @@ fn expands_glob_declared_inactive_apm_fragments() {
     );
     assert_eq!(
         store.inactive_apm_fragments.get().sources().unwrap(),
-        &[ApmFragmentSource::new(
-            fragment_dir.join("desktop.yml"),
-            ".apm/config/desktop.yml".into(),
-        )]
+        &[
+            ApmFragmentSource::new(
+                fragment_dir.join("desktop.yml"),
+                ".apm/config/desktop.yml".into(),
+            ),
+            ApmFragmentSource::new(
+                fragment_dir.join("retained.YAML"),
+                ".apm/config/retained.YAML".into(),
+            ),
+        ]
     );
 }
 
@@ -252,10 +260,10 @@ fn fragment_sources_follow_normalized_managed_targets() {
     }
 
     let plain = symlink(&root, "bashrc");
-    assert!(!targets_apm_config(&plain));
+    assert!(apm_fragment_target(&plain).is_none());
     assert!(!may_target_apm_config(&plain));
     let apm_entry = symlink(&root, "apm/config/base.yml");
-    assert!(targets_apm_config(&apm_entry));
+    assert!(apm_fragment_target(&apm_entry).is_some());
     assert!(may_target_apm_config(&apm_entry));
     let wildcard = Symlink {
         source: "wild/*".into(),
@@ -263,7 +271,7 @@ fn fragment_sources_follow_normalized_managed_targets() {
         allow_external_target: false,
         origin: Some(root),
     };
-    assert!(!targets_apm_config(&wildcard));
+    assert!(apm_fragment_target(&wildcard).is_none());
     assert!(may_target_apm_config(&wildcard));
 }
 

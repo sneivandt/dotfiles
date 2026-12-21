@@ -1,8 +1,5 @@
 #[cfg(unix)]
-use super::{
-    Arc, CurrentContent, CurrentFile, MergeOutcome, MergeStrategy, PathBuf, SystemFile,
-    SystemFileResource,
-};
+use super::{MergeStrategy, Replacement, observe_target};
 use anyhow::bail;
 #[cfg(unix)]
 use anyhow::{Context as _, anyhow};
@@ -214,31 +211,14 @@ fn prepare_contents(
         "create-only" => MergeStrategy::CreateOnly,
         _ => bail!("unknown merge strategy"),
     };
-    let resource = SystemFileResource::new(
-        SystemFile {
-            target: target.to_path_buf(),
-            source: PathBuf::new(),
-            merge,
-            origin: None,
-        },
-        Arc::new(crate::infra::exec::ProcessExecutor::system()),
-    );
-    let current = SystemFileResource::current_content(target)?;
-    let current_ref = match &current {
-        CurrentFile::Missing => CurrentContent::Missing,
-        CurrentFile::NonRegular => CurrentContent::NonRegular,
-        CurrentFile::Present(text) => CurrentContent::Present(text),
+    let current = observe_target(target)?;
+    let Some(Replacement { original, desired }) = current
+        .replacement(target, merge, fragment)
+        .map_err(|error| anyhow!("{error}"))?
+    else {
+        return Ok("already-correct");
     };
-    let desired = match resource.evaluate_content(current_ref, fragment) {
-        MergeOutcome::Correct => return Ok("already-correct"),
-        MergeOutcome::Invalid { reason } => bail!("{reason}"),
-        MergeOutcome::NeedsWrite { desired } => desired,
-    };
-    let original = match &current {
-        CurrentFile::Missing => None,
-        CurrentFile::Present(text) => Some(text.as_str()),
-        CurrentFile::NonRegular => bail!("not a regular file"),
-    };
+    let original = original.as_ref().map(|file| file.content.as_str());
     for (name, content) in [("input", Some(desired.as_str())), ("original", original)] {
         if let Some(content) = content {
             let mut file = fs::OpenOptions::new()

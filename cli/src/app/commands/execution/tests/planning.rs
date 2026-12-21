@@ -69,16 +69,10 @@ fn conditional_readiness_checks_consumers_and_shares_selected_provider_probe_per
             );
         }
         for phase_count in 1..=2 {
-            let summary = run_task_graph(
-                &tasks,
-                None,
-                &fixture.ctx,
-                &fixture.log,
-                Some(&prior),
-                None,
-                ElevationPolicy::default(),
-            )
-            .unwrap();
+            let summary =
+                RunCoordinator::new(&fixture.ctx, &fixture.log, ElevationPolicy::default())
+                    .run_task_graph(&tasks, None, Some(&prior))
+                    .unwrap();
             let expected = usize::from(selected || ran_earlier) * phase_count;
             assert_eq!(probes.load(Ordering::SeqCst), consumers.len() * expected);
             assert_eq!(provider_probes.load(Ordering::SeqCst), expected);
@@ -105,16 +99,9 @@ fn prepared_phase_rebuilds_after_elevation_without_reassessing() {
             fixture.task("blocked", 2).depends_on(&[1]).build(),
         ];
         let task_refs = as_refs(&tasks);
-        let summary = run_task_graph(
-            &task_refs,
-            None,
-            &ctx,
-            &fixture.log,
-            None,
-            None,
-            ElevationPolicy::default(),
-        )
-        .unwrap();
+        let summary = RunCoordinator::new(&ctx, &fixture.log, ElevationPolicy::default())
+            .run_task_graph(&task_refs, None, None)
+            .unwrap();
 
         assert_eq!(fixture.entries(), ["independent", "dependent"]);
         for (task, expected) in tasks.iter().zip([
@@ -292,7 +279,7 @@ fn check_graph(size: usize, has_edge: impl Fn(usize, usize) -> bool) {
             break;
         }
     }
-    let mut prior = crate::engine::scheduler::ExecutionSummary::default();
+    let mut prior = ExecutionSummary::default();
     prior.record_outcome(numeric_task_id(1), "task-1", TaskOutcome::Failed, false);
     let remaining_refs = &task_refs[1..];
     let remaining_graph =

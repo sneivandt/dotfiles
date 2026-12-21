@@ -204,7 +204,7 @@ fn typed_task_cancellation_interrupts_the_command_without_a_global_signal() {
 fn partial_batch_cancellation_reaches_command_completion_with_its_counts() {
     use crate::engine::{
         ProcessOpts, Resource, ResourceChange, ResourceResult, ResourceState,
-        process_resources_with_cache,
+        process_resources_with_state,
     };
     use crate::infra::logging::{ActionCounts, TaskStatus};
 
@@ -234,14 +234,13 @@ fn partial_batch_cancellation_reaches_command_completion_with_its_counts() {
         }
 
         fn run(&self, ctx: &Context) -> Result<TaskResult> {
-            process_resources_with_cache(
+            process_resources_with_state(
                 ctx,
                 (0..3).map(|index| BatchResource {
                     index,
                     trace: Arc::clone(&self.0),
                 }),
-                &(),
-                |_, ()| Ok(ResourceState::Missing),
+                |_| Ok(ResourceState::Missing),
                 &ProcessOpts::strict("install").sequential(),
             )
             .map_err(|error| error.context("processing batch"))
@@ -310,16 +309,9 @@ fn completed_task_stays_satisfied_but_cancelled_command_does_not_succeed() {
     let fixture = ExecutionFixture::with_parallel(false);
     let task = fixture.task("completed", 1).cancelling().build();
 
-    let summary = run_task_graph(
-        &[&*task],
-        None,
-        &fixture.ctx,
-        &fixture.log,
-        None,
-        None,
-        ElevationPolicy::default(),
-    )
-    .unwrap();
+    let summary = RunCoordinator::new(&fixture.ctx, &fixture.log, ElevationPolicy::default())
+        .run_task_graph(&[&*task], None, None)
+        .unwrap();
 
     assert_eq!(
         summary.outcome(&task.task_id()),
@@ -342,7 +334,7 @@ fn completed_task_stays_satisfied_but_cancelled_command_does_not_succeed() {
 #[test]
 fn completion_uses_scheduler_outcomes_even_without_presentation_records() {
     let (ctx, log) = execution_context(false);
-    let mut summary = crate::engine::scheduler::ExecutionSummary::default();
+    let mut summary = ExecutionSummary::default();
     summary.record_outcome(
         numeric_task_id(1),
         "internal task",
@@ -367,7 +359,7 @@ fn completion_uses_scheduler_outcomes_even_without_presentation_records() {
 fn hidden_failure_precedes_cancellation_in_both_result_and_totals() {
     let (ctx, log) = execution_context(false);
     ctx.cancellation_token().cancel();
-    let mut summary = crate::engine::scheduler::ExecutionSummary::default();
+    let mut summary = ExecutionSummary::default();
     summary.record_outcome(
         numeric_task_id(1),
         "internal failure",

@@ -1,9 +1,14 @@
 use super::*;
 
+fn reboot_required() -> ExecResult {
+    ExecResult::failure("", "", Some(-1_978_334_967))
+}
+
 #[test]
 fn cancelled_winget_task_preserves_completed_and_initially_current_counts() {
     let packages = packages(&[
         ("First.App", false),
+        ("Reboot.App", false),
         ("Second.App", false),
         ("Third.App", false),
         ("Existing.App", false),
@@ -26,6 +31,11 @@ fn cancelled_winget_task_preserves_completed_and_initially_current_counts() {
     mock.expect_execute()
         .once()
         .in_sequence(&mut sequence)
+        .with(crate::infra::exec::mock::eq(winget_install("Reboot.App")))
+        .returning(|_| Ok(reboot_required()));
+    mock.expect_execute()
+        .once()
+        .in_sequence(&mut sequence)
         .with(crate::infra::exec::mock::eq(winget_install("Second.App")))
         .returning(|_| {
             Err(ExecError::Cancelled {
@@ -41,10 +51,14 @@ fn cancelled_winget_task_preserves_completed_and_initially_current_counts() {
         mock,
     );
 
-    let error = InstallPackages::new(packages).run(&ctx).unwrap_err();
+    let error = InstallPackages::new(packages)
+        .with_inventory_cache(PacmanInventoryCache::new())
+        .run(&ctx)
+        .unwrap_err();
     let report = error.downcast_ref::<BatchReport>().unwrap();
     assert_eq!(report.completion(), BatchCompletion::Interrupted);
-    assert_eq!(report.stats().changed_count(), 1);
+    assert_eq!(report.stats().changed_count(), 2);
+    assert!(format!("{error:#}").contains("Reboot.App requires a reboot"));
     assert_eq!(report.stats().already_ok_count(), 1);
     assert_eq!(report.stats().failed_count(), 0);
     assert_eq!(report.interrupted_count(), 1);
@@ -54,12 +68,14 @@ fn cancelled_winget_task_preserves_completed_and_initially_current_counts() {
 
 #[test]
 fn winget_install_matches_ascii_case_and_installs_only_missing_configured_ids() {
-    for (configured_git, install_result, expected) in [
-        ("git.git", ExecResult::success(""), (1, 1, 0)),
+    for (configured_git, install_result, expected, reboot) in [
+        ("git.git", ExecResult::success(""), (1, 1, 0), false),
+        ("Git.Git", reboot_required(), (1, 1, 0), true),
         (
             "gIt.GIT",
             ExecResult::failure("No available upgrade found.", "", Some(-1_978_335_189)),
             (0, 2, 0),
+            false,
         ),
     ] {
         let mut mock = MockExecutor::new();
@@ -83,10 +99,19 @@ fn winget_install_matches_ascii_case_and_installs_only_missing_configured_ids() 
             .in_sequence(&mut sequence)
             .with(crate::infra::exec::mock::eq(winget_install("äpp.ToOl")))
             .return_once(|_| Ok(install_result));
-        let ctx = make_package_context("fixture-repository".into(), None, Os::Windows, false, mock);
+        let output = Arc::new(CapturingOutput::default());
+        let ctx = make_package_context("fixture-repository".into(), None, Os::Windows, false, mock)
+            .with_log(output.clone());
         // ASCII case changes don't make Git missing; ä and Ä are distinct.
         let entries = packages(&[(configured_git, false), ("äpp.ToOl", false)]);
         let result = InstallPackages::new(entries).run(&ctx).unwrap();
+        let warnings = output.messages_of(crate::infra::logging::MsgKind::Warn);
+        assert_eq!(
+            warnings
+                .iter()
+                .any(|message| message.contains("äpp.ToOl requires a reboot")),
+            reboot
+        );
         let stats = task_batch(&result);
         assert_eq!(
             (

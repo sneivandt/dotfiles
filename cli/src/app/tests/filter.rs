@@ -129,7 +129,6 @@ fn explicit_filters_cannot_select_an_empty_task_set() {
     let all = vec![sample_task()];
     let error = apply_task_filters(
         &all,
-        &[],
         &["symlinks".to_string()],
         &["symlinks".to_string()],
         false,
@@ -159,7 +158,7 @@ fn debug_output_names_the_selected_tasks_when_either_filter_is_used() {
     ] {
         let mut log = Logger::test();
         log.set_verbose(true);
-        apply_task_filters(&tasks, &[], &only, &skip, false, &log).unwrap();
+        apply_task_filters(&tasks, &only, &skip, false, &log).unwrap();
         let lines = log.captured_lines();
         assert_eq!(
             lines
@@ -184,11 +183,18 @@ fn omitted_dependency_warnings_collapse_duplicate_edges() {
         .requires::<SampleTask>()
         .requires::<SampleTask>();
     assert_eq!(
-        omitted_blocking_dependencies(&[&sample, &duplicate], &[&duplicate]),
+        omitted_blocking_dependencies(
+            &[&sample, &duplicate],
+            &HashSet::from([duplicate.task_id()])
+        ),
         vec![("Duplicate edge", "Home symlinks")]
     );
     assert!(
-        omitted_blocking_dependencies(&[&sample, &duplicate], &[&sample, &duplicate]).is_empty()
+        omitted_blocking_dependencies(
+            &[&sample, &duplicate],
+            &HashSet::from([sample.task_id(), duplicate.task_id()])
+        )
+        .is_empty()
     );
 }
 
@@ -267,7 +273,6 @@ fn omitted_dependencies_are_reported_without_expanding_the_filter() {
 
     let filtered = apply_task_filters(
         &all,
-        &[],
         &["dependent".to_string()],
         &[],
         false,
@@ -280,7 +285,8 @@ fn omitted_dependencies_are_reported_without_expanding_the_filter() {
         "targeted execution should retain its existing non-expanding semantics"
     );
 
-    let dependencies = omitted_blocking_dependencies(&all.iter().collect::<Vec<_>>(), &filtered);
+    let selected = filtered.iter().map(|task| task.task_id()).collect();
+    let dependencies = omitted_blocking_dependencies(&all.iter().collect::<Vec<_>>(), &selected);
     warn_omitted_dependencies(&dependencies, &log);
     assert_eq!(
         log.messages_of(MsgKind::Warn),
@@ -296,7 +302,6 @@ fn omitted_ordering_dependencies_do_not_warn() {
     let all = vec![sample_task(), ordering_dependent_task()];
     let filtered = apply_task_filters(
         &all,
-        &[],
         &["ordering-dependent".to_string()],
         &[],
         false,
@@ -304,7 +309,8 @@ fn omitted_ordering_dependencies_do_not_warn() {
     )
     .expect("valid filter");
 
-    let dependencies = omitted_blocking_dependencies(&all.iter().collect::<Vec<_>>(), &filtered);
+    let selected = filtered.iter().map(|task| task.task_id()).collect();
+    let dependencies = omitted_blocking_dependencies(&all.iter().collect::<Vec<_>>(), &selected);
 
     assert!(
         dependencies.is_empty(),
@@ -320,7 +326,7 @@ fn filter_warnings_add_a_separator_only_for_non_verbose_output() {
         log.set_verbose(verbose);
         log.startup("Update fixture");
         let selected = if omitted { "dependent" } else { "symlinks" };
-        apply_task_filters(&all, &[], &[selected.into()], &[], false, &log).unwrap();
+        apply_task_filters(&all, &[selected.into()], &[], false, &log).unwrap();
         let lines = log.captured_lines();
         assert_eq!(
             lines.iter().any(String::is_empty),
@@ -339,8 +345,8 @@ fn with_dependencies_adds_the_transitive_closure() {
             .after::<DependentTask>(),
         dependent_task(),
         sample_task(),
+        internal_task(),
     ];
-    let additional = vec![internal_task()];
     for (with_deps, skip, expected) in [
         (false, vec![], vec!["packages"]),
         (
@@ -361,7 +367,6 @@ fn with_dependencies_adds_the_transitive_closure() {
     ] {
         let filtered = apply_task_filters(
             &all,
-            &additional,
             &["packages".to_string()],
             &skip,
             with_deps,

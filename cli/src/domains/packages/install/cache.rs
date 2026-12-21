@@ -5,9 +5,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::Result;
 
 use crate::domains::packages::config::packages::Package;
-use crate::domains::packages::resources::package::{
-    InstalledPackages, PackageManager, get_installed_packages,
-};
+use crate::domains::packages::resources::package::{InstalledPackages, PackageManager};
 use crate::engine::{Context, Requirement, RequirementState};
 use crate::infra::ConfigHandle;
 use crate::infra::exec::Executor;
@@ -63,7 +61,7 @@ impl PacmanInventoryCache {
         executor: &dyn Executor,
     ) -> Result<InstalledPackages> {
         if !matches!(manager, PackageManager::Pacman | PackageManager::Paru) {
-            return get_installed_packages(manager, executor);
+            return manager.query_installed(executor);
         }
         let cached = crate::infra::lock_recover(&self.0)
             .installed
@@ -73,7 +71,7 @@ impl PacmanInventoryCache {
         if let Some(cached) = cached {
             return Ok(cached);
         }
-        let queried = get_installed_packages(PackageManager::Pacman, executor)?;
+        let queried = PackageManager::Pacman.query_installed(executor)?;
         crate::infra::lock_recover(&self.0).installed = Some((phase, queried.clone()));
         Ok(queried)
     }
@@ -108,7 +106,7 @@ pub(super) fn query_installed_with_cache(
     executor: &dyn Executor,
 ) -> Result<InstalledPackages> {
     cache.map_or_else(
-        || get_installed_packages(manager, executor),
+        || manager.query_installed(executor),
         |cache| cache.query(phase, manager, executor),
     )
 }

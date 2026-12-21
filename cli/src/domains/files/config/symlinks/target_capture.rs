@@ -10,7 +10,7 @@ pub(super) fn apply_target_captures(target: &str, captures: &[String]) -> Result
             let Some(capture) = captures.next() else {
                 bail!("target pattern '{target}' has more '*' wildcards than the source pattern");
             };
-            segments.push(capture.clone());
+            segments.push(capture.as_str());
         } else {
             segments.push(segment);
         }

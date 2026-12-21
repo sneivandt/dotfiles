@@ -210,7 +210,6 @@ fn elevated_child_selection_does_not_expand_the_parents_dependency_closure() {
     let log = Logger::test();
     let selected = crate::app::filter::apply_task_filters(
         &tasks,
-        &[],
         &opts.tasks.filters.only,
         &opts.tasks.filters.skip,
         opts.tasks.with_deps,
@@ -357,7 +356,7 @@ fn elevating_task_blocked_by_prior_phase_does_not_prompt_for_elevation() {
         ),
     ]);
     let graph = ResolvedTaskGraph::resolve(&tasks).expect("valid graph");
-    let mut prior = crate::engine::scheduler::ExecutionSummary::default();
+    let mut prior = ExecutionSummary::default();
     prior.record_outcome(
         prior_root.task_id(),
         prior_root.name(),
@@ -479,7 +478,7 @@ fn unavailable_elevation_propagates_through_scheduler_like_unmet_task() {
 
 #[test]
 fn multiple_simultaneous_executed_and_seeded_failures_select_deterministic_blocking_cause() {
-    use super::super::elevation::ElevationPlan;
+    use crate::engine::TaskSeed;
     use crate::infra::logging::TaskStatus;
 
     for (parallel, reversed) in [(false, false), (false, true), (true, false), (true, true)] {
@@ -503,9 +502,7 @@ fn multiple_simultaneous_executed_and_seeded_failures_select_deterministic_block
         let (ctx, log) = execution_context(parallel);
         let seeded = ElevationBroker::new(&ctx, &log, None, ElevationPolicy::default())
             .prepare_with(&tasks, &assessments, &graph, None, |_, _, _, _, _, _| {
-                ElevationPlan::Unavailable {
-                    reason: "elevation unavailable",
-                }
+                Some(TaskSeed::Unmet("elevation unavailable"))
             });
         let phase =
             crate::engine::scheduler::ScheduledPhase::new(&tasks, graph, assessments, seeded, None)
@@ -596,7 +593,6 @@ fn elevated_child_context() -> (Context, Arc<Logger>, ElevationPolicy) {
     let global = super::super::super::tests::global(&["--elevated-child", "--non-interactive"]);
     let runtime = crate::app::commands::RuntimePolicy::new(
         &global,
-        false,
         crate::infra::env::MapEnv::new()
             .with("HOME", "/fixture-home")
             .into_handle(),
@@ -678,8 +674,7 @@ fn elevated_child_rejects_user_scoped_graphs_before_any_task_runs() {
             } else {
                 vec![&machine, &selected]
             };
-            let result =
-                RunCoordinator::new(&ctx, &log, elevation).execute(&ExecutionPlan::single(tasks));
+            let result = RunCoordinator::new(&ctx, &log, elevation).execute(tasks);
             assert_eq!(result.is_ok(), selector == "developer-mode", "{selector}");
             assert_eq!(
                 ran.load(Ordering::SeqCst),
@@ -810,7 +805,7 @@ fn cancellation_during_assessment_stops_remaining_task_assessments() {
 
 #[test]
 fn failed_elevated_child_is_preserved_even_when_parent_is_cancelled() {
-    use super::super::elevation::ElevationPlan;
+    use crate::engine::TaskSeed;
     use crate::infra::logging::TaskStatus;
 
     let trace = trace();
@@ -835,9 +830,7 @@ fn failed_elevated_child_is_preserved_even_when_parent_is_cancelled() {
         None,
         |_, _, _, _, _, _| {
             token.cancel();
-            ElevationPlan::Failed {
-                reason: "elevated step failed",
-            }
+            Some(TaskSeed::Failed("elevated step failed"))
         },
     );
     let phase =
@@ -862,14 +855,15 @@ fn failed_elevated_child_is_preserved_even_when_parent_is_cancelled() {
 
 #[test]
 fn windows_elevation_maps_child_and_parent_interrupts() {
-    use super::super::elevation::{ElevationPlan, windows_elevation_result};
+    use super::super::elevation::windows_elevation_result;
+    use crate::engine::TaskSeed;
     use crate::infra::elevation::ElevationOutcome;
     use crate::infra::exec::{ExecError, ExecResult};
 
     let log = Logger::test();
     assert_eq!(
         windows_elevation_result(&log, Ok(ElevationOutcome::Failed(130))),
-        ElevationPlan::Interrupted
+        TaskSeed::Cancelled
     );
     let parent_cancelled = anyhow::Error::new(ExecError::Cancelled {
         command: "pwsh".into(),
@@ -878,7 +872,7 @@ fn windows_elevation_maps_child_and_parent_interrupts() {
     .context("failed to start elevated process");
     assert_eq!(
         windows_elevation_result(&log, Err(parent_cancelled)),
-        ElevationPlan::Interrupted
+        TaskSeed::Cancelled
     );
     let direct_cancelled = anyhow::Error::new(ExecError::Cancelled {
         command: "pwsh".into(),
@@ -886,13 +880,11 @@ fn windows_elevation_maps_child_and_parent_interrupts() {
     });
     assert_eq!(
         windows_elevation_result(&log, Err(direct_cancelled)),
-        ElevationPlan::Interrupted
+        TaskSeed::Cancelled
     );
     assert_eq!(
         windows_elevation_result(&log, Ok(ElevationOutcome::Failed(1))),
-        ElevationPlan::Failed {
-            reason: "elevated step failed",
-        }
+        TaskSeed::Failed("elevated step failed")
     );
     let helper_timeout = anyhow::Error::new(ExecError::TimedOut {
         command: "pwsh".into(),
@@ -902,9 +894,7 @@ fn windows_elevation_maps_child_and_parent_interrupts() {
     .context("failed to start elevated process");
     assert_eq!(
         windows_elevation_result(&log, Err(helper_timeout)),
-        ElevationPlan::Failed {
-            reason: "failed to request elevation",
-        }
+        TaskSeed::Failed("failed to request elevation")
     );
 }
 
@@ -947,7 +937,7 @@ fn windows_elevation_broker_distinguishes_parent_cancel_from_failure() {
                     } else {
                         Err(anyhow::anyhow!("fixture: helper failed to start"))
                     };
-                    windows_elevation_result(target_log, result)
+                    Some(windows_elevation_result(target_log, result))
                 },
             );
         let phase =

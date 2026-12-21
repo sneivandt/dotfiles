@@ -68,14 +68,20 @@ pub(crate) struct SystemFilePlan {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum PlanContent {
-    Observed {
-        current: Option<String>,
-        desired: String,
-        baseline: Option<TargetFingerprint>,
-    },
-    PrivilegedOnly {
-        target_resolved: bool,
-    },
+    Observed(Replacement),
+    PrivilegedOnly { target_resolved: bool },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Replacement {
+    original: Option<OriginalFile>,
+    desired: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OriginalFile {
+    content: String,
+    fingerprint: TargetFingerprint,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,44 +106,62 @@ struct TargetFingerprint {
 enum ObservedFile {
     Missing,
     NonRegular,
-    Present {
-        content: String,
-        fingerprint: TargetFingerprint,
-    },
+    Present(OriginalFile),
 }
 
-#[cfg(unix)]
-pub(super) enum CurrentFile {
-    Missing,
-    NonRegular,
-    Present(String),
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum CurrentContent<'a> {
-    Missing,
-    NonRegular,
-    Present(&'a str),
-}
-
-pub(super) enum MergeOutcome {
-    Correct,
-    NeedsWrite { desired: String },
-    Invalid { reason: String },
+impl ObservedFile {
+    /// Return the replacement text, or `None` if no write is needed.
+    /// Both discovery and the privileged helper evaluate the same merge rules.
+    fn replacement(
+        self,
+        target: &std::path::Path,
+        merge: MergeStrategy,
+        fragment: &str,
+    ) -> anyhow::Result<Option<Replacement>> {
+        let original = match self {
+            Self::NonRegular => anyhow::bail!("{} is not a regular file", target.display()),
+            Self::Missing if merge == MergeStrategy::Pam => {
+                anyhow::bail!("required PAM service file {} is missing", target.display())
+            }
+            Self::Missing => None,
+            Self::Present(file) => Some(file),
+        };
+        let current = original.as_ref().map_or("", |file| file.content.as_str());
+        let present = original.is_some();
+        let desired = match merge {
+            MergeStrategy::Toml if present && contains_toml(current, fragment)? => return Ok(None),
+            MergeStrategy::Json if present && contains_json(current, fragment)? => return Ok(None),
+            MergeStrategy::Ini if present && contains_ini(current, fragment)? => return Ok(None),
+            MergeStrategy::Toml => merge_toml(current, fragment)?,
+            MergeStrategy::Json => merge_json(current, fragment)?,
+            MergeStrategy::Ini => merge_ini(current, fragment)?,
+            MergeStrategy::Pam => {
+                let desired = merge_pam(current, fragment)?;
+                if desired == current {
+                    return Ok(None);
+                }
+                desired
+            }
+            MergeStrategy::CreateOnly if present => {
+                anyhow::ensure!(
+                    current == fragment,
+                    "{} already exists with different content; review the existing file before retrying",
+                    target.display()
+                );
+                return Ok(None);
+            }
+            MergeStrategy::CreateOnly => fragment.to_owned(),
+        };
+        Ok(Some(Replacement { original, desired }))
+    }
 }
 
 #[derive(Debug)]
 enum TargetAssessment {
-    Missing {
-        target: PathBuf,
-        desired: String,
-    },
     Correct,
-    Incorrect {
+    Write {
         target: PathBuf,
-        current: String,
-        desired: String,
-        baseline: TargetFingerprint,
+        replacement: Replacement,
     },
     PrivilegedOnly {
         target: PathBuf,
@@ -151,9 +175,11 @@ enum TargetAssessment {
 impl TargetAssessment {
     fn into_resource_state(self) -> ResourceState {
         match self {
-            Self::Missing { .. } => ResourceState::Missing,
+            Self::Write { replacement, .. } if replacement.original.is_none() => {
+                ResourceState::Missing
+            }
             Self::Correct => ResourceState::Correct,
-            Self::Incorrect { .. } => ResourceState::Incorrect {
+            Self::Write { .. } => ResourceState::Incorrect {
                 current: "managed content differs".to_string(),
             },
             Self::PrivilegedOnly { .. } => ResourceState::Unknown {
@@ -248,7 +274,7 @@ impl SystemFileResource {
             }
             Err(error) => return Err(error.into()),
         };
-        let observed = match Self::observe_target(&target).map_err(anyhow::Error::from) {
+        let observed = match observe_target(&target).map_err(anyhow::Error::from) {
             Ok(observed) => observed,
             Err(error) if permission_denied(&error) => {
                 return Ok(TargetAssessment::PrivilegedOnly {
@@ -258,132 +284,18 @@ impl SystemFileResource {
             }
             Err(error) => return Err(error.into()),
         };
-        match observed {
-            ObservedFile::Missing => match self.evaluate_content(CurrentContent::Missing, fragment)
-            {
-                MergeOutcome::NeedsWrite { desired } => {
-                    Ok(TargetAssessment::Missing { target, desired })
-                }
-                MergeOutcome::Invalid { reason } => Ok(TargetAssessment::Invalid { reason }),
-                MergeOutcome::Correct => Ok(TargetAssessment::Correct),
-            },
-            ObservedFile::NonRegular => {
-                match self.evaluate_content(CurrentContent::NonRegular, fragment) {
-                    MergeOutcome::Invalid { reason } => Ok(TargetAssessment::Invalid { reason }),
-                    MergeOutcome::Correct => Ok(TargetAssessment::Correct),
-                    MergeOutcome::NeedsWrite { desired } => {
-                        Ok(TargetAssessment::Missing { target, desired })
-                    }
-                }
-            }
-            ObservedFile::Present {
-                content,
-                fingerprint,
-            } => match self.evaluate_content(CurrentContent::Present(&content), fragment) {
-                MergeOutcome::Correct => Ok(TargetAssessment::Correct),
-                MergeOutcome::NeedsWrite { desired } => Ok(TargetAssessment::Incorrect {
+        Ok(
+            match observed.replacement(&self.entry.target, self.entry.merge, fragment) {
+                Ok(None) => TargetAssessment::Correct,
+                Ok(Some(replacement)) => TargetAssessment::Write {
                     target,
-                    current: content,
-                    desired,
-                    baseline: fingerprint,
-                }),
-                MergeOutcome::Invalid { reason } => Ok(TargetAssessment::Invalid { reason }),
-            },
-        }
-    }
-
-    fn observe_target(target: &std::path::Path) -> ResourceResult<ObservedFile> {
-        observe_target_impl(target)
-    }
-
-    #[cfg(unix)]
-    fn current_content(target: &std::path::Path) -> ResourceResult<CurrentFile> {
-        Ok(match Self::observe_target(target)? {
-            ObservedFile::Missing => CurrentFile::Missing,
-            ObservedFile::NonRegular => CurrentFile::NonRegular,
-            ObservedFile::Present { content, .. } => CurrentFile::Present(content),
-        })
-    }
-
-    fn desired_content(&self, current: &str, fragment: &str) -> anyhow::Result<String> {
-        match self.entry.merge {
-            MergeStrategy::Toml => merge_toml(current, fragment),
-            MergeStrategy::Json => merge_json(current, fragment),
-            MergeStrategy::Ini => merge_ini(current, fragment),
-            MergeStrategy::Pam => merge_pam(current, fragment),
-            MergeStrategy::CreateOnly => Ok(fragment.to_owned()),
-        }
-    }
-
-    fn content_is_correct(&self, current: &str, fragment: &str) -> anyhow::Result<bool> {
-        match self.entry.merge {
-            MergeStrategy::Toml => contains_toml(current, fragment),
-            MergeStrategy::Json => contains_json(current, fragment),
-            MergeStrategy::Ini => contains_ini(current, fragment),
-            MergeStrategy::Pam => Ok(merge_pam(current, fragment)? == current),
-            MergeStrategy::CreateOnly => Ok(current == fragment),
-        }
-    }
-
-    pub(super) fn evaluate_content(
-        &self,
-        current: CurrentContent<'_>,
-        fragment: &str,
-    ) -> MergeOutcome {
-        match current {
-            CurrentContent::NonRegular => MergeOutcome::Invalid {
-                reason: format!("{} is not a regular file", self.entry.target.display()),
-            },
-            CurrentContent::Missing if self.entry.merge == MergeStrategy::Pam => {
-                MergeOutcome::Invalid {
-                    reason: format!(
-                        "required PAM service file {} is missing",
-                        self.entry.target.display()
-                    ),
-                }
-            }
-            CurrentContent::Missing => match self.desired_content("", fragment) {
-                Ok(desired) => MergeOutcome::NeedsWrite { desired },
-                Err(error) => MergeOutcome::Invalid {
+                    replacement,
+                },
+                Err(error) => TargetAssessment::Invalid {
                     reason: error.to_string(),
                 },
             },
-            CurrentContent::Present(content) => match self.entry.merge {
-                MergeStrategy::Pam => match merge_pam(content, fragment) {
-                    Err(error) => MergeOutcome::Invalid {
-                        reason: error.to_string(),
-                    },
-                    Ok(desired) if desired == content => MergeOutcome::Correct,
-                    Ok(desired) => MergeOutcome::NeedsWrite { desired },
-                },
-                MergeStrategy::CreateOnly => {
-                    if content == fragment {
-                        MergeOutcome::Correct
-                    } else {
-                        MergeOutcome::Invalid {
-                            reason: format!(
-                                "{} already exists with different content; review the existing file before retrying",
-                                self.entry.target.display()
-                            ),
-                        }
-                    }
-                }
-                MergeStrategy::Toml | MergeStrategy::Json | MergeStrategy::Ini => {
-                    match self.content_is_correct(content, fragment) {
-                        Err(error) => MergeOutcome::Invalid {
-                            reason: error.to_string(),
-                        },
-                        Ok(true) => MergeOutcome::Correct,
-                        Ok(false) => match self.desired_content(content, fragment) {
-                            Ok(desired) => MergeOutcome::NeedsWrite { desired },
-                            Err(error) => MergeOutcome::Invalid {
-                                reason: error.to_string(),
-                            },
-                        },
-                    }
-                }
-            },
-        }
+        )
     }
 
     fn revalidate_plan(&self, plan: &SystemFilePlan) -> ResourceResult<()> {
@@ -432,8 +344,8 @@ impl SystemFileResource {
             (_, Err(error)) => return Err(error.into()),
         }
 
-        if let PlanContent::Observed { baseline, .. } = &plan.content {
-            let observed = match Self::observe_target(&plan.target).map_err(anyhow::Error::from) {
+        if let PlanContent::Observed(replacement) = &plan.content {
+            let observed = match observe_target(&plan.target).map_err(anyhow::Error::from) {
                 Ok(observed) => observed,
                 Err(error) if permission_denied(&error) => {
                     return Err(crate::engine::resource::ResourceError::conflicting_state(
@@ -444,13 +356,12 @@ impl SystemFileResource {
                 }
                 Err(error) => return Err(error.into()),
             };
-            let unchanged = match (baseline, observed) {
+            let unchanged = match (&replacement.original, observed) {
                 (None, ObservedFile::Missing) => true,
-                (Some(expected), ObservedFile::Present { fingerprint, .. }) => {
-                    fingerprint == *expected
+                (Some(expected), ObservedFile::Present(actual)) => {
+                    actual.fingerprint == expected.fingerprint
                 }
-                (None, ObservedFile::NonRegular | ObservedFile::Present { .. })
-                | (Some(_), ObservedFile::Missing | ObservedFile::NonRegular) => false,
+                _ => false,
             };
             if !unchanged {
                 return Err(crate::engine::resource::ResourceError::conflicting_state(
@@ -498,30 +409,21 @@ impl PlannedResource for SystemFileResource {
         };
         match assessment {
             TargetAssessment::Correct => Ok(PlannedState::Correct),
-            TargetAssessment::Missing { target, desired } => Ok(PlannedState::Missing(make_plan(
+            TargetAssessment::Write {
                 target,
-                PlanContent::Observed {
-                    current: None,
-                    desired,
-                    baseline: None,
-                },
-            )?)),
-            TargetAssessment::Incorrect {
-                target,
-                current,
-                desired,
-                baseline,
-            } => Ok(PlannedState::Incorrect {
-                current: "managed content differs".to_string(),
-                plan: make_plan(
-                    target,
-                    PlanContent::Observed {
-                        current: Some(current),
-                        desired,
-                        baseline: Some(baseline),
-                    },
-                )?,
-            }),
+                replacement,
+            } => {
+                let missing = replacement.original.is_none();
+                let plan = make_plan(target, PlanContent::Observed(replacement))?;
+                Ok(if missing {
+                    PlannedState::Missing(plan)
+                } else {
+                    PlannedState::Incorrect {
+                        current: "managed content differs".into(),
+                        plan,
+                    }
+                })
+            }
             TargetAssessment::PrivilegedOnly {
                 target,
                 target_resolved,
@@ -546,13 +448,10 @@ impl PlannedResource for SystemFileResource {
     }
 
     fn dry_run_preview_plan(&self, plan: &Self::Plan) -> Option<Vec<String>> {
-        let PlanContent::Observed {
-            current, desired, ..
-        } = &plan.content
-        else {
+        let PlanContent::Observed(Replacement { original, desired }) = &plan.content else {
             return None;
         };
-        let current = current.as_deref().unwrap_or("");
+        let current = original.as_ref().map_or("", |file| file.content.as_str());
         let diff = crate::engine::diff::preview_diff(current, desired);
         (!diff.is_empty()).then_some(diff)
     }
@@ -666,10 +565,10 @@ fn observe_target_unix(target: &std::path::Path) -> ResourceResult<ObservedFile>
         ctime: metadata.ctime(),
         ctime_nsec: metadata.ctime_nsec(),
     };
-    Ok(ObservedFile::Present {
+    Ok(ObservedFile::Present(OriginalFile {
         content,
         fingerprint,
-    })
+    }))
 }
 
 #[cfg(not(unix))]
@@ -693,16 +592,16 @@ fn observe_target_non_unix(target: &std::path::Path) -> ResourceResult<ObservedF
     let fingerprint = TargetFingerprint {
         content_hash: crate::infra::fs::content_hash(content.as_bytes()),
     };
-    Ok(ObservedFile::Present {
+    Ok(ObservedFile::Present(OriginalFile {
         content,
         fingerprint,
-    })
+    }))
 }
 
 #[cfg(not(unix))]
-use observe_target_non_unix as observe_target_impl;
+use observe_target_non_unix as observe_target;
 #[cfg(unix)]
-use observe_target_unix as observe_target_impl;
+use observe_target_unix as observe_target;
 
 fn permission_denied(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {

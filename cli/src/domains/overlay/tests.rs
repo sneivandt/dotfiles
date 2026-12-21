@@ -140,7 +140,8 @@ fn script_task_should_run_true_with_overlay() {
 #[test]
 fn overlay_script_tasks_creates_one_per_entry() {
     let scripts = [script_entry("A", "a.sh"), script_entry("B", "b.ps1")];
-    let tasks = overlay_script_tasks(&scripts, Path::new("/overlay"));
+    let tasks: Vec<_> =
+        overlay_script_tasks(&scripts, Path::new("/overlay"), ScriptTaskMode::Apply).collect();
     assert_eq!(tasks.len(), 2);
     assert_eq!(tasks[0].name(), "A");
     assert_eq!(tasks[1].name(), "B");
@@ -270,8 +271,10 @@ fn overlay_script_tasks_have_unique_task_ids() {
         script_entry("B", "b.ps1"),
         script_entry("C", "c.sh"),
     ];
-    let tasks = overlay_script_tasks(&scripts, Path::new("/overlay"));
-    let ids: Vec<TaskId> = tasks.iter().map(RegisteredTask::task_id).collect();
+    let ids: Vec<TaskId> =
+        overlay_script_tasks(&scripts, Path::new("/overlay"), ScriptTaskMode::Apply)
+            .map(|task| task.task_id())
+            .collect();
     let unique: HashSet<TaskId> = ids.iter().cloned().collect();
     assert_eq!(
         ids.len(),

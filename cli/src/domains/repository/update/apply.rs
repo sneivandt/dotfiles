@@ -7,9 +7,7 @@ use crate::engine::{BatchCompletion, BatchReport, Context, TaskResult, TaskStats
 use crate::infra::exec::ExecError;
 
 use super::discovery::{compare_commits, upstream, worktree_has_local_changes};
-use super::models::{
-    CheckedRepository, CommitRelationship, RepositoryPlanReadiness, RepositoryUpdatePlan,
-};
+use super::models::{CheckedRepository, RepositoryUpdatePlan, UpdateStatus};
 use super::{RepositoryUpdateSignal, git_command};
 use crate::infra::logging::OutputExt as _;
 use crate::infra::logging::{log_thread_name, set_log_thread_name};
@@ -92,20 +90,26 @@ pub(super) fn apply_repository_updates(
                 repo_updated,
             )));
         }
-        match plan_repository_update(ctx, repository, original_head, commit)
+        let commit = match fetched_update_status(ctx, repository, original_head, commit)
             .inspect_err(|_| repo_updated.mark_recovery_required())?
         {
-            RepositoryPlanReadiness::Ready(plan) => plans.push(plan),
-            RepositoryPlanReadiness::Skipped(reason) => {
+            UpdateStatus::AlreadyCurrent => None,
+            UpdateStatus::FastForward(commit) => Some(commit),
+            UpdateStatus::Blocked(reason) => {
                 return unchanged_inputs_or_stop(
                     ctx,
                     repositories,
                     &original_heads,
                     repo_updated,
-                    TaskResult::unmet(reason),
+                    TaskResult::unmet(repository.target.reason(reason)),
                 );
             }
-        }
+        };
+        plans.push(RepositoryUpdatePlan {
+            repository,
+            original_head,
+            commit,
+        });
     }
     let mut changed = Vec::new();
     let result = advance_worktrees(ctx, &plans, repo_updated, &mut changed);
@@ -121,9 +125,7 @@ pub(super) fn apply_repository_updates(
             .finish()),
         Err(error) if changed.is_empty() => Err(error),
         Err(error) => {
-            let interrupted = error
-                .downcast_ref::<ExecError>()
-                .is_some_and(ExecError::is_cancelled);
+            let interrupted = ExecError::is_cancellation(&error);
             let completion = if interrupted {
                 BatchCompletion::Interrupted
             } else {
@@ -145,14 +147,14 @@ pub(super) fn apply_repository_updates(
 /// reason or an execution error must not discard earlier successful advances.
 fn advance_worktrees(
     ctx: &Context,
-    plans: &[RepositoryUpdatePlan],
+    plans: &[RepositoryUpdatePlan<'_>],
     repo_updated: &RepositoryUpdateSignal,
     changed: &mut Vec<&'static str>,
 ) -> Result<Option<String>> {
     for plan in plans {
-        let repository = &plan.repository;
+        let repository = plan.repository;
         let target = &repository.target;
-        if checkout_inputs_changed(ctx, repository, &plan.original_head)
+        if checkout_inputs_changed(ctx, repository, plan.original_head)
             .inspect_err(|_| repo_updated.mark_recovery_required())?
         {
             return Ok(Some(stop_changed_checkout(repository, repo_updated)));
@@ -161,7 +163,7 @@ fn advance_worktrees(
             continue;
         };
         let marker = super::recovery::MergeMarker::for_checkout(&target.root)
-            .and_then(|marker| marker.begin(&plan.original_head, commit))
+            .and_then(|marker| marker.begin(plan.original_head, commit))
             .inspect_err(|_| repo_updated.mark_recovery_required())?;
         // A branch's mergeOptions can enable squash even with --ff-only.
         let result = ctx.executor().execute(git_command(
@@ -222,7 +224,7 @@ fn advance_worktrees(
                 let merge_failure = target.reason("git merge --ff-only failed");
                 ctx.log().warn(format!("{merge_failure}: {e:#}"));
                 let state = checkout_head(ctx, repository).and_then(|head| {
-                    Ok(head.as_deref() != Some(plan.original_head.as_str())
+                    Ok(head.as_deref() != Some(plan.original_head)
                         || worktree_has_local_changes(ctx, &target.root)?)
                 });
                 let detail = match state {
@@ -477,12 +479,12 @@ const fn fetch_retry_delay(_attempt: u32) -> Duration {
 
 /// Check whether the repository needs a merge by comparing HEAD with the
 /// upstream ref, and reject diverged branches.
-fn plan_repository_update(
+fn fetched_update_status(
     ctx: &Context,
     repository: &CheckedRepository,
     original_head: &str,
     upstream_sha: &str,
-) -> Result<RepositoryPlanReadiness> {
+) -> Result<UpdateStatus> {
     let root = &repository.target.root;
     let upstream = ctx.executor().execute(git_command(
         ctx,
@@ -493,34 +495,10 @@ fn plan_repository_update(
             &format!("{upstream_sha}^{{commit}}"),
         ],
     ))?;
-    let upstream = upstream.stdout.trim();
-    let commit = match compare_commits(ctx, root, original_head, upstream)? {
-        CommitRelationship::AlreadyCurrent => {
-            ctx.log().debug(format!(
-                "{} already up to date",
-                repository.target.description()
-            ));
-            None
-        }
-        CommitRelationship::WouldUpdate => Some(upstream.to_owned()),
-        CommitRelationship::Ahead => {
-            return Ok(RepositoryPlanReadiness::Skipped(
-                repository
-                    .target
-                    .reason("local branch is ahead of upstream"),
-            ));
-        }
-        CommitRelationship::Diverged => {
-            return Ok(RepositoryPlanReadiness::Skipped(
-                repository
-                    .target
-                    .reason("local branch diverged from upstream"),
-            ));
-        }
-    };
-    Ok(RepositoryPlanReadiness::Ready(RepositoryUpdatePlan {
-        repository: repository.clone(),
-        original_head: original_head.to_owned(),
-        commit,
-    }))
+    compare_commits(
+        ctx,
+        &repository.target,
+        original_head,
+        upstream.stdout.trim(),
+    )
 }

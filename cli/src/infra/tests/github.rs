@@ -364,6 +364,7 @@ fn cooldown_headers_and_non_rate_limit_denials_are_distinguished() {
 
 #[test]
 fn invalid_cache_inputs_or_metadata_do_not_hide_network_or_validation_failures() {
+    let (log, _logs, _guard) = crate::infra::logging::isolated_logger();
     for case in ["future", "boot", "repository", "corrupt", "descriptor"] {
         let dir = tempfile::tempdir().unwrap();
         let http = MockHttpClient::responses(vec![Ok(response(200, &[], r#"{"tag_name":"v2"}"#))]);
@@ -401,6 +402,8 @@ fn invalid_cache_inputs_or_metadata_do_not_hide_network_or_validation_failures()
         assert_eq!(result, "v2", "{case}");
         assert_eq!(http.request_urls().len(), 1, "{case}");
     }
+    let records = std::fs::read_to_string(log.log_path().unwrap()).unwrap();
+    assert!(records.contains("ignoring invalid GitHub cache"));
     for body in ["broken", "{}", &" ".repeat(MAX_METADATA_BYTES + 1)] {
         let dir = tempfile::tempdir().unwrap();
         let http = MockHttpClient::responses(vec![Ok(response(200, &[], body))]);
@@ -471,6 +474,7 @@ fn malformed_repository_is_rejected_before_io() {
 
 #[test]
 fn transient_failures_retry_with_a_bound_but_cancellation_does_not() {
+    let (log, _logs, _guard) = crate::infra::logging::isolated_logger();
     let dir = tempfile::tempdir().unwrap();
     let http = MockHttpClient::responses(vec![
         Err(anyhow::anyhow!("temporary failure in name resolution")),
@@ -493,6 +497,19 @@ fn transient_failures_retry_with_a_bound_but_cancellation_does_not() {
             .contains("503")
     );
     assert_eq!(exhausted.request_urls().len(), 3);
+    let interrupted = MockHttpClient::new(vec![Err(anyhow::Error::new(
+        super::super::exec::ExecError::cancelled_before_start("release lookup"),
+    )
+    .context("connection reset"))]);
+    let transport_error = Releases::new(dir.path(), &interrupted, None)
+        .latest("example/tool", tag)
+        .unwrap_err();
+    assert!(super::super::exec::ExecError::is_cancellation(
+        &transport_error
+    ));
+    assert_eq!(interrupted.request_urls().len(), 1);
+    let records = std::fs::read_to_string(log.log_path().unwrap()).unwrap();
+    assert!(records.contains("transient GitHub release lookup failure"));
     let cancelled = super::super::cancellation::CancellationToken::new();
     cancelled.cancel();
     let no_requests = MockHttpClient::new(vec![]);

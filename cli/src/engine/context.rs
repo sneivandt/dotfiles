@@ -10,7 +10,7 @@ use crate::infra::github::{HttpClient, UreqClient};
 use crate::infra::logging::Log;
 use crate::infra::platform::Platform;
 
-use super::access::{AccessGuard, ConcurrencyScope};
+use super::access::{AccessGuard, AccessScope};
 use super::{AccessClaim, CancellationToken};
 use crate::infra::logging::OutputExt as _;
 
@@ -32,29 +32,6 @@ impl RepoPaths {
 }
 
 #[derive(Clone)]
-enum HttpSlot {
-    Lazy(Arc<OnceLock<Arc<dyn HttpClient>>>),
-    #[cfg(test)]
-    Injected(Arc<dyn HttpClient>),
-}
-
-impl HttpSlot {
-    fn lazy() -> Self {
-        Self::Lazy(Arc::new(OnceLock::new()))
-    }
-
-    fn get(&self) -> &Arc<dyn HttpClient> {
-        match self {
-            Self::Lazy(cell) => {
-                cell.get_or_init(|| Arc::new(UreqClient::new(Duration::from_secs(60))))
-            }
-            #[cfg(test)]
-            Self::Injected(client) => client,
-        }
-    }
-}
-
-#[derive(Clone)]
 struct SharedRuntime {
     paths: RepoPaths,
     /// Optional path to a private overlay repository.
@@ -71,7 +48,7 @@ struct SharedRuntime {
     /// environment variables (`PATH`, `SHELL`, `DOTFILES_WRAPPER`) can be
     /// tested deterministically without `unsafe` process-global mutation.
     env: Arc<dyn Env>,
-    http: HttpSlot,
+    http: Arc<OnceLock<Arc<dyn HttpClient>>>,
 }
 
 impl SharedRuntime {
@@ -90,7 +67,7 @@ impl SharedRuntime {
             platform,
             executor,
             env,
-            http: HttpSlot::lazy(),
+            http: Arc::default(),
         }
     }
 }
@@ -140,8 +117,8 @@ pub struct Context {
     shared: Arc<SharedRuntime>,
     log: Arc<dyn Log>,
     policy: ExecutionPolicy,
-    /// Cooperative cancellation and scoped exclusive access ownership.
-    concurrency: ConcurrencyScope,
+    cancelled: CancellationToken,
+    access: AccessScope,
 }
 
 impl std::fmt::Debug for Context {
@@ -156,28 +133,29 @@ impl std::fmt::Debug for Context {
             .field("http", &"<dyn HttpClient>")
             .field("execution_policy", &self.policy)
             .field("env", &"<dyn Env>")
-            .field("concurrency", &self.concurrency)
+            .field("cancelled", &self.cancelled)
+            .field("access", &self.access)
             .finish()
     }
 }
 
 impl Context {
     pub(crate) fn scoped_access(&self, claims: Vec<AccessClaim>) -> Result<(Self, AccessGuard)> {
-        let (concurrency, guard) = self.concurrency.enter_access(claims)?;
-        let scoped = self.clone_with(|ctx| ctx.concurrency = concurrency);
+        let (access, guard) = self.access.enter(claims, &self.cancelled)?;
+        let scoped = self.clone_with(|ctx| ctx.access = access);
         Ok((scoped, guard))
     }
 
     pub(crate) fn validate_access(&self, claims: &[AccessClaim]) -> Result<()> {
-        self.concurrency.validate_access(claims)
+        self.access.validate(claims)
     }
 
     pub(crate) fn try_access(&self, claims: &[AccessClaim]) -> Result<Option<AccessGuard>> {
-        self.concurrency.try_access(claims)
+        self.access.try_acquire(claims)
     }
 
     pub(crate) fn wait_for_access(&self) -> Result<()> {
-        self.concurrency.wait_for_access()
+        self.access.wait(&self.cancelled)
     }
 
     fn clone_with(&self, update: impl FnOnce(&mut Self)) -> Self {
@@ -196,7 +174,8 @@ impl Context {
             shared: Arc::new(shared),
             log,
             policy,
-            concurrency: ConcurrencyScope::new(cancelled),
+            cancelled,
+            access: AccessScope::default(),
         }
     }
 
@@ -303,12 +282,15 @@ impl Context {
     }
 
     pub(crate) fn http(&self) -> &dyn HttpClient {
-        &**self.shared.http.get()
+        self.shared
+            .http
+            .get_or_init(|| Arc::new(UreqClient::new(Duration::from_secs(60))))
+            .as_ref()
     }
 
     #[cfg(test)]
     pub(crate) fn with_http(&self, http: Arc<dyn HttpClient>) -> Self {
-        self.clone_with(|ctx| Arc::make_mut(&mut ctx.shared).http = HttpSlot::Injected(http))
+        self.clone_with(|ctx| Arc::make_mut(&mut ctx.shared).http = Arc::new(OnceLock::from(http)))
     }
 
     /// Path to the optional overlay repository, if one is configured.
@@ -438,7 +420,7 @@ impl Context {
     /// Clone the cooperative cancellation token.
     #[must_use]
     pub fn cancellation_token(&self) -> CancellationToken {
-        self.concurrency.cancellation_token()
+        self.cancelled.clone()
     }
 
     /// Create a copy of this context with a different logger.
@@ -501,15 +483,13 @@ impl Context {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn with_cancellation(&self, cancelled: CancellationToken) -> Self {
-        self.clone_with(|ctx| ctx.concurrency = ctx.concurrency.with_cancellation(cancelled))
+        self.clone_with(|ctx| ctx.cancelled = cancelled)
     }
 
     /// Returns `true` if the process has been asked to shut down.
-    ///
-    /// Convenience wrapper around `self.concurrency.is_cancelled()`.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.concurrency.is_cancelled()
+        self.cancelled.is_cancelled()
     }
 
     /// Log a debug message, evaluating the format string lazily.

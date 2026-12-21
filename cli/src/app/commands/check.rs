@@ -26,8 +26,8 @@ pub(crate) fn run(
     super::record_scope(log, opts, false, false);
     let (runner, recovery_pending) =
         super::CommandRunner::for_check(runtime, log, token, interrupts)?;
-    let tasks = validation_tasks(runner.config_handle());
-    let filtered = apply_task_filters(&tasks, &[], &opts.only, &opts.skip, false, log)?;
+    let tasks = validation_tasks(runner.store().aggregate.clone());
+    let filtered = apply_task_filters(&tasks, &opts.only, &opts.skip, false, log)?;
     runner.run_with_failure(
         filtered,
         recovery_pending.then_some("the checkout needs merge recovery"),
@@ -74,7 +74,7 @@ mod tests {
             .with("DOTFILES_PROFILE", "base");
         let mut global = super::super::tests::global(&[]);
         global.root = Some(root.path().to_path_buf());
-        let runtime = RuntimePolicy::new(&global, false, env.into_handle(), false, false);
+        let runtime = RuntimePolicy::new(&global, env.into_handle(), false, false);
         let log = Arc::new(Logger::new_in("check", &home.path().join("logs")));
         let token = crate::engine::CancellationToken::new();
         let mut interrupts = InterruptInstaller::noop();

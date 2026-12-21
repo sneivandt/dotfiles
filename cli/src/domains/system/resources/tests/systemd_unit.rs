@@ -378,17 +378,11 @@ fn apply_reconciles_user_links_and_offline_helpers_propagate_errors() {
         true,
         true,
     );
-    assert_eq!(
-        sys_unit.live_user_link_assessment().unwrap(),
-        LiveUserLinkAssessment::NotApplicable
-    );
+    assert_eq!(sys_unit.live_user_link_assessment().unwrap(), None);
     // And returns NotApplicable when home is None for an enabled user unit.
     sys_unit.scope = UnitScope::User;
     sys_unit.home = None;
-    assert_eq!(
-        sys_unit.live_user_link_assessment().unwrap(),
-        LiveUserLinkAssessment::NotApplicable
-    );
+    assert_eq!(sys_unit.live_user_link_assessment().unwrap(), None);
 
     // live_user_link_assessment: non-file unit path (directory) yields NotApplicable even when
     // an enablement link exists; ELOOP yields Err.
@@ -402,10 +396,7 @@ fn apply_reconciles_user_links_and_offline_helpers_propagate_errors() {
         true,
         true,
     );
-    assert_eq!(
-        dir_unit.live_user_link_assessment().unwrap(),
-        LiveUserLinkAssessment::NotApplicable
-    );
+    assert_eq!(dir_unit.live_user_link_assessment().unwrap(), None);
     let loop_unit_path = user_dir.join("loop.service");
     std::os::unix::fs::symlink(&loop_unit_path, &loop_unit_path).unwrap();
     let loop_unit = SystemdUnitResource::from_entry(

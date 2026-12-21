@@ -4,11 +4,7 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result};
 
-use crate::domains::packages::config::packages::Package;
-use crate::domains::packages::resources::package::{
-    PackageManager, PackageResource, install_missing_packages,
-};
-use crate::engine::Resource as _;
+use crate::domains::packages::resources::package::PackageManager;
 use crate::engine::{
     BatchCompletion, BatchReport, Context, Operation, OperationState, TaskResult, TaskStats,
     process_operation,
@@ -192,44 +188,17 @@ impl Operation for ParuInstallOperation<'_> {
 }
 
 #[derive(Debug)]
-pub(super) struct PackageInstallOperation {
-    pub(super) packages: Vec<Package>,
+pub(super) struct PackageInstallOperation<'a> {
+    pub(super) packages: &'a [&'a str],
     pub(super) manager: PackageManager,
-    pub(super) inventory_cache: Option<PacmanInventoryCache>,
+    pub(super) inventory_cache: Option<&'a PacmanInventoryCache>,
 }
 
-impl PackageInstallOperation {
-    pub(super) const fn new(packages: Vec<Package>, manager: PackageManager) -> Self {
-        Self {
-            packages,
-            manager,
-            inventory_cache: None,
-        }
-    }
-
-    pub(super) fn with_inventory_cache(
-        mut self,
-        inventory_cache: Option<PacmanInventoryCache>,
-    ) -> Self {
-        self.inventory_cache = inventory_cache;
-        self
-    }
-
-    fn plan(&self, ctx: &Context) -> Result<PackageInstallPlan> {
-        build_install_plan(
-            ctx,
-            &self.packages,
-            self.manager,
-            self.inventory_cache.as_ref(),
-        )
-    }
-}
-
-impl Operation for PackageInstallOperation {
-    type Plan = PackageInstallPlan;
+impl<'a> Operation for PackageInstallOperation<'a> {
+    type Plan = PackageInstallPlan<'a>;
 
     fn current_state(&self, ctx: &Context) -> Result<OperationState<Self::Plan>> {
-        let plan = self.plan(ctx)?;
+        let plan = build_install_plan(ctx, self.packages, self.manager, self.inventory_cache)?;
         if plan.missing.is_empty() && plan.unavailable.is_empty() {
             Ok(OperationState::Complete { already_ok: None })
         } else {
@@ -244,8 +213,8 @@ impl Operation for PackageInstallOperation {
                 "Installing missing packages with pacman -Syu will sync package databases and may upgrade other installed packages.",
             );
         }
-        for resource in &plan.missing {
-            let description = resource.description();
+        for name in &plan.missing {
+            let description = self.manager.description(name);
             ctx.log().action(
                 "install",
                 &description,
@@ -265,33 +234,28 @@ impl Operation for PackageInstallOperation {
             "installing {} missing packages",
             plan.missing.len()
         ));
-        let missing_refs: Vec<&PackageResource> = plan.missing.iter().collect();
         // Name packages before their batch or individual install starts;
         // slow installs and Windows UAC prompts otherwise hide the active work.
         let progress = |package: &str| {
             ctx.log()
                 .action("install", package, false, &format!("install {package}"));
         };
-        if let Some(cache) = &self.inventory_cache
+        if let Some(cache) = self.inventory_cache
             && matches!(self.manager, PackageManager::Pacman | PackageManager::Paru)
         {
             cache.invalidate();
         }
-        let report = match install_missing_packages(
-            self.manager,
-            &missing_refs,
-            ctx.executor(),
-            &progress,
-        ) {
+        let report = match self
+            .manager
+            .install_missing(&plan.missing, ctx.executor(), &progress)
+        {
             Ok(report) => report,
             Err(mut e) => {
                 if let Some(report) = e.downcast_mut::<BatchReport>() {
                     report.merge_stats(&plan.base_stats());
                     return Err(e);
                 }
-                if e.downcast_ref::<ExecError>()
-                    .is_some_and(ExecError::is_cancelled)
-                {
+                if ExecError::is_cancellation(&e) {
                     let base_stats = plan.base_stats();
                     let completion = if base_stats.failed_count() > 0 {
                         BatchCompletion::Failed
@@ -333,7 +297,7 @@ impl Operation for PackageInstallOperation {
         }
 
         let mut stats = plan.base_stats();
-        stats.merge(&report.stats());
+        stats.merge(report.stats());
 
         if report.has_failures() {
             ctx.log().warn(format!(

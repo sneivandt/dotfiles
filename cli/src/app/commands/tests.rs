@@ -69,7 +69,7 @@ mod reexec_tests {
             .filter_map(|(key, value)| value.map(|value| (key, value)))
             .fold(MapEnv::new(), |child, (key, value)| child.with(key, value));
         let global = global(&[]);
-        let runtime = RuntimePolicy::new(&global, false, child_env.into_handle(), true, true);
+        let runtime = RuntimePolicy::new(&global, child_env.into_handle(), true, true);
         assert!(
             !should_check_self_update(&runtime),
             "restart must not retry the initial self-update preflight"
@@ -90,11 +90,10 @@ mod reexec_tests {
             let env = guards
                 .iter()
                 .fold(MapEnv::new(), |env, guard| env.with(guard, ""));
-            let runtime = RuntimePolicy::new(&global, false, env.clone().into_handle(), true, true);
+            let runtime = RuntimePolicy::new(&global, env.clone().into_handle(), true, true);
             assert!(should_check_self_update(&runtime), "{guards:?}");
             let elevated = RuntimePolicy::new(
                 &global,
-                false,
                 env.with(crate::infra::elevation::ELEVATED_CHILD_VAR, "1")
                     .into_handle(),
                 true,

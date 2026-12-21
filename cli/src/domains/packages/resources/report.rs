@@ -1,6 +1,6 @@
 //! Package installation outcome reporting.
 
-use crate::engine::{BatchCompletion, BatchReport, TaskStats};
+use crate::engine::{BatchCompletion, BatchReport, ItemOutcome, TaskStats};
 use crate::infra::exec::ExecError;
 
 /// Per-package installation failure.
@@ -13,38 +13,16 @@ pub(crate) struct PackageInstallFailure {
 }
 
 /// Outcome of installing a set of missing packages.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub(crate) struct PackageInstallReport {
-    applied: Vec<String>,
+    stats: TaskStats,
     pending_reboot: Vec<String>,
-    already_correct: Vec<String>,
-    skipped: Vec<String>,
     failures: Vec<PackageInstallFailure>,
 }
 
 impl PackageInstallReport {
-    /// Create an empty package install report.
-    #[must_use]
-    pub(crate) const fn new() -> Self {
-        Self {
-            applied: Vec::new(),
-            pending_reboot: Vec::new(),
-            already_correct: Vec::new(),
-            skipped: Vec::new(),
-            failures: Vec::new(),
-        }
-    }
-
-    /// Number of packages successfully applied.
-    #[must_use]
-    pub(crate) const fn applied_count(&self) -> usize {
-        self.applied.len() + self.pending_reboot.len()
-    }
-
-    /// Number of requested packages that were already installed.
-    #[must_use]
-    pub(crate) const fn already_correct_count(&self) -> usize {
-        self.already_correct.len()
+    pub(crate) const fn stats(&self) -> &TaskStats {
+        &self.stats
     }
 
     /// Per-package install failures.
@@ -63,31 +41,19 @@ impl PackageInstallReport {
         !self.failures.is_empty()
     }
 
-    pub(crate) fn stats(&self) -> TaskStats {
-        TaskStats::new()
-            .with_changed(u32::try_from(self.applied_count()).unwrap_or(u32::MAX))
-            .with_already_ok(u32::try_from(self.already_correct_count()).unwrap_or(u32::MAX))
-            .with_skipped(u32::try_from(self.skipped.len()).unwrap_or(u32::MAX))
-            .with_failed(u32::try_from(self.failures.len()).unwrap_or(u32::MAX))
-    }
-
     pub(super) fn stopped(
         self,
         mut error: anyhow::Error,
         interrupted: usize,
         not_attempted: usize,
     ) -> anyhow::Error {
-        let completion = if !self.has_failures()
-            && error
-                .downcast_ref::<ExecError>()
-                .is_some_and(ExecError::is_cancelled)
-        {
+        let completion = if !self.has_failures() && ExecError::is_cancellation(&error) {
             BatchCompletion::Interrupted
         } else {
             BatchCompletion::Failed
         };
         let report = BatchReport::new(
-            self.stats(),
+            self.stats,
             completion,
             u32::try_from(interrupted).unwrap_or(u32::MAX),
             u32::try_from(not_attempted).unwrap_or(u32::MAX),
@@ -101,23 +67,21 @@ impl PackageInstallReport {
         error.context(report)
     }
 
-    pub(super) fn record_applied(&mut self, package: String) {
-        self.applied.push(package);
+    pub(super) fn record_applied(&mut self, pending_reboot: Option<String>) {
+        self.stats.record(ItemOutcome::Changed);
+        self.pending_reboot.extend(pending_reboot);
     }
 
-    pub(super) fn record_pending_reboot(&mut self, package: String) {
-        self.pending_reboot.push(package);
+    pub(super) fn record_already_correct(&mut self) {
+        self.stats.record(ItemOutcome::AlreadyOk);
     }
 
-    pub(super) fn record_already_correct(&mut self, package: String) {
-        self.already_correct.push(package);
-    }
-
-    pub(super) fn record_skipped(&mut self, package: String) {
-        self.skipped.push(package);
+    pub(super) fn record_skipped(&mut self) {
+        self.stats.record(ItemOutcome::Skipped);
     }
 
     pub(super) fn record_failure(&mut self, package: String, reason: String) {
+        self.stats.record(ItemOutcome::Failed);
         self.failures
             .push(PackageInstallFailure { package, reason });
     }

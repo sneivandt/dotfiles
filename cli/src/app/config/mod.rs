@@ -59,7 +59,7 @@ use crate::domains::overlay::config::scripts;
 use crate::domains::packages::config::packages;
 use crate::domains::shell::config as shell;
 use crate::domains::system::config::{registry, system_files, systemd_units};
-use crate::infra::config::toml_loader::{ConfigDocument, filter_by_categories, read_config};
+use crate::infra::config::toml_loader::{ConfigDocument, read_config, section_views};
 use crate::infra::config::{Diagnostic, category_matcher};
 use crate::infra::platform::Platform;
 
@@ -172,56 +172,30 @@ impl<'a> SectionLoader<'a> {
         file: &str,
         decode: impl Fn(&ConfigDocument<'_>) -> Result<Vec<(String, Vec<T>)>>,
     ) -> Result<(Vec<T>, Vec<T>)> {
-        let (main, overlay) = self.collect(|source| {
+        let ((main, mut all), (overlay, overlay_all)) = self.collect(|source| {
             let mut sections = source.load(file, &decode)?;
             for (_, items) in &mut sections {
                 T::set_origin(items, source.root);
             }
-            Ok(sections)
+            Ok(section_views(sections, self.active))
         })?;
-        let active = self.merge(
-            file,
-            filter_by_categories(main.clone(), self.active),
-            filter_by_categories(overlay.clone(), self.active),
-        )?;
-        let all = main
-            .into_iter()
-            .chain(overlay)
-            .flat_map(|(_, items)| items)
-            .collect();
-        Ok((active, all))
+        all.extend(overlay_all);
+        Ok((self.merge(file, main, overlay)?, all))
     }
 
     /// Preserve source boundaries until active entries are validated and merged.
-    fn collect<T>(
+    fn collect<T: Default>(
         &self,
-        collect: impl Fn(&ConfigLoader<'_>) -> Result<Vec<T>>,
-    ) -> Result<(Vec<T>, Vec<T>)> {
+        collect: impl Fn(&ConfigLoader<'_>) -> Result<T>,
+    ) -> Result<(T, T)> {
         let main = collect(&self.main)?;
         let overlay = self
             .overlay
             .as_ref()
-            .map_or_else(|| Ok(Vec::new()), collect)?;
+            .map(collect)
+            .transpose()?
+            .unwrap_or_default();
         Ok((main, overlay))
-    }
-
-    /// Load active and unfiltered overlay-only declarations from one decode.
-    fn collect_overlay_only_views<T: Clone>(
-        &self,
-        file: &str,
-        decode: impl Fn(&ConfigDocument<'_>) -> Result<Vec<(String, Vec<T>)>>,
-    ) -> Result<(Vec<T>, Vec<T>)> {
-        self.overlay.as_ref().map_or_else(
-            || Ok((Vec::new(), Vec::new())),
-            |overlay| {
-                overlay.load(file, |document| {
-                    let sections = decode(document)?;
-                    let active = filter_by_categories(sections.clone(), self.active);
-                    let all = sections.into_iter().flat_map(|(_, items)| items).collect();
-                    Ok((active, all))
-                })
-            },
-        )
     }
 }
 
@@ -373,8 +347,13 @@ impl Config {
         let (agent_settings, validation_agent_settings) =
             sections.collect_views(agent_settings::AGENT_SETTINGS_TOML, agent_settings::decode)?;
         let (login_shells, _) = sections.collect_views(shell::SHELL_TOML, shell::decode)?;
-        let (scripts, validation_scripts) =
-            sections.collect_overlay_only_views(scripts::SCRIPTS_TOML, scripts::decode)?;
+        let (scripts, validation_scripts) = match &sections.overlay {
+            Some(source) => section_views(
+                source.load(scripts::SCRIPTS_TOML, scripts::decode)?,
+                sections.active,
+            ),
+            None => (Vec::new(), Vec::new()),
+        };
         let config = Self {
             root: root.to_path_buf(),
             overlay: overlay.map(Path::to_path_buf),

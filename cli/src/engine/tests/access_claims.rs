@@ -10,7 +10,7 @@ use std::time::Duration;
 use crate::engine::{
     AccessClaim, BatchCompletion, BatchReport, Context, IntrinsicState, ProcessOpts,
     RemovableResource, Resource, ResourceChange, ResourceResult, ResourceState, process_resources,
-    process_resources_remove, process_resources_with_cache,
+    process_resources_remove, process_resources_with_state,
 };
 use crate::test_helpers::make_linux_context;
 
@@ -107,11 +107,10 @@ fn conflicting_resources_hold_claims_across_discovery_and_mutation_in_all_pipeli
                 })
                 .collect::<Vec<_>>();
             let result = match pipeline {
-                "cached" => process_resources_with_cache(
+                "cached" => process_resources_with_state(
                     &ctx,
                     resources,
-                    &(),
-                    |resource, ()| resource.current_state(),
+                    IntrinsicState::current_state,
                     &ProcessOpts::strict("configure"),
                 ),
                 "remove" => process_resources_remove(&ctx, resources, "remove"),

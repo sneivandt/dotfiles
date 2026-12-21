@@ -1,20 +1,20 @@
 //! Read-only task discovery.
 
 use anyhow::{Result, bail};
+use clap::ValueEnum as _;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use crate::app::cli::{DiscoveryFormat, ListOpts, TaskGraphCommand};
 use crate::app::config::Config;
 use crate::app::config::store::ConfigStore;
-use crate::app::filter::resolve_selection;
-use crate::domains::ai::apm::ApmPackageMode;
+use crate::app::filter::{FilterSelection, resolve_selection};
 use crate::domains::files::chmod::ApplyFilePermissions;
 use crate::domains::repository::update::RepositoryUpdateSignal;
 use crate::domains::shell::login_shell::ConfigureShell;
 use crate::domains::system::{system_files::ConfigureSystemFiles, systemd_units::ConfigureSystemd};
 use crate::engine::graph::ResolvedTaskGraph;
-use crate::engine::{RegisteredTask, TaskId, TaskVisibility};
+use crate::engine::{RegisteredTask, TaskVisibility};
 use crate::infra::logging::{ColorMode, StyleChoice, TextStyle, stdout_style_for};
 use crate::infra::platform::Platform;
 
@@ -45,6 +45,18 @@ enum GraphSelection {
     Skipped,
 }
 
+impl GraphSelection {
+    const fn label(self) -> (&'static str, TextStyle) {
+        match self {
+            Self::Default => ("default", TextStyle::Dim),
+            Self::Requested => ("requested", TextStyle::Green),
+            Self::Dependency => ("dependency", TextStyle::Cyan),
+            Self::Filtered => ("filtered", TextStyle::Dim),
+            Self::Skipped => ("skipped", TextStyle::Yellow),
+        }
+    }
+}
+
 impl TaskListing {
     fn include(&mut self, command: TaskGraphCommand) {
         if let Err(index) = self.commands.binary_search(&command) {
@@ -67,18 +79,17 @@ pub(crate) fn run(list: &ListOpts, color: ColorMode) -> Result<()> {
     let platform = Platform::detect();
     let config = load_discovery_config(&opts.repository, env.as_ref(), platform, false)?;
     let store = ConfigStore::from_config(config);
-    let overlay = store.aggregate.get().overlay.as_deref();
     let stdout = std::io::stdout();
     let style = stdout_style_for(color);
     if let Some(command) = list.graph {
         if opts.with_deps && !matches!(command, TaskGraphCommand::Up) {
             bail!("--with-deps is only available for the 'up' graph");
         }
-        let tasks = command_tasks(&store, overlay, command);
+        let tasks = command_tasks(&store, command);
         let listings = collect_graph(&tasks, &opts.only, &opts.skip, opts.with_deps)?;
         write_graph(&listings, opts.format, style, &mut stdout.lock())
     } else {
-        let mut listings = collect_listings(&store, overlay)?;
+        let mut listings = collect_listings(&store)?;
         if !list.all {
             let is_ci = env.var_os("CI").is_some();
             listings.retain(|listing| {
@@ -95,8 +106,7 @@ pub(crate) fn discover_all_listings(
     let env = crate::infra::env::system();
     // Completions must never prompt, even outside CI.
     let config = load_discovery_config(repository, env.as_ref(), Platform::detect(), true)?;
-    let store = ConfigStore::from_config(config);
-    collect_listings(&store, store.aggregate.get().overlay.as_deref())
+    collect_listings(&ConfigStore::from_config(config))
 }
 
 pub(super) fn load_discovery_config(
@@ -155,39 +165,12 @@ fn potentially_applicable(
     }
 }
 
-fn command_tasks(
-    store: &ConfigStore,
-    overlay: Option<&std::path::Path>,
-    command: TaskGraphCommand,
-) -> Vec<RegisteredTask> {
+fn command_tasks(store: &ConfigStore, command: TaskGraphCommand) -> Vec<RegisteredTask> {
     match command {
         TaskGraphCommand::Up => {
-            let mode = ApmPackageMode::UpdatePins;
-            let mut tasks = crate::app::catalog::update_tasks_for_run(
-                store,
-                &RepositoryUpdateSignal::new(),
-                mode,
-            );
-            if let Some(root) = overlay {
-                tasks.extend(crate::domains::overlay::scripts::overlay_script_tasks(
-                    store.scripts.get(),
-                    root,
-                ));
-            }
-            tasks
+            crate::app::catalog::update_tasks(store, &RepositoryUpdateSignal::new())
         }
-        TaskGraphCommand::Rm => {
-            let mut tasks = crate::app::catalog::all_remove_tasks(store, false);
-            if let Some(root) = overlay {
-                tasks.extend(
-                    crate::domains::overlay::scripts::overlay_script_removal_tasks(
-                        store.scripts.get(),
-                        root,
-                    ),
-                );
-            }
-            tasks
-        }
+        TaskGraphCommand::Rm => crate::app::catalog::remove_tasks(store, false),
         TaskGraphCommand::Check => super::check::validation_tasks(store.aggregate.clone()),
     }
 }
@@ -225,30 +208,21 @@ fn collect_graph(
                 internal: task.visibility() == TaskVisibility::Internal,
                 blocking,
                 after,
-                selection: selection_reason(
-                    task,
-                    &selection.selected,
-                    &selection.requested,
-                    &selection.excluded,
-                ),
+                selection: selection_reason(task, &selection),
             }
         })
         .collect())
 }
 
-fn selection_reason(
-    task: &RegisteredTask,
-    selected: &HashSet<TaskId>,
-    requested: &HashSet<TaskId>,
-    excluded: &HashSet<TaskId>,
-) -> GraphSelection {
-    if excluded.contains(&task.task_id()) {
+fn selection_reason(task: &RegisteredTask, selection: &FilterSelection) -> GraphSelection {
+    let id = task.task_id();
+    if selection.excluded.contains(&id) {
         GraphSelection::Skipped
-    } else if !selected.contains(&task.task_id()) {
+    } else if !selection.selected.contains(&id) {
         GraphSelection::Filtered
-    } else if requested.is_empty() {
+    } else if selection.requested.is_empty() {
         GraphSelection::Default
-    } else if requested.contains(&task.task_id()) {
+    } else if selection.requested.contains(&id) {
         GraphSelection::Requested
     } else {
         GraphSelection::Dependency
@@ -294,10 +268,8 @@ fn write_graph(
                 },
                 &listing.selector,
             );
-            let selection = style.paint(
-                selection_style(listing.selection),
-                selection_label(listing.selection),
-            );
+            let (selection_label, tone) = listing.selection.label();
+            let selection = style.paint(tone, selection_label);
             let internal = if listing.internal {
                 style.paint(TextStyle::Dim, ", internal")
             } else {
@@ -343,44 +315,18 @@ fn write_graph(
             listing.blocking.join(","),
             listing.after.join(","),
             listing.internal,
-            selection_label(listing.selection)
+            listing.selection.label().0
         )?;
     }
     Ok(())
 }
 
-const fn selection_label(selection: GraphSelection) -> &'static str {
-    match selection {
-        GraphSelection::Default => "default",
-        GraphSelection::Requested => "requested",
-        GraphSelection::Dependency => "dependency",
-        GraphSelection::Filtered => "filtered",
-        GraphSelection::Skipped => "skipped",
-    }
-}
-
-const fn selection_style(selection: GraphSelection) -> TextStyle {
-    match selection {
-        GraphSelection::Requested => TextStyle::Green,
-        GraphSelection::Dependency => TextStyle::Cyan,
-        GraphSelection::Skipped => TextStyle::Yellow,
-        GraphSelection::Default | GraphSelection::Filtered => TextStyle::Dim,
-    }
-}
-
-fn collect_listings(
-    store: &ConfigStore,
-    overlay: Option<&std::path::Path>,
-) -> Result<Vec<TaskListing>> {
+fn collect_listings(store: &ConfigStore) -> Result<Vec<TaskListing>> {
     let mut listings = BTreeMap::new();
 
     // Keying by selector merges command membership and keeps public output sorted.
-    for command in [
-        TaskGraphCommand::Up,
-        TaskGraphCommand::Rm,
-        TaskGraphCommand::Check,
-    ] {
-        let tasks = command_tasks(store, overlay, command);
+    for &command in TaskGraphCommand::value_variants() {
+        let tasks = command_tasks(store, command);
         add_tasks(&mut listings, &tasks, command)?;
     }
 
@@ -452,20 +398,14 @@ fn write_table(
     let selector_width = listings
         .iter()
         .map(|listing| listing.selector.len())
-        .max()
-        .unwrap_or(8)
-        .max("Selector".len());
+        .fold("Selector".len(), usize::max);
     let mut first = true;
-    for command in [
-        TaskGraphCommand::Up,
-        TaskGraphCommand::Rm,
-        TaskGraphCommand::Check,
-    ] {
-        let rows = listings
+    for &command in TaskGraphCommand::value_variants() {
+        let mut rows = listings
             .iter()
             .filter(|listing| listing.commands.contains(&command))
-            .collect::<Vec<_>>();
-        if rows.is_empty() {
+            .peekable();
+        if rows.peek().is_none() {
             continue;
         }
         if !first {

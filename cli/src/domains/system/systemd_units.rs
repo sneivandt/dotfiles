@@ -12,7 +12,7 @@ use crate::domains::system::resources::systemd_unit::{
 };
 use crate::engine::{
     Context, PlannedResource as _, PlannedState, ProcessOpts, Requirement, RequirementState,
-    ResourceResult, Task, TaskMeta, TaskResult, process_planned_resources_with_cache,
+    ResourceResult, Task, TaskMeta, TaskResult, process_planned_resources_with,
     process_requirement,
 };
 use crate::infra::exec::{CommandSpec, Executor, OutputLog};
@@ -176,11 +176,10 @@ impl Task for ConfigureSystemd {
             // was unconfirmed. Changes to one unit can affect another.
             let batch_cache =
                 ScopeBatchCache::prepare(executor.as_ref(), &resources, system_units_current)?;
-            process_planned_resources_with_cache(
+            process_planned_resources_with(
                 ctx,
                 resources,
-                &batch_cache,
-                |resource, cache| resolve_cached_unit_plan(ctx, resource, cache),
+                |resource| resolve_cached_unit_plan(ctx, resource, &batch_cache),
                 &ProcessOpts::lenient("configure").sequential(),
             )
         })

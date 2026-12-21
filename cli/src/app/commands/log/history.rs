@@ -272,29 +272,27 @@ pub(super) fn read_run_metadata(run: &mut RunEntry) -> Result<()> {
 }
 
 fn read_run_metadata_from<R: std::io::Read + std::io::Seek>(
-    mut file: R,
+    file: R,
     file_len: u64,
     run: &mut RunEntry,
 ) -> Result<()> {
-    use std::io::SeekFrom;
-
-    if file_len <= METADATA_HEAD_LIMIT.saturating_add(METADATA_TAIL_WINDOW) {
-        return scan_run_metadata_lines(std::io::BufReader::new(file), run);
-    }
+    use std::io::{Seek as _, SeekFrom};
 
     let mut reader = std::io::BufReader::new(file);
+    if file_len <= METADATA_HEAD_LIMIT.saturating_add(METADATA_TAIL_WINDOW) {
+        return scan_run_metadata_lines(&mut reader, run).context("reading run metadata");
+    }
+
     let mut bytes_read = 0_u64;
     let mut raw_line = Vec::new();
     let mut saw_non_header = false;
-    let mut reached_eof = false;
     while bytes_read < METADATA_HEAD_LIMIT || (!saw_non_header && run.profile.is_none()) {
         raw_line.clear();
         let count = reader
             .read_until(b'\n', &mut raw_line)
             .context("reading run metadata")?;
         if count == 0 {
-            reached_eof = true;
-            break;
+            return Ok(());
         }
         bytes_read = bytes_read.saturating_add(u64::try_from(count).unwrap_or(u64::MAX));
         if let Ok(line) = std::str::from_utf8(&raw_line) {
@@ -310,62 +308,43 @@ fn read_run_metadata_from<R: std::io::Read + std::io::Seek>(
         }
     }
 
-    // If the head scan already reached EOF, every line in the file was visited.
-    if reached_eof {
-        return Ok(());
-    }
-
-    file = reader.into_inner();
     let tail_start = file_len.saturating_sub(METADATA_TAIL_WINDOW);
-    file.seek(SeekFrom::Start(tail_start))
+    reader
+        .seek(SeekFrom::Start(tail_start))
         .context("seeking run log tail")?;
-    let mut tail_reader = std::io::BufReader::new(file);
     // Skip the partial first line as raw bytes so an arbitrary seek offset
     // inside a multi-byte UTF-8 sequence cannot fail decoding.
     let mut discard = Vec::new();
-    tail_reader
+    reader
         .read_until(b'\n', &mut discard)
         .context("skipping partial tail line")?;
-    let mut tail_lines = 0_usize;
-    loop {
-        raw_line.clear();
-        let count = tail_reader
-            .read_until(b'\n', &mut raw_line)
-            .context("reading run metadata tail")?;
-        if count == 0 {
-            break;
-        }
-        tail_lines = tail_lines.saturating_add(1);
-        if let Ok(tail_line) = std::str::from_utf8(&raw_line) {
-            parse_metadata_line(tail_line.trim_end_matches(['\r', '\n']), run);
-        }
-    }
+    let empty_tail = reader
+        .fill_buf()
+        .context("reading run metadata tail")?
+        .is_empty();
+    scan_run_metadata_lines(&mut reader, run).context("reading run metadata tail")?;
 
     let needs_full_scan = !run.started
         || run.profile.is_none()
         || (run.outcome.is_none()
-            && (tail_lines == 0
+            && (empty_tail
                 || discard
                     .windows(b"\"run_finish\"".len())
                     .any(|window| window == b"\"run_finish\"")));
     if needs_full_scan {
-        let mut rewound = tail_reader.into_inner();
-        rewound
-            .seek(SeekFrom::Start(0))
+        reader
+            .rewind()
             .context("rewinding dotfiles log for full metadata scan")?;
-        return scan_run_metadata_lines(std::io::BufReader::new(rewound), run);
+        scan_run_metadata_lines(&mut reader, run).context("reading run metadata")?;
     }
     Ok(())
 }
 
-fn scan_run_metadata_lines(mut reader: impl BufRead, run: &mut RunEntry) -> Result<()> {
+fn scan_run_metadata_lines(reader: &mut impl BufRead, run: &mut RunEntry) -> std::io::Result<()> {
     let mut raw_line = Vec::new();
     loop {
         raw_line.clear();
-        let count = reader
-            .read_until(b'\n', &mut raw_line)
-            .context("reading run metadata")?;
-        if count == 0 {
+        if reader.read_until(b'\n', &mut raw_line)? == 0 {
             break;
         }
         if let Ok(line) = std::str::from_utf8(&raw_line) {

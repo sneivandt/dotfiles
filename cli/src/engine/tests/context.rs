@@ -74,7 +74,7 @@ fn shared_runtime_detaches_on_write_and_initializes_http_lazily_once() {
     let cloned = ctx.with_dry_run(true);
     assert!(Arc::ptr_eq(&ctx.shared, &cloned.shared));
     assert!(
-        matches!(&ctx.shared.http, HttpSlot::Lazy(cell) if cell.get().is_none()),
+        ctx.shared.http.get().is_none(),
         "default context construction must not eagerly allocate an HTTP client"
     );
 
@@ -99,20 +99,21 @@ fn shared_runtime_detaches_on_write_and_initializes_http_lazily_once() {
     );
 
     let injected_http = Arc::new(crate::infra::github::tests::MockHttpClient::new(Vec::new()));
-    let with_http = ctx.with_http(injected_http);
+    let with_http = ctx.with_http(injected_http.clone());
+    assert!(std::ptr::addr_eq(with_http.http(), injected_http.as_ref()));
     assert!(!Arc::ptr_eq(&ctx.shared, &with_http.shared));
     assert!(
-        matches!(&ctx.shared.http, HttpSlot::Lazy(cell) if cell.get().is_none()),
+        ctx.shared.http.get().is_none(),
         "injecting HTTP into a clone must not poison the original lazy slot"
     );
 
     let _ = ctx.http();
     assert!(
-        matches!(&ctx.shared.http, HttpSlot::Lazy(cell) if cell.get().is_some()),
+        ctx.shared.http.get().is_some(),
         "first http() access initializes the shared lazy slot"
     );
     assert!(
-        Arc::ptr_eq(ctx.shared.http.get(), cloned.shared.http.get()),
+        std::ptr::addr_eq(ctx.http(), cloned.http()),
         "clones sharing the lazy slot observe the exact same HTTP client instance"
     );
 }
@@ -138,6 +139,13 @@ fn scoped_resources_use_a_separate_lock_and_inherit_claims() {
     assert!(scoped.try_access(claims).unwrap().is_none());
     drop(resource_guard);
     assert!(scoped.try_access(claims).unwrap().is_some());
+
+    assert!(!ctx.is_cancelled());
+    assert!(!nested.is_cancelled());
+    nested.cancellation_token().cancel();
+    assert!(ctx.is_cancelled());
+    assert!(scoped.wait_for_access().is_err());
+    assert!(ctx.try_access(claims).unwrap().is_none());
 }
 
 #[test]

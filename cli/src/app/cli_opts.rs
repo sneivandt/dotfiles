@@ -91,20 +91,6 @@ pub(crate) struct ExecutionOpts {
     pub no_symbols: bool,
 }
 
-impl Default for ExecutionOpts {
-    fn default() -> Self {
-        Self {
-            verbose: false,
-            quiet: false,
-            format: ExecutionFormat::Human,
-            parallel: true,
-            require_complete: false,
-            non_interactive: false,
-            no_symbols: false,
-        }
-    }
-}
-
 /// Options for the `up` command.
 #[derive(Args, Debug, Clone)]
 pub(crate) struct UpCommandOpts {
@@ -311,9 +297,31 @@ pub(crate) struct DiscoveryOpts {
     pub repository: RepositoryOpts,
 }
 
+/// Command-specific options kept separate from the shared execution policy.
+#[derive(Debug)]
+pub(crate) enum EngineCommand {
+    Up(UpOpts),
+    Rm(RmOpts),
+    Check(CheckOpts),
+}
+
+impl EngineCommand {
+    /// Name used for run logs and progress output.
+    pub(crate) const fn name(&self) -> &'static str {
+        match self {
+            Self::Up(_) => TaskGraphCommand::Up,
+            Self::Rm(_) => TaskGraphCommand::Rm,
+            Self::Check(_) => TaskGraphCommand::Check,
+        }
+        .label()
+    }
+}
+
 /// Options passed to the task engine after command-specific parsing.
 #[derive(Debug, Clone)]
 pub(crate) struct GlobalOpts {
+    /// Whether diagnostic output is enabled.
+    pub verbose: bool,
     /// Selected profile.
     pub profile: Option<String>,
     /// Whether this is a dry run.
@@ -349,6 +357,7 @@ impl GlobalOpts {
         color: crate::infra::logging::ColorMode,
     ) -> Self {
         Self {
+            verbose: execution.verbose,
             profile: repository.profile,
             dry_run: false,
             root: repository.root,
@@ -378,8 +387,7 @@ impl UpCommandOpts {
     pub(crate) fn into_engine_parts(
         self,
         color: crate::infra::logging::ColorMode,
-    ) -> (GlobalOpts, UpOpts, bool) {
-        let verbose = self.execution.verbose;
+    ) -> (GlobalOpts, EngineCommand) {
         let global = GlobalOpts {
             dry_run: self.dry_run,
             no_repo_update: self.no_repo_update,
@@ -387,7 +395,7 @@ impl UpCommandOpts {
             elevated_child: self.elevated_child,
             ..GlobalOpts::from_execution(self.repository, &self.execution, color)
         };
-        (global, self.tasks, verbose)
+        (global, EngineCommand::Up(self.tasks))
     }
 }
 
@@ -397,10 +405,9 @@ impl CheckCommandOpts {
     pub(crate) fn into_engine_parts(
         self,
         color: crate::infra::logging::ColorMode,
-    ) -> (GlobalOpts, CheckOpts, bool) {
-        let verbose = self.execution.verbose;
+    ) -> (GlobalOpts, EngineCommand) {
         let global = GlobalOpts::from_execution(self.repository, &self.execution, color);
-        (global, self.tasks, verbose)
+        (global, EngineCommand::Check(self.tasks))
     }
 }
 
@@ -410,15 +417,14 @@ impl RmCommandOpts {
     pub(crate) fn into_engine_parts(
         self,
         color: crate::infra::logging::ColorMode,
-    ) -> (GlobalOpts, RmOpts, bool) {
-        let verbose = self.execution.verbose;
+    ) -> (GlobalOpts, EngineCommand) {
         let global = GlobalOpts {
             dry_run: self.dry_run,
             skip_attestation: self.skip_attestation,
             elevated_child: self.elevated_child,
             ..GlobalOpts::from_execution(self.repository, &self.execution, color)
         };
-        (global, self.tasks, verbose)
+        (global, EngineCommand::Rm(self.tasks))
     }
 }
 

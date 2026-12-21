@@ -1026,11 +1026,11 @@ fn assessment_reuses_system_batch_probe_and_skips_user_probes_when_system_unit_n
 }
 
 #[test]
-fn process_planned_resources_with_cache_discovers_once_and_invalidates_only_mutated_scope() {
+fn cached_discovery_runs_once_and_invalidates_only_mutated_scope() {
     use crate::domains::system::resources::systemd_unit::{
         BATCH_SHOW_PROPERTIES, ScopeBatchCache, SystemdUnitResource,
     };
-    use crate::engine::{PlannedState, ProcessOpts, process_planned_resources_with_cache};
+    use crate::engine::{ProcessOpts, process_planned_resources_with};
 
     let prop_arg = format!("--property={BATCH_SHOW_PROPERTIES}");
     let executor = script()
@@ -1101,20 +1101,10 @@ fn process_planned_resources_with_cache_discovers_once_and_invalidates_only_muta
         })
         .collect();
     let cache = ScopeBatchCache::prepare(exec_arc.as_ref(), &resources, false).unwrap();
-    let result = process_planned_resources_with_cache(
+    let result = process_planned_resources_with(
         &ctx,
         resources,
-        &cache,
-        |resource, cache| {
-            let state = resource.discover_with_cache(cache)?;
-            if matches!(
-                state,
-                PlannedState::Missing(_) | PlannedState::Incorrect { .. }
-            ) {
-                cache.invalidate_scope(&resource.scope);
-            }
-            Ok(state)
-        },
+        |resource| resolve_cached_unit_plan(&ctx, resource, &cache),
         &ProcessOpts::lenient("configure").sequential(),
     )
     .unwrap();

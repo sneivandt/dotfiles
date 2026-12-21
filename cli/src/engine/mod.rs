@@ -47,9 +47,9 @@ pub use mode::ProcessOpts;
 pub(crate) use operation::{Operation, OperationState, process_operation};
 pub use orchestrate::process_resources;
 #[cfg(test)]
-pub(crate) use orchestrate::{process_planned_resources, process_resources_with_cache};
+pub(crate) use orchestrate::{process_planned_resources, process_resources_with_state};
 pub(crate) use orchestrate::{
-    process_planned_resources_with_cache, process_resources_remove, run_batch_resource_task,
+    process_planned_resources_with, process_resources_remove, run_batch_resource_task,
     run_planned_resource_task, run_resource_task,
 };
 pub(crate) use requirement::{
@@ -59,6 +59,7 @@ pub use resource::{IntrinsicState, ResourceChange, ResourceState};
 pub(crate) use resource::{
     PlannedResource, PlannedState, RemovableResource, Resource, ResourceResult, apply_discovered,
 };
+pub(crate) use stats::ItemOutcome;
 pub use stats::{TaskResult, TaskStats};
 #[cfg(test)]
 pub(crate) use task::requires_elevation;

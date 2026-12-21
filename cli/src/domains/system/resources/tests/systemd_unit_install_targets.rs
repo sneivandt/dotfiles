@@ -295,6 +295,66 @@ fn offline_enablement_reconciles_reset_install_targets() {
 
 #[cfg(unix)]
 #[test]
+fn live_link_repairs_preserve_manager_drift_and_prioritize_foreign_link_conflicts() {
+    let home = tempfile::tempdir().unwrap();
+    let name = "example.service";
+    let mut resource = offline_unit(home.path(), name, true);
+    resource.manager_available = true;
+    let user = home.path().join(".config/systemd/user");
+    let old = user.join("old.target.wants");
+    let wanted = user.join("new.target.wants");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::create_dir_all(&wanted).unwrap();
+    let unit = user.join(name);
+    std::fs::write(&unit, "[Install]\nWantedBy=new.target\n").unwrap();
+    let discover = |state| {
+        resource
+            .finish_live_or_offline_system_discover(state, None)
+            .unwrap()
+    };
+    assert!(matches!(
+        discover(ResourceState::Missing),
+        PlannedState::Missing(SystemdUnitPlan::LiveEnable(_))
+    ));
+    std::os::unix::fs::symlink(&unit, old.join(name)).unwrap();
+    std::fs::write(
+        &unit,
+        "[Install]\nWantedBy=new.target\nAlias=other.service\n",
+    )
+    .unwrap();
+    assert!(matches!(
+        discover(ResourceState::Missing),
+        PlannedState::Missing(SystemdUnitPlan::LiveEnable(_))
+    ));
+    std::fs::write(&unit, "[Install]\nWantedBy=new.target\n").unwrap();
+    let drift = ResourceState::Incorrect {
+        current: "disabled".into(),
+    };
+    for state in [ResourceState::Missing, drift] {
+        let repair = discover(state.clone());
+        assert!(matches!(
+            &repair,
+            PlannedState::Missing(SystemdUnitPlan::LiveUserReconcileLinks { .. })
+                | PlannedState::Incorrect {
+                    plan: SystemdUnitPlan::LiveUserReconcileLinks { .. },
+                    ..
+                }
+        ));
+        assert_eq!(ResourceState::from(repair), state);
+    }
+    std::os::unix::fs::symlink("../foreign.service", wanted.join(name)).unwrap();
+    assert!(matches!(
+        discover(ResourceState::Missing),
+        PlannedState::Invalid { .. }
+    ));
+    let unknown = ResourceState::Unknown {
+        reason: "unavailable".into(),
+    };
+    assert_eq!(ResourceState::from(discover(unknown.clone())), unknown);
+}
+
+#[cfg(unix)]
+#[test]
 fn live_user_enablement_reconciles_changed_targets_and_preserves_foreign_links() {
     use crate::engine::{ProcessOpts, process_planned_resources};
     use crate::test_helpers::{ContextBuilder, task_batch};

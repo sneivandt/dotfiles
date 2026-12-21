@@ -711,7 +711,7 @@ fn task_candidates_follow_command_membership() {
 
 #[test]
 fn registration_uses_dot_and_completes_the_dotfiles_alias() {
-    let zsh = crate::app::catalog::generate_zsh_completions();
+    let zsh = registration(clap_complete::Shell::Zsh);
     assert_eq!(zsh, "source <(DOTFILES_COMPLETE=zsh dot)\n");
     assert_eq!(
         registration(clap_complete::Shell::Bash),
@@ -726,7 +726,7 @@ fn registration_uses_dot_and_completes_the_dotfiles_alias() {
         "DOTFILES_COMPLETE=fish dot | source\n"
     );
 
-    let powershell = crate::app::catalog::generate_powershell_completions();
+    let powershell = registration(clap_complete::Shell::PowerShell);
     assert!(powershell.contains("DOTFILES_COMPLETE = 'powershell'"));
     assert!(powershell.contains(r".local\bin\dot.cmd"));
     assert!(powershell.contains("-Native -CommandName 'dotfiles'"));

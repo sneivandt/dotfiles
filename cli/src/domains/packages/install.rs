@@ -20,7 +20,7 @@ pub(crate) use cache::{PacmanInventoryCache, package_stability_requirement_with_
 use operations::run_paru_install;
 use operations::{PackageInstallOperation, run_paru_install_with_cache};
 use paru::ParuHealth;
-use planning::{native_manager_requirement, predict_sudo, select_packages};
+use planning::{native_manager_requirement, predict_sudo};
 
 // ---------------------------------------------------------------------------
 // Tasks
@@ -91,8 +91,12 @@ impl PackageTaskKind {
         matches!(self, Self::Aur)
     }
 
-    fn select(self, packages: &[Package]) -> Vec<Package> {
-        select_packages(packages, self.is_aur())
+    fn select(self, packages: &[Package]) -> Vec<&str> {
+        packages
+            .iter()
+            .filter(|p| p.is_aur == self.is_aur())
+            .map(|p| p.name.as_str())
+            .collect()
     }
 
     fn should_run(self, ctx: &Context, packages: &[Package]) -> bool {
@@ -113,18 +117,11 @@ impl PackageTaskKind {
         inventory_cache: Option<&PacmanInventoryCache>,
     ) -> bool {
         let platform = ctx.platform();
-        let (supported, manager, executable) = match self {
-            Self::Native => (platform.uses_pacman(), PackageManager::Pacman, "pacman"),
-            Self::Aur => (platform.supports_aur(), PackageManager::Paru, "paru"),
+        let (supported, manager) = match self {
+            Self::Native => (platform.uses_pacman(), PackageManager::Pacman),
+            Self::Aur => (platform.supports_aur(), PackageManager::Paru),
         };
-        supported
-            && predict_sudo(
-                ctx,
-                manager,
-                executable,
-                &self.select(packages),
-                inventory_cache,
-            )
+        supported && predict_sudo(ctx, manager, &self.select(packages), inventory_cache)
     }
 
     fn run(
@@ -146,8 +143,11 @@ impl PackageTaskKind {
         let install = |manager| {
             process_operation(
                 ctx,
-                &PackageInstallOperation::new(selected, manager)
-                    .with_inventory_cache(inventory_cache.cloned()),
+                &PackageInstallOperation {
+                    packages: &selected,
+                    manager,
+                    inventory_cache,
+                },
             )
         };
         if !self.is_aur() {

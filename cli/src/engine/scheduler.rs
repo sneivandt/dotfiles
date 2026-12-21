@@ -18,14 +18,17 @@ enum BlockingOutcome {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+// max() retains the strongest cause regardless of completion order.
+// Equal blocking outcomes break ties by task name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 enum DependencySignal {
+    #[default]
     Satisfied,
-    Blocked {
-        task: String,
-        outcome: BlockingOutcome,
-    },
     Cancelled,
+    Blocked {
+        outcome: BlockingOutcome,
+        task: String,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -70,32 +73,18 @@ impl ExecutionSummary {
         outcome: TaskOutcome,
         require_complete: bool,
     ) {
-        let name = name.into();
-        let signal = DependencySignal::from_outcome(&name, outcome);
-        self.record_entry(task_id, outcome, signal, require_complete);
+        self.record_entry(
+            task_id,
+            TaskRecord::new(&name.into(), outcome),
+            require_complete,
+        );
     }
 
-    fn record_completion(
-        &mut self,
-        task: &RegisteredTask,
-        execution: TaskExecution,
-        signal: DependencySignal,
-        require_complete: bool,
-    ) {
-        self.record_entry(task.task_id(), execution.outcome, signal, require_complete);
-    }
-
-    fn record_entry(
-        &mut self,
-        task_id: TaskId,
-        outcome: TaskOutcome,
-        signal: DependencySignal,
-        require_complete: bool,
-    ) {
+    fn record_entry(&mut self, task_id: TaskId, record: TaskRecord, require_complete: bool) {
         self.failed_tasks = self
             .failed_tasks
-            .saturating_add(usize::from(outcome.is_failure(require_complete)));
-        self.tasks.insert(task_id, TaskRecord { outcome, signal });
+            .saturating_add(usize::from(record.outcome.is_failure(require_complete)));
+        self.tasks.insert(task_id, record);
     }
 
     /// Look up an outcome recorded by this or an earlier phase.
@@ -163,56 +152,25 @@ impl DependencySignal {
         }
     }
 
-    fn combine(self, other: Self) -> Self {
-        match (self, other) {
-            (
-                Self::Blocked {
-                    task: left_task,
-                    outcome: left_outcome,
-                },
-                Self::Blocked {
-                    task: right_task,
-                    outcome: right_outcome,
-                },
-            ) => {
-                let (outcome, task) = (left_outcome, left_task).max((right_outcome, right_task));
-                Self::blocked(task, outcome)
-            }
-            (blocked @ Self::Blocked { .. }, _) | (_, blocked @ Self::Blocked { .. }) => blocked,
-            (Self::Cancelled, _) | (_, Self::Cancelled) => Self::Cancelled,
-            _ => Self::Satisfied,
-        }
-    }
-
-    fn from_outcome(name: &str, outcome: TaskOutcome) -> Self {
-        match outcome {
-            TaskOutcome::Satisfied => Self::Satisfied,
-            TaskOutcome::Unmet => Self::blocked(name, BlockingOutcome::Incomplete),
-            TaskOutcome::Failed => Self::blocked(name, BlockingOutcome::Failed),
-            TaskOutcome::Blocked => Self::blocked(name, BlockingOutcome::Blocked),
-            TaskOutcome::Cancelled => Self::Cancelled,
-        }
-    }
-
-    fn for_edge(self, blocks_on_failure: bool) -> Self {
+    fn for_edge(&self, blocks_on_failure: bool) -> Self {
         match self {
             Self::Blocked { .. } if !blocks_on_failure => Self::Satisfied,
-            signal @ (Self::Satisfied | Self::Blocked { .. } | Self::Cancelled) => signal,
+            Self::Satisfied | Self::Blocked { .. } | Self::Cancelled => self.clone(),
         }
     }
+}
 
-    fn reason(&self) -> Option<String> {
-        match self {
-            Self::Blocked { task, outcome } => {
-                let state = match outcome {
-                    BlockingOutcome::Blocked => "",
-                    BlockingOutcome::Incomplete => "incomplete ",
-                    BlockingOutcome::Failed => "failed ",
-                };
-                Some(format!("blocked by {state}dependency: {task}"))
-            }
-            Self::Satisfied | Self::Cancelled => None,
-        }
+impl TaskRecord {
+    fn new(name: &str, outcome: TaskOutcome) -> Self {
+        use DependencySignal as Signal;
+        let signal = match outcome {
+            TaskOutcome::Satisfied => Signal::Satisfied,
+            TaskOutcome::Unmet => Signal::blocked(name, BlockingOutcome::Incomplete),
+            TaskOutcome::Failed => Signal::blocked(name, BlockingOutcome::Failed),
+            TaskOutcome::Blocked => Signal::blocked(name, BlockingOutcome::Blocked),
+            TaskOutcome::Cancelled => Signal::Cancelled,
+        };
+        Self { outcome, signal }
     }
 }
 
@@ -269,10 +227,7 @@ fn run_task_buffered(
                 Some(&msg),
                 ActionCounts::default(),
             ));
-            TaskExecution {
-                status: TaskStatus::Failed,
-                outcome: TaskOutcome::Failed,
-            }
+            TaskExecution::FAILED
         }
     };
 
@@ -291,68 +246,54 @@ fn dispatch_task(
     seeded: &HashMap<TaskId, TaskSeed>,
     ctx: &Context,
     log: &Arc<Logger>,
-    dependencies: &DependencySignal,
-    notify_start: bool,
-) -> (DependencySignal, TaskExecution) {
-    let skip_reason = match dependencies {
-        DependencySignal::Blocked { .. } => dependencies
-            .reason()
-            .map(|reason| (reason, dependencies.clone())),
-        DependencySignal::Cancelled => Some(("cancelled".to_string(), DependencySignal::Cancelled)),
-        DependencySignal::Satisfied => None,
-    };
-
-    if let Some((reason, signal)) = skip_reason {
-        let task_id = task.log_key();
-        let (status, outcome) = if signal == DependencySignal::Cancelled {
-            (TaskStatus::Interrupted, TaskOutcome::Cancelled)
-        } else {
-            (TaskStatus::Blocked, TaskOutcome::Blocked)
-        };
-        record_scheduler_skip(task, &**log, &reason, status);
-        log.mark_task_completed(task_id);
-        log.emit_task_result_and_redraw(task_id);
-        return (signal, TaskExecution { status, outcome });
-    }
-
-    if let Some(seed) = seeded.get(&task.task_id()) {
-        let execution = execute_seeded(task, seed, ctx.require_complete(), &**log);
-        let task_id = task.log_key();
-        log.mark_task_completed(task_id);
-        log.emit_task_result_and_redraw(task_id);
-        return (
-            DependencySignal::from_outcome(task.name(), execution.outcome),
-            execution,
-        );
-    }
-
-    if ctx.is_cancelled() {
-        let task_id = task.log_key();
-        record_scheduler_skip(task, &**log, "cancelled", TaskStatus::Interrupted);
-        log.mark_task_completed(task_id);
-        log.emit_task_result_and_redraw(task_id);
-        return (
-            DependencySignal::Cancelled,
-            TaskExecution {
-                status: TaskStatus::Interrupted,
-                outcome: TaskOutcome::Cancelled,
+    signal: DependencySignal,
+) -> TaskRecord {
+    let id = task.task_id();
+    let record = match (&signal, seeded.get(&id)) {
+        (
+            DependencySignal::Blocked {
+                task: cause,
+                outcome,
             },
-        );
-    }
-
-    let execution = run_task_buffered(
-        task,
-        assessments
-            .get(&task.task_id())
-            .unwrap_or(&TaskAssessment::applicable()),
-        ctx,
-        log,
-        notify_start,
-    );
-    (
-        DependencySignal::from_outcome(task.name(), execution.outcome),
-        execution,
-    )
+            _,
+        ) => {
+            let state = match outcome {
+                BlockingOutcome::Blocked => "",
+                BlockingOutcome::Incomplete => "incomplete ",
+                BlockingOutcome::Failed => "failed ",
+            };
+            let reason = format!("blocked by {state}dependency: {cause}");
+            record_scheduler_skip(task, &**log, &reason, TaskStatus::Blocked);
+            TaskRecord {
+                outcome: TaskOutcome::Blocked,
+                signal,
+            }
+        }
+        (DependencySignal::Satisfied, Some(seed)) => {
+            let execution = execute_seeded(task, seed, ctx.require_complete(), &**log);
+            TaskRecord::new(task.name(), execution.outcome)
+        }
+        (DependencySignal::Satisfied, None) if !ctx.is_cancelled() => {
+            let execution = run_task_buffered(
+                task,
+                assessments
+                    .get(&id)
+                    .unwrap_or(&TaskAssessment::applicable()),
+                ctx,
+                log,
+                ctx.parallel(),
+            );
+            // Buffered output completes the task while holding the console lock.
+            return TaskRecord::new(task.name(), execution.outcome);
+        }
+        (DependencySignal::Cancelled, _) | (DependencySignal::Satisfied, None) => {
+            record_scheduler_skip(task, &**log, "cancelled", TaskStatus::Interrupted);
+            TaskRecord::new(task.name(), TaskOutcome::Cancelled)
+        }
+    };
+    log.mark_task_completed(task.log_key());
+    log.emit_task_result_and_redraw(task.log_key());
+    record
 }
 
 /// Run a validated phase with one worker in sequential mode and a bounded pool
@@ -392,10 +333,8 @@ pub(crate) fn blocked_by_prior(
         let id = task.task_id();
         let mut signal = prior_dependency_signal(task, assessments.get(&id), Some(prior));
         for &dep_idx in graph.dependencies(idx) {
-            let incoming = signals[dep_idx]
-                .clone()
-                .for_edge(graph.blocks_on_failure(idx, dep_idx));
-            signal = signal.combine(incoming);
+            let incoming = signals[dep_idx].for_edge(graph.blocks_on_failure(idx, dep_idx));
+            signal = signal.max(incoming);
         }
         if signal != DependencySignal::Satisfied {
             blocked.insert(id);
@@ -492,7 +431,7 @@ fn run_phase_with_limit(
                     // so the coordinator never waits for work the worker abandoned.
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         logging::set_log_thread_name(task.log_key());
-                        dispatch_task(task, assessments, seeded, ctx, log, &signal, ctx.parallel())
+                        dispatch_task(task, assessments, seeded, ctx, log, signal)
                     }));
                     if done.send((worker, idx, result)).is_err() {
                         break;
@@ -508,8 +447,7 @@ fn run_phase_with_limit(
             let dispatch_count = ready.len().min(idle.len());
             for worker in idle.drain(..dispatch_count) {
                 let idx = ready.pop_front().expect("ready task was counted");
-                let signal =
-                    std::mem::replace(&mut pending[idx].signal, DependencySignal::Satisfied);
+                let signal = std::mem::take(&mut pending[idx].signal);
                 workers[worker]
                     .send((idx, signal))
                     .expect("idle task worker is running");
@@ -524,26 +462,19 @@ fn run_phase_with_limit(
                 .recv()
                 .expect("dispatched task must report completion");
             idle.push(worker);
-            let (signal, execution) =
-                result.unwrap_or_else(|payload| std::panic::resume_unwind(payload));
-            summary.record_completion(
-                tasks[idx],
-                execution,
-                signal.clone(),
-                ctx.require_complete(),
-            );
+            let record = result.unwrap_or_else(|payload| std::panic::resume_unwind(payload));
             for &dependent in graph.dependents(idx) {
                 let state = &mut pending[dependent];
-                let incoming = signal
-                    .clone()
+                let incoming = record
+                    .signal
                     .for_edge(graph.blocks_on_failure(dependent, idx));
-                let previous = std::mem::replace(&mut state.signal, DependencySignal::Satisfied);
-                state.signal = previous.combine(incoming);
+                state.signal = std::mem::take(&mut state.signal).max(incoming);
                 state.remaining_dependencies -= 1;
                 if state.remaining_dependencies == 0 {
                     ready.push_back(dependent);
                 }
             }
+            summary.record_entry(tasks[idx].task_id(), record, ctx.require_complete());
         }
     });
     summary
@@ -564,9 +495,10 @@ fn prior_dependency_signal(
         .filter_map(|(dependency, blocks_on_failure)| {
             prior
                 .signal(dependency)
-                .map(|signal| signal.clone().for_edge(blocks_on_failure))
+                .map(|signal| signal.for_edge(blocks_on_failure))
         })
-        .fold(DependencySignal::Satisfied, DependencySignal::combine)
+        .max()
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

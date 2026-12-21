@@ -1,14 +1,8 @@
 use anyhow::{Context as _, Result, bail};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::target_capture::apply_target_captures;
 use super::{Symlink, path_segments, resolve_symlinks_dir, validate_paths};
-
-#[derive(Debug)]
-struct GlobMatch {
-    relative_source: PathBuf,
-    captures: Vec<String>,
-}
 
 /// Expand full-segment `*` patterns, substituting each single-segment source
 /// capture into the corresponding target wildcard in order. Reject malformed,
@@ -38,41 +32,51 @@ fn expand_glob_patterns_with_policy(
 }
 
 fn expand_one(symlink: &Symlink, fallback: &Path, allow_empty: bool) -> Result<Vec<Symlink>> {
-    validate_supported_pattern("source", &symlink.source)?;
-    if let Some(target) = &symlink.target {
-        validate_supported_pattern("target", target)?;
-    }
-
-    let source_wildcards = wildcard_count(&symlink.source);
-    let target_wildcards = symlink
-        .target
-        .as_ref()
-        .map_or(0, |target| wildcard_count(target));
+    let source_wildcards = validate_supported_pattern("source", &symlink.source)?;
+    let target = symlink.target.as_deref();
+    let target_wildcards = match target {
+        Some(pattern) => validate_supported_pattern("target", pattern)?,
+        None => 0,
+    };
     if source_wildcards == 0 {
-        if target_wildcards != 0 {
+        if let Some(pattern) = target
+            && target_wildcards > 0
+        {
             bail!(
-                "target pattern '{}' contains '*' but source '{}' is not a glob",
-                symlink.target.as_deref().unwrap_or_default(),
+                "target pattern '{pattern}' contains '*' but source '{}' is not a glob",
                 symlink.source
             );
         }
         return Ok(vec![symlink.clone()]);
     }
     validate_paths(symlink)?;
-    if symlink.target.is_some() && source_wildcards != target_wildcards {
+    if let Some(pattern) = target
+        && source_wildcards != target_wildcards
+    {
         bail!(
-            "source pattern '{}' has {source_wildcards} wildcard(s), but target pattern '{}' has {target_wildcards}",
-            symlink.source,
-            symlink.target.as_deref().unwrap_or_default()
+            "source pattern '{}' has {source_wildcards} wildcard(s), but target pattern '{pattern}' has {target_wildcards}",
+            symlink.source
         );
     }
 
     let symlinks_dir = resolve_symlinks_dir(symlink, fallback);
-    let matches = expand_segments(
+    let mut expanded = Vec::new();
+    expand_segments(
         &symlinks_dir,
-        &path_segments(&symlink.source),
+        path_segments(&symlink.source),
         Path::new(""),
-        &[],
+        &mut Vec::with_capacity(source_wildcards),
+        &mut |relative, captures| {
+            expanded.push(Symlink {
+                source: path_to_config_string(relative),
+                target: target
+                    .map(|target| apply_target_captures(target, captures))
+                    .transpose()?,
+                allow_external_target: symlink.allow_external_target,
+                origin: symlink.origin.clone(),
+            });
+            Ok(())
+        },
     )
     .with_context(|| {
         format!(
@@ -81,10 +85,7 @@ fn expand_one(symlink: &Symlink, fallback: &Path, allow_empty: bool) -> Result<V
             symlinks_dir.display()
         )
     })?;
-    if matches.is_empty() {
-        if allow_empty {
-            return Ok(Vec::new());
-        }
+    if expanded.is_empty() && !allow_empty {
         bail!(
             "symlink glob '{}' matched no entries under {}",
             symlink.source,
@@ -92,71 +93,49 @@ fn expand_one(symlink: &Symlink, fallback: &Path, allow_empty: bool) -> Result<V
         );
     }
 
-    let mut expanded: Vec<Symlink> = matches
-        .into_iter()
-        .map(|glob_match| {
-            let target = symlink
-                .target
-                .as_ref()
-                .map(|target| apply_target_captures(target, &glob_match.captures))
-                .transpose()?;
-            Ok(Symlink {
-                source: path_to_config_string(&glob_match.relative_source),
-                target,
-                allow_external_target: symlink.allow_external_target,
-                origin: symlink.origin.clone(),
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
     expanded.sort_by(|left, right| left.source.cmp(&right.source));
     Ok(expanded)
 }
 
-fn validate_supported_pattern(kind: &str, pattern: &str) -> Result<()> {
+fn validate_supported_pattern(kind: &str, pattern: &str) -> Result<usize> {
+    let mut wildcards = 0;
     for segment in path_segments(pattern) {
         if segment == "**" {
             bail!("{kind} pattern '{pattern}' uses unsupported recursive wildcard '**'");
         }
-        if segment.contains('*') && segment != "*" {
+        if segment == "*" {
+            wildcards += 1;
+        } else if segment.contains('*') {
             bail!(
                 "{kind} pattern '{pattern}' uses unsupported wildcard segment '{segment}'; only a full path segment '*' is supported"
             );
         }
     }
-    Ok(())
+    Ok(wildcards)
 }
 
-fn wildcard_count(pattern: &str) -> usize {
-    path_segments(pattern)
-        .into_iter()
-        .filter(|segment| segment == "*")
-        .count()
-}
-
-fn expand_segments(
+fn expand_segments<'a>(
     base: &Path,
-    remaining: &[String],
+    mut remaining: impl Iterator<Item = &'a str> + Clone,
     relative: &Path,
-    captures: &[String],
-) -> Result<Vec<GlobMatch>> {
+    captures: &mut Vec<String>,
+    emit: &mut impl FnMut(&Path, &[String]) -> Result<()>,
+) -> Result<()> {
     let current = base.join(relative);
     let Some(metadata) =
         crate::infra::fs::symlink_metadata_optional(&current, "inspect glob source")?
     else {
-        return Ok(Vec::new());
+        return Ok(());
     };
-    let Some((segment, tail)) = remaining.split_first() else {
+    let Some(segment) = remaining.next() else {
         // Include terminal symlinks even when dangling: source validation must
         // report them rather than silently dropping a configured entry.
-        return Ok(vec![GlobMatch {
-            relative_source: relative.to_path_buf(),
-            captures: captures.to_vec(),
-        }]);
+        return emit(relative, captures);
     };
 
     // Inspect the entry itself; never descend through directory symlinks.
     if !metadata.file_type().is_dir() {
-        return Ok(Vec::new());
+        return Ok(());
     }
 
     if segment == "*" {
@@ -166,7 +145,6 @@ fn expand_segments(
             .with_context(|| format!("reading directory entry in {}", current.display()))?;
         entries.sort_by_key(std::fs::DirEntry::path);
 
-        let mut matches = Vec::new();
         for entry in entries {
             #[expect(
                 clippy::unnecessary_debug_formatting,
@@ -178,20 +156,15 @@ fn expand_segments(
                     current.join(name)
                 )
             })?;
-            let mut next_captures = captures.to_vec();
-            next_captures.push(capture.clone());
-            matches.extend(expand_segments(
-                base,
-                tail,
-                &relative.join(capture),
-                &next_captures,
-            )?);
+            let next = relative.join(&capture);
+            captures.push(capture);
+            expand_segments(base, remaining.clone(), &next, captures, emit)?;
+            captures.pop();
         }
-        return Ok(matches);
+        return Ok(());
     }
 
-    let next_relative = relative.join(segment);
-    expand_segments(base, tail, &next_relative, captures)
+    expand_segments(base, remaining, &relative.join(segment), captures, emit)
 }
 
 fn path_to_config_string(path: &Path) -> String {

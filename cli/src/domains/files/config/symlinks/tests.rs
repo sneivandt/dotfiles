@@ -188,6 +188,16 @@ fn expand_glob_patterns_rejects_traversal_and_invalid_wildcards() {
         ("../*", "../../outside", "must not contain '..'"),
         ("skills/*", ".copilot/skills", "wildcard"),
         ("skills/**", ".copilot/skills/*", "**"),
+        (
+            "skills/*",
+            ".copilot/sk*lls/*",
+            "unsupported wildcard segment",
+        ),
+        (
+            "skills/*",
+            ".copilot/*/*",
+            "target pattern '.copilot/*/*' has 2",
+        ),
     ] {
         let root = tempfile::tempdir().unwrap();
         let entries = [symlink(source, Some(target))];
@@ -407,7 +417,7 @@ fn expand_glob_patterns_expands_skill_directories() {
 #[test]
 fn path_segments_does_not_split_backslashes_on_unix() {
     assert_eq!(
-        path_segments(r"dir\with\slash/file"),
+        path_segments(r"dir\with\slash/file").collect::<Vec<_>>(),
         vec![r"dir\with\slash", "file"]
     );
 }

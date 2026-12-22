@@ -6,6 +6,28 @@ use super::{
 };
 use anyhow::Context as _;
 
+fn read_legacy_lock_candidate(lock_path: &Path) -> Result<Option<Value>> {
+    let text = match std::fs::read_to_string(lock_path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => {
+            return Err(err)
+                .with_context(|| format!("reading APM lockfile {}", lock_path.display()));
+        }
+    };
+    if !text.contains(COWORK_URI_PREFIX) && !text.contains(COWORK_TARGET) {
+        return Ok(None);
+    }
+    crate::infra::yaml::from_str(&text)
+        .with_context(|| format!("parsing APM lockfile {}", lock_path.display()))
+        .map(Some)
+}
+
+pub(in crate::domains::ai::apm) fn needs_legacy_cowork_cleanup(lock_path: &Path) -> Result<bool> {
+    Ok(read_legacy_lock_candidate(lock_path)?
+        .is_some_and(|mut lock| strip_legacy_cowork_deployments(&mut lock, &mut BTreeSet::new())))
+}
+
 /// Remove records left by direct APM Cowork installs.
 ///
 /// Dotfiles owns the ACL-sensitive Cowork copy. Leaving `cowork://` records in
@@ -13,21 +35,10 @@ use anyhow::Context as _;
 pub(in crate::domains::ai::apm) fn remove_legacy_cowork_lock_deployments(
     ctx: &Context,
 ) -> Result<bool> {
-    let home = ctx.home();
-    let lock_path = home.join(".apm").join("apm.lock.yaml");
-    let text = match std::fs::read_to_string(&lock_path) {
-        Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(err) => {
-            return Err(err)
-                .with_context(|| format!("reading APM lockfile {}", lock_path.display()));
-        }
-    };
-    if !text.contains(COWORK_URI_PREFIX) && !text.contains(COWORK_TARGET) {
+    let lock_path = ctx.home().join(".apm").join("apm.lock.yaml");
+    let Some(mut lock) = read_legacy_lock_candidate(&lock_path)? else {
         return Ok(false);
-    }
-    let mut lock: Value = crate::infra::yaml::from_str(&text)
-        .with_context(|| format!("parsing APM lockfile {}", lock_path.display()))?;
+    };
     let fingerprints = legacy_entry_point_fingerprints(&lock);
     let mut legacy_skills = BTreeSet::new();
     if !strip_legacy_cowork_deployments(&mut lock, &mut legacy_skills) {

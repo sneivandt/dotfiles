@@ -260,14 +260,14 @@ fn current_install_delegates_to_apm_and_repairs_autopilot_drift() {
 }
 
 #[test]
-fn current_install_previews_autopilot_drift_without_repairing_it() {
+fn workflow_ids_alone_do_not_imply_a_planned_repair() {
     let dir = tempfile::tempdir().expect("create temp dir");
     write_current_workflows(dir.path(), &["apm--a"]);
 
     let ctx = make_home_context_with_executor(dir.path(), MockExecutor::new()).with_dry_run(true);
     let result = install_task().run(&ctx).expect("run should not error");
 
-    assert_task_changed(&result);
+    assert_task_ok(&result);
 }
 
 #[test]

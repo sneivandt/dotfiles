@@ -29,14 +29,6 @@ impl CopilotTarget {
     }
 
     #[must_use]
-    pub(super) const fn display_name(self) -> &'static str {
-        match self {
-            Self::CopilotApp => "Copilot App",
-            Self::Cowork => "Microsoft 365 Copilot Cowork",
-        }
-    }
-
-    #[must_use]
     pub(super) const fn deployment(self) -> CopilotDeployment {
         match self {
             Self::CopilotApp => CopilotDeployment::NativeApm {
@@ -237,17 +229,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn target_diagnostics_identify_the_surface_and_missing_prerequisite() {
+    fn target_diagnostics_identify_the_missing_prerequisite() {
         let home = tempfile::tempdir().unwrap();
         let ctx = make_context_with_home(
             home.path(),
             Platform::new(Os::Linux, false),
             MockExecutor::new(),
-        );
-        assert_eq!(CopilotTarget::CopilotApp.display_name(), "Copilot App");
-        assert_eq!(
-            CopilotTarget::Cowork.display_name(),
-            "Microsoft 365 Copilot Cowork"
         );
         assert_eq!(
             CopilotTarget::CopilotApp.unavailable_detail(&ctx),

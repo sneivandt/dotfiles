@@ -1,53 +1,30 @@
-//! Native APM update-plan preview and parsing.
+//! Native APM update-plan parsing.
 
-use anyhow::Result;
-
-use super::commands::{ApmCommand, ApmCommandResult, run_apm_invocation};
-use super::managed_targets::ManagedTargets;
-use crate::engine::{Context, TaskResult};
-
-pub(super) fn preview_apm_update(ctx: &Context, targets: ManagedTargets) -> Result<TaskResult> {
-    match run_apm_invocation(ctx, ApmCommand::Update, &["update", "-g", "--dry-run"])? {
-        ApmCommandResult::Success(result) => {
-            let plan = describe_update_plan(&result.stdout);
-            if plan.is_empty() {
-                ctx.log().action(
-                    "use",
-                    "APM's update plan",
-                    true,
-                    "use APM's update plan to advance dependencies to their latest matching refs",
-                );
-            } else {
-                for (verb, subject) in plan {
-                    ctx.log()
-                        .action(verb, &subject, true, &format!("{verb} {subject}"));
-                }
-            }
-            ctx.log().action(
-                "run",
-                "apm install -g",
-                true,
-                "run apm install -g after the update to reconcile local packages and deployment drift",
-            );
-            targets.preview(ctx, ApmCommand::Update);
-            Ok(TaskResult::DryRun)
-        }
-        ApmCommandResult::AuthSkipped(reason) => Ok(TaskResult::unmet(reason)),
-    }
-}
-
-fn describe_update_plan(stdout: &str) -> Vec<(&'static str, String)> {
+/// An empty plan requires a positive no-change result, not just a successful exit.
+pub(super) fn describe_update_plan(stdout: &str) -> Option<Vec<(&'static str, String)>> {
     let mut in_plan = false;
+    let mut current = false;
     let mut details: Vec<(&str, String)> = Vec::new();
     for line in stdout.lines().map(str::trim) {
-        if line == "[i] Update plan for apm.yml" {
-            in_plan = true;
-            continue;
-        }
         if !in_plan {
+            in_plan = line == "[i] Update plan for apm.yml";
+            let message = line
+                .strip_prefix("[+] ")
+                .or_else(|| line.strip_prefix("[i] "))
+                .unwrap_or(line);
+            current |= matches!(
+                message,
+                "All dependencies already at their latest matching refs."
+                    | "No APM dependencies declared in apm.yml -- nothing to update."
+            ) || (message.starts_with("No dependencies updated; retained ")
+                && message.ends_with(" at the current SHA."));
             continue;
         }
 
+        // APM repeats the action symbols in a legend after the numeric totals.
+        if line.starts_with(|c: char| c.is_ascii_digit()) || line.starts_with("[i] ") {
+            break;
+        }
         if let Some(reference) = line.strip_prefix("ref: ") {
             if let Some((_, detail)) = details.last_mut() {
                 detail.push_str(" · ref ");
@@ -62,12 +39,9 @@ fn describe_update_plan(stdout: &str) -> Vec<(&'static str, String)> {
         let Some((action, name)) = action else {
             continue;
         };
-        if matches!(name, "updated" | "installed" | "removed") {
-            continue;
-        }
         details.push((action, name.to_string()));
     }
-    details
+    (!details.is_empty() || (current && !in_plan)).then_some(details)
 }
 
 #[cfg(test)]
@@ -86,14 +60,14 @@ mod tests {
   [+] example/new-plugin
   [-] example/old-plugin
 
-  3 updated
-  [~] updated
+  1 updated, 1 added, 1 removed
+  [~] updated  [+] added  [-] removed
 
 [i] Dry run: no changes applied.
 ";
 
         assert_eq!(
-            describe_update_plan(stdout),
+            describe_update_plan(stdout).unwrap(),
             [
                 (
                     "update",
@@ -108,7 +82,16 @@ mod tests {
     }
 
     #[test]
-    fn update_plan_returns_no_details_without_native_plan_header() {
-        assert!(describe_update_plan("All dependencies are current.\n").is_empty());
+    fn only_explicit_no_change_messages_are_empty_plans() {
+        for stdout in [
+            "[i] No APM dependencies declared in apm.yml -- nothing to update.",
+            "[i] No dependencies updated; retained 2 revision pins at the current SHA.",
+            "All dependencies already at their latest matching refs.",
+        ] {
+            assert_eq!(describe_update_plan(stdout), Some(vec![]));
+        }
+        for stdout in ["", "[i] Update plan for apm.yml\n  [?] unknown"] {
+            assert_eq!(describe_update_plan(stdout), None);
+        }
     }
 }

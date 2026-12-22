@@ -49,53 +49,6 @@ impl ManagedTargets {
         }
     }
 
-    /// Preview every target-specific convergence action.
-    pub(super) fn preview(self, ctx: &Context, command: ApmCommand) -> u32 {
-        let (verb, qualifier) = match command {
-            ApmCommand::Install => ("sync", ""),
-            ApmCommand::Update => ("redeploy", "updated "),
-        };
-        let mut planned = 0_u32;
-        for target in self.active.active() {
-            match target.deployment() {
-                CopilotDeployment::NativeApm { args, .. } => {
-                    let subject = format!("apm {}", args.join(" "));
-                    ctx.log().action(
-                        "run",
-                        &subject,
-                        true,
-                        &format!(
-                            "run {subject} to {verb} {qualifier}{}",
-                            target.display_name()
-                        ),
-                    );
-                }
-                CopilotDeployment::CoworkFileReconcile { .. } => {
-                    let subject = format!("{qualifier}{} skills", target.display_name());
-                    ctx.log().action(
-                        verb,
-                        &subject,
-                        true,
-                        &format!(
-                            "{verb} {subject} file-by-file without replacing Cowork-owned directories"
-                        ),
-                    );
-                }
-            }
-            if target == CopilotTarget::CopilotApp {
-                ctx.log().action(
-                    "restore",
-                    "dotfiles-managed Copilot App workflow automation state and schedules",
-                    true,
-                    "restore dotfiles-managed Copilot App workflow automation state and \
-                     schedules in ~/.copilot/data.db",
-                );
-            }
-            planned = planned.saturating_add(1);
-        }
-        planned
-    }
-
     /// Run the primary APM command and each conditionally available target.
     ///
     /// # Errors

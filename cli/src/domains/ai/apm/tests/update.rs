@@ -163,47 +163,39 @@ fn update_reports_ok_when_lock_is_byte_identical() {
 }
 
 #[test]
-fn single_target_previews_restore_workflows_only_for_copilot_app() {
-    use super::commands::ApmCommand;
-    use super::managed_targets::ManagedTargets;
+fn current_previews_are_quiet_even_with_both_copilot_targets() {
+    for update in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        write_current_manifest_and_lock(dir.path());
+        let db = write_copilot_app_db(dir.path());
+        let (task, mock) = if update {
+            let mut run = ApmRun::new(dir.path(), 1);
+            run.ok(
+                PREVIEW_UPDATE,
+                "[>] Checking upstream for revision-pin freshness...\n\
+                [+] All dependencies already at their latest matching refs.\n",
+            );
+            (update_task(), run.mock)
+        } else {
+            (install_task(), MockExecutor::new())
+        };
+        let output = Arc::new(CapturingOutput::default());
+        let ctx = make_windows_cowork_context(dir.path(), mock)
+            .with_dry_run(true)
+            .with_log(output.clone());
 
-    for command in [ApmCommand::Install, ApmCommand::Update] {
-        for copilot_app in [false, true] {
-            let dir = tempfile::tempdir().unwrap();
-            let ctx = if copilot_app {
-                write_copilot_app_db(dir.path());
-                linux_context(dir.path(), MockExecutor::new())
-            } else {
-                make_windows_cowork_context(dir.path(), MockExecutor::new())
-            };
-            let output = Arc::new(CapturingOutput::default());
-            let ctx = ctx.with_dry_run(true).with_log(output.clone());
-
-            ManagedTargets::detect(&ctx).unwrap().preview(&ctx, command);
-
-            let actions = output.actions();
-            let verbs: Vec<_> = actions.iter().map(|action| action.verb.as_str()).collect();
-            let expected = if copilot_app {
-                vec!["run", "restore"]
-            } else if matches!(command, ApmCommand::Install) {
-                vec!["sync"]
-            } else {
-                vec!["redeploy"]
-            };
-            assert_eq!(verbs, expected, "{command:?}, copilot_app={copilot_app}");
-            assert!(actions.iter().all(|action| action.planned));
-        }
+        assert_task_ok(&task.run(&ctx).unwrap());
+        assert!(output.actions().is_empty());
+        assert!(output.messages_of(logging::MsgKind::DryRun).is_empty());
+        assert_eq!(std::fs::read(db).unwrap(), b"db");
+        assert!(!dir.path().join("OneDrive - Test").exists());
     }
 }
 
 #[test]
-fn update_dry_run_uses_native_apm_plan() {
-    let dir = tempfile::tempdir().expect("create temp dir");
+fn unfamiliar_preview_is_not_mistaken_for_a_change_or_a_current_install() {
+    let dir = tempfile::tempdir().unwrap();
     write_current_manifest_and_lock(dir.path());
-    let manifest_path = dir.path().join(".apm/apm.yml");
-    let lock_path = dir.path().join(".apm/apm.lock.yaml");
-    let manifest_before = std::fs::read(&manifest_path).unwrap();
-    let lock_before = std::fs::read(&lock_path).unwrap();
     let mut run = ApmRun::new(dir.path(), 1);
     run.ok(PREVIEW_UPDATE, "would update example/plugin\n");
     let output = Arc::new(CapturingOutput::default());
@@ -211,10 +203,33 @@ fn update_dry_run_uses_native_apm_plan() {
         .with_dry_run(true)
         .with_log(output.clone());
 
-    assert!(matches!(
-        update_task().run(&ctx).expect("preview update"),
-        TaskResult::DryRun
-    ));
+    assert!(task_unmet(&update_task().run(&ctx).unwrap()).contains("APM update plan"));
+    assert!(output.actions().is_empty());
+}
+
+#[test]
+fn update_dry_run_counts_only_native_package_changes() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    write_current_manifest_and_lock(dir.path());
+    write_copilot_app_db(dir.path());
+    let manifest_path = dir.path().join(".apm/apm.yml");
+    let lock_path = dir.path().join(".apm/apm.lock.yaml");
+    let manifest_before = std::fs::read(&manifest_path).unwrap();
+    let lock_before = std::fs::read(&lock_path).unwrap();
+    let mut run = ApmRun::new(dir.path(), 1);
+    run.ok(
+        PREVIEW_UPDATE,
+        "[i] Update plan for apm.yml\n\
+        [+] example/plugin\n  ref: main (new)\n  [-] example/old\n\
+        1 added, 1 removed\n  [+] added  [-] removed\n",
+    );
+    let output = Arc::new(CapturingOutput::default());
+    let ctx = linux_context(dir.path(), run.mock)
+        .with_dry_run(true)
+        .with_log(output.clone());
+
+    let result = update_task().run(&ctx).expect("preview update");
+    assert_eq!(task_batch(&result).changed_count(), 2);
     assert_eq!(std::fs::read(manifest_path).unwrap(), manifest_before);
     assert_eq!(std::fs::read(lock_path).unwrap(), lock_before);
     let actions = output.actions();
@@ -228,15 +243,14 @@ fn update_dry_run_uses_native_apm_plan() {
             ))
             .collect::<Vec<_>>(),
         [
-            ("use", "APM's update plan", true),
-            ("run", "apm install -g", true)
+            ("install", "example/plugin · ref main (new)", true),
+            ("remove", "example/old", true)
         ]
     );
     for action in &actions {
-        assert!(
-            action
-                .message
-                .starts_with(&format!("{} {} ", action.verb, action.subject))
+        assert_eq!(
+            action.message,
+            format!("{} {}", action.verb, action.subject)
         );
     }
 }
@@ -293,18 +307,12 @@ fn stale_or_missing_manifest_previews_preserve_all_managed_target_state() {
                 install_task()
             };
 
-            assert_task_changed(&task.run(&ctx).expect("preview stale or missing manifest"));
+            let result = task.run(&ctx).expect("preview stale or missing manifest");
+            assert_eq!(task_batch(&result).changed_count(), 2);
             let actions = output.actions();
             let mut verbs: Vec<_> = actions.iter().map(|action| action.verb.as_str()).collect();
             verbs.sort_unstable();
-            assert_eq!(
-                verbs,
-                if update {
-                    ["merge", "redeploy", "restore", "run", "run"]
-                } else {
-                    ["merge", "restore", "run", "run", "sync"]
-                }
-            );
+            assert_eq!(verbs, ["merge", "remove"]);
             assert_eq!(
                 actions.len(),
                 output.messages_of(logging::MsgKind::DryRun).len()

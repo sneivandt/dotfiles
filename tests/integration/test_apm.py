@@ -6,6 +6,7 @@ Usage: python3 -B tests/integration/test_apm.py [--strict] [binary_path]
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -95,6 +96,17 @@ class ApmDeploymentTests(unittest.TestCase):
             self.assertTrue(
                 (skills / name / "SKILL.md").is_file(), f"missing deployed skill: {name}"
             )
+
+        preview = subprocess.check_output(
+            [*update, "apm", "--dry-run", "--format", "jsonl"], cwd=home, env=env
+        )
+        records = [json.loads(line) for line in preview.splitlines()]
+        results = [
+            row for row in records if row["type"] == "task_result" and row["selector"] == "apm"
+        ]
+        self.assertEqual(len(results), 1, records)
+        self.assertEqual(results[0]["status"], "ok", records)
+        self.assertEqual(results[0]["actions"]["planned"], 0, records)
 
         # APM can report all refs current while a local package has changed.
         source = apm / "plugins/dot-workflow/.apm/skills/audit/SKILL.md"

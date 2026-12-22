@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use super::commands::{ApmCommand, ApmCommandResult};
+use super::commands::{ApmCommand, ApmCommandResult, run_apm_invocation};
+use super::cowork::needs_legacy_cowork_cleanup;
 use super::fragments::{discover_effective_fragment_files, merge_fragments};
 use super::managed_targets::ManagedTargets;
 use super::manifest::{
@@ -13,11 +14,11 @@ use super::manifest::{
 };
 use super::skip;
 use super::targets::missing_apm_reason;
-use super::update::preview_apm_update;
+use super::update::describe_update_plan;
 use super::{ApmFragmentSource, InactiveApmFragments};
 use crate::engine::{
-    Context, Requirement, RequirementStage, RequirementState, Task, TaskMeta, TaskResult,
-    TaskStats, process_requirement,
+    Context, ItemOutcome, Requirement, RequirementStage, RequirementState, Task, TaskMeta,
+    TaskResult, TaskStats, process_requirement,
 };
 use crate::infra::ConfigHandle;
 use crate::infra::logging::OutputExt as _;
@@ -169,11 +170,16 @@ impl ApmInstallPlan {
     }
 
     fn preview(&self, ctx: &Context) -> Result<TaskResult> {
-        if self.mode == ApmPackageMode::UpdatePins && !self.manifest_needs_write {
-            return preview_apm_update(ctx, self.targets);
+        let mut stats = TaskStats::new();
+        if needs_legacy_cowork_cleanup(&self.lock_path)? {
+            ctx.log().action(
+                "remove",
+                "legacy Cowork deployment records",
+                true,
+                "remove legacy Cowork deployment records from ~/.apm/apm.lock.yaml",
+            );
+            stats.record(ItemOutcome::Changed);
         }
-
-        let mut planned = 1_u32;
         if self.manifest_needs_write {
             let subject = format!("{} APM manifest fragment(s)", self.fragment_count);
             ctx.log().action(
@@ -182,24 +188,31 @@ impl ApmInstallPlan {
                 true,
                 &format!("merge {subject} into {}", self.manifest_path.display()),
             );
-            planned = planned.saturating_add(1);
+            stats.record(ItemOutcome::Changed);
+        } else if self.mode == ApmPackageMode::UpdatePins {
+            let result = match run_apm_invocation(
+                ctx,
+                ApmCommand::Update,
+                &["update", "-g", "--dry-run"],
+            )? {
+                ApmCommandResult::Success(result) => result,
+                ApmCommandResult::AuthSkipped(reason) => return Ok(TaskResult::unmet(reason)),
+            };
+            let Some(plan) = describe_update_plan(&result.stdout) else {
+                return Ok(TaskResult::unmet(
+                    "could not interpret the APM update plan; rerun with --verbose for details",
+                ));
+            };
+            for (verb, subject) in plan {
+                ctx.log()
+                    .action(verb, &subject, true, &format!("{verb} {subject}"));
+                stats.record(ItemOutcome::Changed);
+            }
         }
-        match self.mode {
-            ApmPackageMode::Install => ctx.log().action(
-                "run",
-                "apm install -g",
-                true,
-                "run apm install -g to converge dependencies and remove stale user-scope deployments",
-            ),
-            ApmPackageMode::UpdatePins => ctx.log().action(
-                "run",
-                "apm update -g --yes, then apm install -g",
-                true,
-                "run apm update -g --yes, then apm install -g to advance matching refs and converge local packages and deployments",
-            ),
+        if stats.changed_count() == 0 {
+            return Ok(TaskResult::Ok);
         }
-        planned = planned.saturating_add(self.targets.preview(ctx, self.mode.command()));
-        Ok(TaskStats::new().with_changed(planned).finish())
+        Ok(stats.finish())
     }
 
     fn apply(&self, ctx: &Context) -> Result<TaskResult> {

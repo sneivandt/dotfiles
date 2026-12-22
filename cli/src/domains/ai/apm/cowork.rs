@@ -26,9 +26,9 @@ use legacy_lock::decode_sha256_hex;
 use legacy_lock::legacy_entry_point_fingerprints;
 #[cfg(test)]
 use legacy_lock::record_legacy_cowork_deployment;
-pub(super) use legacy_lock::remove_legacy_cowork_lock_deployments;
 #[cfg(any(target_os = "linux", test))]
 use legacy_lock::strip_legacy_cowork_deployments;
+pub(super) use legacy_lock::{needs_legacy_cowork_cleanup, remove_legacy_cowork_lock_deployments};
 #[cfg(test)]
 use ownership::file_fingerprint;
 use ownership::{

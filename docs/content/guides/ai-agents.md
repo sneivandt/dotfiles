@@ -164,14 +164,19 @@ below don't create missing links or install APM.
 dot -n -o apm
 ```
 
-If the generated manifest already matches your YAML files, dotfiles runs
-`apm update -g --dry-run` and summarizes the plan. This can contact upstream
-services.
+If the generated manifest matches your YAML files, dotfiles runs
+`apm update -g --dry-run` and lists package additions, updates, and removals.
+This can contact upstream services. If APM reports no changes and there are
+no legacy Cowork records to clean up, the task counts as unchanged.
 
 If the manifest is missing or needs to change, you'll see the planned write
-and commands instead. **The preview can't list individual removals in this
-case.** Review the source changes and [destinations](#deployment-targets)
-before proceeding. Neither preview writes the manifest or deploys content.
+instead. **The preview can't list individual removals in this case.** Review
+the source changes and [destinations](#deployment-targets) before proceeding.
+
+Neither preview writes the manifest or deploys content. Even after a quiet
+preview, applying can still repair local deployments, sync Cowork skills,
+or restore Copilot App workflow settings. These checks run during apply,
+but the preview doesn't count them as changes.
 
 ### Apply and verify
 

@@ -28,21 +28,24 @@ const page = (name: string): DefaultTheme.SidebarItem => ({
   text: readFileSync(new URL(`../content/${pageSources[name]}`, import.meta.url), 'utf8').match(/^title: (.+)$/m)![1],
   link: name === 'index' ? '/' : `/${name}`,
 });
-const group = (text: string, pages: string[]): DefaultTheme.SidebarItem => ({
+const group = (text: string, pages: (string | DefaultTheme.SidebarItem)[]): DefaultTheme.SidebarItem => ({
   text,
   collapsed: false,
-  items: pages.map(page),
+  items: pages.map(item => typeof item === 'string' ? page(item) : item),
 });
 
 const guide = [
   group('Start here', ['quickstart', 'everyday-commands']),
-  group('Customize your setup', ['profiles-and-categories', 'private-overlays']),
+  group('Customize your setup', [
+    { text: 'Add a home link', link: '/quickstart#add-a-home-link' },
+    'profiles-and-categories', 'private-overlays',
+  ]),
   group('Platforms and packages', ['arch-desktop', 'windows-and-wsl', 'package-management']),
   group('Developer tools', [
     'shells', 'alacritty-and-tmux', 'git', 'vim-and-neovim', 'visual-studio-code', 'ai-agents',
   ]),
   group('Safety and recovery', [
-    'security-and-trust', 'startup-problems', 'troubleshooting', 'remove-or-move-dotfiles',
+    'security-and-trust', 'troubleshooting', 'startup-problems', 'remove-or-move-dotfiles',
   ]),
 ];
 const tasks = [
@@ -71,9 +74,8 @@ const tasks = [
   ]),
 ];
 const reference = [
-  group('Running the CLI', ['cli-reference', 'wrapper-and-self-update']),
-  group('Inspecting changes', ['path-lookup', 'run-logs', 'output-and-exit-codes']),
-  group('Managing settings', ['configuration-files-and-paths']),
+  group('Running the CLI', ['cli-reference', 'configuration-files-and-paths', 'wrapper-and-self-update']),
+  group('Inspecting results', ['path-lookup', 'run-logs', 'output-and-exit-codes']),
 ];
 const contribute = [
   group('Overview', ['contributing', 'design-decisions', 'architecture']),
@@ -83,7 +85,7 @@ const contribute = [
 ];
 const sectionPages = (items: DefaultTheme.SidebarItem[]): string[] =>
   items.flatMap((item) => [
-    ...(item.link ? [item.link.slice(1)] : []),
+    ...(item.link && !item.link.includes('#') ? [item.link.slice(1)] : []),
     ...sectionPages(item.items ?? []),
   ]);
 const sectionMatch = (items: DefaultTheme.SidebarItem[]) =>

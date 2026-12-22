@@ -58,8 +58,28 @@ paths without a leading `~/`.
 
 ### Category sections
 
-Aside from `conf/registry.toml`, configuration files group entries under
-category headings:
+Both [profiles](../guides/profiles-and-categories.md) activate `base`.
+The desktop profile also activates `desktop`. The CLI adds these tags
+based on where it runs:
+
+| Where the CLI runs | Automatic categories |
+|---|---|
+| Windows | `windows` |
+| Non-Arch Linux | `linux` |
+| Arch Linux | `linux`, `arch` |
+| Non-Arch WSL | `linux`, `wsl` |
+| Arch WSL | `linux`, `arch`, `wsl` |
+
+The CLI detects Arch by checking for `/etc/arch-release` and WSL by
+reading the Linux kernel release string. Windows and its WSL distributions
+select their configurations independently.
+
+A section matches when **all** its hyphen-separated tags are active.
+Tag order and case don't matter. Unknown tags are errors. All matching
+sections contribute, so `[arch-desktop]` adds to `[arch]` rather than
+replacing it. Add entries to an existing section instead of repeating its header.
+
+For example, these home links apply to different machines:
 
 ```toml title="conf/symlinks.toml (excerpt)"
 [base]
@@ -73,10 +93,10 @@ symlinks = ["config/hypr/hyprland.lua"]
 ```
 
 Everyone gets the Git link. Only Windows gets the WSL file, and only Arch
-machines using the desktop profile get the Hyprland link. A section must
-match **all** its tags. Unknown tags are errors.
-[Profiles and categories](../guides/profiles-and-categories.md) lists the supported
-tags and explains how dotfiles decides which ones match.
+machines using the desktop profile get the Hyprland link.
+
+`conf/registry.toml` doesn't use categories. Its named settings groups
+apply on Windows regardless of profile.
 
 ### Private overlays
 

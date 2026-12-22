@@ -117,24 +117,11 @@ automation flags, or
 [No profile selected](troubleshooting.md#no-profile-selected) if you run into a
 selection error.
 
-## Automatic categories
+## How profiles affect packages
 
-A category is a tag in a configuration section name. Both profiles
-activate the base category. The desktop profile adds the desktop category.
-The remaining tags depend on where you run the CLI:
-
-| Where the CLI runs | Automatic categories |
-|---|---|
-| Windows | `windows` |
-| Non-Arch Linux | `linux` |
-| Arch Linux | `linux`, `arch` |
-| Non-Arch WSL | `linux`, `wsl` |
-| Arch WSL | `linux`, `arch`, `wsl` |
-
-Arch detection checks for `/etc/arch-release`, and WSL detection checks the
-Linux kernel release string. Because Windows and Linux inside WSL detect
-different environments, each side manages its own configuration even on the
-same machine.
+On Arch Linux, switching from base to desktop keeps Git and adds Quickshell.
+The [package list](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml)
+puts Git in the Arch section and Quickshell in the Arch desktop section.
 
 ```mermaid
 flowchart TB
@@ -144,33 +131,9 @@ flowchart TB
     categories --> sections["Use every matching section"]
 ```
 
-## Section matching
-
-Active categories decide which TOML entries apply. A hyphen in a section
-name acts as **AND**, meaning every listed tag must be active. This excerpt
-from [conf/packages.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml)
-illustrates how sections stack:
-
-```toml title="conf/packages.toml (excerpt)"
-[arch]
-packages = ["git"]
-
-[arch-desktop]
-packages = ["quickshell"]
-```
-
-On Arch Linux, the base profile selects Git. Switching to desktop adds
-Quickshell and keeps Git. On other distributions neither section matches.
-
-Tag order does not matter (`[arch-desktop]` and `[desktop-arch]` are
-equivalent), and all matching sections combine rather than the more specific
-one replacing the rest. When editing a config file, add to the existing section
-instead of declaring a duplicate table header.
-
-Not every TOML file uses category sections: `conf/registry.toml`, for instance,
-uses named settings groups that apply on every Windows run regardless of
-profile. See [Category sections](../reference/configuration-files-and-paths.md#category-sections) for
-file-specific rules and overlay merging.
+When editing a declaration, check the
+[supported tags and matching rules](../reference/configuration-files-and-paths.md#category-sections)
+to see which machines will pick it up.
 
 ## Changing profiles or categories
 

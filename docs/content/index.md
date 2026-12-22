@@ -56,5 +56,6 @@ change before applying anything.
 - [Alacritty and tmux](guides/alacritty-and-tmux.md)
 - [Arch desktop](guides/arch-desktop.md)
 - [Windows and WSL](guides/windows-and-wsl.md)
+- [Package management](guides/package-management.md)
 
 </section>

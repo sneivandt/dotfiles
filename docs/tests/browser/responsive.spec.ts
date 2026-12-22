@@ -133,6 +133,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(homeAbout.locator('p a')).toHaveCount(0);
   const homeExplore = page.locator('.home-explore');
   await expect(homeExplore.locator('a[href="/arch-desktop"]')).toBeVisible();
+  await expect(homeExplore.locator('a[href="/package-management"]')).toBeVisible();
   await expect(homeExplore.locator('li a').first()).toHaveAttribute('href', '/ai-agents');
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
   const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
@@ -195,7 +196,11 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
     'Start here', 'Customize your setup', 'Platforms and packages', 'Developer tools', 'Safety and recovery',
   ]);
   await expect(groups.nth(0).getByRole('link')).toHaveText(['Quickstart', 'Everyday commands']);
-  await expect(groups.nth(1).getByRole('link')).toHaveText(['Profiles and categories', 'Private overlays']);
+  await expect(groups.nth(1).getByRole('link')).toHaveText(['Add a home link', 'Profiles and categories', 'Private overlays']);
+  await expect(groups.nth(1).getByRole('link').first()).toHaveAttribute('href', '/quickstart#add-a-home-link');
+  await expect(groups.nth(4).getByRole('link')).toHaveText([
+    'Security and trust', 'Troubleshooting', 'Startup problems', 'Remove or move dotfiles',
+  ]);
   await expect(groups.nth(3).getByRole('link')).toHaveText([
     'Shells', 'Alacritty and tmux', 'Git', 'Vim and Neovim', 'Visual Studio Code', 'AI agents',
   ]);
@@ -295,10 +300,9 @@ test('header navigation and direct links select the matching sidebar', async ({ 
     await expect(page.locator(`.VPSidebar a[href="${entry}"]`)).toHaveCount(1);
     if (label === 'Reference') {
       const groups = page.locator('.VPSidebar .group');
-      await expect(groups.locator('h2')).toHaveText(['Running the CLI', 'Inspecting changes', 'Managing settings']);
-      await expect(groups.nth(0).locator('a')).toHaveText(['Commands and flags', 'Wrapper and self-update']);
+      await expect(groups.locator('h2')).toHaveText(['Running the CLI', 'Inspecting results']);
+      await expect(groups.nth(0).locator('a')).toHaveText(['Commands and flags', 'Configuration', 'Wrapper and self-update']);
       await expect(groups.nth(1).locator('a')).toHaveText(['Path lookup', 'Run logs', 'Output and exit codes']);
-      await expect(groups.nth(2).locator('a')).toHaveText(['Configuration']);
     }
     if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText(label);
   }

@@ -239,7 +239,7 @@ html:not(.dark) .VPNavBarTitle .logo {
 
 @media (min-width: 768px) {
   .VPHome .home-explore ul {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

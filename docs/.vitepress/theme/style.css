@@ -285,6 +285,10 @@ html:not(.dark) .VPNavBarTitle .logo {
   background: var(--vp-c-bg-soft);
 }
 
+.dark .vp-doc .mermaid .edgeLabel p {
+  color: #fff;
+}
+
 .vp-doc .mermaid svg {
   display: block;
   max-width: none;

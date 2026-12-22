@@ -236,7 +236,7 @@ For a brand-new configuration section, follow
 for typed decoding, inventory registration, validation, and fixtures. Document
 schema details on the owning [task reference page](../reference/task-reference.md)
 and shared loading rules in
-[Validation and loading](../reference/validation-and-loading.md).
+[Validation and reloading](../reference/configuration-files-and-paths.md#validation-and-reloading).
 
 ### Tasks and workflows
 
@@ -313,7 +313,7 @@ bypass a real secret finding.
 Update the guide that owns the reader's question rather than duplicating an
 explanation in a second place: everyday commands in
 [Everyday commands](../guides/everyday-commands.md), shared config rules in
-[Configuration files and paths](../reference/configuration-files-and-paths.md), and task-specific
+[Configuration](../reference/configuration-files-and-paths.md), and task-specific
 behavior on each [task reference page](../reference/task-reference.md).
 
 Read [Writing documentation](writing-documentation.md) for style, examples,

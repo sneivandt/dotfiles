@@ -35,7 +35,7 @@ const group = (text: string, pages: string[]): DefaultTheme.SidebarItem => ({
 });
 
 const guide = [
-  group('Start here', ['quickstart', 'everyday-commands', 'configuration-basics']),
+  group('Start here', ['quickstart', 'everyday-commands']),
   group('Customize your setup', ['profiles-and-categories', 'private-overlays']),
   group('Platforms and packages', ['arch-desktop', 'windows-and-wsl', 'package-management']),
   group('Developer tools', [
@@ -73,7 +73,7 @@ const tasks = [
 const reference = [
   group('Running the CLI', ['cli-reference', 'wrapper-and-self-update']),
   group('Inspecting changes', ['path-lookup', 'run-logs', 'output-and-exit-codes']),
-  group('Configuration', ['configuration-files-and-paths', 'validation-and-loading']),
+  group('Managing settings', ['configuration-files-and-paths']),
 ];
 const contribute = [
   group('Overview', ['contributing', 'design-decisions', 'architecture']),

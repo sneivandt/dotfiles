@@ -25,7 +25,7 @@ error to [Startup problems](startup-problems.md) instead.
   [analyzer skipped](#analyzers-are-skipped).
 - **Windows and WSL:** [symlink failed](windows-and-wsl.md#developer-mode-and-symlinks),
   [PowerShell profile won't load](windows-and-wsl.md#powershell-configuration),
-  [WSL settings unchanged](windows-and-wsl.md#wsl).
+  [WSL settings unchanged](windows-and-wsl.md#use-wsl).
 - **Linux:** [service inactive](#service-changes-are-not-visible),
   [GNOME Keyring stays locked](arch-desktop.md#gnome-keyring-stays-locked).
 - **Removal:** [settings remain or reinstallation fails](#removal-leaves-settings-behind).
@@ -150,7 +150,7 @@ linked files to advance. This won't bypass an interrupted-merge marker.
 Otherwise repair the reported file and retest with `dot check`. It does
 not apply configuration, but writes a log and can save selections.
 Configuration warnings also fail the check. See
-[Configuration validation](../reference/validation-and-loading.md#validation) and
+[Configuration validation](../reference/configuration-files-and-paths.md#validation) and
 [CLI validation](../development/testing.md#cli-validation).
 
 ### Overlay is ignored

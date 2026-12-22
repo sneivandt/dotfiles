@@ -193,7 +193,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(groups.getByRole('heading')).toHaveText([
     'Start here', 'Customize your setup', 'Platforms and packages', 'Developer tools', 'Safety and recovery',
   ]);
-  await expect(groups.nth(0).getByRole('link')).toHaveText(['Quickstart', 'Everyday commands', 'Make your first change']);
+  await expect(groups.nth(0).getByRole('link')).toHaveText(['Quickstart', 'Everyday commands']);
   await expect(groups.nth(1).getByRole('link')).toHaveText(['Profiles and categories', 'Private overlays']);
   await expect(groups.nth(3).getByRole('link')).toHaveText([
     'Shells', 'Alacritty and tmux', 'Git', 'Vim and Neovim', 'Visual Studio Code', 'AI agents',
@@ -294,12 +294,10 @@ test('header navigation and direct links select the matching sidebar', async ({ 
     await expect(page.locator(`.VPSidebar a[href="${entry}"]`)).toHaveCount(1);
     if (label === 'Reference') {
       const groups = page.locator('.VPSidebar .group');
-      await expect(groups.locator('h2')).toHaveText(['Running the CLI', 'Inspecting changes', 'Configuration']);
+      await expect(groups.locator('h2')).toHaveText(['Running the CLI', 'Inspecting changes', 'Managing settings']);
       await expect(groups.nth(0).locator('a')).toHaveText(['Commands and flags', 'Wrapper and self-update']);
       await expect(groups.nth(1).locator('a')).toHaveText(['Path lookup', 'Run logs', 'Output and exit codes']);
-      await expect(groups.nth(2).locator('a')).toHaveText([
-        'Configuration files and paths', 'Validation and loading',
-      ]);
+      await expect(groups.nth(2).locator('a')).toHaveText(['Configuration']);
     }
     if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText(label);
   }
@@ -309,28 +307,28 @@ test('header navigation and direct links select the matching sidebar', async ({ 
   await expect(page.locator('.VPSidebar a[href="/task-reference"]')).toHaveCount(1);
 });
 
-test('task groups collapse separately from the task reference overview', async ({ page, isMobile }) => {
+test('task groups collapse separately from the task catalog', async ({ page, isMobile }) => {
   await page.goto('/symlinks');
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const sidebar = page.locator('.VPSidebar');
   const overviewGroup = sidebar.locator('.group')
-    .filter({ has: page.getByRole('link', { name: 'Task reference', exact: true }) });
+    .filter({ has: page.getByRole('link', { name: 'Task catalog', exact: true }) });
   const filesGroup = sidebar.locator('.group')
     .filter({ has: page.getByRole('heading', { name: 'Files and Git', exact: true }) });
   const validationTasks = sidebar.locator('.group')
     .filter({ has: page.getByRole('heading', { name: 'Validation', exact: true }) });
-  await expect(overviewGroup.getByRole('link')).toHaveText(['Task reference']);
+  await expect(overviewGroup.getByRole('link')).toHaveText(['Task catalog']);
   await expect(sidebar.locator('a[href="/cli-reference"]')).toHaveCount(0);
   const toggle = filesGroup.getByRole('button', { name: 'toggle section', exact: true });
   await toggle.click();
   await expect(page).toHaveURL('/symlinks');
   await expect(filesGroup.getByRole('link', { name: 'Symlinks', exact: true })).not.toBeVisible();
   await expect(validationTasks.getByRole('link', { name: 'Config diagnostics', exact: true })).toBeVisible();
-  await expect(sidebar.getByRole('link', { name: 'Make your first change', exact: true })).toHaveCount(0);
-  await expect(sidebar.getByRole('link', { name: 'Task reference', exact: true })).toBeVisible();
-  await sidebar.getByRole('link', { name: 'Task reference', exact: true }).click();
+  await expect(sidebar.getByRole('link', { name: 'Quickstart', exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Task catalog', exact: true })).toBeVisible();
+  await sidebar.getByRole('link', { name: 'Task catalog', exact: true }).click();
   await expect(page).toHaveURL('/task-reference');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Task reference');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Task catalog');
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(filesGroup.getByRole('link', { name: 'Symlinks', exact: true })).not.toBeVisible();
   await toggle.click();
@@ -346,11 +344,11 @@ test('task groups collapse separately from the task reference overview', async (
 test('searching from Reference switches the sidebar to Guides', async ({ page, isMobile }) => {
   await page.goto('/cli-reference');
   await openSearch(page);
-  await page.locator('#pagefind-search-input').fill('Make your first change');
-  const result = page.locator('.PagefindSearchBox a[href*="/configuration-basics"]').first();
+  await page.locator('#pagefind-search-input').fill('"Add a home link"');
+  const result = page.locator('.PagefindSearchBox a[href*="/quickstart#add-a-home-link"]').first();
   await expect(result).toBeVisible({ timeout: 30_000 });
   await result.click();
-  await expect(page).toHaveURL(/\/configuration-basics(?:#.*)?$/);
+  await expect(page).toHaveURL('/quickstart#add-a-home-link');
   await expect(page.locator('.VPSidebar').getByRole('link', { name: 'Profiles and categories', exact: true })).toHaveCount(1);
   await expect(page.locator('.VPSidebar a[href="/cli-reference"]')).toHaveCount(0);
   if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText('Guides');

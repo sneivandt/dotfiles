@@ -12,7 +12,7 @@ for command-specific help.
 Jump to [task filters](#task-selection-and-previews),
 [profiles and overlays](#configuration-selection), or
 [output and exit codes](output-and-exit-codes.md). For what each task
-changes, see [Task reference](task-reference.md).
+changes, see [Task catalog](task-reference.md).
 
 ## Commands
 

@@ -139,7 +139,7 @@ class FrontmatterTests(unittest.TestCase):
             guide = root / "docs/content/guides/contributing.md"
             guide.write_text("# Contributing\n", encoding="utf-8")
             task_ref = root / "docs/content/reference/task-reference.md"
-            task_ref.write_text("# Task reference\n", encoding="utf-8")
+            task_ref.write_text("# Task catalog\n", encoding="utf-8")
             task_doc = root / "docs/content/reference/agent-settings.md"
             task_doc.write_text(
                 "---\ntitle: Agent settings\ndescription: Manage.\n---\n"

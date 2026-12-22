@@ -26,7 +26,7 @@ before changing the default. Switching profiles doesn't remove existing settings
 These are examples from the [package list](https://github.com/sneivandt/dotfiles/blob/main/conf/packages.toml)
 and [home links](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml).
 On Linux outside Arch, install the applications yourself. In WSL, choose
-a profile separately for [Windows and each distribution](windows-and-wsl.md#wsl).
+a profile separately for [Windows and each distribution](windows-and-wsl.md#use-wsl).
 
 Compare the tasks available for each profile without changing your saved choice:
 
@@ -177,7 +177,7 @@ file-specific rules and overlay merging.
 **Switching back to base doesn't uninstall the desktop.** Existing
 packages, services, links, and settings stay in place. The profile only
 changes what dotfiles manages from now on (see
-[Removing configuration](../reference/configuration-files-and-paths.md#removing-configuration)).
+[Removing declarations](../reference/configuration-files-and-paths.md#removing-declarations)).
 
 If you only want future runs to manage base settings, [save base as the
 default](#resolution-priority). Bear in mind that existing desktop links

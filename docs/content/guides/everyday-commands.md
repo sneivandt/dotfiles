@@ -41,118 +41,6 @@ the system.
 Remove only `-n` to apply. Keep any [task filters](#select-tasks) or
 other options you used. Read the [summary](#console-output) even on success.
 
-## Logs
-
-**A preview gets its own log.** If you've run a check or another preview
-since the update, find the run you want by time and outcome. Reading logs
-doesn't create a new one.
-
-| What to read | Command |
-|---|---|
-| Latest run with detailed diagnostics | `dot log -v` |
-| Latest update attempt, excluding previews | `dot log -c up --mode apply` |
-| Latest update preview | `dot log -c up --mode preview` |
-| Recent updates, including previews | `dot log -l -c up` |
-| All retained runs and their IDs | `dot log -l` |
-
-### Find a failed update
-
-Use the exact log command printed after the failure, or set `run_id`
-to the **ID** from history. Unlike a row number, it still selects
-the same run after a retry.
-
-```sh
-dot log --id "$run_id"
-```
-
-Check **Mode** in the history or look for `dry run` in the run header.
-If a task was blocked, look for the prerequisite that failed. If the CLI
-restarted or requested elevation, add `--tree` to the parent run's command
-to include child logs. [Recover from a partial update](troubleshooting.md#recover-from-a-partial-update)
-before retrying: earlier changes stay in place.
-
-Check logs for private paths, settings, and tool output before sharing.
-See the [log reference](../reference/run-logs.md) for task filters,
-raw records, retention, and storage paths.
-
-## Inspect your setup
-
-If you haven't [saved a profile](profiles-and-categories.md#resolution-priority),
-add `-p base` or `-p desktop` when listing tasks, viewing a graph, inspecting
-a path, or [running unattended](#unattended-runs). Interactive updates,
-removals, and checks can prompt you and remember your answer.
-See [Commands and flags](../reference/cli-reference.md) for option syntax
-and [Output and exit codes](../reference/output-and-exit-codes.md) for scripting.
-
-### Discover tasks
-
-The list groups tasks by command. Look under `up` for tasks that apply
-settings, `rm` for those that remove integrations, and `check` for those
-that validate configuration. The **Selector** column gives the name to
-use on the command line to [narrow a run](#select-tasks).
-
-```sh
-dot list
-dot list --all
-dot graph up
-```
-
-The second command includes inactive tasks. The graph shows which tasks
-wait for others. Neither view checks installed tools or predicts changes.
-A listed task can still skip if a tool is missing. With an existing
-binary, discovery runs no tasks or overlay scripts, takes no run locks,
-writes no log, and saves no selections. See [Task reference](../reference/task-reference.md)
-for what each task owns.
-
-### Inspect a managed path
-
-If you changed a file an application already reads through a home link,
-reload the application instead of running another update. To check which
-source is linked, give `dot why` the destination relative to your home
-directory or as an absolute path:
-
-```sh
-dot why .config/git/config
-```
-
-Use the same profile and overlay as the update you're investigating.
-**Source** is the file dotfiles wants to link, not necessarily the one
-your app reads today. Check **Up** before editing.
-
-| Up says | What to do |
-|---|---|
-| `already linked` | Edit the source. If Git ignores a setting, [check which value wins](../reference/git-config.md#check-which-value-wins). |
-| `create managed link` | [Preview the Symlinks task](#select-tasks) to see every link it would create. |
-| `blocked` | Read the reason. For an occupied destination, [back it up](quickstart.md#back-up-and-restore-a-file) before moving it aside. Repeat the lookup. |
-
-An inactive declaration belongs to another profile or platform. For a
-file inside a linked directory, try `dot why .config/nvim/init.vim` on
-Linux. **Requested source** identifies the individual file. **Target**
-identifies the whole directory link that update and removal act on.
-On Linux you can also inspect a system file with
-`dot why /etc/pacman.conf`. A lookup doesn't start tasks or write a
-run log. See [Path lookup](../reference/path-lookup.md) for JSON
-output and path resolution.
-
-### Check configuration
-
-Run `dot check` to validate declarations, source paths, and local APM
-plugins in the checkout and active overlay. To find out whether packages,
-links, or services are installed, preview the relevant update task instead.
-
-Checks don't have a dry-run mode. They take run locks, write a log, and can
-save a prompted profile choice or an explicitly selected overlay. Task
-filters can't bypass syntax or schema errors at startup.
-
-Configuration warnings fail the diagnostics check. If Agent Package Manager
-is missing, plugin validation skips. In CI or with `--fail-on-skip`, that
-skip fails the command.
-
-See [Validation tasks](../reference/task-reference.md#validation-tasks)
-to narrow a check or find out which sources it inspects.
-
-## Update options
-
 ### Select tasks
 
 Use `-o` (`--only`) to include whole tasks. Separate selectors with commas
@@ -164,7 +52,7 @@ dot -n -o symlinks,git-hooks
 
 This covers **all active home links** and the hooks in this checkout.
 If you only changed a link declaration, [check its source and preview
-just the links](configuration-basics.md#making-a-configuration-change).
+just the links](quickstart.md#add-a-home-link).
 
 Use `-s` (`--skip`) to exclude tasks instead. For example,
 `dot -n -s packages` previews everything except the native package task.
@@ -257,16 +145,85 @@ Run only one update, removal, or check at a time for a given checkout, Git
 overlay, or home directory. This includes previews and separate clones.
 You can still list tasks and read logs while a run is active.
 
-## Shell completions
+## Inspect your setup
 
-Open a new Zsh or PowerShell session after installing completions. Pressing
-Tab asks the current CLI which tasks apply to the checkout, profile, and
-overlay on your command line. It won't prompt for or save a profile.
+If you haven't [saved a profile](profiles-and-categories.md#resolution-priority),
+add `-p base` or `-p desktop` when listing tasks, viewing a graph, inspecting
+a path, or [running unattended](#unattended-runs). Interactive updates,
+removals, and checks can prompt you and remember your answer.
+See [Commands and flags](../reference/cli-reference.md) for option syntax
+and [Output and exit codes](../reference/output-and-exit-codes.md) for scripting.
 
-For managed shell startup files, prompts, and aliases beyond the CLI itself,
-see [Shells](shells.md).
+### Discover tasks
 
-## Console output
+The list groups tasks by command. Look under `up` for tasks that apply
+settings, `rm` for those that remove integrations, and `check` for those
+that validate configuration. The **Selector** column gives the name to
+use on the command line to [narrow a run](#select-tasks).
+
+```sh
+dot list
+dot list --all
+dot graph up
+```
+
+The second command includes inactive tasks. The graph shows which tasks
+wait for others. Neither view checks installed tools or predicts changes.
+A listed task can still skip if a tool is missing. With an existing
+binary, discovery runs no tasks or overlay scripts, takes no run locks,
+writes no log, and saves no selections. See [Task catalog](../reference/task-reference.md)
+for what each task owns.
+
+### Inspect a managed path
+
+If you changed a file an application already reads through a home link,
+reload the application instead of running another update. To check which
+source is linked, give `dot why` the destination relative to your home
+directory or as an absolute path:
+
+```sh
+dot why .config/git/config
+```
+
+Use the same profile and overlay as the update you're investigating.
+**Source** is the file dotfiles wants to link, not necessarily the one
+your app reads today. Check **Up** before editing.
+
+| Up says | What to do |
+|---|---|
+| `already linked` | Edit the source. If Git ignores a setting, [check which value wins](../reference/git-config.md#check-which-value-wins). |
+| `create managed link` | [Preview the Symlinks task](#select-tasks) to see every link it would create. |
+| `blocked` | Read the reason. For an occupied destination, [back it up](quickstart.md#back-up-and-restore-a-file) before moving it aside. Repeat the lookup. |
+
+An inactive declaration belongs to another profile or platform. For a
+file inside a linked directory, try `dot why .config/nvim/init.vim` on
+Linux. **Requested source** identifies the individual file. **Target**
+identifies the whole directory link that update and removal act on.
+On Linux you can also inspect a system file with
+`dot why /etc/pacman.conf`. A lookup doesn't start tasks or write a
+run log. See [Path lookup](../reference/path-lookup.md) for JSON
+output and path resolution.
+
+### Check configuration
+
+Run `dot check` to validate declarations, source paths, and local APM
+plugins in the checkout and active overlay. To find out whether packages,
+links, or services are installed, preview the relevant update task instead.
+
+Checks don't have a dry-run mode. They take run locks, write a log, and can
+save a prompted profile choice or an explicitly selected overlay. Task
+filters can't bypass syntax or schema errors at startup.
+
+Configuration warnings fail the diagnostics check. If Agent Package Manager
+is missing, plugin validation skips. In CI or with `--fail-on-skip`, that
+skip fails the command.
+
+See [Validation tasks](../reference/task-reference.md#validation-tasks)
+to narrow a check or find out which sources it inspects.
+
+## Understand a run
+
+### Console output
 
 Start with the header to check the run mode, platform, and active selections.
 Upgrade and sync notices appear below it. Tasks print as they finish, not
@@ -313,7 +270,7 @@ work: use `--fail-on-skip` when completeness matters. If a task failed or was
 blocked, [read the failed run](troubleshooting.md#read-the-failed-run) before
 retrying. Earlier changes stay in place.
 
-## Interrupting a run
+### Interrupting a run
 
 1. Press Ctrl-C once to stop scheduling new tasks and let the CLI shut down.
    It can terminate an in-flight subprocess; don't assume its work finished.
@@ -326,3 +283,46 @@ retrying. Earlier changes stay in place.
 Neither graceful cancellation nor force quit rolls back completed changes.
 A force quit can leave external installers running. Check for them before
 [recovering from a partial update](troubleshooting.md#recover-from-a-partial-update).
+
+### Logs
+
+**A preview gets its own log.** If you've run a check or another preview
+since the update, find the run you want by time and outcome. Reading logs
+doesn't create a new one.
+
+| What to read | Command |
+|---|---|
+| Latest run with detailed diagnostics | `dot log -v` |
+| Latest update attempt, excluding previews | `dot log -c up --mode apply` |
+| Latest update preview | `dot log -c up --mode preview` |
+| Recent updates, including previews | `dot log -l -c up` |
+| All retained runs and their IDs | `dot log -l` |
+
+### Find a failed update
+
+Use the exact log command printed after the failure, or set `run_id`
+to the **ID** from history. Unlike a row number, it still selects
+the same run after a retry.
+
+```sh
+dot log --id "$run_id"
+```
+
+Check **Mode** in the history or look for `dry run` in the run header.
+If a task was blocked, look for the prerequisite that failed. If the CLI
+restarted or requested elevation, add `--tree` to the parent run's command
+to include child logs. [Recover from a partial update](troubleshooting.md#recover-from-a-partial-update)
+before retrying: earlier changes stay in place.
+
+Check logs for private paths, settings, and tool output before sharing.
+See the [log reference](../reference/run-logs.md) for task filters,
+raw records, retention, and storage paths.
+
+## Shell completions
+
+Open a new Zsh or PowerShell session after installing completions. Pressing
+Tab asks the current CLI which tasks apply to the checkout, profile, and
+overlay on your command line. It won't prompt for or save a profile.
+
+For managed shell startup files, prompts, and aliases beyond the CLI itself,
+see [Shells](shells.md).

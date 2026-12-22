@@ -207,7 +207,7 @@ declaration stops managing those items without uninstalling packages, removing
 links, or reverting settings. Removal is a separate action for tasks that
 can verify ownership safely. See
 [Changing profiles or categories](../guides/profiles-and-categories.md#changing-profiles-or-categories)
-and [Removing configuration](../reference/configuration-files-and-paths.md#removing-configuration).
+and [Removing declarations](../reference/configuration-files-and-paths.md#removing-declarations).
 
 **Why:** Forward-only selection prevents accidental data loss when testing a
 profile or pruning config, and avoids maintaining a fragile local state

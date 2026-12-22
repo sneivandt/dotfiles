@@ -60,7 +60,8 @@ def _check_source_page(
         # Keep published URLs when renaming these pages.
         slug = {
             "Commands and flags": "cli-reference",
-            "Make your first change": "configuration-basics",
+            "Configuration": "configuration-files-and-paths",
+            "Task catalog": "task-reference",
         }.get(title, re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-"))
         if source.stem != "index" and source.stem != slug:
             errors.append(f"{route}: filename and URL do not match title {title!r}")

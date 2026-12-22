@@ -218,7 +218,7 @@ test('topic discovery uses reader terminology, page descriptions, and section fi
     ['remove dotfiles', 'remove-or-move-dotfiles', 'Remove or move dotfiles'],
     ['update packages', 'package-management', 'Package management'],
     ['automatic file cleanup', 'security-and-trust', 'Security and trust'],
-    ['task selectors', 'task-reference', 'Task reference'],
+    ['task selectors', 'task-reference', 'Task catalog'],
     ['dot runs Graphviz', 'startup-problems', 'Startup problems'],
     ['private overlay', 'private-overlays', 'Private overlays'],
     ['manual pinning', 'design-decisions', 'Design decisions'],

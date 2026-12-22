@@ -1,15 +1,14 @@
 ---
-title: Configuration files and paths
-description: Find the required TOML files, match category sections, resolve home and system paths, and check what remains after removing a declaration.
+title: Configuration
+description: Find required TOML files, resolve paths and categories, and see when dotfiles validates and reloads configuration or stops managing an item.
 ---
 
-# Configuration files and paths
+# Configuration
 
-Each declaration says what dotfiles should manage. To add a home link, follow
-[Make your first change](../guides/configuration-basics.md). For parsing errors
-or changes pulled during an update, see [Validation and loading](validation-and-loading.md).
+Each declaration says what dotfiles should manage. For a worked example,
+see [Add a home link](../guides/quickstart.md#add-a-home-link).
 
-## Files
+## Files and paths
 
 Open a file to see the current choices, or follow the task link for its
 format and a worked example. All ten files under
@@ -33,29 +32,7 @@ Private overlays can also supply
 [conf/scripts.toml](../guides/private-overlays.md#overlay-scripts) for custom setup
 scripts. Dotfiles ignores that file in the main checkout.
 
-## Category sections
-
-Aside from `conf/registry.toml`, configuration files group entries under
-category headings:
-
-```toml title="conf/symlinks.toml (excerpt)"
-[base]
-symlinks = ["config/git/config"]
-
-[windows]
-symlinks = ["wslconfig"]
-
-[arch-desktop]
-symlinks = ["config/hypr/hyprland.lua"]
-```
-
-Everyone gets the Git link. Only Windows gets the WSL file, and only Arch
-machines using the desktop profile get the Hyprland link. A section must
-match **all** its tags. Unknown tags are errors.
-[Profiles and categories](../guides/profiles-and-categories.md) lists the supported
-tags and explains how dotfiles decides which ones match.
-
-## Path conventions
+### Path conventions
 
 Unlike home links, [Linux system files](system-files.md) merge
 fragments from [system/](https://github.com/sneivandt/dotfiles/tree/main/system/)
@@ -77,13 +54,77 @@ tree, not the main checkout.
 Always use `/` as the path separator for portability, and write home-relative
 paths without a leading `~/`.
 
-## Private overlays
+## Categories and overlays
+
+### Category sections
+
+Aside from `conf/registry.toml`, configuration files group entries under
+category headings:
+
+```toml title="conf/symlinks.toml (excerpt)"
+[base]
+symlinks = ["config/git/config"]
+
+[windows]
+symlinks = ["wslconfig"]
+
+[arch-desktop]
+symlinks = ["config/hypr/hyprland.lua"]
+```
+
+Everyone gets the Git link. Only Windows gets the WSL file, and only Arch
+machines using the desktop profile get the Hyprland link. A section must
+match **all** its tags. Unknown tags are errors.
+[Profiles and categories](../guides/profiles-and-categories.md) lists the supported
+tags and explains how dotfiles decides which ones match.
+
+### Private overlays
 
 Keep personal, work, or machine-specific configuration in a separate
 [private overlay](../guides/private-overlays.md). An overlay can replace a matching
 entry, but can't hide an error in the main configuration.
 
-## Removing configuration
+## Validation and reloading
+
+Dotfiles checks the configuration files
+even when you select just one task. A typo in a package declaration can
+therefore block a home link update.
+
+### Validation
+
+Use `dot check` to catch configuration problems, missing files, broken
+link sources, and invalid local APM packages. Configuration warnings fail
+the diagnostics check. Without APM, the plugin check skips.
+
+A passing check doesn't mean a destination is free or the app is installed.
+[Inspect one path](../guides/everyday-commands.md#inspect-a-managed-path) or
+[preview a task](../guides/everyday-commands.md#select-tasks) to check the machine.
+If you're changing the Rust loader or configuration schemas, also run
+[CLI validation](../development/testing.md#cli-validation).
+
+### Unknown keys are errors
+
+Misspelling `symlinks` as `symlink` stops configuration from loading.
+Dotfiles checks keys and value types even in inactive categories, so Linux
+also catches typos in the Windows section.
+
+### Loading and reload behavior
+
+Updates, removals, and checks normally load every required TOML file before
+selecting tasks. Narrowing the task list won't get you past a syntax error
+or conflicting declarations in another file.
+
+The one recovery exception is `dot -o repo` (with no
+other selectors or skips), which can sync the checkout without a profile or
+a successful configuration load. Use it to pull down an upstream fix for broken
+configuration while still preserving Git's readiness and safety checks (see
+[Repository](repository.md#what-it-does)).
+
+When a normal update pulls new commits during repository sync, the CLI reloads
+the updated configuration before running later tasks; see the
+[reload boundary](../development/architecture.md#repository-updates-are-a-reload-boundary).
+
+## Removing declarations
 
 Deleting a declaration tells dotfiles to **stop managing it**, not to **undo
 it**. Already-installed packages, Git and agent settings, registry values,

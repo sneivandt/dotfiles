@@ -1,9 +1,9 @@
 ---
-title: Task reference
+title: Task catalog
 description: Look up task selectors for dot up, dot rm, and dot check. Find what each task changes and read the dependency graph before expanding a selection.
 ---
 
-# Task reference
+# Task catalog
 
 Choose the command first. [Update](#catalog-overview) applies configuration,
 [remove](#remove-tasks) detaches selected integrations, and
@@ -94,7 +94,7 @@ whether an update is needed. Set
 | `symlink-sources` | [Symlink sources](symlink-sources.md): link sources, glob matches, and permission paths, including inactive categories |
 
 Configuration loads before task filters apply. Even a single check needs
-valid [configuration files](configuration-files-and-paths.md#files). A missing
+valid [configuration files](configuration-files-and-paths.md#files-and-paths). A missing
 optional tool skips its check. In CI or with `--fail-on-skip`, that skip
 fails the command. Local plugin checks don't validate every remote
 package or private overlay script. See

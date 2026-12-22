@@ -17,14 +17,16 @@ checkout inside each distribution you want to configure.
 | [Systemd or Windows PATH imports](#linux-distribution-systemd-and-path) | Inside that distribution, using `/etc/wsl.conf` |
 | [Bash and Zsh](shells.md), [Vim and Neovim](vim-and-neovim.md), or [VS Code remote settings](visual-studio-code.md) | Inside that distribution |
 
-## Requirements
+## Set up Windows
+
+### Requirements
 
 For the published x86-64 Windows release, use Windows PowerShell or PowerShell 7,
 Git for the checkout, and GitHub CLI to verify release provenance. Have
 WinGet available if you want the Windows packages. Rust/Cargo and native build
 prerequisites are only needed for a [source build](../development/contributing.md).
 
-## Bootstrap
+### Bootstrap
 
 Follow [Quickstart](quickstart.md) through the preview, choosing
 the Windows tab for PowerShell commands. Before applying, check whether the
@@ -32,7 +34,9 @@ plan calls for [Developer Mode](#developer-mode-and-symlinks) or
 [elevation](#elevation). Back up existing files before moving conflicts
 aside and [preview again](quickstart.md#3-preview-the-selected-work).
 
-## Developer Mode and symlinks
+## Manage Windows settings
+
+### Developer Mode and symlinks
 
 Enabling Windows Developer Mode lets your normal user account create file
 symlinks without Administrator privileges. Dotfiles can turn it on for you via
@@ -76,7 +80,7 @@ enable Git symlink support, and either restore just the affected sources or use
 a fresh symlink-capable clone. Dotfiles rejects detected placeholders rather
 than linking plain-text stubs as live configuration.
 
-## Elevation
+### Elevation
 
 When Developer Mode is off, dotfiles can ask for UAC consent to enable it
 in a short-lived Administrator console. The parent run links
@@ -108,7 +112,7 @@ Then switch back to your normal terminal for everything else, since running a
 full update under a different Administrator account would target that
 account's home directory and registry hive.
 
-## Packages
+### Packages
 
 From your normal terminal, preview the active WinGet package IDs:
 
@@ -121,7 +125,7 @@ for installer scope fallback, upgrades, and failure handling. If an installer
 requires Administrator rights and you approve a package-only elevated retry,
 `--only packages` covers **all active Windows packages**, not just the failed ID.
 
-## Registry settings
+### Registry settings
 
 Review [conf/registry.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/registry.toml)
 even on the base profile. Its tables group
@@ -137,7 +141,7 @@ Dotfiles doesn't back them up or restore them on removal. Changes cover
 console behavior, regional formatting, Explorer, search, and window defaults.
 Some take effect only after an application restart or a new login.
 
-## PATH and wrapper
+### PATH and wrapper
 
 Dotfiles installs the launcher at `%USERPROFILE%\.local\bin\dot.cmd`
 and adds its directory to your user PATH. The launcher runs the checkout's
@@ -154,7 +158,9 @@ If PATH hasn't refreshed yet, keep calling `.\dotfiles.ps1` directly. If you
 have multiple checkouts, remember that `--root` selects configuration rather
 than the binary, so invoke the desired checkout's wrapper when both matter.
 
-## PowerShell configuration
+## Configure your terminal and tools
+
+### PowerShell configuration
 
 The Windows symlink declarations map your PowerShell profile to these
 home-relative paths:
@@ -207,7 +213,7 @@ Open a new PowerShell window to pick up edits. Tab completion for `dot`
 is installed separately by the
 [Completions task](../reference/completions.md).
 
-## Git editor
+### Git editor
 
 The desktop profile links [windows-desktop](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/windows-desktop)
 so Git opens VS Code Insiders and waits for you to close the file. Base
@@ -223,7 +229,7 @@ If the source is `~/.config/git/windows-desktop`, inspect and move aside
 that link if you no longer want it. A repository-local setting or an
 individual [global Git key](../reference/git-config.md) needs a separate edit.
 
-## Windows Terminal
+### Windows Terminal
 
 On Windows, the desktop profile links
 [settings.json](https://github.com/sneivandt/dotfiles/blob/main/symlinks/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json)
@@ -239,7 +245,7 @@ To borrow only the colors, copy the **Tokyo Night** object into the
 `"Tokyo Night"` in one profile or under `profiles.defaults` for all profiles
 that don't override it. This keeps your profile list and default shell intact.
 
-## WSL
+## Use WSL
 
 ### Windows host: networking and memory
 
@@ -298,7 +304,9 @@ printf 'First line\nSecond line\n' | pbcopy
 pbpaste
 ```
 
-## Remove
+## Remove or troubleshoot
+
+### Remove
 
 Preview removal using the original profile and overlay while the checkout's
 source files are still intact. Review [overlay scripts](security-and-trust.md#private-overlays)
@@ -317,7 +325,7 @@ place. Review
 applying. Removing Windows links doesn't detach links inside WSL. Handle
 each distribution from its own Linux checkout.
 
-## Download and update failures
+### Download and update failures
 
 If the [wrapper download fails](startup-problems.md#wrapper-download-fails),
 investigate the failure rather than disabling checksum or provenance checks.

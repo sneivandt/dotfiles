@@ -227,8 +227,9 @@ Reference share `content/reference/`; the Tasks sidebar determines which
 pages get the Tasks search filter. The unlisted `404.md` stays at the content root.
 Keep filenames unique across sections. VitePress rewrites the source paths to
 flat extensionless URLs (`cleanUrls: true`), with the introduction at `/`.
-Two pages keep their original filenames and URLs: **Commands and flags**
-(`/cli-reference`) and **Make your first change** (`/configuration-basics`).
+Three pages keep their original filenames and URLs: **Commands and flags**
+(`/cli-reference`), **Configuration** (`/configuration-files-and-paths`),
+and **Task catalog** (`/task-reference`).
 Pages keep one Markdown H1 and source-relative `.md` links, including
 `../reference/` or `../guides/` when crossing sections. The Markdown renderer
 maps those cross-section links to the flat public routes. Edit links use the
@@ -240,7 +241,7 @@ the repository link checker.
 Edit the sidebars in [.vitepress/config.mts](.vitepress/config.mts). Each
 section has its own previous/next sequence:
 
-- **Guides** starts with setup, everyday commands, and a first change, then
+- **Guides** starts with setup and everyday commands, then
   covers customization, platforms and packages, developer tools, and recovery.
 - **Tasks** opens the task catalog, followed by six groups of task pages.
   Group related tasks by domain and put prerequisites before the tasks that

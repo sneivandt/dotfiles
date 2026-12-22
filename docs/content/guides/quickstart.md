@@ -30,7 +30,7 @@ desktop keyring. If that's where your credentials are stored, supply
 | Windows x86-64 | [PowerShell](windows-and-wsl.md#requirements) and WinGet for package installation |
 
 Open a terminal as your normal user. On Windows, use PowerShell. For
-[WSL](windows-and-wsl.md#wsl), keep separate checkouts on Windows and
+[WSL](windows-and-wsl.md#use-wsl), keep separate checkouts on Windows and
 inside each Linux distribution. If you're [using a fork](#using-a-fork),
 clone your fork instead and choose how to get the CLI before step 2.
 
@@ -40,8 +40,10 @@ cd dotfiles
 ```
 
 Keep this directory (the checkout). The installed command and
-[links in your home directory](configuration-basics.md) point back to it.
+[links in your home directory](#inspect-one-link) point back to it.
 Editing a linked file changes the copy in the checkout.
+To [move the checkout or remove dotfiles](remove-or-move-dotfiles.md),
+keep the original files available until you've checked the new paths or copies.
 
 ## 2. Review the configuration
 
@@ -99,6 +101,17 @@ Compare **Source** (the file Git would read) with **Target** (the path in
 your home directory). If **Up** says `create managed link`, applying
 will link those paths, not copy the file. If it says `blocked`, read the
 reason before moving anything.
+
+The declaration in `conf/symlinks.toml` tells dotfiles where to create
+the link. The file it points to tells Git which settings to use.
+
+```mermaid
+flowchart TB
+    accTitle: How Git reads a managed configuration file
+    accDescr: The declaration in conf/symlinks.toml tells update to create a home link at ~/.config/git/config. That link points to symlinks/config/git/config in the checkout, where you edit Git defaults.
+    declaration["conf/symlinks.toml"] -->|update creates the link| home["~/.config/git/config"]
+    home -->|points to| source["symlinks/config/git/config"]
+```
 
 Before installing the public file, [review your Git identity](git.md) or
 [supply a private copy](private-overlays.md#replace-an-application-file).
@@ -238,22 +251,42 @@ git config --show-origin --get user.name
 git config --show-origin --get user.email
 ```
 
-## After setup: updates and logs
+Run `dot log` to review your first update. For future updates and logs,
+see [Everyday commands](everyday-commands.md).
 
-Read the [log of your first update](everyday-commands.md#logs) while it's
-still the latest run. Look for skipped tasks as well as changes:
+## Add a home link
+
+You can optionally add a home link for a new file. If a file is already linked, edit
+its source and reload the app instead. Editing through the home link
+changes that same file, which may be in a [private overlay](private-overlays.md).
+
+Create `symlinks/config/example.conf` in your checkout with some non-sensitive
+text. In [conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml),
+add `"config/example.conf",` on its own line inside the existing `symlinks`
+list under `[base]`. This [category](../reference/configuration-files-and-paths.md#category-sections)
+applies to both profiles. For a machine-specific change, use a private overlay instead.
+
+Check the source, inspect the destination, then preview the task:
 
 ```sh
-dot log
+dot check -o symlink-sources
+dot why .config/example.conf
+dot -n -o symlinks
 ```
 
-For future [updates](everyday-commands.md#update), you can run the launcher
-from any directory. Unlike the setup commands above, a normal update also
-syncs the checkout. A profile passed on the command line lasts only one run:
-repeat it or [save a default](profiles-and-categories.md#resolution-priority).
+| Step | What to look for |
+|---|---|
+| Check | Missing sources, including those in inactive categories. Fix errors before continuing. |
+| Lookup | The source should be your new file and the target `~/.config/example.conf`. The [leading dot](../reference/configuration-files-and-paths.md#path-conventions) is added automatically. |
+| Preview | Check **all active links**, not just the one you edited. [Back up](#back-up-and-restore-a-file) any conflicts you intend to move aside, then preview again. |
 
-To [move the checkout or remove dotfiles](remove-or-move-dotfiles.md),
-keep the original files available until you've checked the new paths or copies.
+When the plan is correct, run `dot -o symlinks`. Repeat the lookup and
+confirm **Up** says `already linked` for the expected source.
+
+To undo this example, verify the home path still links to your example file,
+then delete just that link before removing the list entry and source file.
+[Deleting a declaration alone](../reference/configuration-files-and-paths.md#removing-declarations)
+leaves the link in place.
 
 ## Back up and restore a file
 

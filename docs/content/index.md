@@ -25,22 +25,23 @@ hero:
 
 ## About this project
 
-I'm Stuart Neivandt. I've kept my dotfiles here since 2014. I use the same
-[Git aliases](guides/git.md#try-a-git-alias-without-installing-dotfiles)
-and editor settings on Arch Linux and Windows,
-with a [Hyprland desktop](guides/arch-desktop.md) on my Arch workstation.
+Hi, I'm Stuart Neivandt. I've kept my dotfiles here since 2014. Over the years
+they grew into a Rust CLI that keeps my shell, editor, and package setup in
+sync across Arch Linux and Windows, and sets up the [Hyprland desktop](guides/arch-desktop.md)
+on my workstation. It's also where I experiment with coding agents, sometimes
+building more than I strictly need.
 
-To borrow a setting, [pick an app below](#whats-inside). Each guide points
-to the files you can read or copy without installing dotfiles.
+This is a personal setup, not a general-purpose dotfiles manager. I build it
+around the tools, packages, and defaults I actually use instead of trying to
+support every platform or workflow. Profiles separate shared terminal basics
+from my workstation desktop, and a private overlay holds work and
+machine-specific settings outside this repository.
 
-For the whole setup, I use `dot up`. It installs missing packages and
-links files in my home directory to this checkout. When I edit a linked
-file, I'm editing the repository itself.
-
-Before trying it, [review the defaults](guides/quickstart.md#2-review-the-configuration),
-including my Git identity and automatic file cleanup. You can
-[preview an update](guides/quickstart.md#3-preview-the-selected-work)
-without applying the plan.
+Feel free to borrow ideas from the configs below. If you want to try it on
+your own machine, [review the defaults](guides/quickstart.md#2-review-the-configuration)
+(including my Git identity and automatic file cleanup), back up existing
+files, and [preview what would change](guides/quickstart.md#3-preview-the-selected-work)
+before applying anything.
 
 </section>
 

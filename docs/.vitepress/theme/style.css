@@ -118,6 +118,15 @@ html:not(.dark) .VPNavBarTitle .logo {
 }
 
 @media (min-width: 960px) {
+  /* The browser can restore scroll before VitePress removes the home bar's top class. */
+  .VPNavBar.home {
+    background-color: var(--vp-nav-bg-color);
+  }
+
+  .VPNavBar.home .divider-line {
+    background-color: var(--vp-c-gutter);
+  }
+
   .VPHome .VPHero .heading .name.clip {
     --hero-wordmark-height: 46px;
     margin-bottom: 8px;

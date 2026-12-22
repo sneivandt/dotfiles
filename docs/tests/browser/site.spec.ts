@@ -117,6 +117,36 @@ test('inline code and fenced code blocks render visibly on reference pages', asy
 });
 
 for (const theme of ['light', 'dark'] as const) {
+  test(`the fixed header covers the restored homepage scroll position in ${theme} mode`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await page.addInitScript((choice) => localStorage.setItem('vitepress-theme-appearance', choice), theme);
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const heading = page.locator('.home-about h2');
+    const bar = page.locator('.VPNavBar');
+    const background = await page.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor);
+    await heading.evaluate((element) => element.scrollIntoView());
+    await expect(bar).toHaveCSS('background-color', background);
+
+    // Hold hydration until the browser restores the heading behind the fixed bar.
+    let resume!: () => void;
+    const scripts = new Promise<void>((resolve) => { resume = resolve; });
+    await page.route(/\.js(?:\?|$)/, async (route) => {
+      await scripts;
+      await route.continue();
+    });
+    try {
+      await page.reload({ waitUntil: 'commit' });
+      await expect.poll(() => heading.evaluate((element) => element.getBoundingClientRect().top))
+        .toBeLessThan(await bar.evaluate((element) => element.getBoundingClientRect().bottom));
+      await expect(bar).toHaveCSS('background-color', background);
+    } finally {
+      resume();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+    await page.waitForLoadState('networkidle');
+    await expect(bar).toHaveCSS('background-color', background);
+  });
+
   test(`guides render accessible safety callouts in ${theme} mode`, async ({ page }) => {
     await page.addInitScript((choice) => localStorage.setItem('vitepress-theme-appearance', choice), theme);
     for (const guide of ['package-management', 'package-recipes', 'ai-agents', 'quickstart', 'profiles-and-categories', 'private-overlays']) {

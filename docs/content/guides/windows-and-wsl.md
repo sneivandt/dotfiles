@@ -179,6 +179,12 @@ applying (absolute target paths aren't supported, and parent links pointing
 outside your home require explicit external-target permission). Always keep one
 shared tracked profile instead of maintaining a second copy.
 
+If the file exists but the profile doesn't load, check whether this host
+started with `-NoProfile`. Read any startup error and inspect
+`Get-ExecutionPolicy -List` in that shell. Follow your organization's
+policy rather than relaxing machine-wide restrictions. After correcting a
+destination, [preview the links again](#developer-mode-and-symlinks).
+
 Edit the tracked
 [Microsoft.PowerShell_profile.ps1](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/powershell/Microsoft.PowerShell_profile.ps1),
 not the installed copy. It configures command history and predictive suggestions
@@ -307,14 +313,14 @@ on the command line. **Removal isn't a rollback:** a matching home link
 becomes a copy of its current source, not the file that preceded it. Installed
 Windows packages, Developer Mode, registry values, and PATH entries stay in
 place. Review
-[Remove integrations](everyday-commands.md#remove-integrations) before
+[Remove integrations](remove-or-move-dotfiles.md) before
 applying. Removing Windows links doesn't detach links inside WSL. Handle
 each distribution from its own Linux checkout.
 
 ## Download and update failures
 
-If the [wrapper download fails](troubleshooting.md#wrapper-download-fails),
+If the [wrapper download fails](startup-problems.md#wrapper-download-fails),
 investigate the failure rather than disabling checksum or provenance checks.
-If the CLI starts but [can't update itself](troubleshooting.md#cli-does-not-self-update),
+If the CLI starts but [can't update itself](startup-problems.md#cli-does-not-self-update),
 check whether another process is using the executable. Windows locks running
 executables, which can prevent replacement.

@@ -278,4 +278,7 @@ dot log --id "$run_id" --task apm -v
 | Cowork copy failed | Check the [destination and conflict rules](../reference/apm-packages.md#cowork-skills). Preserve local edits before moving a conflicting file aside. |
 
 A failed run can leave some changes in place. Fix the reported cause and
-retry rather than deleting the lockfile, installed skills, or app data.
+[preview the retry](#what-a-preview-can-show) with `dot -n -o apm -v`
+rather than deleting the lockfile, installed skills, or app data. Check
+the [dependency graph](everyday-commands.md#include-prerequisites) before
+expanding that selection.

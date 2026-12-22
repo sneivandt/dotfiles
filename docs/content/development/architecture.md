@@ -125,11 +125,15 @@ manages elevation, reload phases, progress output, and final exit status.
 Task listings and path lookups read configuration without running tasks, writing run
 logs, taking run locks, or saving selections.
 
-| Command | What it inspects |
-|---|---|
-| `list` | Visible selectors across commands. By default it omits work ruled out by the platform, CI environment, or configuration. `--all` bypasses that filter. |
-| `graph` | One command's declared dependencies and selection, including internal tasks. It doesn't assess runtime readiness or waive waits. |
-| `why` | The declaration and observed state of a home link or system file. For a path inside a linked directory, the actions describe the directory link, not the child. |
+- [Task listings](../reference/cli-reference.md#task-discovery-output) show
+  selectors across commands. By default they omit work ruled out by platform,
+  CI environment, or configuration. `--all` bypasses that filter.
+- [Graphs](../reference/cli-reference.md#dependency-graphs) show one command's
+  dependencies and selection, including internal tasks. They don't assess
+  runtime readiness or waive waits.
+- [Path lookup](../reference/path-lookup.md) compares a home link or system
+  file with its declaration. For a path inside a linked directory, the actions
+  describe the directory link, not the child.
 
 ## Configuration flow
 
@@ -468,7 +472,7 @@ normal rows and totals, and completed rows appear in completion order.
 Run logs are schema-versioned with one physical line per event, and restarted
 or elevated children write separate run IDs linked back to their parent. Keep
 the log reader backward-compatible with legacy text logs; see
-[Logs](../reference/cli-reference.md#logs) for viewing and retention details.
+[Logs](../reference/run-logs.md) for viewing and retention details.
 
 Argument redaction and output retention are independent.
 `CommandSpec::redact_arguments()` hides command arguments. By default, logs

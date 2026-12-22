@@ -191,17 +191,22 @@ likewise leaves previously installed packages in place.
 
 ## Logs and troubleshooting
 
-Set `run_id` to the ID printed after the failure or listed by `dot log -l`,
-then inspect the failing task's log:
+First identify the failing task. **Packages** uses pacman on Arch and
+WinGet on Windows. **Paru** installs the helper. **AUR packages** uses
+that helper for AUR and custom packages. On other Linux distributions,
+install applications yourself.
+
+Set `run_id` to the ID printed after the failure or listed by `dot log -l`.
+Choose the line for the failing task:
 
 ```sh
 dot log --id "$run_id" --task packages -v
+dot log --id "$run_id" --task paru -v
 dot log --id "$run_id" --task aur -v
 ```
 
-Use `aur` for Arch AUR and custom-recipe installs. Fix the reported
-package-manager error before retrying. Packages already installed stay
-installed.
+Fix the reported package-manager error before retrying. Packages already
+installed stay installed.
 
 - **Installed but reported as failed:** dotfiles rechecks the inventory
   after pacman or Paru exits. A timeout, nonzero exit, or missing package
@@ -212,7 +217,7 @@ installed.
   doesn't mean nothing is installed.
 - **Installer refused:** check pacman's [elevation prerequisite](troubleshooting.md#elevation-is-unavailable)
   or WinGet's exact ID, installer scope, cancellation, and policy message.
-- **Paru won't start or build:** check [helper health and Rust/Cargo prerequisites](troubleshooting.md#paru-cannot-build-or-start).
+- **Paru won't start or build:** check [helper health and Rust/Cargo prerequisites](#paru-cannot-build-or-start).
 - **Custom package missing or out of date:** check the `recipe-versions`
   and `recipes` logs, then `version.sh`, `.SRCINFO`, and
   `paru -Sl --pkgbuilds`. A failed release refresh preserves the existing
@@ -220,9 +225,38 @@ installed.
   ownership, and generated repository section; dotfiles won't silently
   substitute a remote AUR package.
 
-See [Packages do not install](troubleshooting.md#packages-do-not-install) for
-broader recovery steps. If an ownership check rejects a snapshot cache
-directory, investigate what owns it instead of deleting unfamiliar directories.
+If an ownership check rejects a snapshot cache directory, investigate
+what owns it instead of deleting unfamiliar directories.
+
+Preview a native package retry with `dot -n -o packages -v`. This excludes
+AUR entries. Selecting only `aur` assumes its prerequisites are in place.
+[Inspect the expanded selection](everyday-commands.md#include-prerequisites)
+before adding dependencies. **Installing a missing Arch package can upgrade
+the whole system.** Don't apply an update just to test a fix.
+
+### Paru cannot build or start
+
+Run these read-only checks to tell a missing package, broken binary, and
+incomplete Rust toolchain apart:
+
+```sh
+pacman -Q paru
+/usr/bin/paru --version
+cargo --version
+```
+
+Building Paru requires Git, makepkg, sudo, and a working Cargo installation.
+If the last command fails even though your shell finds Cargo, check that
+rustup has an active toolchain.
+
+Install complete Arch build prerequisites through a full system upgrade, or
+configure your intended rustup toolchain. Never attempt partial library
+upgrades.
+
+A missing `libalpm.so.*` error means Paru needs a rebuild against the updated
+system libraries. Dotfiles detects a broken helper, rebuilds it, and verifies
+the rebuilt binary. Inside an Arch chroot, make sure you inspect and repair the
+target root rather than the live ISO environment.
 
 ## Custom Arch packages
 

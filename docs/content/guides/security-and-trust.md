@@ -95,7 +95,7 @@ access, including under WSL. A working interactive login may therefore fail
 during verification. If your credentials live only in the keyring, supply
 `GH_TOKEN` or `GITHUB_TOKEN` in the invoking environment, not in tracked
 configuration or a shared diagnostic. See
-[Wrapper download fails](troubleshooting.md#wrapper-download-fails).
+[Wrapper download fails](startup-problems.md#wrapper-download-fails).
 
 ## Elevation
 

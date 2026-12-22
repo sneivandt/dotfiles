@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: Look up dot up options and dot log filters, then check task selectors, wrapper behavior, configuration paths, and JSON Lines output.
+description: Look up commands, flags, configuration precedence, wrapper behavior, JSON Lines output, and exit codes for the dotfiles CLI.
 ---
 
 # CLI reference
@@ -9,39 +9,31 @@ Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command selects `up`.**
 Square brackets mark optional arguments. Use `dot help up` or `dot help log`
 for command-specific help.
 
-For automation, see [output formats](#choose-an-output-format),
-[JSON Lines records](#execution-output-for-scripts), and [exit codes](#exit-behavior).
-Set variables such as `run_id` to your own values before running examples.
+Jump to [task filters](#task-selection-and-previews),
+[profiles and overlays](#configuration-selection), [output formats](#choose-an-output-format),
+[JSON Lines](#execution-output-for-scripts), or [exit codes](#exit-behavior).
 
-## Update and log
+## Commands
+
+Examples assume an installed [launcher](launcher.md) and a saved profile.
+From a fresh checkout, use `./dotfiles.sh` on Linux or `.\dotfiles.ps1` on
+Windows instead of `dot`. The [wrapper](#wrapper-bootstrap) can download
+the CLI even for help. Set variables such as `destination` to your own values.
 
 | Command | Effect |
 |---|---|
 | `dot up -n` or `dot -n` | [Preview changes](../guides/everyday-commands.md#dry-run-scope). Overlay scripts can still run. |
 | `dot up` or `dot` | Sync and apply configuration. Installing a missing Arch package can [upgrade the system](packages.md#what-it-does). |
-| `dot log [index]` | [Read a saved run](#logs), newest first |
-| `dot log --list` | Find run IDs, outcomes, and parent runs |
-| `dot log --id "$run_id"` | Read the same run by ID from `dot log --list` even after a retry |
-
-See [update options](#task-selection-and-previews) and [log filters](#logs),
-or follow the [update and log walkthrough](../guides/everyday-commands.md).
-
-## Other commands
-
-| Command syntax | Purpose |
-|---|---|
-| `dot rm [-n]` | [Detach managed integrations](task-reference.md#remove-tasks) or preview removal. Does not restore previous settings. |
+| `dot rm -n` | [Preview removal](../guides/remove-or-move-dotfiles.md). Overlay scripts can still run. Omit `-n` to detach integrations, not to restore previous settings. |
 | `dot check` | [Validate declarations and sources](task-reference.md#validation-tasks), not installed state |
+| `dot log [index]` | [Read a saved run](run-logs.md), newest first. Use `dot log -l` to list IDs and outcomes. |
 | `dot list [--all]` | Find [task selectors](task-reference.md) by command |
 | `dot graph "$command"` | Inspect [dependencies](#dependency-graphs) for `up`, `rm`, or `check` |
-| `dot why "$destination"` | Inspect one [home link or system file](#why) by destination |
+| `dot why "$destination"` | Inspect one [home link or system file](path-lookup.md) by destination |
 | `dot help [command]` | Show general usage or one command's flags |
 
-Examples assume an installed [launcher](launcher.md) and a saved profile.
-`dotfiles` is an alias for `dot`. From a fresh
-checkout, substitute `./dotfiles.sh` on Linux or `.\dotfiles.ps1` on Windows
-and [select a profile](#configuration-selection) for commands that need one.
-The [wrapper](#wrapper-bootstrap) can download the CLI even for help.
+The launcher also provides `dotfiles` as an alias for `dot`. For routine
+workflows, see [Everyday commands](../guides/everyday-commands.md).
 
 ## Command options
 
@@ -49,9 +41,16 @@ Flags can appear before or after the command name. Use `dot --version`
 or `dot -V` for the CLI version. The version line keeps the `dotfiles` prefix
 so existing wrappers can verify releases.
 
-All commands accept `--color auto|always|never`. Forcing color on or off
-overrides the environment. In automatic mode (the default), the first
-matching rule wins:
+### Color
+
+| Option | Effect |
+|---|---|
+| `--color auto` | Default for all commands. Use the environment and terminal rules below. |
+| `--color always` | Force ANSI styling, even in a pipe |
+| `--color never` | Disable ANSI styling |
+
+An explicit `always` or `never` overrides the environment. In automatic
+mode the first matching rule wins:
 
 1. A nonempty `NO_COLOR` disables ANSI styling.
 2. A nonempty `CLICOLOR_FORCE` other than `0` enables styling even in a pipe.
@@ -118,10 +117,15 @@ Available for updates, removals, and checks:
 | `--fail-on-skip` | Fail if applicable tasks cannot complete |
 | `--no-symbols` | Use text status labels |
 
-Updates and removals also accept `--skip-attestation` for CLI self-update.
-Unlike `DOTFILES_SKIP_ATTESTATION=1`, the flag cannot bypass wrapper
-provenance checks. Neither disables SHA-256 checksums. Investigate an
-unexplained verification failure rather than bypassing it.
+### Release verification
+
+| Option | Scope |
+|---|---|
+| `--skip-attestation` | Skip provenance checks for CLI self-update during updates or removals, not wrapper downloads |
+| `DOTFILES_SKIP_ATTESTATION=1` | Skip provenance checks for both the wrapper and CLI self-update |
+
+Neither disables SHA-256 checksums. [Investigate a verification failure](../guides/startup-problems.md#wrapper-download-fails)
+rather than bypassing it.
 
 ### Choose an output format
 
@@ -141,85 +145,7 @@ spelling produces the same output. Reading a single log doesn't accept
 Use `dot list --all` to include inactive tasks. Graphs don't accept
 `--all`. The older `list --graph "$command"` spelling still works for
 `graph "$command"`. See [Task discovery output](#task-discovery-output)
-for graph notation and [Logs](#logs) for history filters.
-
-## Logs
-
-`dot log [INDEX]` counts back from the newest matching run (index 0).
-After a failure, use the exact `dot log --id ...` command printed by the
-CLI. A run ID stays stable across retries. A history index doesn't.
-
-```sh
-dot log                    # newest run
-dot log -v                 # newest run, with diagnostics
-dot log -l                 # history and stable run IDs
-dot log 2                  # third-newest run
-dot log --task symlinks -v # one task in the newest run
-dot log --raw              # original stored records
-```
-
-| Option | Scope and restrictions |
-|---|---|
-| `-l`, `--list` | Show history. Only this view accepts `--format table\|tsv\|json`. |
-| `-c`, `--command "$command"` | Filter history before indexing. Accepts `up`, `rm`, `check` (includes old `test` runs), `install`, or `uninstall`. |
-| `--mode "$mode"` | Filter by `preview`, `apply`, `check`, or `unknown` before indexing. Combine with `--command` to narrow the selection. |
-| `--id "$run_id"` | Select a run by exact ID. Cannot combine with an index, `--list`, `--command`, or `--mode`. |
-| `--tree` | With `--id`, show the selected run and its retained descendants. Accepts `--verbose`, but not `--raw` or `--task`. |
-| `--task "$selector"` | Filter a single run by selector or stored task identity. |
-| `-v`, `--verbose` | Expand diagnostics for one run. Cannot combine with `--raw`. |
-| `--raw` | Show stored records for one run. |
-
-`dot log -c up --mode apply` selects the latest non-preview update, even
-if it failed or changed nothing. History shows the mode in the **Mode**
-column, the JSON `mode` field, and the last TSV field. Runs without recorded
-context show `unknown` rather than counting as applied updates.
-
-### Read a single run
-
-- **Default:** task outcomes, actions, warnings, and failed command output.
-  A line like `Symlinks · Planned · link ~/.bashrc` shows both the task
-  outcome and the action. The log omits a separate **Planned** line unless
-  it adds a reason or the task showed no plan details.
-- **Verbose:** adds passing check counts, task starts, resource operations,
-  diagnostics for successful and unchecked commands, timings, and event IDs.
-- **Raw:** copies stored records verbatim. A task filter preserves the
-  original bytes and line endings of matching records.
-
-Default and verbose views escape NUL bytes as `\0` and keep unrecognized
-lines visible. Raw output can't recover anything the logger didn't save.
-It normally omits successful command stdout and marks oversized output
-as truncated.
-
-### Follow restarts and elevation
-
-Restarted or elevated child processes write separate logs. Find the original
-run in the **Parent** column of `dot log -l` and set `run_id` to its ID.
-`dot log --id "$run_id" --tree` prints an indented outline of IDs and
-outcomes, then the logs in the same order: parent first, each child's branch
-before the next sibling, oldest sibling first. It follows only links through
-logs retained in the same directory. Selecting a child doesn't include its
-ancestors or siblings.
-
-### Retention and unfinished runs
-
-`unfinished` means there's no finish record. The process may still be
-running or may have been killed. Dotfiles keeps the newest 50 logs plus
-any older runs still active. The next run can prune those older logs once
-they close. Unrelated files are left alone. Reading logs never creates a log.
-
-### Log locations
-
-`DOTFILES_LOG_DIR` overrides the log folder (relative paths allowed). Otherwise
-the defaults are:
-
-- Linux: `~/.local/state/dotfiles/logs`
-- Windows: `%USERPROFILE%\AppData\Local\dotfiles\logs`
-
-An absolute `XDG_STATE_HOME` (Linux) or `LOCALAPPDATA` (Windows) replaces the
-state base directory (appending `dotfiles/logs`), with `./dotfiles/logs` as the
-final fallback if standard variables are empty or relative. An unreadable log
-directory raises an error rather than showing empty history. **Check logs for
-private paths, config values, and tool output before sharing them.**
+for graph notation and [Run logs](run-logs.md#log-filters) for history filters.
 
 ## Repository and overlay paths
 
@@ -292,76 +218,6 @@ your choices. Explicitly selecting a linked Git worktree as an overlay still
 requires confirmation. The CLI declines that choice in CI or without an
 interactive terminal.
 
-## Why
-
-Pass a **destination**, not the source in the checkout. For example,
-use `.bashrc`, not `symlinks/bashrc`. Relative paths start at home, even
-when you run the command from another directory.
-
-```sh
-dot why .bashrc
-dot why .config/nvim/init.vim
-dot why /etc/pacman.conf
-dot why .bashrc --format json
-```
-
-The lookup shows which declaration owns a home link or system file and
-what an update or removal would do. It accepts absolute paths and paths
-starting with a tilde. Use the same [profile and overlay](#configuration-selection)
-as the run you're investigating.
-
-For a home path, the CLI checks all active symlink targets for collisions.
-A collision elsewhere can fail the command even if the requested path
-matched. An absolute `/etc` path uses the system-file declarations instead.
-Both lookups report an inactive declaration if only another profile or
-category selects the path. No matching declaration is an error.
-
-For a path inside a linked directory, the CLI shows the corresponding
-source path as well as the owning link. For example, on Linux,
-`.config/nvim/init.vim` maps to `symlinks/vim/init.vim`. **Up** and
-**Rm** describe the whole `.config/nvim` link, not just that file.
-
-### Read the result
-
-**A successful lookup doesn't mean the change can proceed.** Read the
-Up and Rm lines for any reason the action is blocked.
-
-| Field | Meaning |
-|---|---|
-| Profile | Active profile name |
-| Active overlay | Shown only when an overlay is active |
-| Status | Explains why a declaration is inactive |
-| Declaration | Path and section in the symlink or system file configuration |
-| Source | Tracked source file or directory |
-| Target | Declared home link or system destination |
-| Requested path / Requested source | File inside a linked directory and its corresponding source |
-| Up/Rm scope | For a nested path, the action applies to the directory link |
-| Resolved target / Target blocked | Verified destination for an active home link, or why it couldn't be resolved |
-| Merge strategy | How the [system file](system-files.md#configuration) will be updated |
-| Permissions | Declared home file mode, if any |
-| Up | Current state, proposed action, inactive selection, or reason the update is blocked |
-| Rm | Whether removal would copy the source, leave the target alone, or be blocked |
-
-### Path lookup JSON
-
-JSON output is one object, not JSON Lines. Read the boolean `active`
-instead of parsing the status label. Optional fields are omitted when absent.
-
-| JSON fields | Contents |
-|---|---|
-| `kind`, `active` | Resource type (`symlink` or `system-file`) and whether it's selected |
-| `profile`, `overlay` | Profile and optional overlay |
-| `declaration`, `section` | File and section as separate strings |
-| `source`, `target` | Declared paths |
-| `requested_path`, `requested_source`, `action_scope` | For a nested lookup, the requested home path, corresponding source path, and scope (`directory link`) |
-| `up`, `rm` | Actions for the current state |
-| `resolved_target`, `target_blocked` | Optional resolved path or reason resolution failed |
-| `merge_strategy`, `permissions` | Optional merge strategy or array of permission rules |
-
-With an existing binary, a lookup runs no tasks, takes no run locks, requests
-no elevation, writes no log, and saves no selections. Like a task listing, it can
-still ask for confirmation of an explicit linked-worktree overlay.
-
 ## Wrapper bootstrap
 
 The repository wrappers fetch or locate the CLI binary and forward your
@@ -431,7 +287,7 @@ A missing prerequisite, failed download, or failed verification stops the run.
 After [release verification](../guides/security-and-trust.md#release-downloads), the CLI
 checks the exact `--version` output both before and after replacement. If the
 installed copy fails that check, it attempts to restore the backup. For an
-interrupted replacement, see [CLI does not self-update](../guides/troubleshooting.md#cli-does-not-self-update).
+interrupted replacement, see [CLI does not self-update](../guides/startup-problems.md#cli-does-not-self-update).
 
 ## Execution output for scripts
 

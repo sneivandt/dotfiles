@@ -74,17 +74,16 @@ html:not(.dark) .VPNavBarTitle .logo {
   border-color: var(--vp-c-text-3);
 }
 
-.VPContent .VPHome .VPHero .image-bg {
-  width: 168px;
-  height: 168px;
-}
-
-.VPHome .VPHero .image-src {
-  max-width: 176px;
-  max-height: 176px;
-}
-
 @media (max-width: 639px) {
+  .VPContent .VPHome .VPHero .image {
+    margin: -32px 0 16px;
+  }
+
+  .VPContent .VPHome .VPHero :is(.image-container, .image-bg, .image-src) {
+    width: 112px;
+    height: 112px;
+  }
+
   .VPHome .VPHero .actions {
     gap: 8px;
     margin: 0;
@@ -189,7 +188,7 @@ html:not(.dark) .VPNavBarTitle .logo {
   border-top: 1px solid var(--vp-c-divider);
 }
 
-.VPHome .home-explore {
+.VPHome .home-about {
   margin-top: 36px;
 }
 
@@ -208,7 +207,7 @@ html:not(.dark) .VPNavBarTitle .logo {
   display: none;
 }
 
-.VPHome .home-about p {
+.VPHome :is(.home-about, .home-explore) p {
   max-width: 68ch;
   margin: 0 0 14px;
   color: var(--vp-c-text-1);
@@ -224,7 +223,7 @@ html:not(.dark) .VPNavBarTitle .logo {
   display: grid;
   grid-template-columns: 1fr;
   gap: 20px 32px;
-  margin: 0;
+  margin: 24px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -251,7 +250,7 @@ html:not(.dark) .VPNavBarTitle .logo {
   display: block;
   margin-bottom: 4px;
   color: var(--vp-c-brand-1);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.35;
   text-decoration: none;
@@ -305,6 +304,19 @@ html:not(.dark) .VPNavBarTitle .logo {
   max-width: none;
   height: auto;
   margin-inline: auto;
+}
+
+/* Show the whole command without changing the line breaks copied by VitePress. */
+.vp-doc :is(.language-sh, .language-powershell) pre code {
+  white-space: normal;
+}
+
+.vp-doc :is(.language-sh, .language-powershell) code .line {
+  display: block;
+  padding-left: 2ch;
+  text-indent: -2ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 639px) {

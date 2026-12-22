@@ -103,19 +103,6 @@ input[value="windows"]:checked ~ .linux {
   visibility: hidden;
 }
 
-.platform-commands :deep(pre code) {
-  white-space: normal;
-}
-
-/* Indent wrapped flags so they don't look like a separate command. */
-.platform-commands :deep(code .line) {
-  display: block;
-  padding-left: 2ch;
-  text-indent: -2ch;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 639px) {
   .platform-commands {
     margin-inline: -24px;

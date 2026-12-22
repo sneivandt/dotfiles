@@ -16,7 +16,7 @@ const router = useRouter();
 const isOpen = ref(false);
 const {
   query, activeSection, groups, sectionCounts, totalMatches, isSearching, loadError,
-  preload, scheduleSearch, resetSearch,
+  preload, scheduleSearch, resetSearch, showMore,
 } = usePagefindSearch(() => site.value.base);
 const selectedIndex = ref(-1);
 
@@ -47,7 +47,17 @@ function optionIndexOf(groupIndex: number, itemIndex: number): number {
 
 watch(groups, () => {
   selectedIndex.value = flatOptions.value.length > 0 ? 0 : -1;
+  if (resultsRef.value) resultsRef.value.scrollTop = 0;
 });
+
+async function revealMore() {
+  const start = groups.value.length;
+  await showMore();
+  await nextTick();
+  if (groups.value.length > start) {
+    resultsRef.value?.querySelectorAll<HTMLElement>('.pf-group-title')[start]?.focus();
+  }
+}
 
 function openModal(opener?: HTMLElement | null) {
   if (isOpen.value) return;
@@ -154,6 +164,8 @@ function onGlobalKeyDown(event: KeyboardEvent) {
     return;
   }
 
+  if (event.target !== inputRef.value || event.isComposing || isSearching.value) return;
+
   if (event.key === 'ArrowDown') {
     const count = flatOptions.value.length;
     if (count === 0) return;
@@ -172,8 +184,7 @@ function onGlobalKeyDown(event: KeyboardEvent) {
     return;
   }
 
-  if (event.key === 'Enter' && !event.isComposing) {
-    if (event.target instanceof HTMLButtonElement) return;
+  if (event.key === 'Enter') {
     const active = flatOptions.value[selectedIndex.value];
     if (active) {
       event.preventDefault();
@@ -306,7 +317,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div ref="resultsRef" class="pf-body">
-            <p v-if="loadError" class="pf-status" role="alert">{{ loadError }}</p>
+            <p v-if="loadError && !groups.length" class="pf-status" role="alert">{{ loadError }}</p>
 
             <div v-else-if="!query.trim()" class="pf-empty">
               <p class="pf-empty-title">Search guides, CLI flags, tasks, and contributor docs.</p>
@@ -325,7 +336,7 @@ onBeforeUnmount(() => {
 
             <p v-else-if="isSearching && groups.length === 0" class="pf-status">Searching…</p>
 
-            <div v-else-if="groups.length === 0" class="pf-empty">
+            <div v-else-if="groups.length === 0" class="pf-empty" role="status">
               <p class="pf-empty-title">
                 No results for <strong>“{{ query.trim() }}”</strong>
                 <template v-if="activeSection !== 'All'"> in {{ activeSection }}</template>.
@@ -338,6 +349,7 @@ onBeforeUnmount(() => {
               >
                 Search all sections
               </button>
+              <p v-else>Try fewer words, an app name, or a command such as <code>dot log</code>.</p>
             </div>
 
             <div
@@ -382,6 +394,12 @@ onBeforeUnmount(() => {
                 </ul>
               </div>
             </div>
+            <div v-if="groups.length && groups.length < totalMatches" class="pf-more">
+              <p v-if="loadError" role="alert">{{ loadError }}</p>
+              <button type="button" class="pf-suggestion" :disabled="isSearching" @click="revealMore">
+                {{ isSearching ? 'Searching…' : 'Show more results' }}
+              </button>
+            </div>
           </div>
 
           <div class="pf-footer">
@@ -390,8 +408,11 @@ onBeforeUnmount(() => {
               <li><kbd>↵</kbd> to select</li>
               <li><kbd>Esc</kbd> to close</li>
             </ul>
-            <span v-if="query.trim() && !isSearching" class="pf-total">
-              {{ totalMatches }} {{ totalMatches === 1 ? 'page' : 'pages' }}
+            <span class="pf-total" role="status">
+              <template v-if="query.trim() && !isSearching && totalMatches">
+                <template v-if="groups.length < totalMatches">{{ groups.length }} of </template>
+                {{ totalMatches }} {{ totalMatches === 1 ? 'page' : 'pages' }}
+              </template>
             </span>
           </div>
         </div>
@@ -720,7 +741,19 @@ html.pagefind-modal-open {
 
 .pf-filter-count {
   font-size: 11px;
-  opacity: 0.85;
+}
+
+@media (max-width: 480px) {
+  .pf-filters {
+    gap: 4px;
+    padding-inline: 8px;
+    justify-content: space-between;
+  }
+
+  .pf-filter-pill {
+    gap: 3px;
+    padding-inline: 6px;
+  }
 }
 
 .pf-body {
@@ -731,6 +764,7 @@ html.pagefind-modal-open {
 }
 
 .pf-status,
+.pf-more,
 .pf-empty {
   padding: 24px 12px;
   text-align: center;
@@ -740,6 +774,7 @@ html.pagefind-modal-open {
 
 .pf-empty-title {
   margin: 0 0 12px;
+  overflow-wrap: anywhere;
 }
 
 .pf-suggestions {
@@ -763,6 +798,12 @@ html.pagefind-modal-open {
 .pf-suggestion:hover {
   border-color: var(--vp-c-brand-1);
   color: var(--vp-c-brand-1);
+}
+
+.pf-suggestion:focus-visible,
+.pf-group-title:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
 }
 
 .pf-groups {
@@ -794,9 +835,7 @@ html.pagefind-modal-open {
   color: var(--vp-c-text-1);
   text-decoration: none;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .pf-group-title:hover {
@@ -860,7 +899,7 @@ html.pagefind-modal-open {
 .pf-excerpt {
   font-size: 13px;
   line-height: 1.5;
-  color: var(--vp-c-text-2);
+  color: var(--vp-c-text-1);
   overflow-wrap: anywhere;
 }
 
@@ -868,7 +907,7 @@ html.pagefind-modal-open {
   padding: 0 2px;
   border-radius: 3px;
   background: var(--vp-c-brand-soft);
-  color: var(--vp-c-brand-1);
+  color: inherit;
   font-weight: 600;
 }
 

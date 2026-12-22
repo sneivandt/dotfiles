@@ -140,7 +140,7 @@ Decide what should happen to the installed item **before** editing the list:
 
 - **One home link:** [restore the original](quickstart.md#back-up-and-restore-a-file)
   if you have a backup. Deleting the declaration alone leaves a live link.
-- **All active links:** [preview removal](everyday-commands.md#remove-integrations)
+- **All active links:** [preview removal](remove-or-move-dotfiles.md)
   while the declarations and sources still exist. Removal replaces the links
   with independent copies of today's contents, not pre-install backups.
 - **A service or timer:** [disable it](../reference/systemd-units.md#configuration)

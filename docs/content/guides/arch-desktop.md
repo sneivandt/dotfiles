@@ -354,5 +354,32 @@ reload error: Quickshell can still be showing the previous version.
 
 For another component, substitute its unit name. Review journal entries for
 private details before sharing them. See [Service changes are not visible](troubleshooting.md#service-changes-are-not-visible)
-for inactive units or [GNOME Keyring stays locked](troubleshooting.md#gnome-keyring-stays-locked)
+for inactive units or [GNOME Keyring stays locked](#gnome-keyring-stays-locked)
 for sign-in problems.
+
+### GNOME Keyring stays locked
+
+The PAM fragments that unlock GNOME Keyring belong to `arch-desktop`. Preview
+them with:
+
+```sh
+dot -n -o system-files -v
+```
+
+Because `system-files` can cover other `/etc` files as well, review the full
+preview before applying, and avoid hand-editing unrelated PAM rules.
+
+After applying, save your work, log completely out of your TTY session, and log
+back in (restarting Hyprland alone won't re-run PAM login). Verify unlock
+status with:
+
+```sh
+busctl --user get-property \
+  org.freedesktop.secrets \
+  /org/freedesktop/secrets/collection/login \
+  org.freedesktop.Secret.Collection Locked
+```
+
+`b false` confirms the keyring is unlocked. If the keyring password doesn't
+match your login password, update it in the keyring settings; passwordless
+autologin supplies no password for PAM to unlock the keyring.

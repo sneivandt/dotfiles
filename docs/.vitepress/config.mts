@@ -43,10 +43,14 @@ const guide = [
     'configuration-basics', 'profiles-and-categories', 'private-overlays', 'package-management',
   ]),
   group('Platforms', ['arch-desktop', 'windows-and-wsl']),
-  group('Safety and recovery', ['security-and-trust', 'troubleshooting']),
+  group('Safety and recovery', [
+    'security-and-trust', 'remove-or-move-dotfiles', 'startup-problems', 'troubleshooting',
+  ]),
 ];
 const reference = [
   page('cli-reference'),
+  page('run-logs'),
+  page('path-lookup'),
   page('task-reference'),
   group('Repository, shell, and CLI', [
     'repository', 'launcher', 'path',

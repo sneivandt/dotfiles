@@ -57,7 +57,7 @@ test('a superseded response cannot replace results while new input is debounced'
   assert.equal(search.isSearching.value, true);
 
   const groups = await newResults.promise;
-  assert.deepEqual(calls, ['old query', 'copy text WSL?']);
+  assert.deepEqual(calls, ['old query', 'copy text WSL']);
   assert.deepEqual(search.sectionCounts.value, { All: 1, Guides: 1 });
   assert.equal(search.totalMatches.value, 1);
   assert.equal(search.isSearching.value, false);

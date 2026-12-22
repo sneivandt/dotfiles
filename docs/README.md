@@ -165,8 +165,10 @@ network-checked.
 Browser regressions exercise the homepage, topic navigation,
 search, theme persistence, warning callouts, and every Mermaid diagram at
 desktop and mobile sizes. The site checker matches task outlines to rendered
-headings. Browser tests check that tables and diagrams can be read at a 375-pixel viewport
-without horizontal panning or shrinking their text.
+headings. Browser tests check that tables, shell commands, and diagrams can
+be read at a 375-pixel viewport without horizontal panning or shrinking
+their text. Wrapped commands use a hanging indent. The copy button preserves
+the original line breaks.
 Keyboard regressions cover skip navigation, search dismissal and restored
 focus; text and safety-callout contrast is checked in both themes.
 Diagram labels must stay at least 14 CSS pixels.
@@ -238,7 +240,7 @@ section has its own previous/next sequence:
 - **Guides** walks readers from first setup and everyday use to exploring
   developer tools, configuring dotfiles and packages,
   platform-specific steps, and recovery.
-- **Reference** keeps CLI reference and Task reference visible above six
+- **Reference** keeps CLI reference, Run logs, Path lookup, and Task reference visible above six
   collapsible task groups. Group related tasks by domain and put prerequisites
   before the tasks that use them, not in alphabetical order.
 - **Development** covers design, implementation, testing, and delivery.
@@ -257,8 +259,12 @@ introduction, tags section filters (`Guides`, `Reference`, `Development`),
 weights reader guides above development docs, and respects the `search: false`
 opt-out (including `404.md`). Section headings and body content remain in the
 index, and results group by page with highlighted excerpts and heading anchors.
-For a command such as `dot log`, search puts guides whose descriptions name
-the exact command ahead of prefix matches such as “Login shell”.
+Search keeps command words such as `why` in `dot why`, but drops them
+from ordinary questions. Descriptions naming the exact command take
+priority over prefix matches such as “Login shell” for `dot log`.
+Reference tables with a flag in the first column supply the definitions
+used for queries such as `--only`. Results load in batches of 12 pages.
+**Show more results** moves focus to the first newly loaded page.
 Frontmatter descriptions also feed HTML and Open Graph summaries; title,
 canonical, sitemap, and robots metadata continue to identify the public page.
 Write metadata using
@@ -267,8 +273,9 @@ and test representative reader queries rather than adding keyword meta tags.
 
 The site title returns to the landing page at `/`, which is omitted from the
 Guides sidebar. The landing page uses VitePress's native `home` layout with a
-hero logo, personal introduction, guide list, and footer aligned to a shared
-column width. Keep the three actions on one row at 375px.
+hero logo, personal introduction, app guides, setup notes, and footer aligned
+to a shared column width. Keep the three actions on one row and the first
+app link visible without scrolling at 375 × 667.
 The Guides header link opens Quickstart, which owns
 the setup walkthrough. Use `<PlatformCommands>` with `<template #linux>` and
 `<template #windows>` for two ways to run the same command. The tabs share

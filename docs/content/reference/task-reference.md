@@ -20,7 +20,7 @@ for missing tools.
 Use the **Selector** column with `--only` or `--skip`, not the display
 name. For example, the Git config task uses `git`, but the linked Git
 file belongs to `symlinks`. To inspect a single home link or system file,
-[look up its destination](cli-reference.md#why).
+[look up its destination](path-lookup.md).
 
 ## Catalog overview
 

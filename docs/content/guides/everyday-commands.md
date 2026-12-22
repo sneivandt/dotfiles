@@ -1,6 +1,6 @@
 ---
 title: Everyday commands
-description: Preview and apply changes with dot up, inspect a failed run with dot log, move a checkout, or remove dotfiles while keeping local copies.
+description: Preview and apply changes with dot up, inspect a failed run with dot log, validate configuration with dot check, or limit an update to selected tasks.
 ---
 
 # Everyday commands
@@ -16,10 +16,10 @@ description: Preview and apply changes with dot up, inspect a failed run with do
 | [Find the file to edit](#inspect-a-managed-path) | `dot why .config/git/config` |
 | [Validate the checkout](#check-configuration) | `dot check` |
 | [Preview just the home links](#select-tasks) | `dot -n -o symlinks` |
-| [Preview removal](#remove-integrations) | `dot rm -n` |
+| [Preview removal](remove-or-move-dotfiles.md) | `dot rm -n` |
 
 These examples assume you've [installed the launcher](quickstart.md#5-verify-the-installation).
-If you've moved the checkout, [repair the launcher and links](#move-a-checkout)
+If you've moved the checkout, [repair the launcher and links](remove-or-move-dotfiles.md#move-a-checkout)
 before using it.
 
 ## Update
@@ -72,7 +72,7 @@ to include child logs. [Recover from a partial update](troubleshooting.md#recove
 before retrying: earlier changes stay in place.
 
 Check logs for private paths, settings, and tool output before sharing.
-See the [log reference](../reference/cli-reference.md#logs) for task filters,
+See the [log reference](../reference/run-logs.md) for task filters,
 raw records, retention, and storage paths.
 
 ## Inspect your setup
@@ -131,7 +131,7 @@ Linux. **Requested source** identifies the individual file. **Target**
 identifies the whole directory link that update and removal act on.
 On Linux you can also inspect a system file with
 `dot why /etc/pacman.conf`. A lookup doesn't start tasks or write a
-run log. See [Why](../reference/cli-reference.md#why) for JSON
+run log. See [Path lookup](../reference/path-lookup.md) for JSON
 output and path resolution.
 
 ### Check configuration
@@ -326,94 +326,3 @@ retrying. Earlier changes stay in place.
 Neither graceful cancellation nor force quit rolls back completed changes.
 A force quit can leave external installers running. Check for them before
 [recovering from a partial update](troubleshooting.md#recover-from-a-partial-update).
-
-## Remove integrations
-
-`dot rm` detaches integrations. It doesn't uninstall software
-or restore the files you had before setup. Choose the scope first:
-
-- **One file:** [restore that file](quickstart.md#back-up-and-restore-a-file)
-  rather than removing every home link.
-- **All active home links:** preview `dot rm -n -o symlinks`. This keeps the
-  launcher and Git hooks and doesn't select overlay scripts.
-- **All removable integrations:** [preview the full removal](#remove-dotfiles-from-a-machine).
-- **Moving the checkout:** [repair paths](#move-a-checkout) instead.
-
-### Remove dotfiles from a machine
-
-Keep the checkout, overlay, and declarations intact. Use the same profile
-and overlay you installed with. If your defaults have changed, pass the
-original choices explicitly. A preview saves an explicit overlay path and
-can execute [overlay scripts](private-overlays.md#overlay-scripts), so
-read them first.
-
-```sh
-dot rm -n
-```
-
-| Removed integration | Result |
-|---|---|
-| Managed home links | Replaced with standalone copies of the current source files |
-| Managed Git hooks and launcher | Deleted only if they still match their managed contents |
-| Active overlay scripts | Run their removal action if the script's check finds managed state |
-
-Check each `copy <home path> from <source>` line. Ordinary files and
-unrelated links stay untouched. Missing destinations stay empty unless
-you request [copies at missing paths](../reference/symlinks.md#removal)
-with `--copy-missing`.
-
-Review [what stays installed](../reference/task-reference.md#remove-tasks).
-In particular, services and [cleanup timers](security-and-trust.md#automatic-file-cleanup)
-can keep running. Disable unwanted units before removing the launcher.
-
-When the plan looks right, repeat the preview without `-n`. After a full
-removal, the launcher may be gone. To read the log, run `./dotfiles.sh log`
-or `.\dotfiles.ps1 log` from the checkout.
-
-Keep the sources until removal succeeds and no links point into them.
-If you reinstall, the copies will block new links. Preserve your edits
-and move aside only the copies you intend to replace.
-
-## Move a checkout
-
-Moving the checkout leaves the launcher and home links pointing to the
-old location. Use the wrapper in the new checkout to repair them.
-Don't run removal first.
-
-1. **Before moving**, wait for dotfiles commands to finish. Save work in
-   affected apps, back up local edits, and note your profile and overlay.
-   Use your usual file tools for a normal clone or `git worktree move`
-   for a linked worktree.
-2. **In the new checkout**, correct `DOTFILES_ROOT` if set. If the
-   overlay moved too, [update its path](private-overlays.md#selection-and-persistence).
-3. **Preview the repair** with your original profile and overlay:
-
-   <PlatformCommands>
-   <template #linux>
-
-   ```sh
-   ./dotfiles.sh -n --no-git-sync -o launcher,symlinks,git-hooks,completions
-   ```
-
-   </template>
-   <template #windows>
-
-   ```powershell
-   .\dotfiles.ps1 -n --no-git-sync -o launcher,symlinks,git-hooks,completions
-   ```
-
-   </template>
-   </PlatformCommands>
-
-4. **Resolve conflicts.** [Inspect each old target](private-overlays.md#switch-an-installed-link).
-   Move only the obsolete link or junction aside, never the directory it
-   points to. Preserve unrelated files and modified hooks or launchers.
-5. **Preview again.** When the new paths are correct and conflicts are
-   resolved, repeat without `-n`. For source builds, keep `--build` right
-   after the wrapper name. Open a new shell and
-   [verify the installation](quickstart.md#5-verify-the-installation).
-
-Keep the old sources and backups until the relocated links, launcher, and
-affected applications are all working cleanly. Custom scripts and application
-settings may still contain hardcoded absolute paths that this scoped update
-does not rewrite.

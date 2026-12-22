@@ -15,6 +15,7 @@ interface PagefindResultData {
     title?: string;
     section?: string;
     description?: string;
+    flags?: string;
   };
   sub_results?: PagefindSubResult[];
 }
@@ -30,6 +31,7 @@ interface PagefindSearchResponse {
 
 interface PagefindApi {
   init?: () => Promise<void>;
+  filters?: () => Promise<unknown>;
   options?: (opts: Record<string, unknown>) => Promise<void>;
   search: (
     query: string,
@@ -52,6 +54,7 @@ interface DisplayGroup {
 }
 
 export const SECTIONS: readonly SectionFilter[] = ['All', 'Guides', 'Reference', 'Development'];
+const PAGE_SIZE = 12;
 
 const QUERY_STOPWORDS = new Set([
   'a', 'an', 'the', 'how', 'to', 'do', 'does', 'did', 'i', 'we', 'you', 'my',
@@ -62,9 +65,10 @@ const QUERY_STOPWORDS = new Set([
 function normalizeSearchQuery(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed || trimmed.includes('"')) return trimmed;
-  const tokens = trimmed.split(/\s+/);
+  const tokens = trimmed.replace(/\?$/, '').split(/\s+/);
   const meaningful = tokens.filter(
-    (token) => token.startsWith('-') || !QUERY_STOPWORDS.has(token.toLowerCase()),
+    (token, index) => !QUERY_STOPWORDS.has(token.toLowerCase())
+      || /^(dot|dotfiles)$/i.test(tokens[index - 1] ?? ''),
   );
   return meaningful.length > 0 ? meaningful.join(' ') : trimmed;
 }
@@ -77,11 +81,17 @@ function normalizeUrl(rawUrl: string): string {
   return hashPart ? `${cleanPath}#${hashPart}` : cleanPath;
 }
 
-function buildDisplayGroup(data: PagefindResultData): DisplayGroup {
+function buildDisplayGroup(data: PagefindResultData, text: string): DisplayGroup {
   const pageUrl = normalizeUrl(data.url);
   const pageTitle = (data.meta.title ?? '').trim() || pageUrl;
   const section = (data.meta.section ?? '').trim();
-  const subResults = data.sub_results ?? [];
+  const subResults = [...(data.sub_results ?? [])];
+  if (definesFlag(data, text)) {
+    // Pagefind can match the word "only" well before the --only definition.
+    const mentionsFlag = (sub: PagefindSubResult) =>
+      sub.excerpt.replace(/<\/?mark>/g, '').split(/\s+/).includes(text);
+    subResults.sort((a, b) => Number(mentionsFlag(b)) - Number(mentionsFlag(a)));
+  }
 
   const items: DisplaySubResult[] = [];
   const seenUrls = new Set<string>();
@@ -113,6 +123,10 @@ function buildDisplayGroup(data: PagefindResultData): DisplayGroup {
   return { url: pageUrl, title: pageTitle, section, items };
 }
 
+function definesFlag({ meta }: PagefindResultData, text: string): boolean {
+  return meta.section === 'Reference' && (meta.flags ?? '').split(' ').includes(text);
+}
+
 export function usePagefindSearch(
   siteBase: () => string,
   importIndex: (url: string) => Promise<PagefindApi> = (url) => import(/* @vite-ignore */ url),
@@ -128,6 +142,7 @@ export function usePagefindSearch(
   let pagefindPromise: Promise<PagefindApi> | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
   let searchSequence = 0;
+  let remaining: PagefindRawResult[] = [];
 
   async function preload(): Promise<PagefindApi> {
     if (!pagefindPromise) {
@@ -146,6 +161,8 @@ export function usePagefindSearch(
             });
           }
           if (api.init) await api.init();
+          // Pagefind only reports counts for filters it has loaded.
+          await api.filters?.();
           return api;
         })
         .catch((error) => {
@@ -177,25 +194,49 @@ export function usePagefindSearch(
         : await api.search(text, { filters: { section } });
       if (sequence !== searchSequence) return;
 
-      const loaded = await Promise.all(activeResponse.results.slice(0, 12).map((result) => result.data()));
+      const loaded = await Promise.all(activeResponse.results.slice(0, PAGE_SIZE).map((result) => result.data()));
       if (sequence !== searchSequence) return;
 
-      // Pagefind also matches prefixes, so "dot log" can otherwise lead to "Login shell".
-      if (/^dot [a-z-]+$/i.test(text)) {
+      // Prefer explicit definitions to incidental mentions and prefix matches.
+      if (/^--?[a-z0-9-]+$/i.test(text)) {
+        loaded.sort((a, b) => Number(definesFlag(b, text)) - Number(definesFlag(a, text)));
+      } else if (/^dot [a-z-]+$/i.test(text)) {
         const command = new RegExp(`\\b${text}\\b`, 'i');
-        const isGuide = ({ meta }: PagefindResultData) =>
-          meta.section === 'Guides' && command.test(meta.description ?? '');
-        loaded.sort((a, b) => Number(isGuide(b)) - Number(isGuide(a)));
+        const priority = ({ meta }: PagefindResultData) =>
+          command.test(meta.description ?? '') ? (meta.section === 'Guides' ? 2 : 1) : 0;
+        loaded.sort((a, b) => priority(b) - priority(a));
       }
 
       sectionCounts.value = { All: unfiltered.results.length, ...(unfiltered.filters.section ?? {}) };
       totalMatches.value = activeResponse.results.length;
-      groups.value = loaded.map(buildDisplayGroup);
+      remaining = activeResponse.results.slice(PAGE_SIZE);
+      groups.value = loaded.map((data) => buildDisplayGroup(data, text));
     } catch (error) {
       if (sequence !== searchSequence) return;
       groups.value = [];
       totalMatches.value = 0;
-      loadError.value = 'Search index is unavailable. Run the docs build to generate it.';
+      sectionCounts.value = {};
+      loadError.value = 'Search is unavailable. Try again or browse the section menu.';
+      console.error(error);
+    } finally {
+      if (sequence === searchSequence) isSearching.value = false;
+    }
+  }
+
+  async function showMore() {
+    if (isSearching.value || !remaining.length) return;
+    const sequence = searchSequence;
+    isSearching.value = true;
+    loadError.value = '';
+    try {
+      const loaded = await Promise.all(remaining.slice(0, PAGE_SIZE).map((result) => result.data()));
+      if (sequence !== searchSequence) return;
+      const text = normalizeSearchQuery(query.value);
+      groups.value.push(...loaded.map((data) => buildDisplayGroup(data, text)));
+      remaining = remaining.slice(PAGE_SIZE);
+    } catch (error) {
+      if (sequence !== searchSequence) return;
+      loadError.value = 'Could not load more results. Try again.';
       console.error(error);
     } finally {
       if (sequence === searchSequence) isSearching.value = false;
@@ -207,6 +248,7 @@ export function usePagefindSearch(
     const sequence = cancelPendingSearch();
     const text = normalizeSearchQuery(query.value);
     const section = activeSection.value;
+    remaining = [];
     loadError.value = '';
     if (!text) {
       groups.value = [];
@@ -239,6 +281,6 @@ export function usePagefindSearch(
 
   return {
     query, activeSection, groups, sectionCounts, totalMatches, isSearching, loadError,
-    preload, scheduleSearch, resetSearch,
+    preload, scheduleSearch, resetSearch, showMore,
   };
 }

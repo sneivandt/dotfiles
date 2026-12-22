@@ -177,7 +177,7 @@ DOTFILES_HOOKS_FULL=1 sh hooks/pre-commit
 to run it on commit). Guards are selected by staged paths (including deletions
 and both sides of renames):
 
-| Trigger | Default pre-commit (`check-ci-guards.sh`) | Additional `DOTFILES_HOOKS_FULL=1` coverage |
+| Staged paths | Default guards | Full mode adds |
 |---|---|---|
 | Rust/build inputs | `cargo fmt` and host Clippy (`check-rust.sh`) | Windows GNU-target Clippy when available, then full Rust tests |
 | `conf/*.toml`, `symlinks/`, `system/`, or `packages/` | Fast typed configuration validation | `config_drift` integration test |

@@ -83,6 +83,7 @@ test('Pagefind preparation separates table cells and weights CLI flag definition
   assert.match(html, /<\/th> <th/);
   assert.match(html, /<\/td> <td/);
   assert.match(html, /<code data-pagefind-weight="6">--only &lt;selectors&gt;<\/code>/);
+  assert.match(html, /data-pagefind-meta="flags\[content\]" content="--only"/);
 });
 
 test('Pagefind preparation indexes home-layout pages without a Markdown H1', () => {

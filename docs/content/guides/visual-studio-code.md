@@ -81,7 +81,7 @@ personal IDs in a private overlay.
 
 On Arch, the managed Insiders launcher and URL handler store credentials in
 GNOME libsecret (see
-[GNOME Keyring stays locked](troubleshooting.md#gnome-keyring-stays-locked) if
+[GNOME Keyring stays locked](arch-desktop.md#gnome-keyring-stays-locked) if
 sign-in fails). During chroot provisioning, extension installation is deferred
 to the first graphical login when the first-login user service is enabled.
 

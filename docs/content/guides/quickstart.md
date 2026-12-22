@@ -228,7 +228,7 @@ Get-Item "$HOME/.config/git/config" | Select-Object FullName, LinkType, Target
 </PlatformCommands>
 
 - **Launcher:** look for `dot` in `~/.local/bin`. If it's missing or runs
-  Graphviz, [check command lookup](troubleshooting.md#dot-is-missing-or-runs-graphviz).
+  Graphviz, [check command lookup](startup-problems.md#dot-is-missing-or-runs-graphviz).
 - **Git:** the link should point into your checkout or overlay. Before
   committing, check both values in the repository where you'll work.
   Confirm they're yours and note which file supplies each one:
@@ -251,6 +251,9 @@ For future [updates](everyday-commands.md#update), you can run the launcher
 from any directory. Unlike the setup commands above, a normal update also
 syncs the checkout. A profile passed on the command line lasts only one run:
 repeat it or [save a default](profiles-and-categories.md#resolution-priority).
+
+To [move the checkout or remove dotfiles](remove-or-move-dotfiles.md),
+keep the original files available until you've checked the new paths or copies.
 
 ## Back up and restore a file
 

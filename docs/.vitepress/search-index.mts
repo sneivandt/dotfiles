@@ -67,7 +67,7 @@ function extractMainContent(renderedHtml: string, isHome: boolean): string {
   return bodyMatch ? bodyMatch[1] : renderedHtml;
 }
 
-function enhanceStructuredHtml(bodyHtml: string): string {
+function enhanceStructuredHtml(bodyHtml: string, flags: Set<string>): string {
   // Insert spaces between adjacent table cells so Pagefind excerpts never glue
   // adjacent headers/values together, and boost CLI flag definitions in the
   // first column of reference tables so queries like `--only` or `--dry-run`
@@ -80,7 +80,10 @@ function enhanceStructuredHtml(bodyHtml: string): string {
         if (!/<code>--?[A-Za-z0-9]/.test(cell)) return `${open}${cell}${close}`;
         const weighted = cell.replace(
           /<code>(--?[A-Za-z0-9][^<]*)<\/code>/g,
-          '<code data-pagefind-weight="6">$1</code>',
+          (_, value: string) => {
+            flags.add(value.split(/\s/, 1)[0]);
+            return `<code data-pagefind-weight="6">${value}</code>`;
+          },
         );
         return `${open}${weighted}${close}`;
       },
@@ -94,7 +97,8 @@ export function preparePagefindHtml(renderedHtml: string, meta: SearchPageMeta):
   }
 
   const isHome = meta.route === '/';
-  const rawBody = enhanceStructuredHtml(extractMainContent(renderedHtml, isHome));
+  const flags = new Set<string>();
+  const rawBody = enhanceStructuredHtml(extractMainContent(renderedHtml, isHome), flags);
   const summary = `<p data-pagefind-weight="2">${escapeHtml(meta.description)}</p>`;
   const bodyWithSummary = /<h1\b[^>]*>[\s\S]*?<\/h1>/i.test(rawBody)
     ? rawBody.replace(/<h1\b[^>]*>[\s\S]*?<\/h1>/i, (heading) => `${heading}\n${summary}`)
@@ -113,6 +117,7 @@ export function preparePagefindHtml(renderedHtml: string, meta: SearchPageMeta):
 <meta data-pagefind-meta="title[content]" content="${escapeHtml(meta.title)}">
 <meta data-pagefind-meta="section[content]" content="${escapeHtml(meta.section)}">
 <meta data-pagefind-meta="description[content]" content="${escapeHtml(meta.description)}">
+<meta data-pagefind-meta="flags[content]" content="${escapeHtml([...flags].join(' '))}">
 ${filterTag}${bodyWithSummary}
 </article>
 </body>

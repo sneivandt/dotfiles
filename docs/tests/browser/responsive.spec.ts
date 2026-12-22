@@ -131,7 +131,9 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const homeAbout = page.locator('.home-about');
   await expect(homeAbout.locator('p').first()).not.toBeEmpty();
   const homeExplore = page.locator('.home-explore');
-  await expect(homeExplore.locator('li a').first()).toHaveAttribute('href', '/ai-agents');
+  const firstApp = homeExplore.locator('li a').first();
+  await expect(firstApp).toHaveAttribute('href', '/ai-agents');
+  await expect(firstApp).toBeInViewport({ ratio: 1 });
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
   const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
     page.locator('.VPHome .VPHero .container').boundingBox(),
@@ -139,7 +141,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
     homeExplore.boundingBox(),
     page.locator('.site-footer--home').boundingBox(),
   ]);
-  expect(aboutBox!.y + aboutBox!.height).toBeLessThanOrEqual(exploreBox!.y);
+  expect(exploreBox!.y + exploreBox!.height).toBeLessThanOrEqual(aboutBox!.y);
   expect(Math.abs(heroBox!.x - aboutBox!.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.width - aboutBox!.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.x - exploreBox!.x)).toBeLessThanOrEqual(1);
@@ -233,8 +235,8 @@ test('platform tabs remember the last choice across pages and reloads', async ({
   const groups = page.getByRole('group', { name: 'Command platform' });
   await page.goto('/quickstart', { waitUntil: 'networkidle' });
   await groups.first().getByText('Windows', { exact: true }).click();
-  await page.locator('main a[href*="commands"]').first().click();
-  await expect(page).toHaveURL(/\/everyday-commands(?:#.*)?$/);
+  await page.getByRole('link', { name: 'move the checkout or remove dotfiles' }).click();
+  await expect(page).toHaveURL('/remove-or-move-dotfiles');
   await expect(groups.first().locator('.windows pre')).toBeVisible();
   await assertNoPageOverflow(page);
 
@@ -342,6 +344,47 @@ test('searching from Reference switches the sidebar to Guides', async ({ page, i
   await assertNoPageOverflow(page);
 });
 
+test('search reaches later matches and Enter opens the focused page title', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  await openSearch(page);
+  await page.locator('#pagefind-search-input').fill('dot');
+  const more = page.getByRole('button', { name: 'Show more results' });
+  await expect(more).toBeVisible();
+  const titles = page.locator('.pf-group-title');
+  const count = await titles.count();
+  await expect(page.locator('.pf-filter-pill', { hasText: 'Guides' })).toHaveText(/Guides\s*\d+/);
+  await more.press('Enter');
+  const next = titles.nth(count);
+  await expect(next).toBeFocused();
+  await expect(next).toBeInViewport();
+  const destination = await next.evaluate((link: HTMLAnchorElement) => link.href);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(destination);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('operator searches open the relevant page or option section from the keyboard', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  for (const [query, destination] of [
+    ['how do I uninstall dotfiles?', '/remove-or-move-dotfiles'],
+    ['where are my logs?', '/run-logs'],
+    ['dot why', '/path-lookup'],
+    ['--only', '/cli-reference#task-selection-and-previews'],
+    ['--mode', '/run-logs#log-filters'],
+  ]) {
+    await openSearch(page);
+    const input = page.locator('#pagefind-search-input');
+    await input.fill(query);
+    await expect(page.locator('.pf-item.selected'), query).toBeVisible();
+    await input.press('Enter');
+    const [path, section] = destination.split('#');
+    await expect(page, query).toHaveURL((url) => url.pathname === path && (!section || url.hash === `#${section}`));
+    await expect(page.locator(section ? `main #${section}` : 'main h1')).toBeInViewport();
+  }
+});
+
 test('sidebar groups start expanded and collapse with their right-hand arrow', async ({ page, isMobile }) => {
   await page.goto('/quickstart');
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -408,6 +451,11 @@ for (let shard = 0; shard < narrowWidthShardCount; shard += 1) {
     if (shard === 0) await guideRoutes(page);
     const checkTables = async (route: string, label: string) => {
       await assertNoPageOverflow(page);
+      const clippedCommands = await page.locator('main :is(.language-sh, .language-powershell) pre').evaluateAll(
+        (blocks) => blocks.filter((block) => block.scrollWidth > block.clientWidth + 1)
+          .map((block) => block.textContent?.slice(0, 60)),
+      );
+      expect(clippedCommands, `${route} (${label})`).toEqual([]);
       const tables = await page.locator('main table').evaluateAll((elements) =>
         elements.map((element) => ({
           content: element.scrollWidth,

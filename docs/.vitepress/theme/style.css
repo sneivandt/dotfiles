@@ -188,7 +188,7 @@ html:not(.dark) .VPNavBarTitle .logo {
   border-top: 1px solid var(--vp-c-divider);
 }
 
-.VPHome .home-about {
+.VPHome .home-explore {
   margin-top: 36px;
 }
 
@@ -207,7 +207,7 @@ html:not(.dark) .VPNavBarTitle .logo {
   display: none;
 }
 
-.VPHome :is(.home-about, .home-explore) p {
+.VPHome .home-about p {
   max-width: 68ch;
   margin: 0 0 14px;
   color: var(--vp-c-text-1);
@@ -221,25 +221,17 @@ html:not(.dark) .VPNavBarTitle .logo {
 
 .VPHome .home-explore ul {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 20px 32px;
-  margin: 24px 0 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .VPHome .home-explore ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-}
-
-.VPHome .home-explore li {
-  position: relative;
-  margin: 0;
-  color: var(--vp-c-text-2);
-  font-size: 14px;
-  line-height: 1.55;
 }
 
 .VPHome .home-explore li + li {
@@ -248,32 +240,17 @@ html:not(.dark) .VPNavBarTitle .logo {
 
 .VPHome .home-explore li > a {
   display: block;
-  margin-bottom: 4px;
+  padding-block: 10px;
   color: var(--vp-c-brand-1);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 24px;
   text-decoration: none;
-}
-
-.VPHome .home-explore li > a::after {
-  content: '';
-  position: absolute;
-  inset: 0;
 }
 
 .VPHome .home-explore li > a:hover,
 .VPHome .home-explore li > a:focus-visible {
   text-decoration: underline;
-}
-
-.VPHome .home-explore li > a:focus-visible {
-  outline: none;
-}
-
-.VPHome .home-explore li > a:focus-visible::after {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 4px;
 }
 
 .VPDocOutlineItem .outline-link {

@@ -131,9 +131,8 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const homeAbout = page.locator('.home-about');
   await expect(homeAbout.locator('p').first()).not.toBeEmpty();
   const homeExplore = page.locator('.home-explore');
-  const firstApp = homeExplore.locator('li a').first();
-  await expect(firstApp).toHaveAttribute('href', '/ai-agents');
-  await expect(firstApp).toBeInViewport({ ratio: 1 });
+  await expect(homeAbout.locator('a[href^="/git#"]')).toBeInViewport({ ratio: 1 });
+  await expect(homeExplore.locator('li a').first()).toHaveAttribute('href', '/ai-agents');
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
   const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
     page.locator('.VPHome .VPHero .container').boundingBox(),
@@ -141,7 +140,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
     homeExplore.boundingBox(),
     page.locator('.site-footer--home').boundingBox(),
   ]);
-  expect(exploreBox!.y + exploreBox!.height).toBeLessThanOrEqual(aboutBox!.y);
+  expect(aboutBox!.y + aboutBox!.height).toBeLessThanOrEqual(exploreBox!.y);
   expect(Math.abs(heroBox!.x - aboutBox!.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.width - aboutBox!.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.x - exploreBox!.x)).toBeLessThanOrEqual(1);
@@ -306,7 +305,10 @@ test('task groups collapse separately from the task reference overview', async (
     .filter({ has: page.getByRole('heading', { name: 'Files and Git', exact: true }) });
   const validationTasks = sidebar.locator('.group')
     .filter({ has: page.getByRole('heading', { name: 'Validation', exact: true }) });
-  await expect(overviewGroup).toHaveCount(1);
+  await expect(overviewGroup.getByRole('link')).toHaveText(['CLI reference', 'Task reference']);
+  const inspection = sidebar.locator('.group')
+    .filter({ has: page.getByRole('heading', { name: 'Inspection commands', exact: true }) });
+  await expect(inspection.getByRole('link')).toHaveText(['Run logs', 'Path lookup']);
   const toggle = filesGroup.getByRole('button', { name: 'toggle section', exact: true });
   await toggle.click();
   await expect(page).toHaveURL('/symlinks');

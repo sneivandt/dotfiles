@@ -49,9 +49,8 @@ const guide = [
 ];
 const reference = [
   page('cli-reference'),
-  page('run-logs'),
-  page('path-lookup'),
   page('task-reference'),
+  group('Inspection commands', ['run-logs', 'path-lookup']),
   group('Repository, shell, and CLI', [
     'repository', 'launcher', 'path',
     'completions', 'login-shell',

@@ -240,9 +240,11 @@ section has its own previous/next sequence:
 - **Guides** walks readers from first setup and everyday use to exploring
   developer tools, configuring dotfiles and packages,
   platform-specific steps, and recovery.
-- **Reference** keeps CLI reference, Run logs, Path lookup, and Task reference visible above six
-  collapsible task groups. Group related tasks by domain and put prerequisites
-  before the tasks that use them, not in alphabetical order.
+- **Reference** starts with the CLI and task overviews, followed by
+  Inspection commands and six task groups. Keep pages at the same level
+  rather than nesting one page under another. Group related tasks by domain
+  and put prerequisites before the tasks that use them, not in alphabetical
+  order.
 - **Development** covers design, implementation, testing, and delivery.
 
 Keep existing task URLs flat: the grouping is navigation, not a second set of routes.
@@ -273,7 +275,7 @@ and test representative reader queries rather than adding keyword meta tags.
 
 The site title returns to the landing page at `/`, which is omitted from the
 Guides sidebar. The landing page uses VitePress's native `home` layout with a
-hero logo, personal introduction, app guides, setup notes, and footer aligned
+hero logo, personal introduction, setup notes, app directory, and footer aligned
 to a shared column width. Keep the three actions on one row and the first
 app link visible without scrolling at 375 × 667.
 The Guides header link opens Quickstart, which owns
@@ -289,7 +291,7 @@ section.
 Inline code uses a monospace font in the surrounding text color, without a
 background or padding. Keep that rule separate from fenced examples and
 preserve the background of safety warnings. The home page lists guide links
-without cards; the entire description remains clickable.
+by app name without cards or descriptions.
 
 The site uses VitePress's default theme with Tokyo Night accents in
 [.vitepress/theme/style.css](.vitepress/theme/style.css), the hero heading

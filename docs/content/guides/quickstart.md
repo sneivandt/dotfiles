@@ -19,7 +19,7 @@ To try the setup on your machine, start at step 1 and choose where to stop:
   which command runs and whose name Git will put on commits.
 
 Already installed? See [Everyday commands](everyday-commands.md) or
-[add a home link](#add-a-home-link).
+[link your first file](#add-a-home-link).
 
 ## 1. Clone into a permanent directory
 

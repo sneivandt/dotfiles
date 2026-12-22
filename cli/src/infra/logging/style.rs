@@ -110,6 +110,10 @@ impl StyleChoice {
         self.paint(TextStyle::Bold, text)
     }
 
+    pub(crate) fn separator(self) -> String {
+        self.paint(TextStyle::Dim, " · ")
+    }
+
     /// Combine emphasis and color in one escape so resets do not cancel bold.
     #[must_use]
     pub(crate) fn paint_bold(self, style: TextStyle, text: &str) -> String {

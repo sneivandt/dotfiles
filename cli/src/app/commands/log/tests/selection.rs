@@ -15,6 +15,7 @@ fn selection_and_render_cover_non_startup_context_verbose_text_and_action_event(
                 planned: false,
             },
             false,
+            StyleChoice::plain(),
         ),
         Some(("action".into(), "install git".into()))
     );

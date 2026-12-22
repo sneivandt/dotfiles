@@ -158,7 +158,7 @@ fn standalone_diagnostic(
     let message = if entry.kind() == MsgKind::WarnContinuation {
         format!("  {}", entry.message())
     } else {
-        format!("{name}: {}", entry.message())
+        format!("{name}{}{}", style.separator(), entry.message())
     };
     crate::infra::logging::console::ui_line_with_style(
         entry.kind(),
@@ -263,7 +263,7 @@ fn format_task_line_with_reason(task: &TaskEntry, opts: RowOpts, show_reason: bo
     if opts.symbols
         && let Some((word, color)) = annotation
     {
-        line.push_str(&opts.style.paint(TextStyle::Dim, " · "));
+        line.push_str(&opts.style.separator());
         line.push_str(&opts.style.paint(color, word));
     }
     if show_reason && let Some(reason) = row_reason(task) {
@@ -276,7 +276,7 @@ fn format_task_line_with_reason(task: &TaskEntry, opts: RowOpts, show_reason: bo
                     | TaskStatus::Blocked
                     | TaskStatus::Interrupted
             ) {
-                line.push_str(&opts.style.paint(TextStyle::Dim, " · "));
+                line.push_str(&opts.style.separator());
                 line.push_str(&opts.style.clean(reason));
             } else {
                 line.push_str(&opts.style.paint(TextStyle::Dim, &format!(" · {reason}")));

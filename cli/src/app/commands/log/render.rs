@@ -47,25 +47,25 @@ pub(super) fn write_rendered_record(
         "info" | "startup" | "action" | "resource_apply" | "resource_remove" | "task_result" => "",
         other => other,
     };
-    let mut labels = Vec::new();
+    let mut parts = Vec::new();
     if context != "main" && event != "task_result" {
         let task_name = task_names.get(context).map_or_else(
             || context.rsplit("::").next().unwrap_or(context),
             String::as_str,
         );
-        labels.push(style.bold(task_name));
+        parts.push(style.bold(task_name));
     }
     if !label.is_empty() {
-        labels.push(style.paint(label_style(event), label));
+        parts.push(style.paint(label_style(event), label));
     }
     let body = style_record_message(context, event, message, style);
-    if labels.is_empty() {
-        write_human_line(out, &body)
-    } else {
-        let sep = style.paint(TextStyle::Dim, " · ");
-        let colon = style.paint(TextStyle::Dim, ": ");
-        write_human_line(out, &format!("{}{colon}{body}", labels.join(&sep)))
+    if parts.is_empty() {
+        return write_human_line(out, &body);
     }
+    if !body.is_empty() {
+        parts.push(body);
+    }
+    write_human_line(out, &parts.join(&style.separator()))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -115,7 +115,6 @@ fn verbose_event_style(event: &str) -> TextStyle {
 
 fn style_record_message(context: &str, event: &str, message: &str, style: StyleChoice) -> String {
     match event {
-        "task_result" => style_task_result(message, style),
         "run_finish" => style_run_finish(message, style),
         "startup" | "run_context" => style_dot_separated_header(message, style),
         "action" | "plan" => style_action_message(message, event == "plan", style),
@@ -127,12 +126,11 @@ fn style_record_message(context: &str, event: &str, message: &str, style: StyleC
 }
 
 fn style_summary_totals(message: &str, style: StyleChoice) -> String {
-    let sep = style.paint(TextStyle::Dim, " · ");
     message
         .split(" · ")
         .map(|part| style_summary_part(part, style))
         .collect::<Vec<_>>()
-        .join(&sep)
+        .join(&style.separator())
 }
 
 fn style_summary_part(part: &str, style: StyleChoice) -> String {
@@ -149,36 +147,6 @@ fn style_summary_part(part: &str, style: StyleChoice) -> String {
         },
     };
     style.paint(tone, part)
-}
-
-fn style_task_result(message: &str, style: StyleChoice) -> String {
-    let Some((name, rest)) = message.split_once(": ") else {
-        return message.to_string();
-    };
-    let (status, reason) = rest
-        .split_once(": ")
-        .map_or((rest, None), |(s, r)| (s, Some(r)));
-    let status_tone = match status {
-        "Changed" | "Passed" => TextStyle::Green,
-        "Planned" => TextStyle::Magenta,
-        "Skipped" | "Blocked" | "Interrupted" => TextStyle::Yellow,
-        "Failed" => TextStyle::Red,
-        _ => TextStyle::Dim,
-    };
-    if status_tone == TextStyle::Dim {
-        return style.paint(TextStyle::Dim, message);
-    }
-    let colon = style.paint(TextStyle::Dim, ": ");
-    let mut rendered = format!(
-        "{}{colon}{}",
-        style.bold(name),
-        style.paint(status_tone, status)
-    );
-    if let Some(reason) = reason {
-        rendered.push_str(&colon);
-        rendered.push_str(reason);
-    }
-    rendered
 }
 
 fn style_run_finish(message: &str, style: StyleChoice) -> String {
@@ -204,7 +172,7 @@ fn style_dot_separated_header(message: &str, style: StyleChoice) -> String {
     };
     let mut out = style.bold(lead);
     for part in rest.split(" · ") {
-        out.push_str(&style.paint(TextStyle::Dim, " · "));
+        out.push_str(&style.separator());
         let tone = if part == "dry run" {
             TextStyle::Magenta
         } else {
@@ -285,34 +253,61 @@ pub(super) fn legacy_duplicate(
     }
 }
 
-/// Human labels do not change the stored status names.
-const fn human_task_status(status: TaskStatus) -> &'static str {
-    match status {
-        TaskStatus::Ok => "Unchanged",
-        TaskStatus::DryRun => "Planned",
-        TaskStatus::Changed => "Changed",
-        TaskStatus::Passed => "Passed",
-        TaskStatus::NotApplicable => "Not applicable",
-        TaskStatus::Skipped => "Skipped",
-        TaskStatus::Blocked => "Blocked",
-        TaskStatus::Interrupted => "Interrupted",
-        TaskStatus::Failed => "Failed",
+fn style_task_result(
+    name: &str,
+    status: TaskStatus,
+    reason: Option<&str>,
+    style: StyleChoice,
+) -> String {
+    let (label, tone) = match status {
+        TaskStatus::Ok => ("Unchanged", TextStyle::Dim),
+        TaskStatus::DryRun => ("Planned", TextStyle::Magenta),
+        TaskStatus::Changed => ("Changed", TextStyle::Green),
+        TaskStatus::Passed => ("Passed", TextStyle::Green),
+        TaskStatus::NotApplicable => ("Not applicable", TextStyle::Dim),
+        TaskStatus::Skipped => ("Skipped", TextStyle::Yellow),
+        TaskStatus::Blocked => ("Blocked", TextStyle::Yellow),
+        TaskStatus::Interrupted => ("Interrupted", TextStyle::Yellow),
+        TaskStatus::Failed => ("Failed", TextStyle::Red),
+    };
+    let reason = reason.filter(|text| !text.trim().is_empty());
+    if tone == TextStyle::Dim {
+        let mut line = format!("{name} · {label}");
+        if let Some(reason) = reason {
+            line.push_str(" · ");
+            line.push_str(reason);
+        }
+        return style.paint(tone, &line);
     }
+    let sep = style.separator();
+    let mut line = format!("{}{sep}{}", style.bold(name), style.paint(tone, label));
+    if let Some(reason) = reason {
+        line.push_str(&sep);
+        line.push_str(reason);
+    }
+    line
 }
 
-pub(super) fn render_record(record: Record, verbose: bool) -> Option<(String, String)> {
+pub(super) fn render_record(
+    record: Record,
+    verbose: bool,
+    style: StyleChoice,
+) -> Option<(String, String)> {
     let rendered = match record {
         Record::RunStart {
             run_id,
             command,
             parent_run_id,
-        } => (
-            "run_start",
-            format!(
-                "{command} · {run_id}{}",
-                parent_run_id.map_or_else(String::new, |id| format!(" · parent {id}"))
-            ),
-        ),
+        } => {
+            let sep = style.separator();
+            let mut line = format!("{command}{sep}{run_id}");
+            if let Some(parent) = parent_run_id {
+                line.push_str(&sep);
+                line.push_str("parent ");
+                line.push_str(&parent);
+            }
+            ("run_start", line)
+        }
         Record::RunContext {
             profile,
             platform,
@@ -331,7 +326,7 @@ pub(super) fn render_record(record: Record, verbose: bool) -> Option<(String, St
             no_repo_update,
         } => (
             "run_scope",
-            render_scope(&only, &skip, with_deps, no_repo_update),
+            render_scope(&only, &skip, with_deps, no_repo_update, style),
         ),
         Record::RunFinish {
             outcome,
@@ -352,11 +347,7 @@ pub(super) fn render_record(record: Record, verbose: bool) -> Option<(String, St
             ..
         } => (
             "task_result",
-            format!(
-                "{name}: {}{}",
-                human_task_status(status),
-                reason.map_or_else(String::new, |reason| format!(": {reason}"))
-            ),
+            style_task_result(&name, status, reason.as_deref(), style),
         ),
         Record::TaskStart { name, .. } if verbose => ("task_start", name),
         Record::TaskDuration { elapsed_us, .. } if verbose => {
@@ -393,6 +384,7 @@ pub(super) fn render_record(record: Record, verbose: bool) -> Option<(String, St
                     ("stderr", stderr, stderr_bytes),
                 ],
                 verbose,
+                style,
             );
         }
         Record::Message { event, text } => {
@@ -402,7 +394,13 @@ pub(super) fn render_record(record: Record, verbose: bool) -> Option<(String, St
     Some((rendered.0.into(), rendered.1))
 }
 
-fn render_scope(only: &[String], skip: &[String], with_deps: bool, no_repo_update: bool) -> String {
+fn render_scope(
+    only: &[String],
+    skip: &[String],
+    with_deps: bool,
+    no_repo_update: bool,
+    style: StyleChoice,
+) -> String {
     let mut scope = vec![selector_list(only, "all tasks")];
     if !skip.is_empty() {
         scope.push(format!("excluding {}", skip.join(", ")));
@@ -413,7 +411,7 @@ fn render_scope(only: &[String], skip: &[String], with_deps: bool, no_repo_updat
     if no_repo_update {
         scope.push("repository sync disabled".into());
     }
-    scope.join(" · ")
+    scope.join(&style.separator())
 }
 
 fn selector_list(selectors: &[String], empty: &str) -> String {
@@ -431,6 +429,7 @@ fn render_command(
     elapsed_us: u64,
     streams: [(&str, Option<String>, usize); 2],
     verbose: bool,
+    style: StyleChoice,
 ) -> Option<(String, String)> {
     if !verbose && matches!(outcome, "succeeded" | "nonzero_exit") {
         return None;
@@ -441,21 +440,18 @@ fn render_command(
         outcome
     };
     let code = exit_code.map_or_else(|| "none".into(), |code| code.to_string());
-    let mut lines = vec![if verbose {
-        format!(
-            "{command}: {label}, exit={code}, elapsed={}",
-            format_duration(elapsed_us)
-        )
-    } else {
-        format!(
-            "{command}: {label} · exit {code} · {}",
-            format_duration(elapsed_us)
-        )
-    }];
+    let sep = style.separator();
+    let mut lines = vec![format!(
+        "{command}{sep}{label}{sep}exit {code}{sep}{}",
+        format_duration(elapsed_us)
+    )];
     for (stream, text, bytes) in streams {
         match text {
-            Some(text) if !text.is_empty() => lines.push(format!("{stream}:\n{text}")),
-            None if bytes > 0 => lines.push(format!("{stream}: {bytes} bytes omitted")),
+            Some(text) if !text.is_empty() => {
+                lines.push(style.paint(TextStyle::Dim, stream));
+                lines.push(text);
+            }
+            None if bytes > 0 => lines.push(format!("{stream}{sep}{bytes} bytes omitted")),
             _ => {}
         }
     }
@@ -545,44 +541,54 @@ mod tests {
         let colored = StyleChoice::colored();
 
         assert_eq!(
-            style_task_result("Symlinks: Changed", colored),
-            "\x1b[1mSymlinks\x1b[0m\x1b[2m: \x1b[0m\x1b[32mChanged\x1b[0m"
+            style_task_result("Symlinks", TaskStatus::Changed, None, colored),
+            "\x1b[1mSymlinks\x1b[0m\x1b[2m · \x1b[0m\x1b[32mChanged\x1b[0m"
         );
         assert_eq!(
-            style_task_result("Symlinks: Passed", colored),
-            "\x1b[1mSymlinks\x1b[0m\x1b[2m: \x1b[0m\x1b[32mPassed\x1b[0m"
+            style_task_result("Symlinks", TaskStatus::Passed, None, colored),
+            "\x1b[1mSymlinks\x1b[0m\x1b[2m · \x1b[0m\x1b[32mPassed\x1b[0m"
         );
         assert_eq!(
-            style_task_result("Symlinks: Planned: 2 changes", colored),
-            "\x1b[1mSymlinks\x1b[0m\x1b[2m: \x1b[0m\x1b[35mPlanned\x1b[0m\x1b[2m: \x1b[0m2 changes"
+            style_task_result("Symlinks", TaskStatus::DryRun, Some("2 changes"), colored),
+            "\x1b[1mSymlinks\x1b[0m\x1b[2m · \x1b[0m\x1b[35mPlanned\x1b[0m\x1b[2m · \x1b[0m2 changes"
         );
         assert_eq!(
-            style_task_result("Symlinks: Skipped: clean", colored),
-            "\x1b[1mSymlinks\x1b[0m\x1b[2m: \x1b[0m\x1b[33mSkipped\x1b[0m\x1b[2m: \x1b[0mclean"
+            style_task_result("Symlinks", TaskStatus::Skipped, Some("clean"), colored),
+            "\x1b[1mSymlinks\x1b[0m\x1b[2m · \x1b[0m\x1b[33mSkipped\x1b[0m\x1b[2m · \x1b[0mclean"
         );
         assert_eq!(
-            style_task_result("Symlinks: Blocked: dep", colored),
-            "\x1b[1mSymlinks\x1b[0m\x1b[2m: \x1b[0m\x1b[33mBlocked\x1b[0m\x1b[2m: \x1b[0mdep"
+            style_task_result("Symlinks", TaskStatus::Blocked, Some("dep"), colored),
+            "\x1b[1mSymlinks\x1b[0m\x1b[2m · \x1b[0m\x1b[33mBlocked\x1b[0m\x1b[2m · \x1b[0mdep"
         );
         assert_eq!(
-            style_task_result("Symlinks: Interrupted: ctrl-c", colored),
-            "\x1b[1mSymlinks\x1b[0m\x1b[2m: \x1b[0m\x1b[33mInterrupted\x1b[0m\x1b[2m: \x1b[0mctrl-c"
+            style_task_result("Symlinks", TaskStatus::Interrupted, Some("ctrl-c"), colored),
+            "\x1b[1mSymlinks\x1b[0m\x1b[2m · \x1b[0m\x1b[33mInterrupted\x1b[0m\x1b[2m · \x1b[0mctrl-c"
         );
         assert_eq!(
-            style_task_result("Symlinks: Failed: boom", colored),
-            "\x1b[1mSymlinks\x1b[0m\x1b[2m: \x1b[0m\x1b[31mFailed\x1b[0m\x1b[2m: \x1b[0mboom"
+            style_task_result(
+                "Links · Home: user",
+                TaskStatus::Failed,
+                Some("path: a · b"),
+                colored
+            ),
+            "\x1b[1mLinks · Home: user\x1b[0m\x1b[2m · \x1b[0m\x1b[31mFailed\x1b[0m\x1b[2m · \x1b[0mpath: a · b"
         );
         assert_eq!(
-            style_task_result("Symlinks: Unchanged", colored),
-            "\x1b[2mSymlinks: Unchanged\x1b[0m"
+            style_task_result("Symlinks", TaskStatus::Ok, None, colored),
+            "\x1b[2mSymlinks · Unchanged\x1b[0m"
         );
         assert_eq!(
-            style_task_result("Git settings: Not applicable", colored),
-            "\x1b[2mGit settings: Not applicable\x1b[0m"
+            style_task_result("Git settings", TaskStatus::NotApplicable, None, colored),
+            "\x1b[2mGit settings · Not applicable\x1b[0m"
         );
         assert_eq!(
-            style_task_result("Git settings: Not applicable: no Git settings", colored),
-            "\x1b[2mGit settings: Not applicable: no Git settings\x1b[0m"
+            style_task_result(
+                "Git settings",
+                TaskStatus::NotApplicable,
+                Some("no Git settings"),
+                colored
+            ),
+            "\x1b[2mGit settings · Not applicable · no Git settings\x1b[0m"
         );
 
         assert_eq!(
@@ -654,7 +660,7 @@ mod tests {
             LogSection::Body
         );
         assert_eq!(
-            record_section("task", "task_result", "Symlinks: Changed"),
+            record_section("task", "task_result", "Symlinks · Changed"),
             LogSection::Body
         );
 

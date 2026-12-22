@@ -177,6 +177,9 @@ context show `unknown` rather than counting as applied updates.
 ### Read a single run
 
 - **Default:** task outcomes, actions, warnings, and failed command output.
+  A line like `Symlinks · Planned · link ~/.bashrc` shows both the task
+  outcome and the action. The log omits a separate **Planned** line unless
+  it adds a reason or the task showed no plan details.
 - **Verbose:** adds passing check counts, task starts, resource operations,
   diagnostics for successful and unchecked commands, timings, and event IDs.
 - **Raw:** copies stored records verbatim. A task filter preserves the

@@ -488,7 +488,7 @@ fn unchanged_task_warnings_keep_context_even_in_quiet_mode() {
         assert_eq!(
             diagnostics,
             [
-                "warn  Repository: fetch retried\n",
+                "warn  Repository · fetch retried\n",
                 "  second attempt succeeded\n"
             ]
         );
@@ -856,7 +856,7 @@ fn silent_flush_redraws_in_place_and_failed_flush_clears_stdout_before_stderr() 
             && !warn_writes[0].0
             && warn_writes[0].1.contains("\r\x1b[K")
             && warn_writes[1].0
-            && warn_writes[1].1.contains("warn  task-b: retried fetch"),
+            && warn_writes[1].1.contains("warn  task-b · retried fetch"),
         "stderr warning must clear stdout progress before writing to stderr: {warn_writes:?}"
     );
 }

@@ -405,7 +405,7 @@ fn startup_line_with_style(msg: &str, style: StyleChoice) -> String {
         |rest| {
             format!(
                 "{}{}{}",
-                style.paint(TextStyle::Dim, " · "),
+                style.separator(),
                 style.paint(TextStyle::Magenta, "dry run"),
                 style.paint(TextStyle::Dim, &format!(" · {rest}")),
             )

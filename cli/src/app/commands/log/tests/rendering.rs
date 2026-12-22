@@ -221,7 +221,7 @@ fn tree_follows_retained_descendants_in_branch_order_and_rejects_cycles() {
     );
     assert_eq!(
         logs.lines()
-            .filter(|line| !line.is_empty() && !line.starts_with("Run:"))
+            .filter(|line| !line.is_empty() && !line.starts_with("Run · "))
             .collect::<Vec<_>>(),
         [
             "root message",
@@ -367,7 +367,7 @@ fn colored_log_styles_task_results_warnings_and_actions() {
     );
     assert!(rendered.contains("\x1b[33mWarning\x1b[0m"), "{rendered}");
     assert!(
-        rendered.contains("\x1b[1mHome symlinks\x1b[0m\x1b[2m: \x1b[0m\x1b[32mChanged\x1b[0m"),
+        rendered.contains("\x1b[1mHome symlinks\x1b[0m\x1b[2m · \x1b[0m\x1b[32mChanged\x1b[0m"),
         "{rendered}"
     );
 }
@@ -393,7 +393,11 @@ fn failed_commands_are_visible_without_verbose_while_successful_stderr_requires_
     let mut out = Vec::new();
     write_selected_contents(&content, false, false, None, &mut out).unwrap();
     let output = String::from_utf8(out).unwrap();
-    for expected in ["first\n  second\n\nlast", "cause", "exit 1"] {
+    for expected in [
+        "task-a · Command · example · failed · exit 1 · ",
+        "stdout\nfirst\n  second\n\nlast",
+        "stderr\ncause",
+    ] {
         assert!(output.contains(expected), "{output}");
     }
     assert!(
@@ -408,8 +412,11 @@ fn failed_commands_are_visible_without_verbose_while_successful_stderr_requires_
         verbose.contains("POST git-upload-pack (351 bytes)"),
         "{verbose}"
     );
-    assert!(verbose.contains("stdout: 20 bytes omitted"), "{verbose}");
-    assert!(verbose.contains("exit=0"), "{verbose}");
+    assert!(verbose.contains("stdout · 20 bytes omitted"), "{verbose}");
+    assert!(
+        verbose.contains("[command] example · succeeded · exit 0 · "),
+        "{verbose}"
+    );
 
     let mut selected = Vec::new();
     write_selected_contents(&content, false, false, Some("task-a"), &mut selected).unwrap();
@@ -431,8 +438,8 @@ fn readable_command_output_reports_omitted_bytes_and_hides_empty_streams() {
         stderr_bytes: 0,
     };
     for (record_value, lines) in [
-        (command(Some("data"), 4), "\nstdout:\ndata"),
-        (command(None, 4), "\nstdout: 4 bytes omitted"),
+        (command(Some("a: b"), 4), "\nstdout\na: b"),
+        (command(None, 4), "\nstdout · 4 bytes omitted"),
         (command(None, 0), ""),
         (command(Some(""), 0), ""),
     ] {
@@ -523,7 +530,7 @@ fn normal_view_hides_plumbing_and_verbose_deduplicates_legacy_facts() {
         let mut out = Vec::new();
         write_selected_contents(&content, verbose, false, None, &mut out).unwrap();
         let out = String::from_utf8(out).unwrap();
-        assert!(out.contains("Demo task: Changed: changed fixture"));
+        assert!(out.contains("Demo task · Changed · changed fixture"));
         assert!(out.contains("legacy-outcome"));
         assert!(out.contains("future"), "unknown records remain readable");
         assert!(!out.contains("duplicate-"));
@@ -554,11 +561,11 @@ fn nonzero_probe_diagnostics_require_verbose_even_with_stderr() {
             stderr_bytes: stderr.len(),
         };
         assert!(
-            render_record(record(), false).is_none(),
+            render_record(record(), false, StyleChoice::plain()).is_none(),
             "unchecked probe should be hidden in default log (stderr={stderr:?})"
         );
-        let (_, verbose) = render_record(record(), true).unwrap();
-        assert!(verbose.contains("nonzero exit (unchecked), exit=1"));
+        let (_, verbose) = render_record(record(), true, StyleChoice::plain()).unwrap();
+        assert!(verbose.contains("nonzero exit (unchecked) · exit 1 · "));
         assert!(verbose.contains("disabled\n"));
         if !stderr.is_empty() {
             assert!(verbose.contains(stderr), "{verbose}");
@@ -583,10 +590,10 @@ fn scope_records_are_readable_with_legacy_context_records() {
     write_selected_contents(&content, false, false, None, &mut out).unwrap();
     let out = String::from_utf8(out).unwrap();
     assert!(
-        out.contains("Configuration: desktop profile · Linux · dry run"),
+        out.contains("Configuration · desktop profile · Linux · dry run"),
         "{out}"
     );
-    assert!(out.contains("Selection: symlinks · excluding packages · including dependencies · repository sync disabled"), "{out}");
+    assert!(out.contains("Selection · symlinks · excluding packages · including dependencies · repository sync disabled"), "{out}");
     let mut verbose = Vec::new();
     write_selected_contents(&content, true, false, None, &mut verbose).unwrap();
     let verbose = String::from_utf8(verbose).unwrap();
@@ -629,7 +636,7 @@ fn task_selector_resolves_to_the_stored_stable_identity() {
     assert!(!selected.contains(task_id), "{selected}");
     assert!(!selected.contains("000001 +"), "{selected}");
     assert!(
-        selected.contains("Home symlinks: selected detail"),
+        selected.contains("Home symlinks · selected detail"),
         "{selected}"
     );
 
@@ -665,12 +672,54 @@ fn human_task_states_do_not_rewrite_raw_records() {
         assert!(
             String::from_utf8(human)
                 .unwrap()
-                .contains(&format!("Example: {label}: original reason"))
+                .contains(&format!("Example · {label} · original reason"))
         );
         let mut raw = Vec::new();
         write_selected_contents(&contents, false, true, None, &mut raw).unwrap();
         assert_eq!(String::from_utf8(raw).unwrap(), contents);
     }
+}
+
+#[test]
+fn only_bare_results_with_an_already_visible_plan_are_redundant() {
+    let result = |task: &str, status, reason: Option<&str>| {
+        record(
+            task,
+            Record::TaskResult {
+                task_id: task.into(),
+                selector: None,
+                name: task.into(),
+                status,
+                reason: reason.map(str::to_owned),
+                actions: crate::infra::logging::ActionCounts::default(),
+            },
+        )
+    };
+    let contents = concat!(
+        "000001 +10 now [a] [dry_run] link example\n",
+        "000002 +20 now [b] [warn] check path: missing\n",
+        "000003 +30 now [c] [dry_run] update example\n",
+        "000004 +40 now [d] [dry_run] install example\n",
+    )
+    .to_owned()
+        + &result("b", TaskStatus::DryRun, None)
+        + &result("c", TaskStatus::DryRun, Some("requires restart"))
+        + &result("d", TaskStatus::Failed, None)
+        + &result("a", TaskStatus::DryRun, None);
+    let mut output = Vec::new();
+    write_selected_contents(&contents, false, false, None, &mut output).unwrap();
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        concat!(
+            "a · Planned · link example\n",
+            "b · Warning · check path: missing\n",
+            "c · Planned · update example\n",
+            "d · Planned · install example\n",
+            "b · Planned\n",
+            "c · Planned · requires restart\n",
+            "d · Failed\n",
+        )
+    );
 }
 
 #[test]
@@ -710,7 +759,7 @@ fn readable_logs_name_unfinished_tasks_and_plans_without_storage_metadata() {
     write_selected_contents(&contents, false, false, None, &mut output).unwrap();
     assert_eq!(
         String::from_utf8(output).unwrap(),
-        "# Dotfiles test\n\nPending work · Planned: link example\nPending work · Warning: fixture warning\nsecond line\nPending work: ordinary message\nPending work · Warning: ordinary warning\n  continuation\n",
+        "# Dotfiles test\n\nPending work · Planned · link example\nPending work · Warning · fixture warning\nsecond line\nPending work · ordinary message\nPending work · Warning · ordinary warning\n  continuation\n",
     );
     let mut raw = Vec::new();
     write_selected_contents(&contents, false, true, None, &mut raw).unwrap();
@@ -803,16 +852,16 @@ fn non_verbose_logs_separate_header_body_and_footer_and_dim_unchanged_rows() {
         String::from_utf8(plain).unwrap(),
         concat!(
             "# Dotfiles v1 2026-09-07T10:00:00.000000Z\n",
-            "Run: update · run-1\n",
-            "Selection: all tasks\n",
+            "Run · update · run-1\n",
+            "Selection · all tasks\n",
             "Update · desktop profile · Linux\n",
             "\n",
-            "Global Git settings: Not applicable: no Git settings\n",
-            "Home symlinks: Unchanged\n",
-            "File permissions: Changed: 2 changed\n",
+            "Global Git settings · Not applicable · no Git settings\n",
+            "Home symlinks · Unchanged\n",
+            "File permissions · Changed · 2 changed\n",
             "\n",
             "Tasks · 1 changed · 1 unchanged\n",
-            "Result: succeeded · 1.5s · exit 0\n",
+            "Result · succeeded · 1.5s · exit 0\n",
         )
     );
 
@@ -832,15 +881,15 @@ fn non_verbose_logs_separate_header_body_and_footer_and_dim_unchanged_rows() {
         "{colored}"
     );
     assert!(
-        colored.contains("\x1b[2mGlobal Git settings: Not applicable: no Git settings\x1b[0m\n"),
+        colored.contains("\x1b[2mGlobal Git settings · Not applicable · no Git settings\x1b[0m\n"),
         "{colored}"
     );
     assert!(
-        colored.contains("\x1b[2mHome symlinks: Unchanged\x1b[0m\n"),
+        colored.contains("\x1b[2mHome symlinks · Unchanged\x1b[0m\n"),
         "{colored}"
     );
     assert!(
-        colored.contains("\x1b[1mFile permissions\x1b[0m\x1b[2m: \x1b[0m\x1b[32mChanged\x1b[0m"),
+        colored.contains("\x1b[1mFile permissions\x1b[0m\x1b[2m · \x1b[0m\x1b[32mChanged\x1b[0m"),
         "{colored}"
     );
     assert!(
@@ -881,7 +930,7 @@ fn section_breaks_handle_legacy_text_and_unrecognized_lines_without_dimming_body
     write_selected_contents(legacy, false, false, None, &mut legacy_out).unwrap();
     assert_eq!(
         String::from_utf8(legacy_out).unwrap(),
-        "# Dotfiles legacy\nUpdate · base\n\ntask: did work\n\nTasks · 1 unchanged\n"
+        "# Dotfiles legacy\nUpdate · base\n\ntask · did work\n\nTasks · 1 unchanged\n"
     );
 
     let mixed = "# Dotfiles test\nlegacy plain line\n".to_owned()

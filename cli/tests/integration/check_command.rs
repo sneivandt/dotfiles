@@ -72,11 +72,11 @@ fn check_console_compacts_only_non_verbose_single_line_tasks() {
         let log = history(&[]);
         for task in ["Config diagnostics", "Config files"] {
             assert_eq!(log.matches(task).count(), 1, "{log}");
-            assert!(log.contains(&format!("{task}: Passed")), "{log}");
+            assert!(log.contains(&format!("{task} · Passed")), "{log}");
         }
         assert_eq!(log.matches("base profile").count(), 1, "{log}");
         assert!(log.lines().any(|line| line == "Checks · 2 passed"), "{log}");
-        assert!(log.contains("Result: succeeded"), "{log}");
+        assert!(log.contains("Result · succeeded"), "{log}");
         let detailed = history(&["--task", "config-files", "-v"]);
         assert!(
             detailed.contains("required config files present"),

@@ -3,7 +3,8 @@ use super::render::{
     render_record, text_record_parts, write_human_line, write_rendered_record,
 };
 use super::{
-    BufRead, HashMap, HashSet, Record, RecordMetadata, Result, StoredRecord, StyleChoice, TextStyle,
+    BufRead, HashMap, HashSet, Record, RecordMetadata, Result, StoredRecord, StyleChoice,
+    TaskStatus, TextStyle,
 };
 use anyhow::Context as _;
 use std::io::Seek;
@@ -154,6 +155,7 @@ pub(super) fn write_selected_log(
     reader.rewind().context("rewinding dotfiles log")?;
     let mut wrote_line = false;
     let mut last_section = None;
+    let mut shown_plans = HashSet::new();
     let mut buffer = Vec::new();
     while let Some(line) =
         read_log_line(reader, &mut buffer, raw).context("reading dotfiles log")?
@@ -169,10 +171,28 @@ pub(super) fn write_selected_log(
             wrote_line = true;
             continue;
         }
+        let stored = StoredRecord::from_line(line);
+        if !verbose && let Some(stored) = &stored {
+            // The startup header also identifies WSL and the selected overlay.
+            if index.has_startup && matches!(stored.record, Record::RunContext { .. }) {
+                continue;
+            }
+            // Tasks can interleave. Only omit a bare result after its own plan was shown.
+            if let Record::TaskResult { status, reason, .. } = &stored.record
+                && shown_plans.remove(&stored.context)
+                && *status == TaskStatus::DryRun
+                && reason.as_deref().is_none_or(|text| text.trim().is_empty())
+            {
+                continue;
+            }
+        }
         let mut emit = |context: &str, event: &str, message: &str| -> Result<()> {
             if !verbose {
                 if index.completed_resource_attempt(context, event) {
                     return Ok(());
+                }
+                if matches!(event, "plan" | "dry_run") && !message.trim().is_empty() {
+                    shown_plans.insert(context.to_owned());
                 }
                 write_section_break(
                     out,
@@ -192,12 +212,8 @@ pub(super) fn write_selected_log(
             wrote_line = true;
             Ok(())
         };
-        if let Some(stored) = StoredRecord::from_line(line) {
-            // The startup header also identifies WSL and the selected overlay.
-            if !verbose && index.has_startup && matches!(stored.record, Record::RunContext { .. }) {
-                continue;
-            }
-            if let Some((event, message)) = render_record(stored.record, verbose) {
+        if let Some(stored) = stored {
+            if let Some((event, message)) = render_record(stored.record, verbose, style) {
                 emit(&stored.context, &event, &message)?;
             }
             continue;
@@ -269,7 +285,7 @@ mod tests {
                 task_id: "symlinks".into(),
                 selector: Some("symlinks".into()),
                 name: "Home symlinks".into(),
-                status: crate::infra::logging::TaskStatus::Changed,
+                status: TaskStatus::Changed,
                 reason: None,
                 actions: crate::infra::logging::ActionCounts::default(),
             },

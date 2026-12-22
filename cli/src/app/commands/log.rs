@@ -166,8 +166,9 @@ fn run_in_dir(
             let indent = "  ".repeat(*depth);
             writeln!(
                 out,
-                "{indent}{} · {}",
+                "{indent}{}{}{}",
                 style.bold(&run.id()),
+                style.separator(),
                 run.outcome_label()
             )
             .context("writing log output")?;

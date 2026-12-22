@@ -37,17 +37,25 @@ launcher might be the problem, use a trusted cached binary directly:
 `./bin/dotfiles` on Linux or `.\bin\dotfiles.exe` on Windows. The wrapper
 can download or build the CLI before you see any output.
 
-If you didn't save the run ID, use `dot log -l` or narrow the
-history to updates with `dot log -l -c up`. Match the
-time and outcome, then set `run_id` to the value from the
-`ID` column, not the row number. Read the whole run first:
+If you still have the `dot log --id` command printed after the failure,
+use it. Otherwise, find the run in history:
+
+| What failed? | Show matching runs |
+|---|---|
+| An update, even if you've previewed a fix since | `dot log -l -c up --mode apply` |
+| An update preview | `dot log -l -c up --mode preview` |
+| A check, removal, or a run you're unsure about | `dot log -l` |
+
+Match the time and outcome. Set `run_id` to the value from the `ID`
+column, not the row number. The ID still picks out the same run after a
+retry. Read the whole run first:
 
 ```sh
 dot log --id "$run_id"
 ```
 
-Update history includes previews. Look for `dry run` in the log header
-and check the profile, overlay, and task selection. For a blocked task,
+Check the profile, overlay, and task selection. If the header says
+`dry run`, the planned changes weren't applied. For a blocked task,
 start with the prerequisite named in the reason.
 
 If the CLI restarted or delegated elevation, follow the `Parent` column

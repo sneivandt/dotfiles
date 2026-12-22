@@ -5,15 +5,21 @@ description: Set up dotfiles on Arch Linux, Windows, or WSL. Choose a profile, p
 
 # Quickstart
 
-Use this guide to set up a new machine or try the configuration on an
-existing one. To see the plan without applying it,
-**stop after [step 3](#3-preview-the-selected-work)**.
-Already installed? See [Everyday commands](everyday-commands.md).
+You don't need to install dotfiles to borrow a
+[shell prompt](shells.md#prompts), [Git alias](git.md#try-a-git-alias-without-installing-dotfiles),
+or [desktop shortcut](arch-desktop.md#everyday-shortcuts).
 
-For just a [shell prompt](shells.md#prompts),
-[Git alias](git.md#try-a-git-alias-without-installing-dotfiles), or
-[desktop shortcut](arch-desktop.md#everyday-shortcuts), follow the app
-guide instead. You don't need to install dotfiles.
+To try the setup on your machine, start at step 1 and choose where to stop:
+
+- [Step 2: inspect one link](#inspect-one-link) to see where your Git
+  settings would come from. The wrapper can download the CLI, but no tasks run.
+- [Step 3: preview](#3-preview-the-selected-work) to see what a whole profile
+  would change. A preview can save choices and run private overlay scripts.
+- [Step 5: verify](#5-verify-the-installation) after installation. Check
+  which command runs and whose name Git will put on commits.
+
+Already installed? See [Everyday commands](everyday-commands.md) or
+[add a home link](#add-a-home-link).
 
 ## 1. Clone into a permanent directory
 
@@ -97,13 +103,15 @@ a profile.
 </template>
 </PlatformCommands>
 
-Compare **Source** (the file Git would read) with **Target** (the path in
-your home directory). If **Up** says `create managed link`, applying
-will link those paths, not copy the file. If it says `blocked`, read the
-reason before moving anything.
+Read **Target** first. That's the path in your home directory. **Source**
+is the file dotfiles wants it to point to. Check **Up** to see whether
+the two are already connected:
 
-The declaration in `conf/symlinks.toml` tells dotfiles where to create
-the link. The file it points to tells Git which settings to use.
+| Up says | What it means |
+|---|---|
+| `create managed link` | The path is free. Applying will create a link, not a copy. |
+| `already linked` | Edits to the source also change the file in your home directory. |
+| `blocked` | Read the reason. If another file occupies the path, [back it up](#back-up-and-restore-a-file) before moving it aside. |
 
 ```mermaid
 flowchart TB
@@ -174,7 +182,10 @@ Before proceeding, check three things:
 3. Can you explain each skip or failure? [Resolve unexpected results](troubleshooting.md)
    before applying. A missing tool may become available during installation.
 
-**If you're just exploring, stop here.**
+**If you're just exploring, stop here.** There's no need to run removal
+after a preview. To see which choices will carry over, check the
+[saved profile](profiles-and-categories.md#resolution-priority) and
+[overlay](private-overlays.md).
 
 ## 4. Apply what you reviewed
 

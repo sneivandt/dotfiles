@@ -5,34 +5,39 @@ description: Find everyday dotfiles commands to preview and apply changes with d
 
 # Everyday commands
 
-**Running `dot` alone applies an update.** Start with a preview instead.
-[Review overlay scripts](#dry-run-scope) first: even previews can execute them.
+**Running `dot` alone applies an update.** If you edited a file that's
+already linked, just reload the app. If you changed which files should be
+linked, preview the links instead.
+
+These examples use the [installed launcher](quickstart.md#5-verify-the-installation).
+If you've moved the checkout, [repair the launcher and links](remove-or-move-dotfiles.md#move-a-checkout)
+first. [Review overlay scripts](#dry-run-scope) before previewing:
+even a dry run can execute them.
 
 | Goal | Start here |
 |---|---|
-| [Preview an update](#update) | `dot up -n` |
-| [Read the latest run](#logs) | `dot log` |
-| [Investigate a failure](#find-a-failed-update) | `dot log -l` |
 | [Find the file to edit](#inspect-a-managed-path) | `dot why .config/git/config` |
 | [Validate the checkout](#check-configuration) | `dot check` |
 | [Preview just the home links](#select-tasks) | `dot -n -o symlinks` |
+| [Preview an update](#update) | `dot up -n` |
+| [Read the latest run](#logs) | `dot log` |
+| [Find an update attempt, excluding previews](#find-a-failed-update) | `dot log -l -c up --mode apply` |
 | [Preview removal](remove-or-move-dotfiles.md) | `dot rm -n` |
-
-These examples assume you've [installed the launcher](quickstart.md#5-verify-the-installation).
-If you've moved the checkout, [repair the launcher and links](remove-or-move-dotfiles.md#move-a-checkout)
-before using it.
 
 ## Update
 
-A normal update can pull new commits and apply settings that weren't in
-the preview. To stay on the checkout and overlay you reviewed, skip Git
-sync for **both** preview and apply. This doesn't prevent
-[CLI self-update](#control-what-advances) or package downloads.
+A preview can tell you that new commits are available, but it doesn't
+fetch them. **Both previews below use your local files.** A normal update
+can then pull new settings and apply changes you didn't see in the preview.
 
-| Settings to use | Preview | Apply |
+| During apply | Preview | Apply |
 |---|---|---|
-| After sync | `dot up -n` | `dot up` |
-| Without sync | `dot up -n --no-git-sync` | `dot up --no-git-sync` |
+| Sync first | `dot up -n` | `dot up` |
+| Skip Git sync | `dot up -n --no-git-sync` | `dot up --no-git-sync` |
+
+To keep the checkout and overlay at the versions you reviewed, skip Git
+sync for both commands. This doesn't prevent [CLI self-update](#control-what-advances)
+or package downloads.
 
 Check the profile and overlay in the preview header. Review planned changes,
 skips, and failures. On Arch, installing one missing package can upgrade

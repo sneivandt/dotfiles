@@ -35,16 +35,14 @@ const group = (text: string, pages: string[]): DefaultTheme.SidebarItem => ({
 });
 
 const guide = [
-  group('Start here', ['quickstart', 'everyday-commands']),
+  group('Start here', ['quickstart', 'everyday-commands', 'configuration-basics']),
+  group('Customize your setup', ['profiles-and-categories', 'private-overlays']),
+  group('Platforms and packages', ['arch-desktop', 'windows-and-wsl', 'package-management']),
   group('Developer tools', [
-    'ai-agents', 'git', 'visual-studio-code', 'vim-and-neovim', 'shells', 'alacritty-and-tmux',
+    'shells', 'alacritty-and-tmux', 'git', 'vim-and-neovim', 'visual-studio-code', 'ai-agents',
   ]),
-  group('Configure dotfiles', [
-    'configuration-basics', 'profiles-and-categories', 'private-overlays', 'package-management',
-  ]),
-  group('Platforms', ['arch-desktop', 'windows-and-wsl']),
   group('Safety and recovery', [
-    'security-and-trust', 'remove-or-move-dotfiles', 'startup-problems', 'troubleshooting',
+    'security-and-trust', 'startup-problems', 'troubleshooting', 'remove-or-move-dotfiles',
   ]),
 ];
 const tasks = [
@@ -73,11 +71,9 @@ const tasks = [
   ]),
 ];
 const reference = [
-  page('cli-reference'),
-  page('run-logs'),
-  page('path-lookup'),
-  page('output-and-exit-codes'),
-  page('wrapper-and-self-update'),
+  group('Running the CLI', ['cli-reference', 'wrapper-and-self-update']),
+  group('Inspecting changes', ['path-lookup', 'run-logs', 'output-and-exit-codes']),
+  group('Configuration', ['configuration-files-and-paths', 'validation-and-loading']),
 ];
 const contribute = [
   group('Overview', ['contributing', 'design-decisions', 'architecture']),

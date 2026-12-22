@@ -56,7 +56,7 @@ The Rust CLI is organized into four layers:
 | [domains/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/domains) | Concrete desired-state implementations (packages, files, Git, editors, services, and agents) |
 | [infra/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/infra) | Filesystem, subprocesses, environment, platform capabilities, and logging |
 
-Most preference changes don't need Rust. Edit the [declarations](../guides/configuration-basics.md),
+Most preference changes don't need Rust. Edit the [declarations](../reference/configuration-files-and-paths.md),
 [home files](https://github.com/sneivandt/dotfiles/tree/main/symlinks),
 [system fragments](https://github.com/sneivandt/dotfiles/tree/main/system),
 or [Arch recipes](https://github.com/sneivandt/dotfiles/tree/main/packages) directly.

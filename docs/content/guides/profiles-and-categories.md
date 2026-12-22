@@ -169,7 +169,7 @@ instead of declaring a duplicate table header.
 
 Not every TOML file uses category sections: `conf/registry.toml`, for instance,
 uses named settings groups that apply on every Windows run regardless of
-profile. See [Category sections](configuration-basics.md#category-sections) for
+profile. See [Category sections](../reference/configuration-files-and-paths.md#category-sections) for
 file-specific rules and overlay merging.
 
 ## Changing profiles or categories
@@ -177,7 +177,7 @@ file-specific rules and overlay merging.
 **Switching back to base doesn't uninstall the desktop.** Existing
 packages, services, links, and settings stay in place. The profile only
 changes what dotfiles manages from now on (see
-[Removing configuration](configuration-basics.md#removing-configuration)).
+[Removing configuration](../reference/configuration-files-and-paths.md#removing-configuration)).
 
 If you only want future runs to manage base settings, [save base as the
 default](#resolution-priority). Bear in mind that existing desktop links

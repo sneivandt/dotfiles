@@ -7,7 +7,7 @@ description: Take a desired-state feature from domain ownership and configuratio
 
 Add a task when users need to select work independently or the engine
 needs to schedule or inspect it separately. For another package, preference,
-or service, extend the [existing declaration](../guides/configuration-basics.md#files)
+or service, extend the [existing declaration](../reference/configuration-files-and-paths.md#files)
 instead.
 
 For example, File permissions needs its own task because a link can point
@@ -142,7 +142,7 @@ When adding a new configuration section:
    `validate_loaded`. Put nonfatal startup diagnostics in `Config::validate`
    and test that the diagnostics check fails on them.
 
-Check [Configuration basics](../guides/configuration-basics.md) before picking
+Check [Configuration files and paths](../reference/configuration-files-and-paths.md) before picking
 a merge key. Structural parsing covers inactive categories, and an overlay
 can't mask conflicts inside the base repository. The
 [configuration-drift tests](https://github.com/sneivandt/dotfiles/blob/main/cli/tests/config_drift.rs)

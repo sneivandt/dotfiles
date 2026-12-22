@@ -51,7 +51,7 @@ write logs, and execute overlay scripts.
 | What is changing? | Start here |
 |---|---|
 | Application configuration | The application's directory under [symlinks/](https://github.com/sneivandt/dotfiles/tree/main/symlinks/) |
-| Packages, links, settings, or services | The matching file under [conf/](https://github.com/sneivandt/dotfiles/tree/main/conf/); see [Configuration](../guides/configuration-basics.md) |
+| Packages, links, settings, or services | The matching file under [conf/](https://github.com/sneivandt/dotfiles/tree/main/conf/); see [Configuration](../reference/configuration-files-and-paths.md) |
 | Administrator-owned file content | [system/](https://github.com/sneivandt/dotfiles/tree/main/system/) and [conf/system-files.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/system-files.toml) |
 | Command parsing and options | [app/cli.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/cli.rs) and [app/cli_opts.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/cli_opts.rs) |
 | Command behavior | [app/commands/](https://github.com/sneivandt/dotfiles/tree/main/cli/src/app/commands/) |
@@ -236,7 +236,7 @@ For a brand-new configuration section, follow
 for typed decoding, inventory registration, validation, and fixtures. Document
 schema details on the owning [task reference page](../reference/task-reference.md)
 and shared loading rules in
-[Configuration basics](../guides/configuration-basics.md).
+[Validation and loading](../reference/validation-and-loading.md).
 
 ### Tasks and workflows
 
@@ -313,7 +313,7 @@ bypass a real secret finding.
 Update the guide that owns the reader's question rather than duplicating an
 explanation in a second place: everyday commands in
 [Everyday commands](../guides/everyday-commands.md), shared config rules in
-[Configuration basics](../guides/configuration-basics.md), and task-specific
+[Configuration files and paths](../reference/configuration-files-and-paths.md), and task-specific
 behavior on each [task reference page](../reference/task-reference.md).
 
 Read [Writing documentation](writing-documentation.md) for style, examples,

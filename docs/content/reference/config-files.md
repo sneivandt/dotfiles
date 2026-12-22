@@ -5,7 +5,7 @@ description: Check required conf TOML files in the main repository before update
 
 # Config files
 
-This check looks for the [required TOML files](../guides/configuration-basics.md#files)
+This check looks for the [required TOML files](configuration-files-and-paths.md#files)
 in the main checkout and warns if the `hooks/` directory is missing.
 It doesn't check whether the declarations make sense together.
 

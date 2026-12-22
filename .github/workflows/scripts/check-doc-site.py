@@ -57,12 +57,11 @@ def _check_source_page(
         errors.append(f"{route}: expected one page title, found {page.h1_count}")
     elif source.stem != "404":
         title = page.titles[0].strip().rstrip("#").strip()
-        # Commands and flags keeps the published CLI reference URL.
-        slug = (
-            "cli-reference"
-            if title == "Commands and flags"
-            else re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
-        )
+        # Keep published URLs when renaming these pages.
+        slug = {
+            "Commands and flags": "cli-reference",
+            "Make your first change": "configuration-basics",
+        }.get(title, re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-"))
         if source.stem != "index" and source.stem != slug:
             errors.append(f"{route}: filename and URL do not match title {title!r}")
         source_title = re.search(r"^# (.+)$", source_text, re.MULTILINE)

@@ -94,7 +94,7 @@ whether an update is needed. Set
 | `symlink-sources` | [Symlink sources](symlink-sources.md): link sources, glob matches, and permission paths, including inactive categories |
 
 Configuration loads before task filters apply. Even a single check needs
-valid [configuration files](../guides/configuration-basics.md#files). A missing
+valid [configuration files](configuration-files-and-paths.md#files). A missing
 optional tool skips its check. In CI or with `--fail-on-skip`, that skip
 fails the command. Local plugin checks don't validate every remote
 package or private overlay script. See

@@ -190,12 +190,14 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const sidebar = page.locator('.VPSidebar');
   const groups = sidebar.locator('.group');
-  await expect(groups.nth(0).getByRole('link')).toHaveText(['Quickstart', 'Everyday commands']);
-  await expect(groups.nth(1).getByRole('heading')).toHaveText('Developer tools');
-  await expect(groups.nth(1).getByRole('link')).toHaveText([
-    'AI agents', 'Git', 'Visual Studio Code', 'Vim and Neovim', 'Shells', 'Alacritty and tmux',
+  await expect(groups.getByRole('heading')).toHaveText([
+    'Start here', 'Customize your setup', 'Platforms and packages', 'Developer tools', 'Safety and recovery',
   ]);
-  await expect(groups.nth(2).getByRole('heading')).toHaveText('Configure dotfiles');
+  await expect(groups.nth(0).getByRole('link')).toHaveText(['Quickstart', 'Everyday commands', 'Make your first change']);
+  await expect(groups.nth(1).getByRole('link')).toHaveText(['Profiles and categories', 'Private overlays']);
+  await expect(groups.nth(3).getByRole('link')).toHaveText([
+    'Shells', 'Alacritty and tmux', 'Git', 'Vim and Neovim', 'Visual Studio Code', 'AI agents',
+  ]);
   await expect(groups.nth(2).getByRole('link', { name: 'Package management' })).toHaveAttribute('href', '/package-management');
   await expect(sidebar.locator('.group a').first()).toBeVisible();
   if (isMobile) {
@@ -291,8 +293,12 @@ test('header navigation and direct links select the matching sidebar', async ({ 
     await expect(page).toHaveURL(entry);
     await expect(page.locator(`.VPSidebar a[href="${entry}"]`)).toHaveCount(1);
     if (label === 'Reference') {
-      await expect(page.locator('.VPSidebar a')).toHaveText([
-        'Commands and flags', 'Run logs', 'Path lookup', 'Output and exit codes', 'Wrapper and self-update',
+      const groups = page.locator('.VPSidebar .group');
+      await expect(groups.locator('h2')).toHaveText(['Running the CLI', 'Inspecting changes', 'Configuration']);
+      await expect(groups.nth(0).locator('a')).toHaveText(['Commands and flags', 'Wrapper and self-update']);
+      await expect(groups.nth(1).locator('a')).toHaveText(['Path lookup', 'Run logs', 'Output and exit codes']);
+      await expect(groups.nth(2).locator('a')).toHaveText([
+        'Configuration files and paths', 'Validation and loading',
       ]);
     }
     if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText(label);
@@ -320,7 +326,7 @@ test('task groups collapse separately from the task reference overview', async (
   await expect(page).toHaveURL('/symlinks');
   await expect(filesGroup.getByRole('link', { name: 'Symlinks', exact: true })).not.toBeVisible();
   await expect(validationTasks.getByRole('link', { name: 'Config diagnostics', exact: true })).toBeVisible();
-  await expect(sidebar.getByRole('link', { name: 'Configuration basics', exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Make your first change', exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Task reference', exact: true })).toBeVisible();
   await sidebar.getByRole('link', { name: 'Task reference', exact: true }).click();
   await expect(page).toHaveURL('/task-reference');
@@ -340,7 +346,7 @@ test('task groups collapse separately from the task reference overview', async (
 test('searching from Reference switches the sidebar to Guides', async ({ page, isMobile }) => {
   await page.goto('/cli-reference');
   await openSearch(page);
-  await page.locator('#pagefind-search-input').fill('Configuration basics');
+  await page.locator('#pagefind-search-input').fill('Make your first change');
   const result = page.locator('.PagefindSearchBox a[href*="/configuration-basics"]').first();
   await expect(result).toBeVisible({ timeout: 30_000 });
   await result.click();
@@ -441,10 +447,10 @@ for (const theme of ['light', 'dark'] as const) {
     expect(dimensions.contentHeight).toBeGreaterThan(dimensions.visibleHeight);
     await sidebar.evaluate((element) => { element.scrollTop = element.scrollHeight; });
     expect(await sidebar.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-    const lastGuide = sidebar.getByRole('link', { name: 'Troubleshooting', exact: true });
+    const lastGuide = sidebar.getByRole('link').last();
     await expect(lastGuide).toBeInViewport();
     await lastGuide.click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Troubleshooting');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Remove or move dotfiles');
     await assertNoPageOverflow(page);
   });
 }

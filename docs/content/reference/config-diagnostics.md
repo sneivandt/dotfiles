@@ -31,7 +31,7 @@ wouldn't stop an update.
 
 Required TOML files must parse before task filtering runs. Selecting only
 this check cannot bypass syntax errors (see
-[Loading and reload behavior](../guides/configuration-basics.md#loading-and-reload-behavior)).
+[Loading and reload behavior](validation-and-loading.md#loading-and-reload-behavior)).
 Each finding prints its severity, source, item, diagnostic code, and message so
 you can jump straight to the offending declaration. For missing tracked files
 on disk rather than declaration conflicts, run

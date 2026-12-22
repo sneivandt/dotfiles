@@ -47,6 +47,7 @@ a distinct workflow or audience, not just because a page is getting long.
 |---|---|
 | How do I install this checkout? | [Quickstart](../guides/quickstart.md) |
 | What should I run day to day? | [Everyday commands](../guides/everyday-commands.md) |
+| How do I add my first home link? | [Make your first change](../guides/configuration-basics.md) |
 | How do I uninstall or relocate the checkout? | [Remove or move dotfiles](../guides/remove-or-move-dotfiles.md) |
 | Why didn't the CLI start? | [Startup problems](../guides/startup-problems.md) |
 | How do I recover from a failed run? | [Troubleshooting](../guides/troubleshooting.md) |
@@ -56,7 +57,8 @@ a distinct workflow or audience, not just because a page is getting long.
 | Which declaration owns this destination? | [Path lookup](../reference/path-lookup.md) |
 | How do I parse a result or detect failure? | [Output and exit codes](../reference/output-and-exit-codes.md) |
 | When is the CLI downloaded or replaced? | [Wrapper and self-update](../reference/wrapper-and-self-update.md) |
-| How do categories, paths, and overlays combine? | [Configuration basics](../guides/configuration-basics.md) |
+| How do categories, paths, and overlays combine? | [Configuration files and paths](../reference/configuration-files-and-paths.md) |
+| When does dotfiles check or reload configuration? | [Validation and loading](../reference/validation-and-loading.md) |
 | What does one task manage, and how is it declared? | Its [task reference page](../reference/task-reference.md) |
 | Why is a behavior or boundary designed this way, or what should not change? | [Design decisions](design-decisions.md) |
 | Which checks should I run for a patch? | [Testing](testing.md) |

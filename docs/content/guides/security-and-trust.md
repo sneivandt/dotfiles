@@ -6,7 +6,7 @@ description: Understand trust boundaries, verified downloads, elevation, private
 # Security and trust
 
 If you only want to inspect the setup, read the
-[declarations](configuration-basics.md#files) and the files they point to.
+[declarations](../reference/configuration-files-and-paths.md#files) and the files they point to.
 You don't have to run anything. The wrapper can download a binary even for
 help, and a preview can execute private overlay scripts with your permissions.
 

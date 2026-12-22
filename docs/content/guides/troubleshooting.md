@@ -150,7 +150,7 @@ linked files to advance. This won't bypass an interrupted-merge marker.
 Otherwise repair the reported file and retest with `dot check`. It does
 not apply configuration, but writes a log and can save selections.
 Configuration warnings also fail the check. See
-[Configuration validation](configuration-basics.md#validation) and
+[Configuration validation](../reference/validation-and-loading.md#validation) and
 [CLI validation](../development/testing.md#cli-validation).
 
 ### Overlay is ignored

@@ -26,7 +26,7 @@ public checkout, but it isn't a secret store.
 
 Create `dotfiles-private` next to the main checkout and add a `conf`
 directory inside it. Add only the files you need. Overlays use the same
-[configuration formats](configuration-basics.md) and
+[configuration formats](../reference/configuration-files-and-paths.md) and
 [category rules](profiles-and-categories.md) as the main repository. For
 example, one file is enough to set your preferred Git editor:
 

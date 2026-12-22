@@ -30,6 +30,7 @@ test('the terminal illustration matches the CLI progress and action styling', as
   await expect(page.locator('g.checking text').last()).toHaveText('Checking for CLI updates');
   await expect(page.locator('g.updating text').last()).toHaveText('Updating CLI to v2026.01.01-2');
   await expect(page.locator('.command')).toHaveText('dot');
+  await expect(page.locator('.startup text')).toHaveText('Updating · desktop profile · Arch Linux');
   await expect(page.locator('g.live-sync text').last()).toHaveText('18 left · Repository');
   const rowY = async (selector: string) => page.locator(selector).first().evaluate((element) =>
     element.getBoundingClientRect().y);

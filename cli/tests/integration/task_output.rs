@@ -3,6 +3,28 @@
 use crate::common;
 
 #[test]
+fn startup_headers_describe_the_action() {
+    for (command, selector, expected) in [
+        ("up", "symlinks", "Updating"),
+        ("rm", "symlinks", "Removing"),
+        ("check", "diagnostics", "Checking"),
+    ] {
+        let repo = common::TestContextBuilder::new().build();
+        let home = tempfile::tempdir().unwrap();
+        let output = common::cli_command(repo.root_path(), home.path(), None, command, selector)
+            .args(["--color", "never"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            stdout.starts_with(&format!("{expected} · base profile · ")),
+            "{stdout}"
+        );
+    }
+}
+
+#[test]
 fn explicitly_selected_inapplicable_work_is_not_reported_as_unchanged() {
     let repo = common::TestContextBuilder::new().build();
     let home = tempfile::tempdir().unwrap();
@@ -77,7 +99,7 @@ fn assert_restart_output(mode: RestartMode, stdout: &str) {
                 "{mode:?}: expected single separator after parent transition: {stdout:?}"
             );
             assert!(
-                !stdout.contains("Up · base profile · "),
+                !stdout.contains("Updating · base profile · "),
                 "{mode:?}: must not repeat startup header: {stdout}"
             );
             assert!(
@@ -88,7 +110,10 @@ fn assert_restart_output(mode: RestartMode, stdout: &str) {
         RestartMode::LegacySelfUpdateChild => {
             let blocks: Vec<_> = stdout.trim().split("\n\n").collect();
             assert!(
-                blocks.first().unwrap().starts_with("Up · base profile · "),
+                blocks
+                    .first()
+                    .unwrap()
+                    .starts_with("Updating · base profile · "),
                 "{stdout}"
             );
             assert_eq!(blocks.get(1), Some(&"CLI upgraded · old → new"), "{stdout}");

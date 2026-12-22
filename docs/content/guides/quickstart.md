@@ -140,7 +140,7 @@ as your user. Read any scripts first.
 at the versions you reviewed. Here's part of a Windows preview:
 
 ```text
-Up · dry run · desktop profile · Windows
+Updating · dry run · desktop profile · Windows
 
 ⊘ VS Code extensions · skipped · VS Code CLI not found
 

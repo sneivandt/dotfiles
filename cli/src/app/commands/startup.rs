@@ -123,7 +123,7 @@ impl CommandStartup {
             log,
             &format!(
                 "{}{preview} · {}",
-                log.command_title(),
+                log.startup_title(),
                 platform.description()
             ),
             runtime.suppress_startup_header(),
@@ -367,7 +367,7 @@ pub(super) fn resolve_profile(
         source = profiles::ProfileSource::Prompt;
     }
     let context = startup_context_line(
-        &log.command_title(),
+        &log.startup_title(),
         &profile.name,
         platform,
         runtime.execution.dry_run,

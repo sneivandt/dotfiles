@@ -299,7 +299,7 @@ Here is an illustrative update that upgraded the CLI and synced the repository,
 with all configured tasks already up to date:
 
 ```text
-Up · desktop profile · Arch Linux
+Updating · desktop profile · Arch Linux
 
 CLI upgraded · v2026.01.01-1 → v2026.01.01-2
 Repository synced · reloading configuration

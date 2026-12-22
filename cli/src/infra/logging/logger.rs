@@ -392,6 +392,17 @@ impl Logger {
         })
     }
 
+    /// Describe the action in the startup header without changing the command identity.
+    #[must_use]
+    pub(crate) fn startup_title(&self) -> String {
+        match self.command.as_str() {
+            "up" => "Updating".into(),
+            "rm" => "Removing".into(),
+            "check" => "Checking".into(),
+            _ => self.command_title(),
+        }
+    }
+
     /// Return the run log file path, if available.
     #[must_use]
     pub fn log_path(&self) -> Option<&std::path::Path> {

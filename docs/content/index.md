@@ -27,7 +27,7 @@ hero:
 
 Hi, I'm Stuart Neivandt. I've kept my dotfiles here since 2014. Over the years
 they grew into a Rust CLI that keeps my shell, editor, and package setup in
-sync across Arch Linux and Windows, and sets up the [Hyprland desktop](guides/arch-desktop.md)
+sync across Arch Linux and Windows, and sets up the Hyprland desktop
 on my workstation. It's also where I experiment with coding agents, sometimes
 building more than I strictly need.
 
@@ -38,10 +38,9 @@ from my workstation desktop, and a private overlay holds work and
 machine-specific settings outside this repository.
 
 Feel free to borrow ideas from the configs below. If you want to try it on
-your own machine, [review the defaults](guides/quickstart.md#2-review-the-configuration)
-(including my Git identity and automatic file cleanup), back up existing
-files, and [preview what would change](guides/quickstart.md#3-preview-the-selected-work)
-before applying anything.
+your own machine, review the defaults (including my Git identity and
+automatic file cleanup), back up existing files, and preview what would
+change before applying anything.
 
 </section>
 

@@ -130,8 +130,9 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(page.locator('.VPFeatures .VPFeature')).toHaveCount(0);
   const homeAbout = page.locator('.home-about');
   await expect(homeAbout.locator('p').first()).not.toBeEmpty();
+  await expect(homeAbout.locator('p a')).toHaveCount(0);
   const homeExplore = page.locator('.home-explore');
-  await expect(homeAbout.locator('a[href="/arch-desktop"]')).toBeInViewport({ ratio: 1 });
+  await expect(homeExplore.locator('a[href="/arch-desktop"]')).toBeVisible();
   await expect(homeExplore.locator('li a').first()).toHaveAttribute('href', '/ai-agents');
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
   const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([

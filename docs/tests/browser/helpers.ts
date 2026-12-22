@@ -35,9 +35,9 @@ export async function guideRoutes(page: Page) {
   const routes = new Set<string>();
   for (const section of ['/quickstart', '/task-reference', '/cli-reference', '/contributing']) {
     await page.goto(section);
-    for (const href of await page.locator('.VPSidebar a[href]').evaluateAll(
-      (links) => links.map((link) => link.getAttribute('href')!),
-    )) routes.add(href);
+    for (const path of await page.locator('.VPSidebar a[href]').evaluateAll(
+      (links: HTMLAnchorElement[]) => links.map((link) => link.pathname),
+    )) routes.add(path);
   }
   expect(routes.has('/')).toBe(false);
   expect([...routes, '/'].sort()).toEqual([...documentRoutes].sort());

@@ -502,7 +502,8 @@ class GitRangeTests(unittest.TestCase):
             '<meta property="og:type" content="article">'
             '<meta property="og:url" content="https://docs.example.invalid/quickstart">'
             '<h1 id="quickstart">Quickstart</h1><h2 id="setup">Setup</h2>'
-            '<nav id="VPSidebarNav"><a href="/commands-and-usage#commands">Commands and usage</a></nav>'
+            '<nav id="VPSidebarNav"><a href="/commands-and-usage#commands">Commands and usage</a>'
+            '<a href="/commands-and-usage#commands">Commands</a></nav>'
             '<a href="https://example.invalid/external">External</a>'
             '<img src="/assets/example.svg">'
         )
@@ -779,6 +780,11 @@ class GitRangeTests(unittest.TestCase):
             (
                 "docs/dist/quickstart.html",
                 homepage.replace(">Commands and usage<", ">Wrong label<"),
+                "navigation label",
+            ),
+            (
+                "docs/dist/quickstart.html",
+                homepage.replace(">Commands</a>", ">Wrong section</a>"),
                 "navigation label",
             ),
             ("docs/dist/favicon.svg", None, "broken destination /favicon.svg"),

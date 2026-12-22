@@ -39,6 +39,8 @@ class Page(HTMLParser):
         self.h1_count = 0
         self.titles: list[str] = []
         self.h2_ids: list[str] = []
+        self.section_titles: dict[str, str] = {}
+        self._section_id: str | None = None
         self.nav_links: list[tuple[str, str]] = []
         self.outline_links: list[str] = []
         self.edit_links: list[str] = []
@@ -103,6 +105,9 @@ class Page(HTMLParser):
         in_doc = self._vp_doc_depth is not None
         if in_doc and tag == "h2" and (identifier := attrs.get("id")):
             self.h2_ids.append(identifier)
+        if tag in {"h2", "h3"} and (identifier := attrs.get("id")):
+            self._section_id = identifier
+            self.section_titles[identifier] = ""
 
         if in_doc and tag == "table" and self._table is None:
             self._table = {"text": [], "rows": []}
@@ -197,6 +202,8 @@ class Page(HTMLParser):
     def handle_data(self, text: str) -> None:
         if self.in_title:
             self.titles[-1] += text.replace("\u200b", "")
+        if self._section_id is not None:
+            self.section_titles[self._section_id] += text.replace("\u200b", "")
         if self.nav_link is not None:
             self.nav_link[1] += text
         if self.site_title_link is not None:
@@ -214,6 +221,8 @@ class Page(HTMLParser):
         depth = self._depth
         if tag == "h1":
             self.in_title = False
+        if tag in {"h2", "h3"}:
+            self._section_id = None
         if tag == "nav":
             self.in_nav = False
             self.in_outline = False

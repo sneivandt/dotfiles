@@ -160,7 +160,12 @@ def _check_page_links_and_assets(
         if page.duplicates:
             errors.append(f"{route}: duplicate IDs {sorted(page.duplicates)}")
         for href, label in page.nav_links:
-            target_route = resolve_page_route(urlsplit(urljoin(base_url, href)).path)
+            url = urlsplit(urljoin(base_url, href))
+            target_route = resolve_page_route(url.path)
+            if url.fragment and target_route in pages:
+                heading = pages[target_route].section_titles.get(unquote(url.fragment), "")
+                if heading and label == " ".join(heading.split()):
+                    continue
             target_titles = expected_nav_titles.get(target_route)
             if target_titles is not None and target_titles != [label]:
                 errors.append(f"{route}: navigation label {label!r} does not match {href}")

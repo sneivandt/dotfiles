@@ -112,7 +112,7 @@ REPOSITORY_DOC_OWNERS = {
     "docs/content/guides/ai-agents.md": ("cli/src/domains/ai/apm/fragments.rs",),
     "docs/content/guides/private-overlays.md": ("cli/src/app/config",),
     "docs/content/reference/agent-settings.md": ("cli/src/domains/ai/resources/agent_settings.rs",),
-    "docs/content/reference/cli-reference.md": ("cli/src/app/cli.rs",),
+    "docs/content/reference/output-and-exit-codes.md": ("cli/src/app/cli.rs",),
     "docs/content/reference/symlinks.md": ("cli/src/domains/files/symlinks.rs",),
     "docs/content/reference/system-files.md": (
         "cli/src/domains/system/resources/system_file",

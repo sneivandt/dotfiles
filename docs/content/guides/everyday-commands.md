@@ -1,6 +1,6 @@
 ---
 title: Everyday commands
-description: Preview and apply changes with dot up, inspect a failed run with dot log, validate configuration with dot check, or limit an update to selected tasks.
+description: Find everyday dotfiles commands to preview and apply changes with dot up, inspect a failure with dot log, or validate configuration with dot check.
 ---
 
 # Everyday commands
@@ -81,8 +81,8 @@ If you haven't [saved a profile](profiles-and-categories.md#resolution-priority)
 add `-p base` or `-p desktop` when listing tasks, viewing a graph, inspecting
 a path, or [running unattended](#unattended-runs). Interactive updates,
 removals, and checks can prompt you and remember your answer.
-See the [CLI reference](../reference/cli-reference.md) for flags, output
-formats, and exit codes.
+See [Commands and flags](../reference/cli-reference.md) for option syntax
+and [Output and exit codes](../reference/output-and-exit-codes.md) for scripting.
 
 ### Discover tasks
 
@@ -206,7 +206,7 @@ An update can change both the CLI and the configuration it runs:
 
 | Stage | What happens |
 |---|---|
-| Wrapper bootstrap | Downloads a verified CLI if needed, even before help or a preview; see [Wrapper bootstrap](../reference/cli-reference.md#wrapper-bootstrap) |
+| Wrapper bootstrap | Downloads a verified CLI if needed, even before help or a preview; see [Wrapper bootstrap](../reference/wrapper-and-self-update.md#wrapper-bootstrap) |
 | CLI self-update | Before selecting update or removal tasks, an eligible binary checks for a newer release. Outside a preview, it [verifies the download](security-and-trust.md#release-downloads), installs it, and restarts. |
 | Selected tasks | The repository task fetches and fast-forwards the checkout and any active Git overlay, then the remaining tasks apply configuration |
 

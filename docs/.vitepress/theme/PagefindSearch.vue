@@ -745,14 +745,18 @@ html.pagefind-modal-open {
 
 @media (max-width: 480px) {
   .pf-filters {
-    gap: 4px;
-    padding-inline: 8px;
-    justify-content: space-between;
+    gap: 2px;
+    padding: 6px;
   }
 
   .pf-filter-pill {
-    gap: 3px;
-    padding-inline: 6px;
+    flex: 1 0 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    padding: 4px;
+    border-radius: 8px;
+    line-height: 16px;
   }
 }
 

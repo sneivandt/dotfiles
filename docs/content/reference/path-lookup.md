@@ -75,7 +75,7 @@ instead of parsing the status label. Optional fields are omitted when absent.
 
 ## Side effects
 
-The [wrapper](cli-reference.md#wrapper-bootstrap) can download a missing CLI.
+The [wrapper](wrapper-and-self-update.md) can download a missing CLI.
 With an existing binary, a lookup runs no tasks, takes no run locks, requests
 no elevation, writes no log, and saves no selections. Like a task listing, it
 can still ask for confirmation of an explicit linked-worktree overlay.

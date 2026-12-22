@@ -1,6 +1,7 @@
 import { onScopeDispose, ref, watch } from 'vue';
 
-type SectionFilter = 'All' | 'Guides' | 'Reference' | 'Development';
+export const SECTIONS = ['All', 'Guides', 'Tasks', 'Reference', 'Development'] as const;
+type SectionFilter = typeof SECTIONS[number];
 
 interface PagefindSubResult {
   title: string;
@@ -53,7 +54,6 @@ interface DisplayGroup {
   items: DisplaySubResult[];
 }
 
-export const SECTIONS: readonly SectionFilter[] = ['All', 'Guides', 'Reference', 'Development'];
 const PAGE_SIZE = 12;
 
 const QUERY_STOPWORDS = new Set([

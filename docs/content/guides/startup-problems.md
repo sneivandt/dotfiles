@@ -90,7 +90,7 @@ remote or wrapper settings.
 
 A preview reports new versions without installing them. Release metadata
 can be up to ten minutes old. If you see no check at all, look for
-`DOTFILES_SKIP_SELF_UPDATE=1`. See [CLI self-update](../reference/cli-reference.md#cli-self-update).
+`DOTFILES_SKIP_SELF_UPDATE=1`. See [CLI self-update](../reference/wrapper-and-self-update.md#cli-self-update).
 
 A release lookup failure lets the current CLI continue; a download or
 verification failure stops the run. If self-update was interrupted, wait for

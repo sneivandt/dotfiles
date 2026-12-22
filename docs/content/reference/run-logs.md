@@ -55,7 +55,7 @@ as applied updates.
 
 ### History for scripts
 
-`dot log -l --format json` writes an array, not [JSON Lines](cli-reference.md#execution-output-for-scripts).
+`dot log -l --format json` writes an array, not [JSON Lines](output-and-exit-codes.md#execution-output-for-scripts).
 Each object includes `index`, `when` (UTC), `command`, `mode`, `outcome`,
 `duration_us`, `profile`, `size_bytes`, `id`, and `parent_id`. Duration,
 profile, and parent ID can be `null`. Use `id` to select the same run later.

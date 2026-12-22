@@ -281,6 +281,7 @@ test('header navigation and direct links select the matching sidebar', async ({ 
   await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
   await expect(page.locator('.site-footer').getByRole('link', { name: 'Stuart Neivandt', exact: true })).toHaveAttribute('href', 'https://stuartneivandt.com/');
   for (const [label, entry] of [
+    ['Tasks', '/task-reference'],
     ['Reference', '/cli-reference'],
     ['Development', '/contributing'],
     ['Guides', '/quickstart'],
@@ -289,9 +290,16 @@ test('header navigation and direct links select the matching sidebar', async ({ 
     await page.locator(isMobile ? '.VPNavScreen' : '.VPNavBarMenu').getByRole('link', { name: label, exact: true }).click();
     await expect(page).toHaveURL(entry);
     await expect(page.locator(`.VPSidebar a[href="${entry}"]`)).toHaveCount(1);
+    if (label === 'Reference') {
+      await expect(page.locator('.VPSidebar a')).toHaveText([
+        'Commands and flags', 'Run logs', 'Path lookup', 'Output and exit codes', 'Wrapper and self-update',
+      ]);
+    }
     if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText(label);
   }
-  await page.goto('/symlinks');
+  await page.goto('/path-lookup');
+  await expect(page.locator('.VPSidebar a[href="/cli-reference"]')).toHaveCount(1);
+  await page.goto('/path');
   await expect(page.locator('.VPSidebar a[href="/task-reference"]')).toHaveCount(1);
 });
 
@@ -305,16 +313,13 @@ test('task groups collapse separately from the task reference overview', async (
     .filter({ has: page.getByRole('heading', { name: 'Files and Git', exact: true }) });
   const validationTasks = sidebar.locator('.group')
     .filter({ has: page.getByRole('heading', { name: 'Validation', exact: true }) });
-  await expect(overviewGroup.getByRole('link')).toHaveText(['CLI reference', 'Task reference']);
-  const inspection = sidebar.locator('.group')
-    .filter({ has: page.getByRole('heading', { name: 'Inspection commands', exact: true }) });
-  await expect(inspection.getByRole('link')).toHaveText(['Run logs', 'Path lookup']);
+  await expect(overviewGroup.getByRole('link')).toHaveText(['Task reference']);
+  await expect(sidebar.locator('a[href="/cli-reference"]')).toHaveCount(0);
   const toggle = filesGroup.getByRole('button', { name: 'toggle section', exact: true });
   await toggle.click();
   await expect(page).toHaveURL('/symlinks');
   await expect(filesGroup.getByRole('link', { name: 'Symlinks', exact: true })).not.toBeVisible();
   await expect(validationTasks.getByRole('link', { name: 'Config diagnostics', exact: true })).toBeVisible();
-  await expect(sidebar.getByRole('link', { name: 'CLI reference', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Configuration basics', exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Task reference', exact: true })).toBeVisible();
   await sidebar.getByRole('link', { name: 'Task reference', exact: true }).click();
@@ -341,9 +346,29 @@ test('searching from Reference switches the sidebar to Guides', async ({ page, i
   await result.click();
   await expect(page).toHaveURL(/\/configuration-basics(?:#.*)?$/);
   await expect(page.locator('.VPSidebar').getByRole('link', { name: 'Profiles and categories', exact: true })).toHaveCount(1);
-  await expect(page.locator('.VPSidebar').getByRole('link', { name: 'CLI reference', exact: true })).toHaveCount(0);
+  await expect(page.locator('.VPSidebar a[href="/cli-reference"]')).toHaveCount(0);
   if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText('Guides');
   await assertNoPageOverflow(page);
+});
+
+test('Tasks and Reference filter the same search into distinct destinations', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto('/cli-reference');
+  await openSearch(page);
+  await page.locator('#pagefind-search-input').fill('symlinks');
+  const filters = page.locator('.pf-filter-pill');
+  const tasks = filters.filter({ hasText: 'Tasks' });
+  await expect(tasks).toHaveText(/Tasks\s*\d+/);
+  await filters.filter({ hasText: 'Reference' }).click();
+  const badges = page.locator('.pf-section-badge');
+  await expect(badges.first()).toHaveText('Reference');
+  await expect(page.locator('.pf-group-title[href="/symlinks"]')).toHaveCount(0);
+  await tasks.click();
+  await expect(badges.first()).toHaveText('Tasks');
+  await page.locator('.pf-group-title[href="/symlinks"]').click();
+  await expect(page).toHaveURL('/symlinks');
+  await expect(page.locator('.VPSidebar a[href="/task-reference"]')).toHaveCount(1);
+  if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText('Tasks');
 });
 
 test('search reaches later matches and Enter opens the focused page title', async ({ page, isMobile }) => {

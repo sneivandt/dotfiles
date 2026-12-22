@@ -26,11 +26,12 @@ opening, level of context, and tone:
   concepts before repo-specific mechanics, keep safety and backup guidance
   beside runnable commands, and omit historical migration notes for old
   personal checkouts.
-- **Reference:** Anyone operating, scripting, or inspecting the CLI (the
-  author, an external user, or a coding agent). Stay audience-neutral,
-  lookup-first, and exact: flags, selectors, schemas, precedence, conflict and
-  removal rules, non-goals, and source links, with no tutorial preamble or
-  personal narration.
+- **Tasks:** Anyone deciding which task to select or what it will change.
+  Document the selector, prerequisites, configuration, conflicts, and
+  removal rules for that task.
+- **Reference:** Anyone operating, scripting, or inspecting the CLI.
+  Give exact syntax, precedence, output schemas, and exit codes without
+  a tutorial preamble or personal narration.
 - **Development:** Repository maintainers (the author returning later and
   coding agents). Write concise engineering runbooks covering architecture,
   invariants, change checklists, isolated testing, debugging, and CI or release
@@ -50,9 +51,11 @@ a distinct workflow or audience, not just because a page is getting long.
 | Why didn't the CLI start? | [Startup problems](../guides/startup-problems.md) |
 | How do I recover from a failed run? | [Troubleshooting](../guides/troubleshooting.md) |
 | Which application file should I edit or borrow from? | The guide for that application, such as [Git](../guides/git.md) or [Visual Studio Code](../guides/visual-studio-code.md) |
-| What is the exact flag or output format? | [CLI reference](../reference/cli-reference.md) |
+| What is the exact command or flag? | [Commands and flags](../reference/cli-reference.md) |
 | Where are logs stored and how can I filter them? | [Run logs](../reference/run-logs.md) |
 | Which declaration owns this destination? | [Path lookup](../reference/path-lookup.md) |
+| How do I parse a result or detect failure? | [Output and exit codes](../reference/output-and-exit-codes.md) |
+| When is the CLI downloaded or replaced? | [Wrapper and self-update](../reference/wrapper-and-self-update.md) |
 | How do categories, paths, and overlays combine? | [Configuration basics](../guides/configuration-basics.md) |
 | What does one task manage, and how is it declared? | Its [task reference page](../reference/task-reference.md) |
 | Why is a behavior or boundary designed this way, or what should not change? | [Design decisions](design-decisions.md) |
@@ -138,7 +141,7 @@ private overlay content, credentials, or raw machine logs.
 
 Keep a dedicated 1:1 reference page for each built-in task, even when the task
 itself is small, so every selector has a stable, scannable contract. Group task
-pages by domain in the Reference sidebar rather than in one long alphabetical
+pages by domain in the Tasks sidebar rather than in one long alphabetical
 list.
 
 Start by explaining the domain and what the task manages in plain terms,
@@ -194,7 +197,7 @@ queries alongside exact titles to confirm the right page surfaces prominently.
 Keep representative queries in browser tests without pinning brittle full
 rankings. Public routes keep canonical and social metadata, while only the
 landing page (`/`) is listed in the sitemap and marked indexable; guide,
-reference, and development pages emit `noindex, follow`, and `404` stays
+task, reference, and development pages emit `noindex, follow`, and `404` stays
 excluded via `search: false` and `noindex, nofollow`.
 
 ## Write and review the page

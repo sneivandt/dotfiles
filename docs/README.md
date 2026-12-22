@@ -221,11 +221,13 @@ change.
 | Hero heading wordmark mask | [.vitepress/theme/wordmark.svg](.vitepress/theme/wordmark.svg) |
 | Domain and static assets | [public/](public/) |
 
-VitePress reads only `content/` and copies assets from `public/`. Pages live in
-`content/guides/`, `content/reference/`, or `content/development/`, matching
-the three navigation sections; the unlisted `404.md` stays at the content root.
+VitePress reads only `content/` and copies assets from `public/`. Guides and
+Development live in `content/guides/` and `content/development/`. Tasks and
+Reference share `content/reference/`; the Tasks sidebar determines which
+pages get the Tasks search filter. The unlisted `404.md` stays at the content root.
 Keep filenames unique across sections. VitePress rewrites the source paths to
 flat extensionless URLs (`cleanUrls: true`), with the introduction at `/`.
+Commands and flags keeps its published `/cli-reference` URL and filename.
 Pages keep one Markdown H1 and source-relative `.md` links, including
 `../reference/` or `../guides/` when crossing sections. The Markdown renderer
 maps those cross-section links to the flat public routes. Edit links use the
@@ -240,24 +242,25 @@ section has its own previous/next sequence:
 - **Guides** walks readers from first setup and everyday use to exploring
   developer tools, configuring dotfiles and packages,
   platform-specific steps, and recovery.
-- **Reference** starts with the CLI and task overviews, followed by
-  Inspection commands and six task groups. Keep pages at the same level
-  rather than nesting one page under another. Group related tasks by domain
-  and put prerequisites before the tasks that use them, not in alphabetical
-  order.
+- **Tasks** opens the task catalog, followed by six groups of task pages.
+  Group related tasks by domain and put prerequisites before the tasks that
+  use them, not in alphabetical order.
+- **Reference** covers command syntax, run logs, path lookup, output and
+  exit codes, and wrapper and self-update behavior. Keep these pages as
+  peers, not children of Commands and flags.
 - **Development** covers design, implementation, testing, and delivery.
 
 Keep existing task URLs flat: the grouping is navigation, not a second set of routes.
 Page boundaries follow reader tasks rather than length.
 The active header link follows the page, including direct links from another
-section and search results. Search covers all three sections.
+section and search results. Search covers all four sections.
 
 Local search is powered by Pagefind, built in VitePress's `buildEnd` hook via
 [.vitepress/search-index.mts](.vitepress/search-index.mts) into `dist/pagefind/`
 and served through [.vitepress/theme/PagefindSearch.vue](.vitepress/theme/PagefindSearch.vue).
 Indexing prepares cleaned in-memory HTML copies of each page (leaving published
 HTML unchanged), injects each page's escaped frontmatter description once in its
-introduction, tags section filters (`Guides`, `Reference`, `Development`),
+introduction, tags section filters (`Guides`, `Tasks`, `Reference`, `Development`),
 weights reader guides above development docs, and respects the `search: false`
 opt-out (including `404.md`). Section headings and body content remain in the
 index, and results group by page with highlighted excerpts and heading anchors.

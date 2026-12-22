@@ -9,7 +9,7 @@ description: >
 # Logging and console output
 
 See [Console output](../../../docs/content/guides/everyday-commands.md#console-output)
-and [JSON Lines](../../../docs/content/reference/cli-reference.md#execution-output-for-scripts).
+and [JSON Lines](../../../docs/content/reference/output-and-exit-codes.md#execution-output-for-scripts).
 
 ## Task output
 

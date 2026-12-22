@@ -33,7 +33,7 @@ export async function openSearch(page: Page) {
 
 export async function guideRoutes(page: Page) {
   const routes = new Set<string>();
-  for (const section of ['/quickstart', '/cli-reference', '/contributing']) {
+  for (const section of ['/quickstart', '/task-reference', '/cli-reference', '/contributing']) {
     await page.goto(section);
     for (const href of await page.locator('.VPSidebar a[href]').evaluateAll(
       (links) => links.map((link) => link.getAttribute('href')!),

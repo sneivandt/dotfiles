@@ -345,7 +345,7 @@ fn documented_json_lines_excerpt_matches_real_serialization() {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     let examples = code_blocks(
-        include_str!("../../docs/content/reference/cli-reference.md"),
+        include_str!("../../docs/content/reference/output-and-exit-codes.md"),
         "json",
     );
     for line in examples.iter().flat_map(|block| block.lines()) {

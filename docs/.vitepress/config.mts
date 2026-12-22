@@ -47,10 +47,8 @@ const guide = [
     'security-and-trust', 'remove-or-move-dotfiles', 'startup-problems', 'troubleshooting',
   ]),
 ];
-const reference = [
-  page('cli-reference'),
+const tasks = [
   page('task-reference'),
-  group('Inspection commands', ['run-logs', 'path-lookup']),
   group('Repository, shell, and CLI', [
     'repository', 'launcher', 'path',
     'completions', 'login-shell',
@@ -74,6 +72,13 @@ const reference = [
     'symlink-sources', 'apm-plugins',
   ]),
 ];
+const reference = [
+  page('cli-reference'),
+  page('run-logs'),
+  page('path-lookup'),
+  page('output-and-exit-codes'),
+  page('wrapper-and-self-update'),
+];
 const contribute = [
   group('Overview', ['contributing', 'design-decisions', 'architecture']),
   group('Implementation', ['adding-a-task', 'custom-package-recipes', 'writing-documentation']),
@@ -87,8 +92,9 @@ const sectionPages = (items: DefaultTheme.SidebarItem[]): string[] =>
   ]);
 const sectionMatch = (items: DefaultTheme.SidebarItem[]) =>
   `^/(${sectionPages(items).filter(Boolean).join('|')})(\\.html)?$`;
+// VitePress prefix-matches the rewritten Markdown path. Keep /path distinct from /path-lookup.
 const sectionSidebars = (items: DefaultTheme.SidebarItem[]) =>
-  Object.fromEntries(sectionPages(items).map((name) => [`/${name}`, items]));
+  Object.fromEntries(sectionPages(items).map((name) => [`/${name}.md`, items]));
 
 export default defineConfig({
   title: siteTitle,
@@ -121,7 +127,7 @@ export default defineConfig({
   async buildEnd(site) {
     writeFileSync(resolve(site.outDir, 'sitemap-index.xml'),
       `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${origin}/sitemap.xml</loc></sitemap></sitemapindex>`);
-    await buildPagefindIndex(site.outDir, collectSearchPages(site.srcDir, pageSources));
+    await buildPagefindIndex(site.outDir, collectSearchPages(site.srcDir, pageSources, sectionPages(tasks)));
   },
   transformPageData(page) {
     if (page.relativePath === 'index.md') page.title = 'Dotfiles by Stuart Neivandt | Arch Linux & Windows';
@@ -285,10 +291,12 @@ export default defineConfig({
     logo: { src: '/assets/logo.svg', alt: '' },
     nav: [
       { text: 'Guides', link: '/quickstart', activeMatch: sectionMatch(guide) },
+      { text: 'Tasks', link: '/task-reference', activeMatch: sectionMatch(tasks) },
       { text: 'Reference', link: '/cli-reference', activeMatch: sectionMatch(reference) },
       { text: 'Development', link: '/contributing', activeMatch: sectionMatch(contribute) },
     ],
     sidebar: {
+      ...sectionSidebars(tasks),
       ...sectionSidebars(reference),
       ...sectionSidebars(contribute),
       '/': guide,

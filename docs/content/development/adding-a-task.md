@@ -250,7 +250,8 @@ Add a reference page following the
 open by explaining the domain before implementation details, include a valid
 declaration example, and document preview and removal boundaries. Add the
 selector to [Task reference](../reference/task-reference.md) and register the
-page in the VitePress sidebar config.
+page in the appropriate group in the Tasks sidebar. This also includes it
+in the Tasks search filter.
 
 Cover resource lifecycle, task wiring, and observable failures at their owning
 layers, including preservation of unrelated state, repeat runs, and

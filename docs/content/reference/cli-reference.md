@@ -1,23 +1,24 @@
 ---
-title: CLI reference
-description: Look up commands, flags, configuration precedence, wrapper behavior, JSON Lines output, and exit codes for the dotfiles CLI.
+title: Commands and flags
+description: Use the dotfiles CLI reference to check flag syntax, profile and overlay precedence, task filters, and dependency graph labels.
 ---
 
-# CLI reference
+# Commands and flags
 
 Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command selects `up`.**
 Square brackets mark optional arguments. Use `dot help up` or `dot help log`
 for command-specific help.
 
 Jump to [task filters](#task-selection-and-previews),
-[profiles and overlays](#configuration-selection), [output formats](#choose-an-output-format),
-[JSON Lines](#execution-output-for-scripts), or [exit codes](#exit-behavior).
+[profiles and overlays](#configuration-selection), or
+[output and exit codes](output-and-exit-codes.md). For what each task
+changes, see [Task reference](task-reference.md).
 
 ## Commands
 
 Examples assume an installed [launcher](launcher.md) and a saved profile.
 From a fresh checkout, use `./dotfiles.sh` on Linux or `.\dotfiles.ps1` on
-Windows instead of `dot`. The [wrapper](#wrapper-bootstrap) can download
+Windows instead of `dot`. The [wrapper](wrapper-and-self-update.md) can download
 the CLI even for help. Set variables such as `destination` to your own values.
 
 | Command | Effect |
@@ -111,13 +112,15 @@ Available for updates, removals, and checks:
 |---|---|
 | `-v`, `--verbose` | Show unchanged tasks, decisions, timings, and unified diffs for readable merged files in previews. Also available when reading logs. |
 | `-q`, `--quiet` | Send only warnings, incomplete outcomes, failure details, and recovery hints to stderr |
-| `--format` | Choose an [output format](#choose-an-output-format) |
+| `--format` | Choose an [output format](output-and-exit-codes.md#choose-an-output-format) |
 | `--serial` | Run selected work sequentially. The older `--no-parallel` spelling still works. |
 | `--non-interactive` | Disable CLI prompts; does not by itself make skipped work fail |
 | `--fail-on-skip` | Fail if applicable tasks cannot complete |
 | `--no-symbols` | Use text status labels |
 
 ### Release verification
+
+The [wrapper and CLI](wrapper-and-self-update.md) check downloads at different times.
 
 | Option | Scope |
 |---|---|
@@ -126,19 +129,6 @@ Available for updates, removals, and checks:
 
 Neither disables SHA-256 checksums. [Investigate a verification failure](../guides/startup-problems.md#wrapper-download-fails)
 rather than bypassing it.
-
-### Choose an output format
-
-| Command | Default | Other values for `--format` |
-|---|---|---|
-| `up`, `rm`, `check` | `human` | `jsonl` (one record per line) |
-| `list`, `graph`, `log --list` | `table` | `tsv`, `json` |
-| `why` | `human` | `json` (one object) |
-
-`tsv` writes tab-separated rows without a header. The older `plain`
-spelling produces the same output. Reading a single log doesn't accept
-`--format`. Use `--raw` for the original stored records, or
-`dot log -l --format json` for machine-readable history.
 
 ### Discovery and history
 
@@ -217,147 +207,3 @@ Task listings, graphs, and path lookups need valid configuration and a
 your choices. Explicitly selecting a linked Git worktree as an overlay still
 requires confirmation. The CLI declines that choice in CI or without an
 interactive terminal.
-
-## Wrapper bootstrap
-
-The repository wrappers fetch or locate the CLI binary and forward your
-arguments:
-
-<PlatformCommands>
-<template #linux>
-
-```sh
-./dotfiles.sh --version
-```
-
-</template>
-<template #windows>
-
-```powershell
-.\dotfiles.ps1 --version
-```
-
-</template>
-</PlatformCommands>
-
-Both print the version without requiring a profile. If the wrapper needs to
-download a binary, it checks the SHA-256 checksum, verifies build provenance
-with `gh`, and checks that `--version` reports the requested release before
-installing it in `bin/`. A checksum mismatch always stops the download from
-being installed. See [Build provenance verification](../guides/security-and-trust.md#build-provenance-verification)
-if the publisher or authentication is in doubt. The Linux shell wrapper uses
-`flock` from `util-linux` to avoid concurrent installs.
-
-**Even asking for help, listing tasks, or previewing changes can trigger a download.**
-Invoke an existing binary directly if you want to skip bootstrap.
-
-The release publisher comes from Git's `origin` remote unless overridden by
-`DOTFILES_RELEASE_REPO=owner/repo`; missing or unsupported remotes fail loudly
-instead of falling back to another repo. Forks without published releases need
-an explicit publisher override or a
-[source build](../development/contributing.md#source-builds); see
-[fork setup](../guides/quickstart.md#using-a-fork) for both options.
-`--build` compiles from source for that single invocation only.
-
-Release binaries embed their publisher for future self-updates, so changing
-`origin` or `DOTFILES_RELEASE_REPO` later does not retarget an existing binary.
-Normal development builds never self-update.
-
-Once the Launcher and PATH tasks succeed, open a new shell. The installed launcher
-in `~/.local/bin` delegates back to your checkout rather than standing alone,
-so keep your checkout at a stable path.
-
-## CLI self-update
-
-Updates and removals check for a newer CLI before selecting tasks. This
-requires a release binary with an embedded publisher in the selected
-checkout's `bin/` directory. The CLI can reuse release metadata for ten
-minutes. Previews report a newer version without installing it or writing
-release caches.
-
-Neither filtering tasks nor skipping Git sync disables the release check.
-To keep the current CLI, set `DOTFILES_SKIP_SELF_UPDATE=1`.
-
-The CLI allows ten seconds for release discovery, including GitHub login
-lookup and retries. If discovery fails or times out, the current CLI continues.
-Downloads have a separate timeout. When provenance verification is required,
-the CLI checks for `gh` before downloading the checksum or binary.
-
-A missing prerequisite, failed download, or failed verification stops the run.
-After [release verification](../guides/security-and-trust.md#release-downloads), the CLI
-checks the exact `--version` output both before and after replacement. If the
-installed copy fails that check, it attempts to restore the backup. For an
-interrupted replacement, see [CLI does not self-update](../guides/startup-problems.md#cli-does-not-self-update).
-
-## Execution output for scripts
-
-Quiet mode (`-q`) preserves logs and exit codes while sending warnings, failed,
-blocked, skipped, or interrupted rows, explanatory failure details, and the
-recovery hint to stderr (conflicts with `--verbose` and `--format`).
-
-For scripted automation, use JSON Lines (`--format jsonl`):
-
-```sh
-dot check -p base -o diagnostics --format jsonl
-```
-
-Wrapper bootstrap logs go to stderr. Each stdout line is one JSON object.
-All records share four fields: schema version, run ID, context, and type.
-The type determines what else to read.
-
-| Record type | What to look for |
-|---|---|
-| `run_start`, `run_scope`, `run_context` | Command, selections, and execution context |
-| `task_result` | Task identity, selector, stored status (such as `dry_run`), reason, and action counts |
-| `task_duration`, `message` | Timings and diagnostics |
-| `run_finish` | Outcome, elapsed microseconds, and exit code |
-
-This excerpt comes from an isolated passing config check (run/task IDs and
-elapsed time are normalized, and intermediate scope/context/duration/diagnostic
-lines are omitted):
-
-```json title="JSON Lines (fixture excerpt)"
-{"schema":1,"run_id":"fixture-run","context":"main","type":"run_start","command":"check","parent_run_id":null}
-{"schema":1,"run_id":"fixture-run","context":"fixture-task","type":"task_result","task_id":"fixture-task","selector":"diagnostics","name":"Config diagnostics","status":"passed","reason":null,"actions":{"applied":0,"planned":0,"skipped":0,"failed":0,"interrupted":0,"not_attempted":0}}
-{"schema":1,"run_id":"fixture-run","context":"main","type":"run_finish","outcome":"succeeded","elapsed_us":0,"exit_code":0}
-```
-
-| Field | Type and consumer contract |
-|---|---|
-| `schema` | Integer envelope version; this format uses `1` |
-| `run_id` | Opaque string identifying this started process; group records by it |
-| `context` | String identifying the emitting context, not a task selector |
-| `type` | String determining the record's remaining fields |
-| `parent_run_id` | String or `null` on a start record; links a restarted/elevated child to its parent |
-| `task_id`, `selector` | Opaque task identity and public selector; internal task records may omit `selector` |
-| `status`, `reason` | Stored status string and a string or `null` explaining the result |
-| `actions` | Object of integer item counts; these are not task totals |
-| `outcome`, `exit_code`, `elapsed_us` | Finish outcome string, integer process code, and integer elapsed microseconds |
-
-Match tasks by public selector, not by internal identity or context. Group
-records by run ID and follow parent IDs to connect related runs. Ignore
-extra fields and unknown record types, but reject an unfamiliar schema version. The
-[documentation contract fixture](https://github.com/sneivandt/dotfiles/blob/main/cli/tests/docs_contracts.rs)
-verifies this excerpt against real CLI output.
-
-JSON Lines disables CLI prompts, keeps parse errors and logging warnings on
-stderr, and writes detailed subprocess output to logs. Check the process
-exit code as well: a parse error can precede `run_start`, and a hard kill
-can leave no `run_finish`.
-
-**Closing stdout does not cancel a run:** a broken pipe stops stdout writes,
-but managed work continues to completion.
-
-## Exit behavior
-
-| Exit code | Meaning |
-|---|---|
-| `0` | No failures; skipped work is allowed unless strict skip handling is enabled |
-| `1` | Configuration/runtime failure, task failure, or incomplete applicable work with `--fail-on-skip` or `CI` |
-| `2` | Invalid command-line usage |
-| `130` | Interrupted; a genuine task failure takes precedence during graceful shutdown |
-
-Exit code 0 can include skipped tasks. For automation that requires every
-applicable task to finish, use `--fail-on-skip`. After a failure, [inspect
-the run](../guides/troubleshooting.md#read-the-failed-run) before retrying:
-completed changes remain in place.

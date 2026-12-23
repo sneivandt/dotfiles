@@ -37,37 +37,9 @@ support every platform or workflow. Profiles separate shared terminal basics
 from my workstation desktop, and a private overlay holds work and
 machine-specific settings outside this repository.
 
-Feel free to borrow ideas from the configs below. If you want to try it on
+Feel free to borrow ideas from my configs. If you want to try it on
 your own machine, review the defaults (including my Git identity and
 automatic file cleanup), back up existing files, and preview what would
 change before applying anything.
-
-</section>
-
-<section class="home-explore">
-
-## What's inside
-
-<div class="home-topics">
-<div>
-
-### Platforms and packages
-
-- [Arch desktop](guides/arch-desktop.md)
-- [Windows and WSL](guides/windows-and-wsl.md)
-- [Package management](guides/package-management.md)
-
-</div>
-<div>
-
-### Developer tools
-
-- [Shells](guides/shells.md)
-- [Vim and Neovim](guides/vim-and-neovim.md)
-- [Visual Studio Code](guides/visual-studio-code.md)
-- [AI agents](guides/ai-agents.md)
-
-</div>
-</div>
 
 </section>

@@ -242,8 +242,7 @@ Edit the sidebars in [.vitepress/config.mts](.vitepress/config.mts). Each
 section has its own previous/next sequence:
 
 - **Guides** starts with setup, trust, and everyday commands, followed by
-  customization. Keep Platforms and packages and Developer tools in sync
-  with the homepage. Recovery comes last.
+  customization, platforms and packages, and developer tools. Recovery comes last.
 - **Tasks** opens the task catalog, followed by six groups of task pages.
   Group related tasks by domain and put prerequisites before the tasks that
   use them, not in alphabetical order.
@@ -279,9 +278,8 @@ and test representative reader queries rather than adding keyword meta tags.
 
 The site title returns to the landing page at `/`, which is omitted from the
 Guides sidebar. The landing page uses VitePress's native `home` layout with a
-hero logo, personal introduction, setup notes, app directory, and footer aligned
-to a shared column width. Keep the three actions on one row and the first
-app link visible without scrolling at 375 × 667.
+hero logo, personal introduction, setup notes, and footer aligned
+to a shared column width. Keep the three actions on one row at 375 × 667.
 The Guides header link opens Quickstart, which owns
 the setup walkthrough. Use `<PlatformCommands>` with `<template #linux>` and
 `<template #windows>` for two ways to run the same command. The tabs share
@@ -294,8 +292,7 @@ section.
 
 Inline code uses a monospace font in the surrounding text color, without a
 background or padding. Keep that rule separate from fenced examples and
-preserve the background of safety warnings. The home page lists guide links
-by app name without cards or descriptions.
+preserve the background of safety warnings.
 
 The site uses VitePress's default theme with Tokyo Night accents in
 [.vitepress/theme/style.css](.vitepress/theme/style.css), the hero heading

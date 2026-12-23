@@ -118,7 +118,7 @@ test('inline code and fenced code blocks render visibly on reference pages', asy
 
 for (const theme of ['light', 'dark'] as const) {
   test(`the fixed header covers the restored homepage scroll position in ${theme} mode`, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 650 });
+    await page.setViewportSize({ width: 1280, height: 400 });
     await page.addInitScript((choice) => localStorage.setItem('vitepress-theme-appearance', choice), theme);
     await page.goto('/', { waitUntil: 'networkidle' });
     const heading = page.locator('.home-about h2');
@@ -313,7 +313,7 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(page.locator('main .language-powershell').first()).toBeVisible();
       }
       const selector = route === '/'
-        ? '.VPHero .tagline, .VPHero .actions .VPButton, .VPHome .vp-doc :is(p, li, li a), .site-footer, .site-footer a'
+        ? '.VPHero .tagline, .VPHero .actions .VPButton, .VPHome .vp-doc p, .site-footer, .site-footer a'
         : 'main p, main p a, main li a, main :not(pre) > code, main .custom-block-title, main .platform-commands label, main .language-powershell .line > span, .site-footer, .site-footer a';
       const measurements = await page.locator(selector).evaluateAll((elements) => {
         type Color = [number, number, number, number];

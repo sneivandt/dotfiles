@@ -130,26 +130,16 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   await expect(page.locator('.VPFeatures .VPFeature')).toHaveCount(0);
   const homeAbout = page.locator('.home-about');
   await expect(homeAbout.locator('p').first()).not.toBeEmpty();
-  await expect(homeAbout.locator('p a')).toHaveCount(0);
-  const homeExplore = page.locator('.home-explore');
-  await expect(homeExplore.locator('a[href="/arch-desktop"]')).toBeVisible();
-  await expect(homeExplore.locator('a[href="/package-management"]')).toBeVisible();
-  const topicNames = ['Platforms and packages', 'Developer tools'];
-  await expect(homeExplore.locator('h3')).toHaveText(topicNames);
-  const topicLinks = await homeExplore.locator('ul').evaluateAll(lists =>
-    lists.map(list => Array.from(list.querySelectorAll('a'), link => link.pathname)));
+  await expect(page.locator('.VPHome .vp-doc').getByRole('link')).toHaveCount(0);
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
-  const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
+  const [heroBox, aboutBox, footerBox] = await Promise.all([
     page.locator('.VPHome .VPHero .container').boundingBox(),
     homeAbout.boundingBox(),
-    homeExplore.boundingBox(),
     page.locator('.site-footer--home').boundingBox(),
   ]);
-  expect(aboutBox!.y + aboutBox!.height).toBeLessThanOrEqual(exploreBox!.y);
+  expect(aboutBox!.y + aboutBox!.height).toBeLessThanOrEqual(footerBox!.y);
   expect(Math.abs(heroBox!.x - aboutBox!.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.width - aboutBox!.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(heroBox!.x - exploreBox!.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(heroBox!.width - exploreBox!.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.x - footerBox!.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(heroBox!.width - footerBox!.width)).toBeLessThanOrEqual(1);
   const footer = page.locator('.site-footer');
@@ -196,15 +186,12 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const sidebar = page.locator('.VPSidebar');
   const groups = sidebar.locator('.group');
   await expect(groups.getByRole('heading')).toHaveText([
-    'Start here', 'Customize your setup', ...topicNames, 'Troubleshoot and recover',
+    'Start here', 'Customize your setup', 'Platforms and packages', 'Developer tools', 'Troubleshoot and recover',
   ]);
   await expect(groups.nth(0).getByRole('link')).toHaveText(['Quickstart', 'Security and trust', 'Everyday commands']);
   await expect(groups.nth(1).getByRole('link')).toHaveText(['Profiles and categories', 'Manage home links', 'Private overlays']);
-  expect(topicLinks).toHaveLength(topicNames.length);
-  for (const [index, paths] of topicLinks.entries()) {
-    const links = groups.nth(index + 2).locator('a');
-    expect(await links.evaluateAll(items => items.map(item => item.getAttribute('href')))).toEqual(paths);
-  }
+  await expect(groups.nth(2).getByRole('link')).toHaveText(['Arch desktop', 'Windows and WSL', 'Package management']);
+  await expect(groups.nth(3).getByRole('link')).toHaveText(['Shells', 'Vim and Neovim', 'Visual Studio Code', 'AI agents']);
   await expect(groups.last().getByRole('link')).toHaveText([
     'Troubleshooting', 'Startup problems', 'Remove or move dotfiles',
   ]);

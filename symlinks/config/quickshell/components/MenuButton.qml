@@ -122,7 +122,7 @@ AbstractButton {
                 color: root.danger ? Theme.red : Theme.foreground
                 font.family: Theme.font
                 font.pixelSize: Theme.textBody
-                font.weight: root.selected || root.centerLabel ? Font.DemiBold : Font.Normal
+                font.weight: root.selected || root.centerLabel ? Font.DemiBold : Font.Medium
                 horizontalAlignment: root.centerLabel ? Text.AlignHCenter : Text.AlignLeft
                 elide: Text.ElideRight
             }
@@ -173,7 +173,7 @@ AbstractButton {
                     text: root.trailing
                     textFormat: Text.PlainText
                     color: root.selected ? root.accentColor : Theme.foreground
-                    font.family: Theme.font
+                    font.family: root.trailing.endsWith("%") ? Theme.mono : Theme.font
                     font.pixelSize: Theme.textBody
                 }
 

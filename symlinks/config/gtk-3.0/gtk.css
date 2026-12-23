@@ -46,6 +46,25 @@ window.thunar toolbar button:hover {
   color: @files_text;
 }
 
+window.thunar toolbar button:not(:hover):not(:active):not(:checked) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* Chromium samples these surfaces when its GTK theme is selected. */
+window.background.chromium,
+toolbar.chromium {
+  background: @files_chrome;
+  color: @files_text;
+}
+
+headerbar.chromium,
+menubar.chromium {
+  background: @files_canvas;
+  color: @files_secondary;
+}
+
 filechooser entry,
 window.thunar entry {
   background-image: none;

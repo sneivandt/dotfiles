@@ -79,7 +79,7 @@ FocusScope {
 
         background: Rectangle {
             radius: Theme.itemRadius
-            color: summary.down ? Theme.pressed : (summary.hovered ? Theme.hover : (root.expanded ? Theme.blueSoft : Theme.raised))
+            color: summary.down ? Theme.pressed : (summary.hovered ? Theme.hover : (root.expanded ? Theme.blueSoft : "transparent"))
 
             Rectangle {
                 visible: root.expansionProgress > 0
@@ -129,6 +129,17 @@ FocusScope {
 
             }
 
+            StockChart {
+                objectName: "stockSparkline"
+                Layout.preferredWidth: 76
+                Layout.preferredHeight: 32
+                visible: details.hasHistory && root.width >= 320 && !root.expanded
+                compact: true
+                values: root.quote.history || []
+                accentColor: details.accentColor
+                accentBackground: details.accentBackground
+            }
+
             ColumnLayout {
                 spacing: 2
 
@@ -136,7 +147,7 @@ FocusScope {
                     Layout.alignment: Qt.AlignRight
                     text: root.quote.prefix + root.price(root.quote.price)
                     color: Theme.foreground
-                    font.family: Theme.font
+                    font.family: Theme.mono
                     font.pixelSize: Theme.textBody
                     font.weight: Font.DemiBold
                 }
@@ -145,7 +156,7 @@ FocusScope {
                     Layout.alignment: Qt.AlignRight
                     text: root.percent(root.quote.change)
                     color: root.accentColor
-                    font.family: Theme.font
+                    font.family: Theme.mono
                     font.pixelSize: Theme.textSmall
                 }
 

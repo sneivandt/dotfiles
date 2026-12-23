@@ -98,6 +98,9 @@ inside Vim and Neovim, between editor splits. Opening another window
 doesn't reload shortcuts. To load reviewed edits in **all sessions on the
 same server**, run `tmux source-file ~/.config/tmux/tmux.conf` inside tmux.
 
+On Hyprland, tmux leaves the clock to the desktop bar. SSH and text console
+clients keep the clock, even when attached to the same server.
+
 ## Environment and paging
 
 The managed Bash login profile first loads `~/.bash_login`. If that file is

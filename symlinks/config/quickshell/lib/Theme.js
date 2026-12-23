@@ -16,7 +16,7 @@ var border = "#80565f89"
 var panelBorder = "#a0414868"
 var shadow = "#40000000"
 var foreground = "#e6e9ff"
-var muted = "#565f89"
+var muted = "#8792ba"
 var mutedStrong = "#b6bee0"
 var blue = "#7aa2f7"
 var blueSoft = "#267aa2f7"
@@ -50,5 +50,6 @@ var windowGap = 8
 var windowGapTop = 4
 var windowBorderWidth = 2
 
-var font = "Source Code Pro"
+var font = "Noto Sans"
+var mono = "Source Code Pro"
 var iconFont = "Font Awesome 7 Free Solid"

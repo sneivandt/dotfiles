@@ -6,18 +6,18 @@ hl.config({
         gaps_out = { top = 4, right = 8, bottom = 8, left = 8 },
         border_size = 2,
         col = {
-            active_border = { colors = { "rgb(7aa2f7)", "rgb(bb9af7)" }, angle = 45 },
-            inactive_border = "rgb(414868)",
+            active_border = { colors = { "rgb(83a3e5)", "rgb(b49be6)" }, angle = 45 },
+            inactive_border = "rgb(30364d)",
         },
         layout = "master",
         resize_on_border = true,
     },
 
     decoration = {
-        rounding = 8,
+        rounding = 10,
         rounding_power = 3.5,
         dim_inactive = true,
-        dim_strength = 0.08,
+        dim_strength = 0.04,
         blur = {
             enabled = true,
             size = 6,
@@ -28,9 +28,9 @@ hl.config({
         },
         shadow = {
             enabled = true,
-            range = 12,
+            range = 18,
             render_power = 2,
-            color = "rgba(00000040)",
+            color = "rgba(00000033)",
             offset = { 0, 2 },
         },
     },
@@ -75,8 +75,7 @@ end
 
 hl.curve("smooth", { type = "bezier", points = { { 0.05, 0.9 }, { 0.1, 1.0 } } })
 
-hl.animation({ leaf = "windows", enabled = true, speed = 3, bezier = "smooth", style = "slide" })
-hl.animation({ leaf = "windowsOut", enabled = true, speed = 3, bezier = "smooth", style = "slide" })
+hl.animation({ leaf = "windows", enabled = true, speed = 3, bezier = "smooth", style = "popin 97%" })
 hl.animation({ leaf = "fade", enabled = true, speed = 3, bezier = "smooth" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "smooth", style = "slide" })
 hl.animation({ leaf = "border", enabled = true, speed = 8, bezier = "smooth" })

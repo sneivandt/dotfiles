@@ -40,8 +40,10 @@ MenuPanel {
 
     implicitWidth: 264
     implicitHeight: layout.implicitHeight + 24
+    Accessible.role: Accessible.StaticText
+    Accessible.name: labelText + ": " + valueText
 
-    ColumnLayout {
+    RowLayout {
         id: layout
 
         anchors.fill: parent
@@ -51,39 +53,14 @@ MenuPanel {
         anchors.bottomMargin: 12
         spacing: 10
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
-
-            Text {
-                objectName: "osdIcon"
-                Layout.preferredWidth: 18
-                text: root.iconGlyph
-                color: root.accentColor
-                font.family: Theme.iconFont
-                font.pixelSize: 15
-                horizontalAlignment: Text.AlignHCenter
-            }
-
-            Text {
-                objectName: "osdLabel"
-                Layout.fillWidth: true
-                text: root.labelText
-                textFormat: Text.PlainText
-                color: Theme.foreground
-                font.family: Theme.font
-                font.pixelSize: Theme.textBody
-                elide: Text.ElideRight
-            }
-
-            Text {
-                objectName: "osdValue"
-                text: root.valueText
-                textFormat: Text.PlainText
-                color: root.muted ? Theme.mutedStrong : Theme.foreground
-                font.family: Theme.font
-                font.pixelSize: Theme.textBody
-            }
+        Text {
+            objectName: "osdIcon"
+            Layout.preferredWidth: 18
+            text: root.iconGlyph
+            color: root.accentColor
+            font.family: Theme.iconFont
+            font.pixelSize: 15
+            horizontalAlignment: Text.AlignHCenter
         }
 
         Item {
@@ -136,6 +113,17 @@ MenuPanel {
                 height: parent.height + 6
                 color: Theme.cyan
             }
+        }
+
+        Text {
+            objectName: "osdValue"
+            Layout.preferredWidth: 44
+            horizontalAlignment: Text.AlignRight
+            text: root.valueText
+            textFormat: Text.PlainText
+            color: root.muted ? Theme.mutedStrong : Theme.foreground
+            font.family: Theme.mono
+            font.pixelSize: Theme.textBody
         }
     }
 }

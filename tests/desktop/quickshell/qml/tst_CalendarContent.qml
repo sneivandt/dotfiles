@@ -41,17 +41,16 @@ Item {
             verify(calendar !== null);
             const todayButton = findChild(calendar, "todayButton");
             verify(todayButton !== null);
-            compare(todayButton.visible, true);
-            compare(todayButton.enabled, false);
+            compare(todayButton.visible, false);
 
             calendar.forceActiveFocus();
             keyClick(Qt.Key_Right);
             compare(calendar.monthOffset, 1);
-            compare(todayButton.enabled, true);
+            compare(todayButton.visible, true);
 
             keyClick(Qt.Key_Home);
             compare(calendar.monthOffset, 0);
-            compare(todayButton.enabled, false);
+            compare(todayButton.visible, false);
 
             keyClick(Qt.Key_Left);
             compare(calendar.monthOffset, -1);

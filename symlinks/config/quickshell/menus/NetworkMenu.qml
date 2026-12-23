@@ -13,6 +13,13 @@ ShellPopup {
     property var selectedNetwork: null
     property alias passwordVisible: credentialsForm.passwordVisible
     readonly property bool enteringCredentials: selectedNetwork !== null
+    readonly property var accessPoints: !enteringCredentials && network.wifiEnabled ? network.networks : []
+    readonly property var choices: accessPoints.filter(ap => !ap.active)
+    readonly property bool searchable: !enteringCredentials && network.wifiEnabled && (choices.length > 7 || search.text.length > 0)
+    readonly property var matches: {
+        const query = searchable ? search.text.trim().toLowerCase() : "";
+        return query ? choices.filter(ap => ap.name.toLowerCase().includes(query) || (ap.profileLabel || "").toLowerCase().includes(query)) : choices;
+    }
     readonly property var extraConnections: root.network.connections.filter(connection => {
         return connection.type !== "wifi" || root.enteringCredentials || !root.network.wifiEnabled || !root.network.networks.some(accessPoint => {
             return accessPoint.active && accessPoint.uuid === connection.uuid && accessPoint.device === connection.device;
@@ -57,7 +64,11 @@ ShellPopup {
     }
 
     onEscapePressed: clearCredentials()
-    onVisibleChanged: clearCredentials()
+    onVisibleChanged: {
+        clearCredentials();
+        if (!visible)
+            search.clear();
+    }
     onClosingChanged: {
         if (closing)
             clearCredentials();
@@ -94,13 +105,96 @@ ShellPopup {
             }
         }
 
+        ColumnLayout {
+            id: pinned
+            Layout.fillWidth: true
+            spacing: Theme.spacing
+
+            MenuSectionLabel {
+                Layout.fillWidth: true
+                visible: root.extraConnections.length > 0
+                text: "Active"
+            }
+
+            Repeater {
+                model: root.extraConnections
+
+                delegate: MenuButton {
+                    required property var modelData
+
+                    Layout.fillWidth: true
+                    glyph: modelData.type === "wifi" ? "\uf1eb" : "\uf6ff"
+                    label: modelData.name
+                    trailing: root.network.detailsAvailable ? "Connected" : "Last known"
+                    clickable: false
+                    showChevron: false
+                }
+            }
+
+            MenuButton {
+                Layout.fillWidth: true
+                visible: root.network.wifiAvailable
+                glyph: "\uf1eb"
+                label: "Wi-Fi"
+                detail: !root.network.wifiHardwareEnabled ? "Blocked by hardware or airplane mode" : root.network.adapters.filter(adapter => {
+                    return adapter.managed;
+                }).length === 0 ? "Adapters are unmanaged · use Advanced" : ""
+                selected: root.network.wifiEnabled
+                showSelectionIndicator: false
+                enabled: root.network.detailsAvailable && root.network.wifiAvailable && !root.network.working
+                showChevron: false
+                Accessible.role: Accessible.CheckBox
+                Accessible.checked: root.network.wifiEnabled
+                onTriggered: {
+                    root.clearCredentials();
+                    root.network.setWifiEnabled(!root.network.wifiEnabled);
+                }
+
+                trailingItem: MenuSwitch {
+                    checked: root.network.wifiEnabled
+                    enabled: root.network.detailsAvailable && root.network.wifiAvailable && !root.network.working
+                }
+            }
+
+            Repeater {
+                objectName: "activeNetworks"
+                model: root.accessPoints.filter(ap => ap.active)
+                delegate: choice
+            }
+
+            TextField {
+                id: search
+                objectName: "networkSearch"
+                Layout.fillWidth: true
+                visible: root.searchable
+                placeholderText: "Search networks or profiles"
+                Accessible.name: placeholderText
+                font.family: Theme.font
+                font.pixelSize: Theme.textBody
+                color: Theme.foreground
+                placeholderTextColor: Theme.mutedStrong
+                padding: 10
+                onTextChanged: {
+                    const viewport = scroll.contentItem as Flickable;
+                    if (viewport)
+                        viewport.contentY = 0;
+                }
+                background: Rectangle {
+                    color: Theme.raised
+                    radius: Theme.controlRadius
+                    border.color: search.activeFocus ? Theme.blue : Theme.border
+                }
+            }
+        }
+
         ScrollView {
             id: scroll
+            objectName: "networkScroll"
 
             Layout.fillWidth: true
-            Layout.minimumHeight: 0
+            Layout.minimumHeight: Math.min(64, body.implicitHeight)
             Layout.preferredHeight: Math.min(body.implicitHeight, Layout.maximumHeight)
-            Layout.maximumHeight: Math.min(440, Math.max(0, root.availableContentHeight - header.implicitHeight - advanced.implicitHeight - Theme.spacing * 2))
+            Layout.maximumHeight: Math.min(440, Math.max(64, root.availableContentHeight - header.implicitHeight - pinned.implicitHeight - advanced.implicitHeight - Theme.spacing * 3))
             contentWidth: availableWidth
             contentHeight: body.implicitHeight
             clip: true
@@ -112,52 +206,6 @@ ShellPopup {
 
                 width: scroll.availableWidth
                 spacing: Theme.spacing
-
-                MenuSectionLabel {
-                    Layout.fillWidth: true
-                    visible: root.extraConnections.length > 0
-                    text: "Active"
-                }
-
-                Repeater {
-                    model: root.extraConnections
-
-                    delegate: MenuButton {
-                        required property var modelData
-
-                        Layout.fillWidth: true
-                        glyph: modelData.type === "wifi" ? "\uf1eb" : "\uf6ff"
-                        label: modelData.name
-                        trailing: root.network.detailsAvailable ? "Connected" : "Last known"
-                        clickable: false
-                        showChevron: false
-                    }
-                }
-
-                MenuButton {
-                    Layout.fillWidth: true
-                    visible: root.network.wifiAvailable
-                    glyph: "\uf1eb"
-                    label: "Wi-Fi"
-                    detail: !root.network.wifiHardwareEnabled ? "Blocked by hardware or airplane mode" : root.network.adapters.filter(adapter => {
-                        return adapter.managed;
-                    }).length === 0 ? "Adapters are unmanaged · use Advanced" : ""
-                    selected: root.network.wifiEnabled
-                    showSelectionIndicator: false
-                    enabled: root.network.detailsAvailable && root.network.wifiAvailable && !root.network.working
-                    showChevron: false
-                    Accessible.role: Accessible.CheckBox
-                    Accessible.checked: root.network.wifiEnabled
-                    onTriggered: {
-                        root.clearCredentials();
-                        root.network.setWifiEnabled(!root.network.wifiEnabled);
-                    }
-
-                    trailingItem: MenuSwitch {
-                        checked: root.network.wifiEnabled
-                        enabled: root.network.detailsAvailable && root.network.wifiAvailable && !root.network.working
-                    }
-                }
 
                 MenuBanner {
                     Layout.fillWidth: true
@@ -178,14 +226,14 @@ ShellPopup {
 
                 MenuSectionLabel {
                     Layout.fillWidth: true
-                    visible: !root.enteringCredentials && root.network.wifiAvailable && root.network.wifiEnabled
-                    text: "Wi-Fi networks"
+                    visible: saved.count > 0
+                    text: "Saved"
                 }
 
                 Text {
                     Layout.fillWidth: true
-                    visible: !root.enteringCredentials && root.network.detailsAvailable && root.network.wifiAvailable && root.network.wifiEnabled && root.network.networks.length === 0
-                    text: root.network.scanning ? "Looking for networks..." : "No networks found. Use Rescan to search."
+                    visible: !root.enteringCredentials && root.network.detailsAvailable && root.network.wifiAvailable && root.network.wifiEnabled && (root.accessPoints.length === 0 || (root.searchable && root.matches.length === 0))
+                    text: root.searchable ? "No matching networks." : (root.network.scanning ? "Looking for networks..." : "No networks found. Use Rescan to search.")
                     font.family: Theme.font
                     font.pixelSize: Theme.textSmall
                     color: Theme.mutedStrong
@@ -193,10 +241,28 @@ ShellPopup {
                 }
 
                 Repeater {
-                    objectName: "networkChoices"
-                    model: !root.enteringCredentials && root.network.wifiEnabled ? root.network.networks : []
+                    id: saved
+                    objectName: "savedNetworks"
+                    model: root.matches.filter(ap => ap.saved)
+                    delegate: choice
+                }
 
-                    delegate: NetworkRow {
+                MenuSectionLabel {
+                    Layout.fillWidth: true
+                    visible: nearby.count > 0
+                    text: "Nearby"
+                }
+
+                Repeater {
+                    id: nearby
+                    objectName: "nearbyNetworks"
+                    model: root.matches.filter(ap => !ap.saved)
+                    delegate: choice
+                }
+
+                Component {
+                    id: choice
+                    NetworkRow {
                         id: networkButton
 
                         required property var modelData
@@ -209,7 +275,7 @@ ShellPopup {
                         onTriggered: root.selectNetwork(modelData)
                         onDisconnectRequested: accessPoint => root.network.disconnectNetwork(accessPoint)
                         onActiveFocusChanged: {
-                            if (!activeFocus)
+                            if (!activeFocus || modelData.active)
                                 return;
                             const viewport = scroll.contentItem as Flickable;
                             if (!viewport)

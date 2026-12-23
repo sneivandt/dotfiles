@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import "../lib/Theme.js" as Theme
 
 BarGroup {
@@ -33,10 +34,16 @@ BarGroup {
             ids.push(activeId);
         return ids.sort((a, b) => a - b);
     }
-    readonly property string titleText: activeToplevel && activeToplevel.workspace && activeToplevel.workspace.id === activeId ? activeToplevel.title : ""
+    readonly property string windowTitle: activeToplevel && activeToplevel.workspace && activeToplevel.workspace.id === activeId ? activeToplevel.title : ""
+    readonly property string titleText: {
+        if (!windowTitle)
+            return "";
+        const appId = activeToplevel.wayland?.appId || activeToplevel.lastIpcObject?.class;
+        return (appId && DesktopEntries.heuristicLookup(appId)?.name) || windowTitle;
+    }
     property real maximumWorkspaceWidth: shownWorkspaceIds.length * Theme.barControlHeight
     readonly property real workspaceWidth: workspaceStrip.implicitWidth
-    readonly property real titleWidth: titleText.length > 0 && titleWidthBudget >= 80 ? Math.min(Math.ceil(title.naturalTextWidth) + title.horizontalPadding * 2, titleWidthBudget) : 0
+    readonly property real titleWidth: titleText.length > 0 && titleWidthBudget >= 80 ? Math.min(Math.ceil(title.naturalTextWidth) + title.horizontalPadding * 2, titleWidthBudget, 350) : 0
 
     signal workspaceRequested(int number)
 
@@ -114,6 +121,15 @@ BarGroup {
     onActiveIdChanged: Qt.callLater(workspaceStrip.revealActive)
     onShownWorkspaceIdsChanged: Qt.callLater(workspaceStrip.revealActive)
 
+    Rectangle {
+        visible: title.visible && root.workspaceWidth > 0
+        x: root.workspaceWidth
+        anchors.verticalCenter: parent.verticalCenter
+        width: 1
+        height: 14
+        color: Theme.border
+    }
+
     BarBlock {
         id: title
         objectName: "workspaceTitle"
@@ -121,7 +137,7 @@ BarGroup {
         width: root.titleWidth
         visible: width > 0
         text: root.titleText
-        tooltip: text
+        tooltip: root.windowTitle
         interactive: false
         textColor: Theme.mutedStrong
     }

@@ -79,8 +79,8 @@ PanelWindow {
             workspaces: Hyprland.workspaces.values
             activeWorkspace: bar.activeWorkspace
             activeToplevel: Hyprland.activeToplevel
-            maximumWorkspaceWidth: Math.max(68, bar.width - controls.implicitWidth - clockGroup.implicitWidth - Math.min(112, trayGroup.naturalWidth) - 48)
-            titleWidthBudget: Math.max(0, bar.width - controls.implicitWidth - clockGroup.implicitWidth - workspaceWidth - trayGroup.implicitWidth - 160)
+            maximumWorkspaceWidth: Math.max(68, bar.width - controls.implicitWidth - clockGroup.implicitWidth - stocksButton.implicitWidth - Math.min(112, trayGroup.naturalWidth) - 48)
+            titleWidthBudget: Math.max(0, bar.width - controls.implicitWidth - clockGroup.implicitWidth - workspaceWidth - appGroup.implicitWidth - 160)
             onWorkspaceRequested: number => {
                 bar.menuController.dismiss();
                 Hyprland.dispatch("hl.dsp.focus({ workspace = " + number + " })");
@@ -98,7 +98,7 @@ PanelWindow {
         BarGroup {
             id: mediaGroup
             objectName: "barMediaGroup"
-            readonly property real room: bar.width - workspaceGroup.width - controls.implicitWidth - clockGroup.implicitWidth - trayGroup.implicitWidth - 64
+            readonly property real room: bar.width - workspaceGroup.width - controls.implicitWidth - clockGroup.implicitWidth - appGroup.implicitWidth - 64
             visible: bar.player !== null && room >= 44
             Layout.preferredWidth: Math.max(36, Math.min(mediaBlock.implicitWidth, 340, room))
             BarBlock {
@@ -106,7 +106,8 @@ PanelWindow {
                 objectName: "barMediaBlock"
                 anchors.fill: parent
                 glyph: bar.player && bar.player.isPlaying ? "\uf001" : "\uf04c"
-                text: mediaGroup.room >= 140 ? bar.track : ""
+                prefix: mediaGroup.room >= 200 && bar.player ? (bar.player.trackArtist || "") : ""
+                text: mediaGroup.room >= 140 && bar.player ? (bar.player.trackTitle || "Unknown track") : ""
                 textColor: bar.player && bar.player.isPlaying ? Theme.purple : Theme.mutedStrong
                 tooltip: bar.track + "\nClick: play/pause | Middle: previous | Right: next"
                 onActivated: button => {
@@ -121,20 +122,19 @@ PanelWindow {
             }
         }
 
-        TrayGroup {
-            id: trayGroup
-            objectName: "barTrayGroup"
-            maximumWidth: Math.max(68, bar.width - controls.implicitWidth - clockGroup.implicitWidth - workspaceGroup.workspaceWidth - 48)
-            items: SystemTray.items.values
-            anchorWindow: bar
-            menuController: bar.menuController
-        }
-
         BarGroup {
-            id: controls
-            implicitWidth: controlRow.implicitWidth
+            id: appGroup
+            implicitWidth: appRow.implicitWidth
             Row {
-                id: controlRow
+                id: appRow
+                TrayGroup {
+                    id: trayGroup
+                    objectName: "barTrayGroup"
+                    maximumWidth: Math.max(68, bar.width - controls.implicitWidth - clockGroup.implicitWidth - stocksButton.implicitWidth - workspaceGroup.workspaceWidth - 48)
+                    items: SystemTray.items.values
+                    anchorWindow: bar
+                    menuController: bar.menuController
+                }
                 BarBlock {
                     id: stocksButton
                     objectName: "barStocksButton"
@@ -143,6 +143,14 @@ PanelWindow {
                     selected: stocksMenu.visible && !stocksMenu.closing
                     onActivated: bar.toggleMenu(stocksMenu)
                 }
+            }
+        }
+
+        BarGroup {
+            id: controls
+            implicitWidth: controlRow.implicitWidth
+            Row {
+                id: controlRow
                 BarBlock {
                     id: networkButton
                     objectName: "barNetworkButton"
@@ -177,22 +185,22 @@ PanelWindow {
                     onScrolled: steps => bar.audio.setVolume(bar.audio.volume + steps * 0.05)
                 }
                 BarBlock {
+                    id: batteryButton
+                    objectName: "barBatteryButton"
+                    visible: bar.hasBattery
+                    glyph: bar.batteryIcon
+                    tooltip: Math.round(bar.charge * 100) + "% battery" + (bar.charging ? " - Charging" : (bar.fullyCharged ? " - Fully charged" : ""))
+                    textColor: bar.charging ? Theme.green : (bar.charge <= 0.15 ? Theme.red : (bar.charge <= 0.3 ? Theme.yellow : Theme.foreground))
+                    selected: batteryMenu.visible && !batteryMenu.closing
+                    onActivated: bar.toggleMenu(batteryMenu)
+                }
+                BarBlock {
                     id: powerButton
                     objectName: "barPowerButton"
                     glyph: "\uf011"
                     tooltip: "Power and session"
                     selected: powerMenu.visible && !powerMenu.closing
                     onActivated: bar.toggleMenu(powerMenu)
-                }
-                BarBlock {
-                    id: batteryButton
-                    objectName: "barBatteryButton"
-                    visible: bar.hasBattery
-                    glyph: bar.batteryIcon
-                    tooltip: Math.round(bar.charge * 100) + "% battery" + (bar.charging ? " - Charging" : (bar.fullyCharged ? " - Fully charged" : ""))
-                    textColor: bar.charging || bar.fullyCharged ? Theme.green : (bar.charge <= 0.15 ? Theme.red : (bar.charge <= 0.3 ? Theme.yellow : Theme.foreground))
-                    selected: batteryMenu.visible && !batteryMenu.closing
-                    onActivated: bar.toggleMenu(batteryMenu)
                 }
             }
         }
@@ -203,7 +211,9 @@ PanelWindow {
             BarBlock {
                 id: clockButton
                 objectName: "barClockButton"
-                text: Qt.formatDateTime(bar.currentDate, bar.width < 800 ? "HH:mm" : "ddd MMM dd  HH:mm")
+                numeric: true
+                prefix: bar.width < 800 ? "" : Qt.formatDate(bar.currentDate, "ddd MMM dd")
+                text: Qt.formatTime(bar.currentDate, "HH:mm")
                 tooltip: Qt.formatDate(bar.currentDate, "dddd, MMMM d")
                 selected: calendarMenu.visible && !calendarMenu.closing
                 onActivated: bar.toggleMenu(calendarMenu)

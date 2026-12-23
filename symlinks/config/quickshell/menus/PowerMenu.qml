@@ -79,7 +79,6 @@ ShellPopup {
             Layout.fillWidth: true
             icon: "\uf011"
             title: root.confirmation ? "Confirm" : "Power"
-            subtitle: root.confirmation ? "" : "Session and system"
         }
         ColumnLayout {
             visible: root.confirmation.length === 0

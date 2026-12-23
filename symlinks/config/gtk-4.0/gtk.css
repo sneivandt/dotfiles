@@ -33,3 +33,16 @@
 @define-color error_bg_color #f7768e;
 @define-color error_fg_color #1a1b26;
 @define-color error_color #f7768e;
+
+/* Chromium samples these surfaces when its GTK theme is selected. */
+window.background.chromium,
+toolbar.chromium {
+  background: @card_bg_color;
+  color: @window_fg_color;
+}
+
+headerbar.chromium,
+menubar.chromium {
+  background: @window_bg_color;
+  color: @window_fg_color;
+}

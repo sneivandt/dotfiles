@@ -8,6 +8,8 @@ AbstractButton {
     id: root
 
     property string glyph: ""
+    property string prefix: ""
+    property bool numeric: false
     property string tooltip: ""
     property color textColor: Theme.foreground
     property color labelColor: selected ? Theme.blue : textColor
@@ -26,7 +28,7 @@ AbstractButton {
     rightPadding: horizontalPadding
     topPadding: 0
     bottomPadding: 0
-    hoverEnabled: interactive
+    hoverEnabled: tooltip.length > 0
     focusPolicy: interactive ? Qt.StrongFocus : Qt.NoFocus
     Accessible.name: tooltip.length > 0 ? tooltip : text
     onClicked: {
@@ -70,7 +72,7 @@ AbstractButton {
 
     background: Rectangle {
         radius: Theme.controlRadius
-        color: root.interactive && root.down ? Theme.pressed : (root.selected ? Theme.selected : (root.hovered ? Theme.hover : "transparent"))
+        color: root.interactive && root.down ? Theme.pressed : (root.selected ? Theme.selected : (root.interactive && root.hovered ? Theme.hover : "transparent"))
         border.width: root.visualFocus ? 1 : 0
         border.color: Theme.blue
 
@@ -119,6 +121,17 @@ AbstractButton {
         }
 
         Text {
+            visible: root.prefix.length > 0
+            Layout.maximumWidth: root.numeric ? implicitWidth : 124
+            text: root.prefix
+            textFormat: Text.PlainText
+            color: Theme.mutedStrong
+            font.family: root.numeric ? Theme.mono : Theme.font
+            font.pixelSize: Theme.textBody
+            elide: Text.ElideRight
+        }
+
+        Text {
             id: label
 
             visible: root.text.length > 0
@@ -126,7 +139,8 @@ AbstractButton {
             text: root.text
             textFormat: Text.PlainText
             color: root.labelColor
-            font.family: Theme.font
+            font.family: root.numeric ? Theme.mono : Theme.font
+            font.weight: root.numeric ? Font.DemiBold : Font.Medium
             font.pixelSize: Theme.textBody
             style: Text.Raised
             styleColor: Theme.textShadow

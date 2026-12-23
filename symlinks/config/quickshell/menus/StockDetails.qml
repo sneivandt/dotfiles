@@ -54,87 +54,18 @@ Item {
             Text {
                 text: root.hasHistory ? root.percent(root.quote.yearChange) : "Unavailable"
                 color: root.hasHistory ? root.accentColor : Theme.mutedStrong
-                font.family: Theme.font
+                font.family: Theme.mono
                 font.pixelSize: Theme.textSmall
             }
         }
 
-        Canvas {
-            id: chart
-
+        StockChart {
             Layout.fillWidth: true
             Layout.preferredHeight: 88
             visible: root.hasHistory
-            property var values: root.quote.history || []
-
-            onValuesChanged: requestPaint()
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-            onVisibleChanged: {
-                if (visible)
-                    requestPaint();
-            }
-            onPaint: {
-                const context = getContext("2d");
-                context.reset();
-                if (values.length < 2 || width <= 0 || height <= 0)
-                    return;
-
-                let low = Number(values[0]);
-                let high = low;
-                for (let i = 1; i < values.length; ++i) {
-                    low = Math.min(low, Number(values[i]));
-                    high = Math.max(high, Number(values[i]));
-                }
-                const spread = Math.max(high - low, Math.max(high * 0.01, 0.01));
-                const rightPad = 5;
-                const plotWidth = Math.max(1, width - rightPad);
-                const xFor = index => index * plotWidth / (values.length - 1);
-                const yFor = value => 5 + (high - Number(value)) / spread * (height - 10);
-
-                context.strokeStyle = Theme.borderSubtle;
-                context.lineWidth = 1;
-                for (let line = 1; line < 3; ++line) {
-                    const y = Math.round(line * height / 3) + 0.5;
-                    context.beginPath();
-                    context.moveTo(0, y);
-                    context.lineTo(plotWidth, y);
-                    context.stroke();
-                }
-
-                context.beginPath();
-                context.moveTo(0, height);
-                for (let point = 0; point < values.length; ++point)
-                    context.lineTo(xFor(point), yFor(values[point]));
-                context.lineTo(plotWidth, height);
-                context.closePath();
-                const fill = context.createLinearGradient(0, 0, 0, height);
-                fill.addColorStop(0, root.accentBackground);
-                fill.addColorStop(1, "transparent");
-                context.fillStyle = fill;
-                context.fill();
-
-                context.beginPath();
-                context.moveTo(0, yFor(values[0]));
-                for (let index = 1; index < values.length; ++index)
-                    context.lineTo(xFor(index), yFor(values[index]));
-                context.strokeStyle = root.accentColor;
-                context.lineWidth = 2;
-                context.lineJoin = "round";
-                context.lineCap = "round";
-                context.stroke();
-
-                const lastX = xFor(values.length - 1);
-                const lastY = yFor(values[values.length - 1]);
-                context.beginPath();
-                context.arc(lastX, lastY, 5, 0, Math.PI * 2);
-                context.fillStyle = root.accentBackground;
-                context.fill();
-                context.beginPath();
-                context.arc(lastX, lastY, 2.75, 0, Math.PI * 2);
-                context.fillStyle = root.accentColor;
-                context.fill();
-            }
+            values: root.quote.history || []
+            accentColor: root.accentColor
+            accentBackground: root.accentBackground
         }
 
         Item {
@@ -191,7 +122,7 @@ Item {
                 Text {
                     text: root.quote.prefix + root.price(root.quote.yearLow)
                     color: Theme.foreground
-                    font.family: Theme.font
+                    font.family: Theme.mono
                     font.pixelSize: Theme.textSmall
                 }
             }
@@ -216,7 +147,7 @@ Item {
                     Layout.alignment: Qt.AlignRight
                     text: root.quote.prefix + root.price(root.quote.yearHigh)
                     color: Theme.foreground
-                    font.family: Theme.font
+                    font.family: Theme.mono
                     font.pixelSize: Theme.textSmall
                 }
             }

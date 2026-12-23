@@ -63,15 +63,6 @@ ShellPopup {
             }
         }
 
-        MenuHeader {
-            Layout.fillWidth: true
-            title: root.levelName
-            subtitle: root.endpoint.deviceName || (root.endpoint.loading ? "Finding devices..." : "No " + root.direction + " device")
-            icon: root.deviceIcon
-            accentColor: root.endpoint.muted ? Theme.red : Theme.blue
-            accentBackground: root.endpoint.muted ? Theme.redSoft : Theme.blueSoft
-        }
-
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.spacing
@@ -81,8 +72,8 @@ ShellPopup {
                 Layout.fillWidth: true
                 text: root.endpoint.available ? Math.round(levelSlider.value * 100) + "%" : "--"
                 color: !root.endpoint.available || root.endpoint.muted ? Theme.mutedStrong : (levelSlider.value > 1 ? Theme.purple : Theme.foreground)
-                font.family: Theme.font
-                font.pixelSize: 30
+                font.family: Theme.mono
+                font.pixelSize: 32
                 font.weight: Font.DemiBold
                 Accessible.name: root.endpoint.available ? root.levelName + " " + text : root.levelName + " unavailable"
             }
@@ -133,7 +124,7 @@ ShellPopup {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "0%"
                 color: Theme.mutedStrong
-                font.family: Theme.font
+                font.family: Theme.mono
                 font.pixelSize: Theme.textSmall
             }
 
@@ -165,7 +156,7 @@ ShellPopup {
                 contentItem: Text {
                     text: "100%"
                     color: Theme.cyan
-                    font.family: Theme.font
+                    font.family: Theme.mono
                     font.pixelSize: Theme.textSmall
                     font.weight: nominalButton.hovered ? Font.DemiBold : Font.Normal
                 }
@@ -176,7 +167,7 @@ ShellPopup {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "150%"
                 color: Theme.mutedStrong
-                font.family: Theme.font
+                font.family: Theme.mono
                 font.pixelSize: Theme.textSmall
             }
         }
@@ -194,8 +185,11 @@ ShellPopup {
 
             Layout.fillWidth: true
             Layout.topMargin: 4
-            label: root.showInput ? "Input device" : "Output device"
-            trailing: root.devicesExpanded ? "Hide" : "Choose"
+            label: root.endpoint.deviceName || (root.endpoint.loading ? "Finding devices..." : "No " + root.direction + " device")
+            ShellToolTip {
+                text: deviceToggle.label
+                visible: deviceToggle.labelTruncated && (deviceToggle.hovered || deviceToggle.visualFocus)
+            }
             glyph: "\uf390"
             selected: root.devicesExpanded
             showSelectionIndicator: false

@@ -103,7 +103,11 @@ Item {
             menu.visible = true;
             tryCompare(menu, "reveal", 1);
 
+            const sparkline = findChild(menu, "stockSparkline");
+            tryCompare(sparkline, "visible", true);
+            compare(sparkline.values, menu.quotes[0].history);
             menu.expandedSymbol = "MSFT";
+            compare(sparkline.visible, false);
             compare(menu.expandedSymbol, "MSFT");
 
             menu.visible = false;

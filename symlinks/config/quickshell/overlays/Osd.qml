@@ -162,7 +162,7 @@ PanelWindow {
     Timer {
         id: hideTimer
         objectName: "osdHideTimer"
-        interval: 1600
+        interval: 1200
         onTriggered: root.hide()
     }
 
@@ -188,7 +188,6 @@ PanelWindow {
     Item {
         anchors.fill: parent
         opacity: root.reveal
-        scale: 0.96 + root.reveal * 0.04
         transform: Translate {
             y: 6 * (1 - root.reveal)
         }

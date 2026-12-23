@@ -119,8 +119,8 @@ ShellPopup {
                     Layout.fillWidth: true
                     text: root.available ? Math.round(root.charge * 100) + "%" : "--"
                     color: root.available ? Theme.foreground : Theme.mutedStrong
-                    font.family: Theme.font
-                    font.pixelSize: 40
+                    font.family: Theme.mono
+                    font.pixelSize: 32
                     font.weight: Font.DemiBold
                     Accessible.name: root.available ? text + " charged" : "Charge unavailable"
                 }
@@ -129,7 +129,8 @@ ShellPopup {
                     Layout.fillWidth: true
                     text: root.timeSummary()
                     visible: text.length > 0
-                    color: Theme.mutedStrong
+                    color: Theme.foreground
+                    font.weight: Font.Medium
                     font.family: Theme.font
                     font.pixelSize: Theme.textBody
                     wrapMode: Text.WordWrap
@@ -184,9 +185,9 @@ ShellPopup {
                         Layout.fillWidth: true
                         text: root.powerSummary()
                         textFormat: Text.PlainText
-                        color: Theme.mutedStrong
-                        font.family: Theme.font
-                        font.pixelSize: Theme.textSmall
+                        color: Theme.foreground
+                        font.family: Theme.mono
+                        font.pixelSize: Theme.textBody
                         elide: Text.ElideRight
                     }
 
@@ -197,7 +198,7 @@ ShellPopup {
                         text: Math.round(root.health) + "% health"
                         textFormat: Text.PlainText
                         color: Theme.mutedStrong
-                        font.family: Theme.font
+                        font.family: Theme.mono
                         font.pixelSize: Theme.textSmall
                     }
                 }

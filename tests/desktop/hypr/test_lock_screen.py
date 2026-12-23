@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import unittest
 
+from script_test_support import ScriptFixture
+
 SCRIPT = Path(__file__).resolve().parents[3] / "symlinks/config/hypr/scripts/lock-screen.sh"
 BASH = shutil.which("bash")
 MOCKS = r"""
@@ -44,6 +46,33 @@ function [ {
 }
 exec() { printf '%s\n' "$@"; }
 """
+
+
+@unittest.skipUnless(BASH, "Requires Bash (Git Bash on Windows)")
+class LockBatteryTests(ScriptFixture):
+    def test_only_discharging_system_batteries_are_visible(self):
+        for name, scope, status, level in [
+            ("BAT0", "System", "Discharging", 43),
+            ("BAT1", "System", "Charging", 81),
+            ("mouse", "Device", "Discharging", 17),
+        ]:
+            supply = self.work / name
+            supply.mkdir()
+            for key, value in (
+                ("type", "Battery"),
+                ("scope", scope),
+                ("status", status),
+                ("capacity", str(level)),
+            ):
+                (supply / key).write_text(value + "\n", encoding="utf-8")
+        env = {"POWER_SUPPLY_DIR": str(self.work)}
+        result = self.run_script("lock-battery.sh", "", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "Battery 43%\n")
+        (self.work / "BAT0/status").write_text("Full\n", encoding="utf-8")
+        result = self.run_script("lock-battery.sh", "", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
 
 
 class HypridleConfigTests(unittest.TestCase):

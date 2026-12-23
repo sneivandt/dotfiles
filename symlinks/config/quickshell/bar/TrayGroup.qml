@@ -5,7 +5,7 @@ import Quickshell
 import Quickshell.Io
 import "../lib/Theme.js" as Theme
 
-BarGroup {
+Item {
     id: root
 
     required property var items
@@ -18,6 +18,7 @@ BarGroup {
     property real maximumWidth: naturalWidth
     readonly property real naturalWidth: shownItems.length * Theme.barControlHeight
     implicitWidth: trayStrip.implicitWidth
+    implicitHeight: Theme.barControlHeight
     visible: shownItems.length > 0
 
     function openCopilot() {

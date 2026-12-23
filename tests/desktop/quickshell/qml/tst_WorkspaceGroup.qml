@@ -173,14 +173,24 @@ Item {
                 workspace: used,
                 title: "Long title ".repeat(20)
             };
-            compare(group.titleWidth, 800);
-            compare(group.implicitWidth, 828);
+            compare(group.titleWidth, 350);
+            compare(group.implicitWidth, 378);
 
             group.titleWidthBudget = 100;
             compare(group.titleWidth, 100);
             group.titleWidthBudget = 79;
             compare(group.titleWidth, 0);
             compare(group.implicitWidth, 28);
+        }
+
+        function test_app_name_preserves_full_title_in_tooltip() {
+            const used = workspace(1, {id: 0}, true, true);
+            const window = {workspace: used, wayland: {appId: "code"}, title: "file.qml - project"};
+            const group = makeGroup([used], used, window);
+            compare(group.titleText, "Visual Studio Code");
+            compare(findChild(group, "workspaceTitle").tooltip, window.title);
+            group.activeToplevel = {workspace: used, lastIpcObject: {class: "unknown"}, title: "Other"};
+            compare(group.titleText, "Other");
         }
 
         function test_narrow_strip_keeps_active_workspace_and_clicks_reachable() {
@@ -242,8 +252,6 @@ Item {
             verify(group.titleWidth < group.titleWidthBudget);
             verify(waitForRendering(group));
             tryCompare(title, "textTruncated", false);
-            if (data.tag === "longer-than-old-cap")
-                verify(group.titleWidth > 320);
         }
     }
 }

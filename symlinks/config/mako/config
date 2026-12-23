@@ -1,18 +1,17 @@
 # Mako notification daemon configuration
 
 # Typography
-font=Source Code Pro 11
+font=Noto Sans 10
+format=<span weight="semibold" foreground="#e6e9ff">%s</span>\n%b
 
 # Geometry
 width=368
 height=200
-# The bar's exclusive zone already supplies the top offset.
-# Align with ShellPopup's frame edge: gaps_out (8) - border_size (2) on the
-# right, and gaps_out top (4) below the bar.
-outer-margin=0,6,0
-margin=4,0
+# Keep the top-right menus and bottom-center OSD clear.
+outer-margin=0,8
+margin=8,0
 padding=16
-anchor=top-right
+anchor=bottom-left
 border-size=1
 border-radius=12
 max-visible=3
@@ -20,7 +19,7 @@ layer=overlay
 
 # Colors (Tokyo Night Night)
 background-color=#1a1b26fa
-text-color=#c0caf5
+text-color=#b6bee0
 border-color=#414868
 
 # Icons
@@ -30,8 +29,11 @@ icon-location=left
 # Behaviour
 # Retain recent notifications in memory for makoctl history and restore.
 max-history=100
-default-timeout=8000
+default-timeout=5000
 group-by=app-name
+
+[grouped]
+format=<span weight="semibold" foreground="#e6e9ff">(%g) %s</span>\n%b
 
 # Progress bar (e.g. volume, brightness fallback when Quickshell is not running)
 [category=progress]
@@ -49,9 +51,9 @@ text-color=#9aa5ce
 border-color=#414868
 default-timeout=5000
 
-# Critical urgency — prominent red, stays until dismissed
+# Critical urgency — an accent border, persistent until dismissed.
 [urgency=critical]
-background-color=#292e42
-text-color=#f7768e
+background-color=#222638
+text-color=#c0caf5
 border-color=#f7768e
 default-timeout=0

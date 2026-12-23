@@ -12,8 +12,9 @@ import workspaceScreenshot from "../assets/arch-desktop-workspace.png";
 On Arch Linux, the desktop profile pairs Hyprland, a tiling Wayland
 compositor, with a custom Quickshell bar. The bar shows workspaces, markets,
 and the calendar, with controls for networking, media, volume, and power.
-Tokyo Night colors carry through to GTK apps, notifications, the launcher,
-and the lock screen.
+Tokyo Night colors carry through to GTK and Qt apps, notifications, the
+launcher, and the lock screen. The shell uses Noto Sans for labels and
+Source Code Pro for clocks, prices, and percentages.
 
 To install it, choose the desktop profile in [Quickstart](quickstart.md).
 To borrow just the [key bindings](#everyday-shortcuts), [bar](#bar-and-menus),
@@ -159,22 +160,30 @@ separate DDC/CI setup unless their driver exposes a standard backlight device.
 
 ## Bar and menus
 
-Click a workspace on the left to switch to it. The controls on the right
-include network, media, volume, [Markets](#markets), battery status when
-available, and the clock. Click the clock to open the calendar.
+Click a workspace on the left to switch to it. Hover over the application
+name to read the full window title. On the right, [Markets](#markets) sits
+beside tray apps, separate from network, volume, battery, and power. Click
+the clock to open the calendar. When you browse away from the current month,
+select the calendar icon or press Home to return to today.
+
+Mako shows notifications at the bottom left, away from the menus. Ordinary
+notifications default to five seconds. Critical notifications have a red
+border and stay visible until dismissed.
 
 ![Quickshell calendar open below the bar clock, showing the current month and highlighting the selected day.](../assets/arch-desktop-calendar.png)
 
-- **Network:** Open the menu to choose a saved network, enter a Wi-Fi
-  password, or disconnect from Wi-Fi. Right-click for the connection editor,
+- **Network:** The active connection stays above the saved and nearby lists.
+  With eight or more other networks, type in the search field to filter by
+  network or profile name. Select a network to connect or use the disconnect
+  button on the active row. Right-click the bar icon for the connection editor,
   including enterprise Wi-Fi.
 - **Volume:** Scroll the icon to adjust the default output or middle-click to
   mute. **REC** appears next to the icon while an app has an active PipeWire
   capture connection to an input, including a non-default one; microphone mute
   and capture status also appear in the tooltip and on the **Microphone** tab.
-  Open the menu and switch between **Output** and **Microphone** to select the
-  default device, toggle mute, or adjust output volume or microphone gain up to
-  150%.
+  Switch between **Output** and **Microphone** to toggle mute or adjust volume
+  or gain up to 150%. Select the current device name below the slider to
+  choose another default.
 - **Media:** Click to play or pause, middle-click for the previous track, or
   right-click for the next. A playing player takes precedence over a paused
   one; Spotify wins ties.
@@ -204,6 +213,8 @@ dedicated launcher script whose failures appear in both its tooltip and log.
 
 ### Markets
 
+Each row shows a small price chart when history and space are available.
+Select the row to see the larger chart and 52-week range.
 The Markets menu fetches quotes when opened and refreshes every five minutes
 while it remains open, plus on demand via its refresh button. If a refresh
 fails, the menu names the symbols showing cached prices and lists any without
@@ -235,7 +246,10 @@ the machine may still suspend**. Waking turns the displays back on; it does
 not unlock a successfully locked session. If locking is unreliable, use
 Super + End and confirm the lock screen appears before suspending.
 
-Hyprlock uses a solid Tokyo Night background with animations disabled in
+Hyprlock uses a dark, pre-blurred image, not a capture of open windows.
+Start typing to reveal the password field. The battery percentage appears
+only while discharging. To change the artwork independently of the desktop,
+set the background path in
 [hyprlock.conf](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/hyprlock.conf).
 
 ## Where to customize
@@ -266,10 +280,14 @@ The default monitor rule picks each display's preferred resolution, places
 it automatically, and uses 100% scaling. Run `hyprctl monitors` in the
 session to see your output names and current layout before editing the rule.
 
-Qt Widgets applications use Kvantum's KvArcDark theme unless you already set a
-different `QT_STYLE_OVERRIDE`. After updating an existing machine, log out and
-back in so UWSM exports the style to newly launched apps. Quickshell manages
-its own styling independently.
+Qt Widgets applications use the Tokyo Night palette with Kvantum's KvArcDark
+artwork unless you set a different `QT_STYLE_OVERRIDE`. The desktop profile
+links the palette under `~/.config/Kvantum/KvArcDark#` and installs Bibata
+Modern Classic cursors from the AUR. After updating, log out and back in so
+UWSM exports the style and cursor settings to new apps.
+
+To match Chromium's tabs and toolbar to the desktop, choose **GTK** under
+**Settings > Appearance**. A custom browser theme overrides the GTK colors.
 
 [hyprland.lua](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/hyprland.lua)
 loads the Lua modules in `hypr/conf/`. Stick to that Lua format rather than

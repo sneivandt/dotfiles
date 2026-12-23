@@ -69,7 +69,7 @@ ColumnLayout {
                     Layout.minimumWidth: 0
                     text: Qt.formatTime(root.currentDate, "HH:mm")
                     color: Theme.foreground
-                    font.family: Theme.font
+                    font.family: Theme.mono
                     font.pixelSize: 24
                     font.weight: Font.DemiBold
                 }
@@ -93,7 +93,7 @@ ColumnLayout {
                 Layout.topMargin: 6
                 text: root.utcTime() + " UTC"
                 color: Theme.cyan
-                font.family: Theme.font
+                font.family: Theme.mono
                 font.pixelSize: Theme.textSmall
             }
         }
@@ -168,8 +168,7 @@ ColumnLayout {
 
                     glyph: "\uf133"
                     tooltip: "Back to today"
-                    enabled: root.monthOffset !== 0
-                    selected: root.monthOffset !== 0
+                    visible: root.monthOffset !== 0
                     onTriggered: {
                         previousMonth.forceActiveFocus(Qt.TabFocusReason);
                         root.monthOffset = 0;
@@ -263,8 +262,8 @@ ColumnLayout {
 
                         contentItem: Text {
                             text: day.cellDate.getDate()
-                            color: day.today ? Theme.backgroundSolid : (!day.inMonth ? Theme.muted : (day.weekend ? Theme.mutedStrong : Theme.foreground))
-                            font.family: Theme.font
+                            color: day.today ? Theme.backgroundSolid : (!day.inMonth ? Theme.muted : (day.weekend ? "#a9b1d6" : Theme.foreground))
+                            font.family: Theme.mono
                             font.pixelSize: Theme.textBody
                             font.weight: day.today ? Font.DemiBold : Font.Normal
                             horizontalAlignment: Text.AlignHCenter

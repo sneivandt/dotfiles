@@ -174,7 +174,7 @@
     "update.showReleaseNotes": false,
     "window.confirmSaveUntitledWorkspace": false,
     "window.openFoldersInNewWindow": "on",
-    "window.title": "${dirty}${activeEditorLong}${separator}${rootName}${separator}${appName}",
+    "window.title": "${dirty}${activeEditorShort}${separator}${rootName}${separator}${appName}",
     "workbench.colorTheme": "Tokyo Night",
     "workbench.iconTheme": "vs-seti",
     "workbench.startupEditor": "none",

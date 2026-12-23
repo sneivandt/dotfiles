@@ -52,6 +52,37 @@ Item {
             verify(Quickshell.testMode === true, "Run with -import tests/qml/mocks; live Quickshell services are forbidden.");
         }
 
+        function test_filter_preserves_active_connection_and_resets_on_close() {
+            const menu = createTemporaryObject(menuComponent, parent);
+            const points = [{name: "Home", active: true, saved: true, available: true},
+                            {name: "Home", active: false, saved: true, available: true, profileLabel: "Office", signal: 72}];
+            for (let i = 0; i < 12; ++i)
+                points.push({name: "Cafe " + i, active: false, saved: false, available: true, signal: 60});
+            menu.network.networks = points;
+            menu.visible = true;
+            tryCompare(menu, "reveal", 1);
+            const active = findChild(menu, "activeNetworks").itemAt(0);
+            const search = findChild(menu, "networkSearch");
+            const saved = findChild(menu, "savedNetworks");
+            const nearby = findChild(menu, "nearbyNetworks");
+            const viewport = findChild(menu, "networkScroll").contentItem;
+            verify(search.visible);
+            const top = active.mapToItem(null, 0, 0).y;
+            viewport.contentY = 120;
+            compare(active.mapToItem(null, 0, 0).y, top);
+            search.text = "OFFICE";
+            compare(viewport.contentY, 0);
+            compare(saved.count, 1);
+            compare(nearby.count, 0);
+            search.text = "cafe 5";
+            compare(saved.count, 0);
+            compare(nearby.count, 1);
+            compare(active.label, "Home");
+            menu.visible = false;
+            compare(search.text, "");
+            compare(nearby.count, 12);
+        }
+
         function test_profile_detail_identifies_the_clicked_choice() {
             const menu = createTemporaryObject(menuComponent, parent);
             const ap = {name: "Home", available: true, signal: 74, protected: true, saved: true, active: false, advanced: false};
@@ -61,7 +92,7 @@ Item {
             ];
             menu.visible = true;
             tryCompare(menu, "reveal", 1);
-            const choices = findChild(menu, "networkChoices");
+            const choices = findChild(menu, "savedNetworks");
             compare(choices.count, 2);
             for (const [i, label, uuid] of [[0, "Desk", "work-id"], [1, "Guest", "guest-id"]]) {
                 const button = choices.itemAt(i);
@@ -79,7 +110,7 @@ Item {
             menu.network.networks = [saved, Object.assign({}, saved, {name: "Work", hidden: true})];
             menu.visible = true;
             tryCompare(menu, "reveal", 1);
-            const choices = findChild(menu, "networkChoices");
+            const choices = findChild(menu, "savedNetworks");
             compare(choices.itemAt(0).Accessible.description, "Saved, Not in range");
             compare(choices.itemAt(1).Accessible.description, "Saved, Hidden");
         }
@@ -92,9 +123,8 @@ Item {
             menu.network.networks = [active, Object.assign({}, active, {active: false, uuid: "guest-id", profileLabel: "Guest"})];
             menu.visible = true;
             tryCompare(menu, "reveal", 1);
-            const choices = findChild(menu, "networkChoices");
-            const connected = choices.itemAt(0);
-            const guest = choices.itemAt(1);
+            const connected = findChild(menu, "activeNetworks").itemAt(0);
+            const guest = findChild(menu, "savedNetworks").itemAt(0);
             const indicator = findChild(connected, "menuSelectionIndicator");
             verify(indicator !== null);
             compare(indicator.visible, true);
@@ -152,7 +182,7 @@ Item {
             menu.network.loading = true;
             menu.visible = true;
             tryCompare(menu, "reveal", 1);
-            const choice = findChild(menu, "networkChoices").itemAt(0);
+            const choice = findChild(menu, "savedNetworks").itemAt(0);
             verify(findChild(menu, "networkActionLabel").visible);
             verify(!choice.enabled);
             mouseClick(choice);
@@ -206,7 +236,7 @@ Item {
             const disconnectButton = findChild(menu, "networkDisconnectButton");
             verify(disconnectButton !== null && disconnectButton.visible);
             compare(disconnectButton.Accessible.name, "Disconnect from Home");
-            const connected = findChild(menu, "networkChoices").itemAt(0);
+            const connected = findChild(menu, "activeNetworks").itemAt(0);
             compare(connected.Accessible.description, "Connected");
             menu.network.detailsAvailable = false;
             compare(connected.Accessible.description, "Last known");
@@ -214,8 +244,8 @@ Item {
             mouseClick(disconnectButton);
             compare(menu.network.disconnectedDevice, "wlan0");
 
-            const choices = findChild(menu, "networkChoices");
-            mouseClick(choices.itemAt(1));
+            const choices = findChild(menu, "nearbyNetworks");
+            mouseClick(choices.itemAt(0));
             compare(menu.enteringCredentials, true);
             compare(menu.dismissOnEscape, false);
             keyClick(Qt.Key_Escape);

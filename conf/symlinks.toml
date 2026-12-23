@@ -89,6 +89,7 @@ symlinks = [
   "config/hypr/scripts",
   "config/hyprland-mimeapps.list",
   "config/Kvantum/kvantum.kvconfig",
+  "config/Kvantum/KvArcDark#",
   "config/mako/config",
   "config/mpv/mpv.conf",
   "config/shell/profile-arch-desktop.sh",

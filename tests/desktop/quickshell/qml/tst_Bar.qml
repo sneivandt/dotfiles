@@ -290,8 +290,7 @@ Item {
             compare(mediaGroup.visible, true);
             compare(mediaBlock.prefix, "Boards of Canada");
             compare(mediaBlock.text, "Roygbiv");
-            compare(clockButton.text, "09:05");
-            verify(clockButton.prefix.length > 0);
+            compare(clockButton.text, Qt.formatDate(bar.currentDate, "ddd MMM dd") + " 09:05");
 
             // Media click actions dismiss menus and invoke player controls.
             mediaBlock.activated(Qt.LeftButton);
@@ -311,7 +310,6 @@ Item {
             // Narrow further so mediaGroup.room < 44 hides mediaGroup and switches clock to compact HH:mm.
             bar.width = Math.round(baseOverhead + 20);
             compare(mediaGroup.visible, false);
-            compare(clockButton.prefix, "");
             compare(clockButton.text, "09:05");
         }
 

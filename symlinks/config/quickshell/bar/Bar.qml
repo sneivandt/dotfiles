@@ -209,8 +209,7 @@ PanelWindow {
                 id: clockButton
                 objectName: "barClockButton"
                 numeric: true
-                prefix: bar.width < 800 ? "" : Qt.formatDate(bar.currentDate, "ddd MMM dd")
-                text: Qt.formatTime(bar.currentDate, "HH:mm")
+                text: Qt.formatDateTime(bar.currentDate, bar.width < 800 ? "HH:mm" : "ddd MMM dd HH:mm")
                 tooltip: Qt.formatDate(bar.currentDate, "dddd, MMMM d")
                 selected: calendarMenu.visible && !calendarMenu.closing
                 onActivated: bar.toggleMenu(calendarMenu)

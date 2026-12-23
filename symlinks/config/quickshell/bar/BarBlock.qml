@@ -122,11 +122,11 @@ AbstractButton {
 
         Text {
             visible: root.prefix.length > 0
-            Layout.maximumWidth: root.numeric ? implicitWidth : 124
+            Layout.maximumWidth: 124
             text: root.prefix
             textFormat: Text.PlainText
             color: Theme.mutedStrong
-            font.family: root.numeric ? Theme.mono : Theme.font
+            font.family: Theme.font
             font.pixelSize: Theme.textBody
             elide: Text.ElideRight
         }

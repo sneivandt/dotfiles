@@ -5,33 +5,18 @@ description: Find everyday dotfiles commands to preview and apply changes with d
 
 # Everyday commands
 
-**Running `dot` alone applies an update.** If you edited a file that's
-already linked, just reload the app. If you changed which files should be
-linked, preview the links instead. For exact syntax and option combinations,
-see [Commands and flags](../reference/cli-reference.md).
-
-## Choose a command
-
-These examples use the [installed launcher](quickstart.md#5-verify-the-installation).
-If you've moved the checkout, [repair the launcher and links](remove-or-move-dotfiles.md#move-a-checkout)
-first. [Review overlay scripts](../reference/previews-and-side-effects.md#dry-run-scope)
-before previewing: even a dry run can execute them and save your overlay choice.
-
-| Goal | Start here |
-|---|---|
-| [Find the file to edit](#inspect-a-managed-path) | `dot why .config/git/config` |
-| [Validate the checkout](#check-configuration) | `dot check` |
-| [Preview just the home links](#select-tasks) | `dot -n -o symlinks` |
-| [Preview an update](#update) | `dot up -n` |
-| [Read the latest run](#logs) | `dot log` |
-| [Find an update attempt, excluding previews](#find-a-failed-update) | `dot log -l -c up --mode apply` |
-| [Preview removal](remove-or-move-dotfiles.md) | `dot rm -n` |
+If you edited a file that's already linked, reload the app. No update
+is needed. If you changed which files should be linked,
+[preview just the home links](#select-tasks).
 
 ## Update
 
-A preview can tell you that new commits are available, but it doesn't
-fetch them. **Both previews below use your local files.** A normal update
-can then pull new settings and apply changes you didn't see in the preview.
+**Running `dot` alone applies an update.** Use `dot up -n` to preview
+first. If you use a private overlay, [review its scripts](../reference/previews-and-side-effects.md#dry-run-scope)
+before previewing. A preview can run them and save your overlay choice.
+
+A preview can report new commits but uses your local files. A normal
+update can pull those commits and apply changes you didn't see in the preview.
 
 | During apply | Preview | Apply |
 |---|---|---|
@@ -48,19 +33,19 @@ the system.
 
 Remove only `-n` to apply. Keep any [task filters](#select-tasks) or
 other options you used. Read the [summary](#read-the-summary) even on success.
+For exact syntax and option combinations, see [Commands and flags](../reference/cli-reference.md).
 
 ### Select tasks
 
-Use `-o` (`--only`) to include whole tasks. For example, to preview home
-links and Git hooks:
+Use `-o` (`--only`) to preview just the home links:
 
 ```sh
-dot -n -o symlinks,git-hooks
+dot -n -o symlinks
 ```
 
-This covers **all active home links** and the hooks in this checkout.
-If you only changed a link declaration, [check its source and preview
-just the links](manage-home-links.md#add-a-home-link).
+This covers **all active home links**, not just the one you edited.
+To [check a single destination](#inspect-a-managed-path), use `dot why`.
+To include Git hooks in the preview, use `dot -n -o symlinks,git-hooks`.
 
 Use `-s` (`--skip`) to exclude tasks instead. For example,
 `dot -n -s packages` previews everything except the native package task.
@@ -85,6 +70,10 @@ add a repository sync. Check the [selection order](../reference/task-selection.m
 if the graph includes work you didn't expect.
 
 ## Inspect your setup
+
+These commands use the [installed launcher](quickstart.md#5-verify-the-installation).
+If you've moved the checkout, [repair the launcher and links](remove-or-move-dotfiles.md#move-a-checkout)
+before using `dot` again.
 
 If you haven't [saved a profile](profiles-and-categories.md#save-a-default-profile),
 add `-p base` or `-p desktop` when listing tasks, viewing a graph, inspecting
@@ -175,10 +164,12 @@ doesn't create a new one.
 
 | What to read | Command |
 |---|---|
+| Latest run | `dot log` |
 | Latest run with detailed diagnostics | `dot log -v` |
 | Latest update attempt, excluding previews | `dot log -c up --mode apply` |
 | Latest update preview | `dot log -c up --mode preview` |
 | Recent updates, including previews | `dot log -l -c up` |
+| Recent updates, excluding previews | `dot log -l -c up --mode apply` |
 | All retained runs and their IDs | `dot log -l` |
 
 ### Find a failed update

@@ -162,7 +162,7 @@ separate DDC/CI setup unless their driver exposes a standard backlight device.
 
 Click a workspace on the left to switch to it. Hover over the application
 name to read the full window title. On the right, [Markets](#markets) sits
-beside tray apps, separate from network, volume, battery, and power. Click
+alongside network, volume, battery, and power in the same group. Click
 the clock to open the calendar. When you browse away from the current month,
 select the calendar icon or press Home to return to today.
 

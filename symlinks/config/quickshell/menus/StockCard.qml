@@ -130,6 +130,7 @@ FocusScope {
             }
 
             StockChart {
+                id: sparkline
                 objectName: "stockSparkline"
                 Layout.preferredWidth: 76
                 Layout.preferredHeight: 32
@@ -141,10 +142,16 @@ FocusScope {
             }
 
             ColumnLayout {
+                Layout.fillWidth: false
+                Layout.preferredWidth: sparkline.visible ? 108 : -1
                 spacing: 2
 
                 Text {
-                    Layout.alignment: Qt.AlignRight
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignRight
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 10
+                    elide: Text.ElideRight
                     text: root.quote.prefix + root.price(root.quote.price)
                     color: Theme.foreground
                     font.family: Theme.mono
@@ -153,7 +160,9 @@ FocusScope {
                 }
 
                 Text {
-                    Layout.alignment: Qt.AlignRight
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignRight
+                    elide: Text.ElideRight
                     text: root.percent(root.quote.change)
                     color: root.accentColor
                     font.family: Theme.mono

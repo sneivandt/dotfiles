@@ -121,15 +121,6 @@ BarGroup {
     onActiveIdChanged: Qt.callLater(workspaceStrip.revealActive)
     onShownWorkspaceIdsChanged: Qt.callLater(workspaceStrip.revealActive)
 
-    Rectangle {
-        visible: title.visible && root.workspaceWidth > 0
-        x: root.workspaceWidth
-        anchors.verticalCenter: parent.verticalCenter
-        width: 1
-        height: 14
-        color: Theme.border
-    }
-
     BarBlock {
         id: title
         objectName: "workspaceTitle"

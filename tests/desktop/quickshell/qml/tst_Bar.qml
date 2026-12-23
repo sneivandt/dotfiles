@@ -365,6 +365,18 @@ Item {
             compare(ctx.controller.openMenu, null);
         }
 
+        function test_markets_sits_directly_beside_network_and_anchors_its_menu() {
+            const ctx = createBar(1280, 720);
+            const content = ctx.bar.contentItem;
+            const markets = findChild(content, "barStocksButton");
+            const network = findChild(content, "barNetworkButton");
+            const menu = findChild(content, "barStocksMenu");
+            tryVerify(() => markets.width > 0 && markets.mapToItem(network, markets.width, 0).x === 0);
+            markets.activated(Qt.LeftButton);
+            compare(ctx.controller.openMenu, menu);
+            compare(menu.anchorItem, markets);
+        }
+
         function test_audio_network_and_workspace_actions() {
             const ctx = createBar(1280, 720);
             const bar = ctx.bar;

@@ -110,6 +110,7 @@ ShellPopup {
                 }
 
                 Repeater {
+                    objectName: "stockRows"
                     model: root.quotes || []
 
                     StockCard {

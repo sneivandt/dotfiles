@@ -93,6 +93,21 @@ Item {
             compare(menu.statusText, "Quote feed unreachable\nQuotes unavailable for AAPL, GOOG.");
         }
 
+        function test_sparklines_align_across_different_price_widths() {
+            const quotes = sampleQuotes(Date.UTC(2026, 8, 19, 14, 0, 0) / 1000);
+            quotes[0].price = 7.25;
+            quotes[1].price = 123456.78;
+            const menu = createTemporaryObject(stocksMenuComponent, parent, { quotes: quotes });
+            menu.visible = true;
+            tryCompare(menu, "reveal", 1);
+            const rows = findChild(menu, "stockRows");
+            const first = findChild(rows.itemAt(0), "stockSparkline");
+            const second = findChild(rows.itemAt(1), "stockSparkline");
+            verify(first.visible && second.visible && first.width > 0);
+            compare(first.mapToItem(null, 0, 0).x, second.mapToItem(null, 0, 0).x);
+            compare(first.width, second.width);
+        }
+
         function test_expand_collapse_and_closing_resets_expanded_symbol() {
             const nowSec = Math.floor(Date.UTC(2026, 8, 19, 14, 0, 0) / 1000);
             const menu = createTemporaryObject(stocksMenuComponent, parent, {

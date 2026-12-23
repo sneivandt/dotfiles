@@ -5,100 +5,45 @@ description: Set up dotfiles on Arch Linux, Windows, or WSL. Choose a profile, p
 
 # Quickstart
 
-You don't need to install dotfiles to borrow a
+Set up dotfiles on Arch Linux, Windows, or WSL. Before you install,
+you'll check where Git would read its settings and preview the changes
+to your machine.
+
+Just want a
 [shell prompt](shells.md#prompts), [Git alias](../reference/git-config.md#shared-git-aliases),
-or [desktop shortcut](arch-desktop.md#everyday-shortcuts).
-
-To try the setup on your machine, start at step 1 and choose where to stop:
-
-- [Step 2: inspect one link](#inspect-one-link) to see where your Git
-  settings would come from. The wrapper can download the CLI, but no tasks run.
-- [Step 3: preview](#3-preview-the-selected-work) to see what a whole profile
-  would change. A preview can save choices and run private overlay scripts.
-- [Step 5: verify](#5-verify-the-installation) after installation. Check
-  which command runs and whose name Git will put on commits.
-
-Already installed? See [Everyday commands](everyday-commands.md) or
-[link your first file](manage-home-links.md#add-a-home-link).
+or [desktop shortcut](arch-desktop.md#everyday-shortcuts)?
+You can borrow those without installing dotfiles.
 
 ## 1. Clone into a permanent directory
 
-Install **Git** to clone the repository. To run the published CLI, you
-also need an authenticated **GitHub CLI** to
-[verify the download](../reference/wrapper-and-self-update.md#build-provenance-verification).
-You don't need Rust. On Linux, including WSL, verification can't read the
-desktop keyring. If that's where your credentials are stored, supply
-`GH_TOKEN` or `GITHUB_TOKEN` in the invoking environment, never in a tracked file.
+Choose a place to keep the repository. The installed command and
+[home links](#inspect-one-link) will point into it. For
+[WSL](windows-and-wsl.md#use-wsl), keep a separate checkout in each
+Linux distribution and on Windows.
 
-| Published CLI | Also needed |
-|---|---|
-| Linux x86-64 or AArch64 | A POSIX shell, curl or wget, sha256sum, and flock |
-| Windows x86-64 | [PowerShell](windows-and-wsl.md#requirements) and WinGet for package installation |
-
-Open a terminal as your normal user. On Windows, use PowerShell. For
-[WSL](windows-and-wsl.md#use-wsl), keep separate checkouts on Windows and
-inside each Linux distribution. If you're [using a fork](#using-a-fork),
-clone your fork instead and choose how to get the CLI before step 2.
+With Git installed, open a terminal as your normal user (PowerShell on
+Windows). If you're [using a fork](#using-a-fork), clone your fork instead.
 
 ```sh
 git clone https://github.com/sneivandt/dotfiles.git
 cd dotfiles
 ```
 
-Keep this directory (the checkout). The installed command and
-[links in your home directory](#inspect-one-link) point back to it.
-Editing a linked file changes the copy in the checkout.
-To [move the checkout or remove dotfiles](remove-or-move-dotfiles.md),
-keep the original files available until you've checked the new paths or copies.
+### What you need to run the CLI
 
-### Using a fork
+The wrapper can download the published CLI on first use. You don't need
+Rust, but you do need to sign in to GitHub CLI so the wrapper can
+[verify the download](../reference/wrapper-and-self-update.md#build-provenance-verification).
+If you cloned a fork, [choose a CLI source](#using-a-fork) before step 2.
 
-The configuration comes from your fork, but a new fork has no release binaries.
-If you trust this project's CLI to apply your fork's configuration, set the
-release publisher in the terminal you'll use for setup:
+| Platform | Requirements |
+|---|---|
+| Linux x86-64 or AArch64 (including WSL) | A POSIX shell, curl or wget, sha256sum, and flock |
+| Windows x86-64 | [PowerShell](windows-and-wsl.md#requirements) and WinGet for package installation |
 
-<PlatformCommands>
-<template #linux>
-
-```sh
-export DOTFILES_RELEASE_REPO=sneivandt/dotfiles
-```
-
-</template>
-<template #windows>
-
-```powershell
-$env:DOTFILES_RELEASE_REPO = 'sneivandt/dotfiles'
-```
-
-</template>
-</PlatformCommands>
-
-The downloaded CLI uses its publisher for self-updates. Keep the variable in
-your shell configuration if you want future wrapper downloads to use it too.
-A fork that publishes compatible releases can use its own publisher instead.
-
-To build from source, install the [build prerequisites](../development/contributing.md#source-builds)
-and check the version from the checkout:
-
-<PlatformCommands>
-<template #linux>
-
-```sh
-./dotfiles.sh --build --version
-```
-
-</template>
-<template #windows>
-
-```powershell
-.\dotfiles.ps1 --build --version
-```
-
-</template>
-</PlatformCommands>
-
-Build mode isn't saved: include `--build` on each wrapper or launcher command.
+On Linux, verification can't read the desktop keyring. If that's where
+your credentials are stored, supply `GH_TOKEN` or `GITHUB_TOKEN` in the
+invoking environment, never in a tracked file.
 
 ## 2. Review the configuration
 
@@ -314,3 +259,56 @@ Run `dot log` to review your first update. For future updates and logs,
 see [Everyday commands](everyday-commands.md). To put your own file under
 version control and link it into your home directory, see
 [Manage home links](manage-home-links.md).
+
+To [move the checkout or remove dotfiles](remove-or-move-dotfiles.md),
+keep the original files available until you've checked the new paths or copies.
+
+## Using a fork
+
+The configuration comes from your fork, but a new fork has no release binaries.
+If you trust this project's CLI to apply your fork's configuration, set the
+release publisher in the terminal you'll use for setup:
+
+<PlatformCommands>
+<template #linux>
+
+```sh
+export DOTFILES_RELEASE_REPO=sneivandt/dotfiles
+```
+
+</template>
+<template #windows>
+
+```powershell
+$env:DOTFILES_RELEASE_REPO = 'sneivandt/dotfiles'
+```
+
+</template>
+</PlatformCommands>
+
+The downloaded CLI uses its publisher for self-updates. Keep the variable in
+your shell configuration if you want future wrapper downloads to use it too.
+A fork that publishes compatible releases can use its own publisher instead.
+
+To build from source, install the [build prerequisites](../development/contributing.md#source-builds)
+and check the version from the checkout:
+
+<PlatformCommands>
+<template #linux>
+
+```sh
+./dotfiles.sh --build --version
+```
+
+</template>
+<template #windows>
+
+```powershell
+.\dotfiles.ps1 --build --version
+```
+
+</template>
+</PlatformCommands>
+
+Build mode isn't saved: include `--build` on each wrapper or launcher command.
+Once you've chosen a CLI source, [review the configuration](#2-review-the-configuration).

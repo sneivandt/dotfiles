@@ -6,8 +6,8 @@ description: Manage global Git configuration values in .gitconfig from conf/git-
 # Git config
 
 This task writes individual Git defaults to `~/.gitconfig` for your account.
-For the shared identity and aliases in `~/.config/git/config`, see
-[Git](../guides/git.md). For checks
+The linked file supplies the [shared identity](../guides/security-and-trust.md#git-identity-and-push-urls)
+and [aliases](#shared-git-aliases) separately. For checks
 that run when you commit in this checkout, see [Git hooks](git-hooks.md).
 
 | Task detail | Value |
@@ -60,6 +60,13 @@ the shared files under
 Included files stay untouched. Managed values are written to the global file after its
 includes so scalar settings win, though this does not clear inherited entries for
 multivalue settings such as `credential.helper`.
+
+### Shared Git aliases
+
+The [aliases file](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/aliases)
+comes from [Symlinks](symlinks.md), not this task. To borrow a Git alias
+without installing anything, run `git -c "alias.st=status --short --branch" st`
+in a repository. It shows the branch and changes for that invocation only.
 
 ### Check which value wins
 

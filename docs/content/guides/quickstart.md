@@ -6,7 +6,7 @@ description: Set up dotfiles on Arch Linux, Windows, or WSL. Choose a profile, p
 # Quickstart
 
 You don't need to install dotfiles to borrow a
-[shell prompt](shells.md#prompts), [Git alias](git.md#try-a-git-alias-without-installing-dotfiles),
+[shell prompt](shells.md#prompts), [Git alias](../reference/git-config.md#shared-git-aliases),
 or [desktop shortcut](arch-desktop.md#everyday-shortcuts).
 
 To try the setup on your machine, start at step 1 and choose where to stop:
@@ -115,7 +115,7 @@ especially these personal defaults:
 
 | Applies to | Check before installing |
 |---|---|
-| Git | The linked file sets [my name and email](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config) and [rewrites push URLs](git.md). [Git templates](git.md#git-templates) can delete merged local branches in new repositories. |
+| Git | The linked file sets [my identity and rewrites push URLs](security-and-trust.md#git-identity-and-push-urls). [Git templates](security-and-trust.md#git-templates) can delete merged local branches in new repositories. |
 | Coding agents | [Agent packages](ai-agents.md#deployment-targets) can install executable integrations. Managed Copilot App workflows run in autopilot mode. |
 | Linux | Review [system files](../reference/system-files.md#configuration) and [services](../reference/systemd-units.md#configuration), especially the cleanup timers below. |
 | Arch Linux | [Package recipes](../reference/package-recipes.md) run PKGBUILD code and replace Paru settings. |
@@ -170,7 +170,7 @@ flowchart TB
     home -->|points to| source["symlinks/config/git/config"]
 ```
 
-Before installing the public file, [review your Git identity](git.md) or
+Before installing the public file, [review your Git identity](security-and-trust.md#git-identity-and-push-urls) or
 [supply a private copy](private-overlays.md#replace-an-application-file).
 If you chose a private copy, add `--overlay ../dotfiles-private` to the
 lookup above and confirm the source changed. Use your actual overlay path

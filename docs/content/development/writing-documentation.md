@@ -51,7 +51,7 @@ a distinct workflow or audience, not just because a page is getting long.
 | How do I uninstall or relocate the checkout? | [Remove or move dotfiles](../guides/remove-or-move-dotfiles.md) |
 | Why didn't the CLI start? | [Startup problems](../guides/startup-problems.md) |
 | How do I recover from a failed run? | [Troubleshooting](../guides/troubleshooting.md) |
-| Which application file should I edit or borrow from? | The guide for that application, such as [Git](../guides/git.md) or [Visual Studio Code](../guides/visual-studio-code.md) |
+| Which application file should I edit or borrow from? | The relevant Developer tools guide, such as [Shells](../guides/shells.md) or [Visual Studio Code](../guides/visual-studio-code.md) |
 | What is the exact command or flag? | [Commands and flags](../reference/cli-reference.md) |
 | Where are logs stored and how can I filter them? | [Run logs](../reference/run-logs.md) |
 | Which declaration owns this destination? | [Path lookup](../reference/path-lookup.md) |

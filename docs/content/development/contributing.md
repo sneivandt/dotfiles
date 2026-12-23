@@ -261,7 +261,7 @@ behavior; see [Platform coverage parity](testing.md#platform-coverage-parity).
 
 The scripts in [hooks/](https://github.com/sneivandt/dotfiles/tree/main/hooks/)
 validate staged changes before committing. They are separate from the shared
-[personal Git templates](../guides/git.md#git-templates) and
+[personal Git templates](../guides/security-and-trust.md#git-templates) and
 complement rather than replace pre-push validation and CI.
 
 Review `git diff --cached`, then commit as usual. To run the staged checks

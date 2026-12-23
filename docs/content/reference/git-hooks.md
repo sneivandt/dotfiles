@@ -7,7 +7,7 @@ description: Install repository commit and maintenance hooks, honor core.hooksPa
 
 This task installs commit and maintenance [hooks](https://git-scm.com/docs/githooks)
 only in the dotfiles checkout. For hooks that Git copies into new repositories,
-see [Git templates](../guides/git.md#git-templates).
+see [Git templates](../guides/security-and-trust.md#git-templates).
 
 | Task detail | Value |
 |---|---|

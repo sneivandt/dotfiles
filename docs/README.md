@@ -242,8 +242,8 @@ Edit the sidebars in [.vitepress/config.mts](.vitepress/config.mts). Each
 section has its own previous/next sequence:
 
 - **Guides** starts with setup, trust, and everyday commands, followed by
-  customization. Keep the next three groups in sync with the homepage:
-  Platforms and packages, Terminal and Git, and Editors and AI. Recovery comes last.
+  customization. Keep Platforms and packages and Developer tools in sync
+  with the homepage. Recovery comes last.
 - **Tasks** opens the task catalog, followed by six groups of task pages.
   Group related tasks by domain and put prerequisites before the tasks that
   use them, not in alphabetical order.

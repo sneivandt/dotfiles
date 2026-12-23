@@ -40,8 +40,7 @@ const guide = [
     'profiles-and-categories', 'manage-home-links', 'private-overlays',
   ]),
   group('Platforms and packages', ['arch-desktop', 'windows-and-wsl', 'package-management']),
-  group('Terminal and Git', ['shells', 'alacritty-and-tmux', 'git']),
-  group('Editors and AI', ['vim-and-neovim', 'visual-studio-code', 'ai-agents']),
+  group('Developer tools', ['shells', 'vim-and-neovim', 'visual-studio-code', 'ai-agents']),
   group('Troubleshoot and recover', [
     'troubleshooting', 'startup-problems', 'remove-or-move-dotfiles',
   ]),

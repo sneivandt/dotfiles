@@ -1,6 +1,6 @@
 ---
 title: Shells
-description: Change a shell prompt, share Bash and Zsh aliases, adjust PATH and completion, or extract archives from the command line.
+description: Change a shell prompt, share Bash and Zsh aliases, adjust PATH and completion, or customize Alacritty colors and tmux shortcuts.
 ---
 
 # Shells
@@ -63,7 +63,7 @@ exists to check the system copy without changing PATH.
 To change the shell prompt, edit the
 [Bash prompt](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/bash/prompt.bash)
 or [Zsh prompt](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/prompt.zsh).
-The terminal controls the [font and color palette](alacritty-and-tmux.md#change-alacritty-fonts-and-colors),
+The terminal controls the [font and color palette](#alacritty-and-tmux),
 not the text that appears before each command.
 
 To borrow the Bash prompt without installing dotfiles, review the prompt
@@ -82,6 +82,21 @@ For a detached HEAD, they show an exact tag or `@<short-sha>`. Neither lookup
 requires `git status`. The prompts show host and nested shell context only
 when needed and turn the prompt sigil red after a failed command. Zsh and
 PowerShell also show execution time for commands taking 5 seconds or longer.
+
+## Alacritty and tmux
+
+On the Arch desktop, edit `[font]` in
+[alacritty.toml](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/alacritty/alacritty.toml)
+to change the text size. To try a lighter background, change `background`
+under `[colors.primary]` from `"#1a1b26"` to `"#283457"`. Open a new window
+to see the change. Restore the original value to undo it.
+
+Both Linux profiles use [tmux.conf](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/tmux/tmux.conf)
+in any terminal. Press Ctrl+B, release it, then press `v` to split the pane
+side by side or `s` to stack panes. Ctrl+H/J/K/L moves between panes or,
+inside Vim and Neovim, between editor splits. Opening another window
+doesn't reload shortcuts. To load reviewed edits in **all sessions on the
+same server**, run `tmux source-file ~/.config/tmux/tmux.conf` inside tmux.
 
 ## Environment and paging
 

@@ -134,7 +134,7 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const homeExplore = page.locator('.home-explore');
   await expect(homeExplore.locator('a[href="/arch-desktop"]')).toBeVisible();
   await expect(homeExplore.locator('a[href="/package-management"]')).toBeVisible();
-  const topicNames = ['Platforms and packages', 'Terminal and Git', 'Editors and AI'];
+  const topicNames = ['Platforms and packages', 'Developer tools'];
   await expect(homeExplore.locator('h3')).toHaveText(topicNames);
   const topicLinks = await homeExplore.locator('ul').evaluateAll(lists =>
     lists.map(list => Array.from(list.querySelectorAll('a'), link => link.pathname)));

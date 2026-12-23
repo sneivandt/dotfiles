@@ -60,17 +60,9 @@ change before applying anything.
 </div>
 <div>
 
-### Terminal and Git
+### Developer tools
 
 - [Shells](guides/shells.md)
-- [Alacritty and tmux](guides/alacritty-and-tmux.md)
-- [Git](guides/git.md)
-
-</div>
-<div>
-
-### Editors and AI
-
 - [Vim and Neovim](guides/vim-and-neovim.md)
 - [Visual Studio Code](guides/visual-studio-code.md)
 - [AI agents](guides/ai-agents.md)

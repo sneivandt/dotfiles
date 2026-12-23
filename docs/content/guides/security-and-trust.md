@@ -26,6 +26,38 @@ Verifying a CLI download doesn't tell you whether you want its configuration.
 | Enable a service or timer | Check what it will do after dotfiles exits, including [automatic file cleanup](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/systemd/user/clean-home-tmp.service). |
 | Share diagnostics | Read the excerpt for private paths, arguments, or tool output before posting it. |
 
+### Git identity and push URLs
+
+The [shared Git config](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/config)
+sets my name and email, rebases on pull, and rewrites HTTPS pushes to
+GitHub to use SSH. [Replace the file in an overlay](private-overlays.md#replace-an-application-file)
+before adopting it. In each repository, check the identity and push
+destination without committing or contacting the remote:
+
+```sh
+git config --show-origin --get user.name
+git config --show-origin --get user.email
+git remote get-url --push origin
+```
+
+Expect your own name and email. A successful HTTPS clone doesn't mean
+you can push over SSH. An explicit push URL takes precedence over the rewrite.
+
+### Git templates
+
+The shared configuration sets `init.templateDir`. New clones and repositories
+copy [personal hooks](https://github.com/sneivandt/dotfiles/tree/main/symlinks/config/git/templates/)
+that call helpers in the linked template directory. These are separate from
+the [hooks in this checkout](../reference/git-hooks.md).
+
+**After a merge or rebase, the hooks can delete local branches** merged
+into the default branch of `origin`, not necessarily your current branch.
+The [cleanup script](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/clean-merged-branches)
+protects branches checked out in worktrees and never deletes remote branches.
+Review the [push hook](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/pre-push)
+too: it exempts GitHub repositories whose owner matches `github.user` or
+the fallback `github.username`. That's a local name check, not a permission check.
+
 ### Automatic file cleanup
 
 The [Linux unit list](https://github.com/sneivandt/dotfiles/blob/main/conf/systemd-units.toml)

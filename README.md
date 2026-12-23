@@ -33,5 +33,5 @@
 | Arch desktop | [Hyprland desktop](https://dotfiles.stuartneivandt.com/arch-desktop), a custom [Quickshell bar and menus](https://dotfiles.stuartneivandt.com/arch-desktop#bar-and-menus), fuzzel, mako notifications, and screen locking |
 | Coding agents | Copilot and Codex preferences, plus [skills and plugins](https://dotfiles.stuartneivandt.com/ai-agents#what-is-in-this-setup) managed through Agent Package Manager |
 | Packages | Arch packages through pacman, AUR packages through paru, [custom Arch recipes](https://dotfiles.stuartneivandt.com/package-management#custom-arch-packages), and Windows packages through winget |
-| Git | Shared Git settings, [aliases](https://dotfiles.stuartneivandt.com/git#try-a-git-alias-without-installing-dotfiles), delta diffs, and lazygit |
+| Git | Shared Git settings, [aliases](https://dotfiles.stuartneivandt.com/git-config#shared-git-aliases), delta diffs, and lazygit |
 | System settings | Arch [systemd services](conf/systemd-units.toml) and [`/etc` config merges](conf/system-files.toml), plus [Windows registry preferences](https://dotfiles.stuartneivandt.com/windows-and-wsl#registry-settings) for File Explorer, the taskbar, and the console |

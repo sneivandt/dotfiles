@@ -162,7 +162,7 @@ dot -n -o symlinks
 
 Review each source and home destination, especially explicit targets and
 paths redirected by parent links. If the destination is occupied,
-[back it up](../guides/quickstart.md#back-up-and-restore-a-file), move
+[back it up](../guides/manage-home-links.md#back-up-and-restore-a-file), move
 only the conflicting entry aside, and preview again. Changing a declaration
 doesn't retarget an existing link, even if its old source is gone.
 After [applying](task-reference.md#preview-and-apply),

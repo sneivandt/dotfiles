@@ -6,7 +6,7 @@ description: Find required TOML files, resolve paths and categories, and see whe
 # Configuration
 
 Each declaration says what dotfiles should manage. For a worked example,
-see [Add a home link](../guides/quickstart.md#add-a-home-link).
+see [Add a home link](../guides/manage-home-links.md#add-a-home-link).
 
 ## Files and paths
 
@@ -152,7 +152,7 @@ systemd units, and merged system files remain untouched.
 
 Decide what should happen to the installed item **before** editing the list:
 
-- **One home link:** [restore the original](../guides/quickstart.md#back-up-and-restore-a-file)
+- **One home link:** [restore the original](../guides/manage-home-links.md#back-up-and-restore-a-file)
   if you have a backup. Deleting the declaration alone leaves a live link.
 - **All active links:** [preview removal](../guides/remove-or-move-dotfiles.md)
   while the declarations and sources still exist. Removal replaces the links

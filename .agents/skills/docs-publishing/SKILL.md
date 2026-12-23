@@ -14,8 +14,11 @@ navigation, and [checks](../../../docs/README.md#checks).
 - Keep filenames unique across sections and public routes flat. Update
   incoming links and [navigation](../../../docs/.vitepress/config.mts)
   on moves without adding redirects. Preserve task grouping and dependency order.
-- Test natural-language queries alongside exact titles and selectors when
-  changing search or navigation.
+- Keep [homepage topics and sidebar groups](../../../docs/README.md#navigation-and-appearance)
+  in sync. Section renames also affect Pagefind metadata, weights, filters,
+  and browser assertions. Follow a reader question from the homepage,
+  sidebar, and search to the answer. Test natural language alongside exact
+  titles, moved heading anchors, and selectors.
 - Check both themes and 375px width. Keep all three hero actions on one row.
   Fit content by shortening labels or reorganizing it. Keep Mermaid text at
   least 14 CSS px with accessible titles and descriptions.

@@ -13,6 +13,12 @@ for page ownership, authoring rules, and acceptance scenarios.
 
 - Keep skill links out of human docs. Limit routine README edits to facts,
   managed areas, links, and terminal illustration drift.
+- Compare the title and description with the rendered outline. On a guide
+  covering two tools, make both findable. Show what to edit or borrow,
+  how to recognize success, and how to undo a trial where possible.
+  Split distinct workflows, not long pages. Use the
+  [audience criteria](../../../docs/content/development/writing-documentation.md#target-audiences)
+  rather than imposing one template on guides, tasks, lookups, and runbooks.
 - Apply the [code formatting test](../../../docs/content/development/writing-documentation.md#decide-what-needs-code-formatting)
   to every paragraph. Don't use backticks for emphasis: write “the desktop
   profile” in prose, `--profile desktop` where someone needs the syntax.

@@ -28,24 +28,22 @@ const page = (name: string): DefaultTheme.SidebarItem => ({
   text: readFileSync(new URL(`../content/${pageSources[name]}`, import.meta.url), 'utf8').match(/^title: (.+)$/m)![1],
   link: name === 'index' ? '/' : `/${name}`,
 });
-const group = (text: string, pages: (string | DefaultTheme.SidebarItem)[]): DefaultTheme.SidebarItem => ({
+const group = (text: string, pages: string[]): DefaultTheme.SidebarItem => ({
   text,
   collapsed: false,
-  items: pages.map(item => typeof item === 'string' ? page(item) : item),
+  items: pages.map(page),
 });
 
 const guide = [
-  group('Start here', ['quickstart', 'everyday-commands']),
+  group('Start here', ['quickstart', 'security-and-trust', 'everyday-commands']),
   group('Customize your setup', [
-    { text: 'Add a home link', link: '/quickstart#add-a-home-link' },
-    'profiles-and-categories', 'private-overlays',
+    'profiles-and-categories', 'manage-home-links', 'private-overlays',
   ]),
   group('Platforms and packages', ['arch-desktop', 'windows-and-wsl', 'package-management']),
-  group('Developer tools', [
-    'shells', 'alacritty-and-tmux', 'git', 'vim-and-neovim', 'visual-studio-code', 'ai-agents',
-  ]),
-  group('Safety and recovery', [
-    'security-and-trust', 'troubleshooting', 'startup-problems', 'remove-or-move-dotfiles',
+  group('Terminal and Git', ['shells', 'alacritty-and-tmux', 'git']),
+  group('Editors and AI', ['vim-and-neovim', 'visual-studio-code', 'ai-agents']),
+  group('Troubleshoot and recover', [
+    'troubleshooting', 'startup-problems', 'remove-or-move-dotfiles',
   ]),
 ];
 const tasks = [
@@ -78,14 +76,14 @@ const reference = [
   group('Inspecting results', ['path-lookup', 'run-logs', 'output-and-exit-codes']),
 ];
 const contribute = [
-  group('Overview', ['contributing', 'design-decisions', 'architecture']),
-  group('Implementation', ['adding-a-task', 'custom-package-recipes', 'writing-documentation']),
+  group('Project foundations', ['contributing', 'design-decisions', 'architecture']),
+  group('Making changes', ['adding-a-task', 'custom-package-recipes', 'writing-documentation']),
   group('Testing and debugging', ['testing', 'writing-tests', 'debugging', 'mutation-testing']),
   group('Verification and releases', ['pre-push-verification', 'ci-and-releases']),
 ];
 const sectionPages = (items: DefaultTheme.SidebarItem[]): string[] =>
   items.flatMap((item) => [
-    ...(item.link && !item.link.includes('#') ? [item.link.slice(1)] : []),
+    ...(item.link ? [item.link.slice(1)] : []),
     ...sectionPages(item.items ?? []),
   ]);
 const sectionMatch = (items: DefaultTheme.SidebarItem[]) =>
@@ -290,7 +288,7 @@ export default defineConfig({
     nav: [
       { text: 'Guides', link: '/quickstart', activeMatch: sectionMatch(guide) },
       { text: 'Tasks', link: '/task-reference', activeMatch: sectionMatch(tasks) },
-      { text: 'Reference', link: '/cli-reference', activeMatch: sectionMatch(reference) },
+      { text: 'CLI reference', link: '/cli-reference', activeMatch: sectionMatch(reference) },
       { text: 'Development', link: '/contributing', activeMatch: sectionMatch(contribute) },
     ],
     sidebar: {

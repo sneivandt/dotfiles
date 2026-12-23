@@ -228,17 +228,24 @@ html:not(.dark) .VPNavBarTitle .logo {
   margin-bottom: 0;
 }
 
-.VPHome .home-explore ul {
+.VPHome .home-topics {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 16px;
+  gap: 16px;
+}
+
+.VPHome .home-topics h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.VPHome .home-explore ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 @media (min-width: 768px) {
-  .VPHome .home-explore ul {
+  .VPHome .home-topics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

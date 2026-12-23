@@ -202,7 +202,7 @@ Read the **Source** and **Up** lines, not just the exit code.
   Reload the app and check for overrides. For Git, [check the effective
   identity](git.md) in the affected repository.
 - **Conflict:** inspect the existing file, directory, or link. It might be
-  a copy left by removal or a link to a previous checkout. [Back it up](quickstart.md#back-up-and-restore-a-file)
+  a copy left by removal or a link to a previous checkout. [Back it up](manage-home-links.md#back-up-and-restore-a-file)
   before moving only that entry aside. [Preview the links](../reference/symlinks.md#preview-and-apply)
   again and confirm the intended source before applying.
 - **Inactive or no declaration:** check the [profile and platform](profiles-and-categories.md).

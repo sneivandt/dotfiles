@@ -29,7 +29,7 @@ opening, level of context, and tone:
 - **Tasks:** Anyone deciding which task to select or what it will change.
   Document the selector, prerequisites, configuration, conflicts, and
   removal rules for that task.
-- **Reference:** Anyone operating, scripting, or inspecting the CLI.
+- **CLI reference:** Anyone operating, scripting, or inspecting the CLI.
   Give exact syntax, precedence, output schemas, and exit codes without
   a tutorial preamble or personal narration.
 - **Development:** Repository maintainers (the author returning later and
@@ -47,7 +47,7 @@ a distinct workflow or audience, not just because a page is getting long.
 |---|---|
 | How do I install this checkout? | [Quickstart](../guides/quickstart.md) |
 | What should I run day to day? | [Everyday commands](../guides/everyday-commands.md) |
-| How do I add my first home link? | [Add a home link](../guides/quickstart.md#add-a-home-link) |
+| How do I add my first home link? | [Add a home link](../guides/manage-home-links.md#add-a-home-link) |
 | How do I uninstall or relocate the checkout? | [Remove or move dotfiles](../guides/remove-or-move-dotfiles.md) |
 | Why didn't the CLI start? | [Startup problems](../guides/startup-problems.md) |
 | How do I recover from a failed run? | [Troubleshooting](../guides/troubleshooting.md) |

@@ -1,6 +1,6 @@
 import { onScopeDispose, ref, watch } from 'vue';
 
-export const SECTIONS = ['All', 'Guides', 'Tasks', 'Reference', 'Development'] as const;
+export const SECTIONS = ['All', 'Guides', 'Tasks', 'CLI reference', 'Development'] as const;
 type SectionFilter = typeof SECTIONS[number];
 
 interface PagefindSubResult {
@@ -124,7 +124,7 @@ function buildDisplayGroup(data: PagefindResultData, text: string): DisplayGroup
 }
 
 function definesFlag({ meta }: PagefindResultData, text: string): boolean {
-  return meta.section === 'Reference' && (meta.flags ?? '').split(' ').includes(text);
+  return meta.section === 'CLI reference' && (meta.flags ?? '').split(' ').includes(text);
 }
 
 export function usePagefindSearch(

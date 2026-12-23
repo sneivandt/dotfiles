@@ -64,8 +64,8 @@ write logs, and execute overlay scripts.
 | Hooks or automation | [Git hooks](#git-hooks) and [CI and releases](ci-and-releases.md) |
 
 Read the closest existing implementation before inventing a new abstraction.
-For application preferences, start with the relevant guide under
-Developer tools, such as [Shells](../guides/shells.md); for desktop and
+For application preferences, start with the guide for that tool, such as
+[Shells](../guides/shells.md) or [Visual Studio Code](../guides/visual-studio-code.md); for desktop and
 session files, start with [Arch desktop](../guides/arch-desktop.md). For Rust
 work in unfamiliar areas, [Architecture](architecture.md#repository-layout)
 maps each responsibility to its owning layer.

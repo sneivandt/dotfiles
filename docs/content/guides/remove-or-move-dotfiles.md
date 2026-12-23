@@ -12,7 +12,7 @@ current settings, not the files you had before setup. If you're
 
 ## Choose what to remove
 
-- **One file:** [restore that file](quickstart.md#back-up-and-restore-a-file)
+- **One file:** [restore that file](manage-home-links.md#back-up-and-restore-a-file)
   rather than removing every home link.
 - **All active home links:** preview `dot rm -n -o symlinks`. This keeps the
   launcher and Git hooks and doesn't select overlay scripts.

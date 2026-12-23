@@ -48,14 +48,34 @@ change before applying anything.
 
 ## What's inside
 
-- [AI agents](guides/ai-agents.md)
-- [Git](guides/git.md)
-- [Visual Studio Code](guides/visual-studio-code.md)
-- [Vim and Neovim](guides/vim-and-neovim.md)
-- [Shells](guides/shells.md)
-- [Alacritty and tmux](guides/alacritty-and-tmux.md)
+<div class="home-topics">
+<div>
+
+### Platforms and packages
+
 - [Arch desktop](guides/arch-desktop.md)
 - [Windows and WSL](guides/windows-and-wsl.md)
 - [Package management](guides/package-management.md)
+
+</div>
+<div>
+
+### Terminal and Git
+
+- [Shells](guides/shells.md)
+- [Alacritty and tmux](guides/alacritty-and-tmux.md)
+- [Git](guides/git.md)
+
+</div>
+<div>
+
+### Editors and AI
+
+- [Vim and Neovim](guides/vim-and-neovim.md)
+- [Visual Studio Code](guides/visual-studio-code.md)
+- [AI agents](guides/ai-agents.md)
+
+</div>
+</div>
 
 </section>

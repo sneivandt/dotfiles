@@ -75,7 +75,7 @@ test('Pagefind preparation separates table cells and weights CLI flag definition
     route: '/cli-reference',
     htmlFile: 'cli-reference.html',
     sourceFile: 'reference/cli-reference.md',
-    section: 'Reference',
+    section: 'CLI reference',
     title: 'Commands and flags',
     description: 'Look up dotfiles command flags.',
     searchable: true,

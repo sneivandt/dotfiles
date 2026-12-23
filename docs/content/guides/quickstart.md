@@ -19,7 +19,7 @@ To try the setup on your machine, start at step 1 and choose where to stop:
   which command runs and whose name Git will put on commits.
 
 Already installed? See [Everyday commands](everyday-commands.md) or
-[link your first file](#add-a-home-link).
+[link your first file](manage-home-links.md#add-a-home-link).
 
 ## 1. Clone into a permanent directory
 
@@ -50,6 +50,55 @@ Keep this directory (the checkout). The installed command and
 Editing a linked file changes the copy in the checkout.
 To [move the checkout or remove dotfiles](remove-or-move-dotfiles.md),
 keep the original files available until you've checked the new paths or copies.
+
+### Using a fork
+
+The configuration comes from your fork, but a new fork has no release binaries.
+If you trust this project's CLI to apply your fork's configuration, set the
+release publisher in the terminal you'll use for setup:
+
+<PlatformCommands>
+<template #linux>
+
+```sh
+export DOTFILES_RELEASE_REPO=sneivandt/dotfiles
+```
+
+</template>
+<template #windows>
+
+```powershell
+$env:DOTFILES_RELEASE_REPO = 'sneivandt/dotfiles'
+```
+
+</template>
+</PlatformCommands>
+
+The downloaded CLI uses its publisher for self-updates. Keep the variable in
+your shell configuration if you want future wrapper downloads to use it too.
+A fork that publishes compatible releases can use its own publisher instead.
+
+To build from source, install the [build prerequisites](../development/contributing.md#source-builds)
+and check the version from the checkout:
+
+<PlatformCommands>
+<template #linux>
+
+```sh
+./dotfiles.sh --build --version
+```
+
+</template>
+<template #windows>
+
+```powershell
+.\dotfiles.ps1 --build --version
+```
+
+</template>
+</PlatformCommands>
+
+Build mode isn't saved: include `--build` on each wrapper or launcher command.
 
 ## 2. Review the configuration
 
@@ -111,7 +160,7 @@ the two are already connected:
 |---|---|
 | `create managed link` | The path is free. Applying will create a link, not a copy. |
 | `already linked` | Edits to the source also change the file in your home directory. |
-| `blocked` | Read the reason. If another file occupies the path, [back it up](#back-up-and-restore-a-file) before moving it aside. |
+| `blocked` | Read the reason. If another file occupies the path, [back it up](manage-home-links.md#back-up-and-restore-a-file) before moving it aside. |
 
 ```mermaid
 flowchart TB
@@ -191,7 +240,7 @@ after a preview. To see which choices will carry over, check the
 
 ::: warning Back up existing configuration first
 Home links won't replace conflicting files, directories, or unrelated links.
-[Back up](#back-up-and-restore-a-file) anything you want to move aside,
+[Back up](manage-home-links.md#back-up-and-restore-a-file) anything you want to move aside,
 including conflicting [Git hooks](../reference/git-hooks.md). On Arch,
 back up `paru.conf` too. Keep backups outside managed and temporary directories.
 Preview again after resolving conflicts.
@@ -263,120 +312,6 @@ git config --show-origin --get user.email
 ```
 
 Run `dot log` to review your first update. For future updates and logs,
-see [Everyday commands](everyday-commands.md).
-
-## Add a home link
-
-You can optionally add a home link for a new file. If a file is already linked, edit
-its source and reload the app instead. Editing through the home link
-changes that same file, which may be in a [private overlay](private-overlays.md).
-
-Create `symlinks/config/example.conf` in your checkout with some non-sensitive
-text. In [conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml),
-add `"config/example.conf",` on its own line inside the existing `symlinks`
-list under `[base]`. This [category](../reference/configuration-files-and-paths.md#category-sections)
-applies to both profiles. For a machine-specific change, use a private overlay instead.
-
-Check the source, inspect the destination, then preview the task:
-
-```sh
-dot check -o symlink-sources
-dot why .config/example.conf
-dot -n -o symlinks
-```
-
-| Step | What to look for |
-|---|---|
-| Check | Missing sources, including those in inactive categories. Fix errors before continuing. |
-| Lookup | The source should be your new file and the target `~/.config/example.conf`. The [leading dot](../reference/configuration-files-and-paths.md#path-conventions) is added automatically. |
-| Preview | Check **all active links**, not just the one you edited. [Back up](#back-up-and-restore-a-file) any conflicts you intend to move aside, then preview again. |
-
-When the plan is correct, run `dot -o symlinks`. Repeat the lookup and
-confirm **Up** says `already linked` for the expected source.
-
-To undo this example, verify the home path still links to your example file,
-then delete just that link before removing the list entry and source file.
-[Deleting a declaration alone](../reference/configuration-files-and-paths.md#removing-declarations)
-leaves the link in place.
-
-## Back up and restore a file
-
-Before applying dotfiles for the first time, back up any existing file at a
-path you plan to manage. On Linux, for example, back up `~/.config/git/config`
-if it exists and is readable:
-
-```sh
-backup_dir=$(mktemp -d "$HOME/dotfiles-backup.XXXXXX") &&
-cp -pL "$HOME/.config/git/config" "$backup_dir/config" &&
-cmp "$HOME/.config/git/config" "$backup_dir/config" &&
-printf 'Backup: %s\n' "$backup_dir/config"
-```
-
-Continue only if the command prints the backup path. Passing `-L` copies the
-contents even if the source is a symlink. To restore that exact link later,
-record its target with `readlink` as well. Back up any other targeted files
-separately, including files included by your Git config. On Windows, copy the
-resolved file contents to a separate backup folder and record any original
-symlink target.
-
-To restore the original later:
-
-1. Stop selecting the link in `conf/symlinks.toml` and any contributing
-   overlay. `dot rm` would copy the **current managed contents**, not
-   recover the original.
-2. Check where the installed link points and move the link itself aside.
-   **Do not copy a backup onto an active symlink**: that overwrites the
-   tracked file. Copy the saved contents to the now-vacant path, or recreate
-   the original symlink after checking its recorded target still exists.
-3. In the repository where the identity matters, run
-   `git config --show-origin --get user.name`. Check the value *and* the
-   file it came from before discarding your backup.
-
-## Using a fork
-
-The configuration comes from your fork, but a new fork has no release binaries.
-If you trust this project's CLI to apply your fork's configuration, set the
-release publisher in the terminal you'll use for setup:
-
-<PlatformCommands>
-<template #linux>
-
-```sh
-export DOTFILES_RELEASE_REPO=sneivandt/dotfiles
-```
-
-</template>
-<template #windows>
-
-```powershell
-$env:DOTFILES_RELEASE_REPO = 'sneivandt/dotfiles'
-```
-
-</template>
-</PlatformCommands>
-
-The downloaded CLI uses its publisher for self-updates. Keep the variable in
-your shell configuration if you want future wrapper downloads to use it too.
-A fork that publishes compatible releases can use its own publisher instead.
-
-To build from source, install the [build prerequisites](../development/contributing.md#source-builds)
-and check the version from the checkout:
-
-<PlatformCommands>
-<template #linux>
-
-```sh
-./dotfiles.sh --build --version
-```
-
-</template>
-<template #windows>
-
-```powershell
-.\dotfiles.ps1 --build --version
-```
-
-</template>
-</PlatformCommands>
-
-Build mode isn't saved: include `--build` on each wrapper or launcher command.
+see [Everyday commands](everyday-commands.md). To put your own file under
+version control and link it into your home directory, see
+[Manage home links](manage-home-links.md).

@@ -129,7 +129,7 @@ Get-Item -LiteralPath "$HOME/.config/git/config" |
 If the destination is an ordinary file or an unrelated link, stop and
 identify its owner. For a link to the old checkout:
 
-1. [Back up its contents](quickstart.md#back-up-and-restore-a-file)
+1. [Back up its contents](manage-home-links.md#back-up-and-restore-a-file)
    and record its target.
 2. Move **only the symlink** aside. Leave the original source in place.
 3. Repeat the preview. Apply without `-n` only when it proposes the

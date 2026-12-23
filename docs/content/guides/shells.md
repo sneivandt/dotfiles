@@ -63,8 +63,19 @@ exists to check the system copy without changing PATH.
 To change the shell prompt, edit the
 [Bash prompt](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/bash/prompt.bash)
 or [Zsh prompt](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/zsh/prompt.zsh).
-The terminal controls the [font and color palette](alacritty-and-tmux.md),
+The terminal controls the [font and color palette](alacritty-and-tmux.md#change-alacritty-fonts-and-colors),
 not the text that appears before each command.
+
+To borrow the Bash prompt without installing dotfiles, review the prompt
+file, then start a temporary shell from the checkout:
+
+```sh
+bash --noprofile --norc
+source symlinks/config/bash/prompt.bash
+```
+
+Look for the checkout's branch beside the working directory. Type `exit`
+to return to your usual prompt. No startup file needs to change.
 
 Bash, Zsh, and PowerShell show the Git branch even before the first commit.
 For a detached HEAD, they show an exact tag or `@<short-sha>`. Neither lookup

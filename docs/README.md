@@ -223,7 +223,7 @@ change.
 
 VitePress reads only `content/` and copies assets from `public/`. Guides and
 Development live in `content/guides/` and `content/development/`. Tasks and
-Reference share `content/reference/`; the Tasks sidebar determines which
+CLI reference share `content/reference/`; the Tasks sidebar determines which
 pages get the Tasks search filter. The unlisted `404.md` stays at the content root.
 Keep filenames unique across sections. VitePress rewrites the source paths to
 flat extensionless URLs (`cleanUrls: true`), with the introduction at `/`.
@@ -241,13 +241,14 @@ the repository link checker.
 Edit the sidebars in [.vitepress/config.mts](.vitepress/config.mts). Each
 section has its own previous/next sequence:
 
-- **Guides** starts with setup and everyday commands, then
-  covers customization, platforms and packages, developer tools, and recovery.
+- **Guides** starts with setup, trust, and everyday commands, followed by
+  customization. Keep the next three groups in sync with the homepage:
+  Platforms and packages, Terminal and Git, and Editors and AI. Recovery comes last.
 - **Tasks** opens the task catalog, followed by six groups of task pages.
   Group related tasks by domain and put prerequisites before the tasks that
   use them, not in alphabetical order.
-- **Reference** groups lookups by running the CLI, inspecting changes,
-  and configuration. Keep pages within each group as peers.
+- **CLI reference** groups lookups by running the CLI and inspecting results.
+  Link each lookup from the question index on Commands and flags.
 - **Development** covers design, implementation, testing, and delivery.
 
 Keep existing task URLs flat: the grouping is navigation, not a second set of routes.
@@ -260,14 +261,14 @@ Local search is powered by Pagefind, built in VitePress's `buildEnd` hook via
 and served through [.vitepress/theme/PagefindSearch.vue](.vitepress/theme/PagefindSearch.vue).
 Indexing prepares cleaned in-memory HTML copies of each page (leaving published
 HTML unchanged), injects each page's escaped frontmatter description once in its
-introduction, tags section filters (`Guides`, `Tasks`, `Reference`, `Development`),
+introduction, tags section filters (`Guides`, `Tasks`, `CLI reference`, `Development`),
 weights reader guides above development docs, and respects the `search: false`
 opt-out (including `404.md`). Section headings and body content remain in the
 index, and results group by page with highlighted excerpts and heading anchors.
 Search keeps command words such as `why` in `dot why`, but drops them
 from ordinary questions. Descriptions naming the exact command take
 priority over prefix matches such as “Login shell” for `dot log`.
-Reference tables with a flag in the first column supply the definitions
+CLI reference tables with a flag in the first column supply the definitions
 used for queries such as `--only`. Results load in batches of 12 pages.
 **Show more results** moves focus to the first newly loaded page.
 Frontmatter descriptions also feed HTML and Open Graph summaries; title,

@@ -4,7 +4,7 @@ import { extname, resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
 import * as pagefind from 'pagefind';
 
-export type SearchSection = 'Guides' | 'Tasks' | 'Reference' | 'Development' | 'Overview';
+export type SearchSection = 'Guides' | 'Tasks' | 'CLI reference' | 'Development' | 'Overview';
 
 export interface SearchPageMeta {
   route: string;
@@ -19,7 +19,7 @@ export interface SearchPageMeta {
 const sectionWeights: Record<SearchSection, string> = {
   Guides: '1.5',
   Tasks: '1.1',
-  Reference: '1.1',
+  'CLI reference': '1.1',
   Overview: '1.0',
   Development: '0.65',
 };
@@ -135,7 +135,7 @@ export function collectSearchPages(
     ...Object.entries(pageSources).map(([name, source]): [string, string, SearchSection] => {
       if (taskPages.includes(name)) return [name, source, 'Tasks'];
       if (source.startsWith('guides/')) return [name, source, 'Guides'];
-      if (source.startsWith('reference/')) return [name, source, 'Reference'];
+      if (source.startsWith('reference/')) return [name, source, 'CLI reference'];
       return [name, source, 'Development'];
     }),
   ];

@@ -11,9 +11,18 @@ for the Arch desktop terminal's font, colors, and scrollback. Edit
 for sessions, panes, and shortcuts on either Linux profile. You can use
 the tmux bindings in other terminals too.
 
-In Alacritty, change `size` under `[font]` to resize the text. To replace
+## Change Alacritty fonts and colors
+
+In `alacritty.toml`, change `size` under `[font]` to resize the text. To replace
 Source Code Pro, change `family` under both `[font.normal]` and `[font.bold]`.
-Shift+Home and Shift+End jump to the top and bottom of terminal scrollback.
+
+To try a lighter background, change `background` under `[colors.primary]`
+from `"#1a1b26"` to `"#283457"`. Save the file and open a new Alacritty
+window. The area behind the shell prompt should be lighter, with the same
+text color. Restore the original value to undo the change. If the file is
+linked, saving it also changes your checkout.
+
+Shift+Home and Shift+End jump to the top and bottom of Alacritty's scrollback.
 
 ## Leave a session running and return to it
 

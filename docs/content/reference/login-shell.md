@@ -19,23 +19,6 @@ For prompts, plugins, and startup files, see
 | [Runs after](task-reference.md#scheduling-model) | [Packages](packages.md) |
 | Implementation | [shell/login_shell.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/shell/login_shell.rs) |
 
-## Configuration
-
-The default in [conf/shell.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/shell.toml)
-is Zsh. To use Bash on one machine, put this in the same file in your
-[private overlay](../guides/private-overlays.md):
-
-```toml title="conf/shell.toml (overlay)"
-[linux]
-login = "bash"
-```
-
-Use an executable name, not a path or command. Start with an ASCII letter
-or digit. The remaining characters can also include `.`, `_`, `+`, and `-`.
-All active sections in one repository must agree. An active overlay choice
-replaces the main choice. If neither repository selects a shell, the task
-leaves the account alone.
-
 ## What it does
 
 The task reads the account database with `getent passwd`, not `$SHELL`.
@@ -52,6 +35,23 @@ it checks whether `sudo -n` permits that exact command. If that
 requires authentication, interactive runs fall back to
 [chsh](https://man.archlinux.org/man/chsh.1.en) and non-interactive
 runs report unmet work.
+
+## Configuration
+
+The default in [conf/shell.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/shell.toml)
+is Zsh. To use Bash on one machine, put this in the same file in your
+[private overlay](../guides/private-overlays.md):
+
+```toml title="conf/shell.toml (overlay)"
+[linux]
+login = "bash"
+```
+
+Use an executable name, not a path or command. Start with an ASCII letter
+or digit. The remaining characters can also include `.`, `_`, `+`, and `-`.
+All active sections in one repository must agree. An active overlay choice
+replaces the main choice. If neither repository selects a shell, the task
+leaves the account alone.
 
 ## Preview and apply
 

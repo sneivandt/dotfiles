@@ -11,8 +11,18 @@ for command-specific help.
 
 Jump to [task filters](#task-selection-and-previews),
 [profiles and overlays](#configuration-selection), or
-[output and exit codes](output-and-exit-codes.md). For what each task
+[dependency graphs](#dependency-graphs). For what each task
 changes, see [Task catalog](task-reference.md).
+
+## Find by question
+
+| Question | Reference |
+|---|---|
+| Which configuration wins when an overlay sets the same value? | [Configuration](configuration-files-and-paths.md#categories-and-overlays) |
+| When does the wrapper download or the CLI replace the binary? | [Wrapper and self-update](wrapper-and-self-update.md) |
+| Which file owns this path? | [Path lookup](path-lookup.md) |
+| Where can I find a previous run? | [Run logs](run-logs.md) |
+| How can a script tell whether a run failed? | [Output and exit codes](output-and-exit-codes.md) |
 
 ## Commands
 

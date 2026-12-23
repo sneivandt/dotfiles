@@ -134,7 +134,10 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const homeExplore = page.locator('.home-explore');
   await expect(homeExplore.locator('a[href="/arch-desktop"]')).toBeVisible();
   await expect(homeExplore.locator('a[href="/package-management"]')).toBeVisible();
-  await expect(homeExplore.locator('li a').first()).toHaveAttribute('href', '/ai-agents');
+  const topicNames = ['Platforms and packages', 'Terminal and Git', 'Editors and AI'];
+  await expect(homeExplore.locator('h3')).toHaveText(topicNames);
+  const topicLinks = await homeExplore.locator('ul').evaluateAll(lists =>
+    lists.map(list => Array.from(list.querySelectorAll('a'), link => link.pathname)));
   await expect(page.locator('img[src="/assets/terminal-screenshot.svg"]')).toHaveCount(0);
   const [heroBox, aboutBox, exploreBox, footerBox] = await Promise.all([
     page.locator('.VPHome .VPHero .container').boundingBox(),
@@ -193,18 +196,18 @@ test('the hero landing page and grouped Guides navigation work cleanly', async (
   const sidebar = page.locator('.VPSidebar');
   const groups = sidebar.locator('.group');
   await expect(groups.getByRole('heading')).toHaveText([
-    'Start here', 'Customize your setup', 'Platforms and packages', 'Developer tools', 'Safety and recovery',
+    'Start here', 'Customize your setup', ...topicNames, 'Troubleshoot and recover',
   ]);
-  await expect(groups.nth(0).getByRole('link')).toHaveText(['Quickstart', 'Everyday commands']);
-  await expect(groups.nth(1).getByRole('link')).toHaveText(['Add a home link', 'Profiles and categories', 'Private overlays']);
-  await expect(groups.nth(1).getByRole('link').first()).toHaveAttribute('href', '/quickstart#add-a-home-link');
-  await expect(groups.nth(4).getByRole('link')).toHaveText([
-    'Security and trust', 'Troubleshooting', 'Startup problems', 'Remove or move dotfiles',
+  await expect(groups.nth(0).getByRole('link')).toHaveText(['Quickstart', 'Security and trust', 'Everyday commands']);
+  await expect(groups.nth(1).getByRole('link')).toHaveText(['Profiles and categories', 'Manage home links', 'Private overlays']);
+  expect(topicLinks).toHaveLength(topicNames.length);
+  for (const [index, paths] of topicLinks.entries()) {
+    const links = groups.nth(index + 2).locator('a');
+    expect(await links.evaluateAll(items => items.map(item => item.getAttribute('href')))).toEqual(paths);
+  }
+  await expect(groups.last().getByRole('link')).toHaveText([
+    'Troubleshooting', 'Startup problems', 'Remove or move dotfiles',
   ]);
-  await expect(groups.nth(3).getByRole('link')).toHaveText([
-    'Shells', 'Alacritty and tmux', 'Git', 'Vim and Neovim', 'Visual Studio Code', 'AI agents',
-  ]);
-  await expect(groups.nth(2).getByRole('link', { name: 'Package management' })).toHaveAttribute('href', '/package-management');
   await expect(sidebar.locator('.group a').first()).toBeVisible();
   if (isMobile) {
     await page.keyboard.press('Escape');
@@ -290,7 +293,7 @@ test('header navigation and direct links select the matching sidebar', async ({ 
   await expect(page.locator('.site-footer').getByRole('link', { name: 'Stuart Neivandt', exact: true })).toHaveAttribute('href', 'https://stuartneivandt.com/');
   for (const [label, entry] of [
     ['Tasks', '/task-reference'],
-    ['Reference', '/cli-reference'],
+    ['CLI reference', '/cli-reference'],
     ['Development', '/contributing'],
     ['Guides', '/quickstart'],
   ] as const) {
@@ -298,7 +301,7 @@ test('header navigation and direct links select the matching sidebar', async ({ 
     await page.locator(isMobile ? '.VPNavScreen' : '.VPNavBarMenu').getByRole('link', { name: label, exact: true }).click();
     await expect(page).toHaveURL(entry);
     await expect(page.locator(`.VPSidebar a[href="${entry}"]`)).toHaveCount(1);
-    if (label === 'Reference') {
+    if (label === 'CLI reference') {
       const groups = page.locator('.VPSidebar .group');
       await expect(groups.locator('h2')).toHaveText(['Running the CLI', 'Inspecting results']);
       await expect(groups.nth(0).locator('a')).toHaveText(['Commands and flags', 'Configuration', 'Wrapper and self-update']);
@@ -346,21 +349,21 @@ test('task groups collapse separately from the task catalog', async ({ page, isM
   await assertNoPageOverflow(page);
 });
 
-test('searching from Reference switches the sidebar to Guides', async ({ page, isMobile }) => {
+test('searching from CLI reference switches the sidebar to Guides', async ({ page, isMobile }) => {
   await page.goto('/cli-reference');
   await openSearch(page);
   await page.locator('#pagefind-search-input').fill('"Add a home link"');
-  const result = page.locator('.PagefindSearchBox a[href*="/quickstart#add-a-home-link"]').first();
+  const result = page.locator('.PagefindSearchBox a[href*="/manage-home-links#add-a-home-link"]').first();
   await expect(result).toBeVisible({ timeout: 30_000 });
   await result.click();
-  await expect(page).toHaveURL('/quickstart#add-a-home-link');
+  await expect(page).toHaveURL('/manage-home-links#add-a-home-link');
   await expect(page.locator('.VPSidebar').getByRole('link', { name: 'Profiles and categories', exact: true })).toHaveCount(1);
   await expect(page.locator('.VPSidebar a[href="/cli-reference"]')).toHaveCount(0);
   if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText('Guides');
   await assertNoPageOverflow(page);
 });
 
-test('Tasks and Reference filter the same search into distinct destinations', async ({ page, isMobile }) => {
+test('Tasks and CLI reference filter the same search into distinct destinations', async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 375, height: 667 });
   await page.goto('/cli-reference');
   await openSearch(page);
@@ -368,9 +371,9 @@ test('Tasks and Reference filter the same search into distinct destinations', as
   const filters = page.locator('.pf-filter-pill');
   const tasks = filters.filter({ hasText: 'Tasks' });
   await expect(tasks).toHaveText(/Tasks\s*\d+/);
-  await filters.filter({ hasText: 'Reference' }).click();
+  await filters.filter({ hasText: 'CLI reference' }).click();
   const badges = page.locator('.pf-section-badge');
-  await expect(badges.first()).toHaveText('Reference');
+  await expect(badges.first()).toHaveText('CLI reference');
   await expect(page.locator('.pf-group-title[href="/symlinks"]')).toHaveCount(0);
   await tasks.click();
   await expect(badges.first()).toHaveText('Tasks');

@@ -57,7 +57,7 @@ dot -n -o symlinks,git-hooks
 
 This covers **all active home links** and the hooks in this checkout.
 If you only changed a link declaration, [check its source and preview
-just the links](quickstart.md#add-a-home-link).
+just the links](manage-home-links.md#add-a-home-link).
 
 Use `-s` (`--skip`) to exclude tasks instead. For example,
 `dot -n -s packages` previews everything except the native package task.
@@ -198,7 +198,7 @@ your app reads today. Check **Up** before editing.
 |---|---|
 | `already linked` | Edit the source. If Git ignores a setting, [check which value wins](../reference/git-config.md#check-which-value-wins). |
 | `create managed link` | [Preview the Symlinks task](#select-tasks) to see every link it would create. |
-| `blocked` | Read the reason. For an occupied destination, [back it up](quickstart.md#back-up-and-restore-a-file) before moving it aside. Repeat the lookup. |
+| `blocked` | Read the reason. For an occupied destination, [back it up](manage-home-links.md#back-up-and-restore-a-file) before moving it aside. Repeat the lookup. |
 
 An inactive declaration belongs to another profile or platform. For a
 file inside a linked directory, try `dot why .config/nvim/init.vim` on

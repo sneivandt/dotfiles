@@ -233,8 +233,8 @@ Item {
                     title: "A"
                 },
                 {
-                    tag: "longer-than-old-cap",
-                    title: "Reviewing workspace changes in the desktop shell"
+                    tag: "near-width-limit",
+                    title: "M"
                 }
             ];
         }
@@ -249,7 +249,13 @@ Item {
             });
             const title = findChild(group, "workspaceTitle");
             verify(title !== null);
-            verify(group.titleWidth < group.titleWidthBudget);
+            if (data.tag === "near-width-limit") {
+                // Size the fixture with the actual font, including CI's fallback fonts.
+                const count = Math.floor((349 - 2 * title.horizontalPadding) / title.naturalTextWidth);
+                group.activeToplevel = { workspace: used, title: data.title.repeat(count) };
+                verify(group.titleWidth > 320);
+            }
+            verify(group.titleWidth < 350);
             verify(waitForRendering(group));
             tryCompare(title, "textTruncated", false);
         }

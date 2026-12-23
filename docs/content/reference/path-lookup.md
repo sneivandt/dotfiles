@@ -61,6 +61,8 @@ Up and Rm lines for any reason the action is blocked.
 
 JSON output is one object, not JSON Lines. Read the boolean `active`
 instead of parsing the status label. Optional fields are omitted when absent.
+Except for `active` and `permissions` (an array of strings), all values
+are strings. `up` and `rm` are descriptions, not exit codes.
 
 | JSON fields | Contents |
 |---|---|
@@ -71,7 +73,25 @@ instead of parsing the status label. Optional fields are omitted when absent.
 | `requested_path`, `requested_source`, `action_scope` | For a nested lookup, the requested home path, corresponding source path, and scope (`directory link`) |
 | `up`, `rm` | Actions for the current state |
 | `resolved_target`, `target_blocked` | Optional resolved path or reason resolution failed |
-| `merge_strategy`, `permissions` | Optional merge strategy or array of permission rules |
+| `merge_strategy`, `permissions` | Optional system-file merge strategy or nonempty array of permission rules |
+
+For example, this isolated Linux checkout declares a home link that
+doesn't exist yet. The absence of `overlay` means none was selected:
+
+```json
+{
+  "kind": "symlink",
+  "active": true,
+  "profile": "base",
+  "declaration": "/fixture/conf/symlinks.toml",
+  "section": "base",
+  "source": "/fixture/symlinks/bashrc",
+  "target": "/fixture/home/.bashrc",
+  "resolved_target": "/fixture/home/.bashrc",
+  "up": "create managed link",
+  "rm": "leave target as it is"
+}
+```
 
 ## Side effects
 

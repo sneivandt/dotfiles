@@ -71,8 +71,14 @@ const tasks = [
   ]),
 ];
 const reference = [
-  group('Running the CLI', ['cli-reference', 'configuration-files-and-paths', 'wrapper-and-self-update']),
-  group('Inspecting results', ['path-lookup', 'run-logs', 'output-and-exit-codes']),
+  group('Commands', ['cli-reference', 'updates-and-removal', 'task-selection', 'task-discovery']),
+  group('Configuration', [
+    'configuration-files-and-paths', 'profile-resolution', 'overlay-resolution', 'environment-variables',
+  ]),
+  group('Execution', [
+    'previews-and-side-effects', 'automation-and-concurrency', 'state-and-storage', 'wrapper-and-self-update',
+  ]),
+  group('Results', ['console-output', 'output-and-exit-codes', 'run-logs', 'path-lookup']),
 ];
 const contribute = [
   group('Project foundations', ['contributing', 'design-decisions', 'architecture']),

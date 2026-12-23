@@ -246,7 +246,7 @@ section has its own previous/next sequence:
 - **Tasks** opens the task catalog, followed by six groups of task pages.
   Group related tasks by domain and put prerequisites before the tasks that
   use them, not in alphabetical order.
-- **CLI reference** groups lookups by running the CLI and inspecting results.
+- **CLI reference** groups lookups by Commands, Configuration, Execution and Results.
   Link each lookup from the question index on Commands and flags.
 - **Development** covers design, implementation, testing, and delivery.
 

@@ -312,8 +312,8 @@ bypass a real secret finding.
 
 Update the guide that owns the reader's question rather than duplicating an
 explanation in a second place: everyday commands in
-[Everyday commands](../guides/everyday-commands.md), shared config rules in
-[Configuration](../reference/configuration-files-and-paths.md), and task-specific
+[Everyday commands](../guides/everyday-commands.md), exact command behavior
+and shared configuration rules in the [CLI reference](../reference/cli-reference.md), and task-specific
 behavior on each [task reference page](../reference/task-reference.md).
 
 Read [Writing documentation](writing-documentation.md) for style, examples,

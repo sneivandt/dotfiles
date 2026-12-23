@@ -25,7 +25,7 @@ Already installed? See [Everyday commands](everyday-commands.md) or
 
 Install **Git** to clone the repository. To run the published CLI, you
 also need an authenticated **GitHub CLI** to
-[verify the download](security-and-trust.md#build-provenance-verification).
+[verify the download](../reference/wrapper-and-self-update.md#build-provenance-verification).
 You don't need Rust. On Linux, including WSL, verification can't read the
 desktop keyring. If that's where your credentials are stored, supply
 `GH_TOKEN` or `GITHUB_TOKEN` in the invoking environment, never in a tracked file.
@@ -185,7 +185,7 @@ choose your profile. The CLI saves your answer once configuration loads.
 ::: warning A preview is not a sandbox
 The wrapper can download the CLI. A preview can write a log and save your
 profile. If you keep extra settings in a [private overlay](private-overlays.md),
-a preview can also save its path and [run its scripts](everyday-commands.md#dry-run-scope)
+a preview can also save its path and [run its scripts](../reference/previews-and-side-effects.md#dry-run-scope)
 as your user. Read any scripts first.
 :::
 
@@ -232,9 +232,8 @@ Before proceeding, check three things:
    before applying. A missing tool may become available during installation.
 
 **If you're just exploring, stop here.** There's no need to run removal
-after a preview. To see which choices will carry over, check the
-[saved profile](profiles-and-categories.md#resolution-priority) and
-[overlay](private-overlays.md).
+after a preview. Check the [saved selections](../reference/state-and-storage.md#saved-selections)
+to see which choices will carry over.
 
 ## 4. Apply what you reviewed
 

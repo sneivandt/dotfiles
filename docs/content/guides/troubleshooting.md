@@ -134,7 +134,7 @@ git config --local --get dotfiles.profile
 ```
 
 If the list works but Git prints nothing and exits with code 1, there's
-no saved profile. [Save a default](profiles-and-categories.md#resolution-priority)
+no saved profile. [Save a default](profiles-and-categories.md#save-a-default-profile)
 or pass a profile each time. Listing tasks, viewing a graph, inspecting
 a path, and unattended runs won't prompt you.
 
@@ -177,14 +177,14 @@ Then verify:
    the saved path.
 3. The overlay's section headers match your active categories.
 4. Any replacement matches the base entry's resource key under the
-   [merge rules](private-overlays.md#merge-rules) and sits in an active
+   [merge rules](../reference/overlay-resolution.md#merge-rules) and sits in an active
    category.
 5. Script tasks live in the overlay's `conf/scripts.toml` with paths relative
    to the overlay root.
 
 An existing directory without overlay declarations can look like an empty
 overlay; a missing path or non-directory produces an error. See
-[Selection and persistence](private-overlays.md#selection-and-persistence) for
+[Selection and persistence](../reference/overlay-resolution.md#selection-and-persistence) for
 resolution order and linked-worktree rules.
 
 ### Link conflict or edits have no effect
@@ -244,13 +244,10 @@ rather than narrowing your retry.
 
 ### Repository is locked
 
-Updates, removals, and checks lock the main checkout, any active Git overlay,
-and your home directory, even during previews. Linked worktrees
-share an account-local lock, and separate clones targeting the same home share
-`~/.local/state/dotfiles/home-run.lock` (Linux) or
-`~/AppData/Local/dotfiles/home-run.lock` (Windows). The lock error prints the
-lock path and, when available, the owner PID, command, and start time (which
-may belong to a restarted child after a CLI self-update).
+Check the [lock path](../reference/state-and-storage.md#run-locks) in the
+error. Another run can hold the same home or Git overlay even from a
+different clone. Look for the owner PID, command and start time in the
+message. The owner may be a restarted child after a CLI self-update.
 
 Inspect the process or wait for it to finish. You can still list tasks and
 read logs. **Never delete the lock file to force concurrent runs**: the
@@ -258,7 +255,7 @@ OS lock is held by the running process, and leftover owner text does not keep a
 released lock active.
 
 If a run appears stuck, follow
-[Interrupting a run](everyday-commands.md#interrupting-a-run), and check for
+[Interrupting a run](../reference/automation-and-concurrency.md#interrupting-a-run), and check for
 surviving child installers after any force quit before retrying.
 
 ### Repository update fails

@@ -201,6 +201,25 @@ for (const command of ['Everyday commands', 'Commands', 'dot up', 'dot log']) {
   });
 }
 
+test('CLI reference searches lead to the relevant lookup from the guides', async ({ page }) => {
+  await page.goto('/everyday-commands');
+  for (const [query, route] of [
+    ['environment variables', 'environment-variables'],
+    ['which profile wins', 'profile-resolution'],
+    ['overlay merge rules', 'overlay-resolution'],
+    ['dot graph', 'task-discovery'],
+    ['run locks', 'state-and-storage'],
+  ]) {
+    await openSearch(page);
+    await page.locator('#pagefind-search-input').fill(query);
+    const result = page.locator(`.pf-group-title[href="/${route}"]`);
+    await expect(result, query).toBeVisible();
+    await result.click();
+    await expect(page).toHaveURL(`/${route}`);
+    await expect(page.locator('.VPNavBarMenu a.active')).toHaveText('CLI reference');
+  }
+});
+
 test('topic discovery uses reader terminology, page descriptions, and section filters', async ({ page }) => {
   await page.goto('/quickstart');
   for (const [query, route, title] of [
@@ -221,7 +240,7 @@ test('topic discovery uses reader terminology, page descriptions, and section fi
     ['Git templates', 'security-and-trust', 'Security and trust'],
     ['Vim and Neovim', 'vim-and-neovim', 'Vim and Neovim'],
     ['first update', 'quickstart', 'Quickstart'],
-    ['dry-run', 'everyday-commands', 'Everyday commands'],
+    ['dry-run', 'previews-and-side-effects', 'Previews and side effects'],
     ['remove dotfiles', 'remove-or-move-dotfiles', 'Remove or move dotfiles'],
     ['update packages', 'package-management', 'Package management'],
     ['automatic file cleanup', 'security-and-trust', 'Security and trust'],

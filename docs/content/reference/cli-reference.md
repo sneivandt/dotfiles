@@ -1,30 +1,40 @@
 ---
 title: Commands and flags
-description: Use the dotfiles CLI reference to check flag syntax, profile and overlay precedence, task filters, and dependency graph labels.
+description: Look up dotfiles CLI syntax, flag compatibility, defaults and aliases, or find the reference for a specific operation.
 ---
 
 # Commands and flags
 
 Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command selects `up`.**
-Square brackets mark optional arguments. Use `dot help up` or `dot help log`
-for command-specific help.
+Square brackets mark optional arguments. For the options supported by
+your installed version, use the built-in help:
 
-Jump to [task filters](#task-selection-and-previews),
-[profiles and overlays](#configuration-selection), or
-[dependency graphs](#dependency-graphs). For what each task
-changes, see [Task catalog](task-reference.md).
+```sh
+dot help up
+dot help log
+```
 
 ## Find by question
 
 | Question | Reference |
 |---|---|
-| Which configuration wins when an overlay sets the same value? | [Configuration](configuration-files-and-paths.md#categories-and-overlays) |
+| What advances during an update? What stays after removal? | [Updates and removal](updates-and-removal.md) |
+| Does skipping a task override dependency expansion? | [Task selection](task-selection.md) |
+| How do I read a dependency graph or list selectors? | [Task discovery](task-discovery.md) |
+| Which checkout and files does the CLI load? | [Configuration](configuration-files-and-paths.md) |
+| Which profile and platform categories apply? | [Profile resolution](profile-resolution.md) |
+| Which entries does a private overlay replace? | [Overlay resolution](overlay-resolution.md) |
+| What can I set for one invocation? | [Environment variables](environment-variables.md) |
+| Can a preview run scripts or save settings? | [Previews and side effects](previews-and-side-effects.md) |
+| What changes in CI or when two jobs overlap? | [Automation and concurrency](automation-and-concurrency.md) |
+| Where are selections, caches and locks stored? | [State and storage](state-and-storage.md) |
 | When does the wrapper download or the CLI replace the binary? | [Wrapper and self-update](wrapper-and-self-update.md) |
+| What do the symbols and totals mean? | [Console output](console-output.md) |
 | Which file owns this path? | [Path lookup](path-lookup.md) |
 | Where can I find a previous run? | [Run logs](run-logs.md) |
 | How can a script tell whether a run failed? | [Output and exit codes](output-and-exit-codes.md) |
 
-## Commands
+## Usage
 
 Examples assume an installed [launcher](launcher.md) and a saved profile.
 From a fresh checkout, use `./dotfiles.sh` on Linux or `.\dotfiles.ps1` on
@@ -33,13 +43,13 @@ the CLI even for help. Set variables such as `destination` to your own values.
 
 | Command | Effect |
 |---|---|
-| `dot up -n` or `dot -n` | [Preview changes](../guides/everyday-commands.md#dry-run-scope). Overlay scripts can still run. |
+| `dot up -n` or `dot -n` | [Preview changes](previews-and-side-effects.md#dry-run-scope). Overlay scripts can still run. |
 | `dot up` or `dot` | Sync and apply configuration. Installing a missing Arch package can [upgrade the system](packages.md#what-it-does). |
 | `dot rm -n` | [Preview removal](../guides/remove-or-move-dotfiles.md). Overlay scripts can still run. Omit `-n` to detach integrations, not to restore previous settings. |
 | `dot check` | [Validate declarations and sources](task-reference.md#validation-tasks), not installed state |
 | `dot log [index]` | [Read a saved run](run-logs.md), newest first. Use `dot log -l` to list IDs and outcomes. |
 | `dot list [--all]` | Find [task selectors](task-reference.md) by command |
-| `dot graph "$command"` | Inspect [dependencies](#dependency-graphs) for `up`, `rm`, or `check` |
+| `dot graph "$command"` | Inspect [dependencies](task-discovery.md#dependency-graphs) for `up`, `rm`, or `check` |
 | `dot why "$destination"` | Inspect one [home link or system file](path-lookup.md) by destination |
 | `dot help [command]` | Show general usage or one command's flags |
 
@@ -48,9 +58,27 @@ workflows, see [Everyday commands](../guides/everyday-commands.md).
 
 ## Command options
 
-Flags can appear before or after the command name. Use `dot --version`
-or `dot -V` for the CLI version. The version line keeps the `dotfiles` prefix
-so existing wrappers can verify releases.
+Flags can appear before or after the subcommand.
+
+| Option | Effect |
+|---|---|
+| `-h`, `--help` | Show usage. Use `dot up --help` for update options rather than top-level help. |
+| `-V`, `--version` | Print the version. The `dotfiles` prefix lets wrappers verify releases. |
+| `--build` | [Wrapper only](wrapper-and-self-update.md#wrapper-bootstrap). Build from source for this invocation instead of using the release binary. |
+
+### Option compatibility
+
+| Options | Where they apply |
+|---|---|
+| [Configuration selection](#configuration-selection) | `up`, `rm`, `check`, `list`, `graph`, `why` |
+| [Task filters](task-selection.md#task-filters) | `up`, `rm`, `check`, `graph` accept `--only` and `--skip`. `--with-deps` requires `--only` and an update or update graph. |
+| Preview and release verification | `up`, `rm` accept `--dry-run` and `--skip-attestation` |
+| Git sync control | `up` only. `--no-git-sync` conflicts with explicitly selecting `repo`. |
+| Copy missing destinations | `rm` only, with `--copy-missing` |
+| [Execution options](#execution-and-output) | `up`, `rm`, `check`. Quiet mode conflicts with verbose mode and explicit formats. |
+| [Output formats](output-and-exit-codes.md#choose-an-output-format) | `up`, `rm`, `check`, `list`, `graph`, `why`, `log --list` |
+| [Discovery options](task-discovery.md) | `--all` applies to `list`, not graphs |
+| [Log filters](run-logs.md#log-filters) | `log` only. Verbose mode is also available for a single run. |
 
 ### Color
 
@@ -74,45 +102,23 @@ Use these options for updates, removals, checks, task listings, graphs, and path
 | Option | Purpose |
 |---|---|
 | `-p`, `--profile "$profile_name"` | Choose `base` or `desktop` for this run |
-| `--root "$checkout_path"` | Read configuration from a specific checkout |
-| `--overlay "$overlay_path"` | Include private or machine-specific configuration |
+| `--root "$checkout_path"` | Select the [configuration root](configuration-files-and-paths.md#checkout-root), not a different executable |
+| `--overlay "$overlay_path"` | Include a private overlay. **Even a preview can save this path.** |
 
-Profile and overlay selection have different persistence rules:
+Flags override environment variables, which override repository-local Git
+settings for [profiles](profile-resolution.md) and [overlays](overlay-resolution.md).
+Their [persistence rules](state-and-storage.md#saved-selections) differ.
 
-| Input | Saved for later runs? |
-|---|---|
-| `--profile`, `DOTFILES_PROFILE`, `DOTFILES_OVERLAY` | No |
-| Answer to the profile prompt | Yes, after configuration loads |
-| `--overlay` during an update, removal, or check | Yes, even during a preview |
-| `--overlay` when listing tasks, viewing a graph, or inspecting a path | No |
-
-Flags take precedence over environment variables, then repository-local Git
-settings. See [profile resolution](../guides/profiles-and-categories.md#resolution-priority)
-and [overlay selection](../guides/private-overlays.md#selection-and-persistence)
-for the exact rules.
-
-### Task selection and previews
+### Update and removal options
 
 | Option | Where it applies |
 |---|---|
-| `-o`, `--only "$selectors"` | Select tasks for updates, removals, checks, or dependency graphs |
-| `-s`, `--skip "$selectors"` | Exclude tasks from those selections |
-| `--with-deps` | With `--only`, include required and ordering dependencies in updates or update graphs |
 | `-n`, `--dry-run` | Preview an update or removal |
 | `--no-git-sync` | During updates, skip Git sync for the checkout and overlay without disabling CLI self-update |
 | `--copy-missing` | During removal, also copy sources to missing home destinations |
 
-Separate selectors with commas or repeat the flag. For example,
-`-o symlinks,git-hooks` and `-o symlinks -o git-hooks` select the same tasks.
-Use the **Selector** column from `dot list`, not the display name.
-Matching ignores case and treats punctuation and whitespace as separators.
-Partial, unknown, and ambiguous selectors are errors.
-
-Selection starts with the named tasks, or all tasks for that command if
-you omit `--only`. Dependency expansion is opt-in. Exclusions apply last,
-even after expansion. An empty selection is an error, as is combining
-`--only repo` with `--no-git-sync`. Existing scripts can still use
-`--no-repo-update` for `--no-git-sync` and `--restore-missing` for `--copy-missing`.
+Existing scripts can still use `--no-repo-update` for `--no-git-sync`
+and `--restore-missing` for `--copy-missing`.
 
 ### Execution and output
 
@@ -139,81 +145,3 @@ The [wrapper and CLI](wrapper-and-self-update.md) check downloads at different t
 
 Neither disables SHA-256 checksums. [Investigate a verification failure](../guides/startup-problems.md#wrapper-download-fails)
 rather than bypassing it.
-
-### Discovery and history
-
-Use `dot list --all` to include inactive tasks. Graphs don't accept
-`--all`. The older `list --graph "$command"` spelling still works for
-`graph "$command"`. See [Task discovery output](#task-discovery-output)
-for graph notation and [Run logs](run-logs.md#log-filters) for history filters.
-
-## Repository and overlay paths
-
-Use `--root .` to read configuration from your current directory. Without
-an explicit root, the CLI checks `DOTFILES_ROOT`, paths relative to the
-executable, then the current directory. Wrappers set the variable to their
-own checkout. A binary invoked directly prefers its own checkout even
-when it's nested inside another.
-
-The root selects configuration, **not the executable**. To run a particular
-binary, invoke it or its checkout's wrapper directly.
-
-For private or machine-specific additions, see [Private overlays](../guides/private-overlays.md).
-Check [which choices persist](#configuration-selection) before previewing
-another overlay.
-
-## Task discovery output
-
-```sh
-dot list
-dot list --all
-dot graph up
-dot list --format json
-```
-
-The default list groups tasks by command. It hides tasks ruled out by
-platform, configuration, or the CI environment. Add `--all` to include
-those tasks too. Neither option tests installed tools or predicts changes.
-
-The table sorts selectors alphabetically within each group. Tab-separated
-text and JSON list each selector once with the commands that accept it.
-The JSON array contains objects with `selector`, `task`
-(display name), and `commands` (an array of command names).
-
-### Dependency graphs
-
-Task filters work on graphs, not on the ordinary list. To compare a graph
-with an update that skips Git sync, exclude the repository task from the
-graph too:
-
-```sh
-dot graph up -o git-hooks --with-deps -s repo
-dot -n -o git-hooks --with-deps --no-git-sync
-```
-
-The graph prints one block per task in dependency order, including
-internal tasks you can't select directly. Filters label excluded tasks
-instead of hiding them.
-
-| Selection | Meaning |
-|---|---|
-| `default` | Included without an explicit `--only` |
-| `requested` | Named by `--only` |
-| `dependency` | Added by `--with-deps` |
-| `filtered` | Outside the requested selection |
-| `skipped` | Explicitly excluded by `--skip`, not a runtime result |
-
-`requires <-` means a predecessor must succeed. `after <-` waits without
-inheriting failure. See [Read an expanded graph](task-reference.md#read-an-expanded-graph)
-for a before-and-after example.
-
-Graph JSON replaces `commands` with `internal` (boolean), `blocking` and
-`after` (arrays of predecessor selectors), and `selection` (the label above).
-The graph shows declared dependencies, not which waits a readiness check
-can waive at runtime.
-
-Task listings, graphs, and path lookups need valid configuration and a
-[profile](#configuration-selection). None prompts for a profile or saves
-your choices. Explicitly selecting a linked Git worktree as an overlay still
-requires confirmation. The CLI declines that choice in CI or without an
-interactive terminal.

@@ -125,10 +125,10 @@ manages elevation, reload phases, progress output, and final exit status.
 Task listings and path lookups read configuration without running tasks, writing run
 logs, taking run locks, or saving selections.
 
-- [Task listings](../reference/cli-reference.md#task-discovery-output) show
+- [Task listings](../reference/task-discovery.md#task-discovery-output) show
   selectors across commands. By default they omit work ruled out by platform,
   CI environment, or configuration. `--all` bypasses that filter.
-- [Graphs](../reference/cli-reference.md#dependency-graphs) show one command's
+- [Graphs](../reference/task-discovery.md#dependency-graphs) show one command's
   dependencies and selection, including internal tasks. They don't assess
   runtime readiness or waive waits.
 - [Path lookup](../reference/path-lookup.md) compares a home link or system

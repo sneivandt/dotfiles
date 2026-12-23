@@ -155,7 +155,7 @@ remaining tasks. See [Update](../guides/everyday-commands.md#update) and the
 
 **Why:** The normal everyday goal is bringing a machine up to date in a single
 step, including updated config files, packages, and system settings. Narrow
-[controls](../guides/everyday-commands.md#control-what-advances) let you
+[controls](../reference/updates-and-removal.md#control-what-advances) let you
 limit the tasks, keep the current checkout, or pin the CLI.
 
 **Trade-offs and guardrails:** A default update is intentionally broad and can

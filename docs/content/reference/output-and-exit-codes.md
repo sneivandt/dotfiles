@@ -8,7 +8,7 @@ description: Choose a dotfiles output format, parse JSON Lines records, and inte
 For scripts, choose the format by command and check the
 [process exit code](#exit-behavior). A successful exit can still mean
 some tasks were skipped. For the symbols and counts in the terminal,
-see [Console output](../guides/everyday-commands.md#console-output).
+see [Console output](console-output.md).
 
 ## Choose an output format
 
@@ -23,8 +23,8 @@ spelling produces the same output. Reading a single log doesn't accept
 `--format`. Use `--raw` for the original stored records, or
 `dot log -l --format json` for machine-readable history.
 
-For the fields returned by each lookup, see [task listings](cli-reference.md#task-discovery-output),
-[dependency graphs](cli-reference.md#dependency-graphs), [log history](run-logs.md#history-for-scripts),
+For the fields returned by each lookup, see [lists and graphs](task-discovery.md#json-and-tsv),
+[log history](run-logs.md#history-for-scripts),
 and [path lookup](path-lookup.md#path-lookup-json).
 
 ## Execution output for scripts
@@ -40,15 +40,9 @@ dot check -p base -o diagnostics --format jsonl
 ```
 
 Wrapper bootstrap logs go to stderr. Each stdout line is one JSON object.
-All records share four fields: schema version, run ID, context, and type.
-The type determines what else to read.
-
-| Record type | What to look for |
-|---|---|
-| `run_start`, `run_scope`, `run_context` | Command, selections, and execution context |
-| `task_result` | Task identity, selector, stored status (such as `dry_run`), reason, and action counts |
-| `task_duration`, `message` | Timings and diagnostics |
-| `run_finish` | Outcome, elapsed microseconds, and exit code |
+All records share four fields: `schema` (integer, currently `1`), `run_id`
+(opaque string identifying this process), `context` (emitting context, not
+a selector) and `type` (record name). The last two are strings.
 
 This excerpt comes from an isolated passing config check (run/task IDs and
 elapsed time are normalized, and intermediate scope/context/duration/diagnostic
@@ -60,20 +54,36 @@ lines are omitted):
 {"schema":1,"run_id":"fixture-run","context":"main","type":"run_finish","outcome":"succeeded","elapsed_us":0,"exit_code":0}
 ```
 
-| Field | Type and consumer contract |
-|---|---|
-| `schema` | Integer envelope version; this format uses `1` |
-| `run_id` | Opaque string identifying this started process; group records by it |
-| `context` | String identifying the emitting context, not a task selector |
-| `type` | String determining the record's remaining fields |
-| `parent_run_id` | String or `null` on a start record; links a restarted/elevated child to its parent |
-| `task_id`, `selector` | Opaque task identity and public selector; internal task records may omit `selector` |
-| `status`, `reason` | Stored status string and a string or `null` explaining the result |
-| `actions` | Object of integer item counts; these are not task totals |
-| `outcome`, `exit_code`, `elapsed_us` | Finish outcome string, integer process code, and integer elapsed microseconds |
+### JSON Lines record fields
 
-Match tasks by public selector, not by internal identity or context. Group
-records by run ID and follow parent IDs to connect related runs. Ignore
+Fields below are strings unless noted. A nullable field can contain JSON
+`null`. An omitted field isn't present in the object.
+
+| Type | Additional fields |
+|---|---|
+| `run_start` | `command`, nullable `parent_run_id` for a restarted or elevated child |
+| `run_scope` | `only`, `skip` (arrays of strings), `with_deps`, `no_repo_update` (booleans). The latter records `--no-git-sync`. |
+| `run_context` | `profile`, `platform`, `dry_run` (boolean) |
+| `task_result` | `task_id`, `name`, `status`, nullable `reason`, `actions` (object). Internal tasks can omit `selector`. |
+| `task_duration` | `task_id`, `elapsed_us` (integer microseconds) |
+| `message` | `event`, `text` (diagnostic content, not a stable identifier) |
+| `run_finish` | `outcome` (`succeeded`, `failed`, `interrupted`), `exit_code` (integer), `elapsed_us` (integer microseconds) |
+
+`status` is one of `changed`, `ok`, `passed`, `dry_run`, `not_applicable`,
+`skipped`, `blocked`, `interrupted` or `failed`. The terminal calls `ok`
+unchanged and `dry_run` planned. Inapplicable tasks can have records even
+when absent from [console totals](console-output.md#summary-and-timing).
+
+`actions` counts items, not tasks. Its integer fields are `applied`,
+`planned`, `skipped`, `failed`, `interrupted` and `not_attempted`.
+`unmet` counts applicable actions that couldn't complete and is omitted
+when zero. A failed task can still have applied actions.
+
+### Reading a stream
+
+Match tasks by public selector. Use `task_id` within one run to join a
+duration to a result, not the order of adjacent lines. Group records by
+run ID and follow parent IDs to connect related runs. Ignore
 extra fields and unknown record types, but reject an unfamiliar schema version. The
 [documentation contract fixture](https://github.com/sneivandt/dotfiles/blob/main/cli/tests/docs_contracts.rs)
 verifies this excerpt against real CLI output.

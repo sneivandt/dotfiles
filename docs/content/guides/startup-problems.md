@@ -74,7 +74,7 @@ download. Install GitHub CLI and retry, or
 [build from your reviewed checkout](../development/contributing.md#source-builds).
 If GitHub CLI is already installed, verify it can access the release repository.
 A valid checksum does not replace
-[build provenance verification](security-and-trust.md#build-provenance-verification),
+[build provenance verification](../reference/wrapper-and-self-update.md#build-provenance-verification),
 so do not disable provenance checks to clear an unexplained error.
 
 Wrappers clean up failed downloads automatically. Never delete the checkout or
@@ -105,7 +105,7 @@ Release discovery checks `GH_TOKEN`, then `GITHUB_TOKEN`, then an unattended
 saved GitHub CLI login. Fix or unset an expired explicit token (denied credentials
 never fall back anonymously), or wait out IP rate limits / run `gh auth login`.
 For Linux desktop keyring credentials, see
-[Build provenance verification](security-and-trust.md#build-provenance-verification).
+[Build provenance verification](../reference/wrapper-and-self-update.md#build-provenance-verification).
 
 ## Cargo build fails
 

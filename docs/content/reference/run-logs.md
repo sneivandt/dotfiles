@@ -56,9 +56,30 @@ as applied updates.
 ### History for scripts
 
 `dot log -l --format json` writes an array, not [JSON Lines](output-and-exit-codes.md#execution-output-for-scripts).
-Each object includes `index`, `when` (UTC), `command`, `mode`, `outcome`,
-`duration_us`, `profile`, `size_bytes`, `id`, and `parent_id`. Duration,
-profile, and parent ID can be `null`. Use `id` to select the same run later.
+Use the ID, not the filtered index, to select the same run later.
+
+| Fields | Type and meaning |
+|---|---|
+| `index`, `size_bytes` | Integers: position in the filtered history and file size in bytes |
+| `id`, `parent_id` | Opaque strings. Parent ID can be `null`. |
+| `when`, `command` | Strings: UTC timestamp and recorded command |
+| `profile`, `duration_us` | Profile string and integer microseconds. Either can be `null`. |
+| `mode` | `preview`, `apply`, `check` or `unknown` |
+| `outcome` | `succeeded`, `failed`, `interrupted`, `unfinished` or `unknown` |
+
+For example, a history containing one successful check (illustrative ID
+and timings):
+
+```json
+[
+  {
+    "index": 0, "when": "2026-01-01 12:00:00Z",
+    "command": "check", "mode": "check", "outcome": "succeeded",
+    "duration_us": 120000, "profile": "base", "size_bytes": 2864,
+    "id": "20260101T120000Z-check-123", "parent_id": null
+  }
+]
+```
 
 TSV has no header. The order is index, time, command, outcome, formatted
 duration, profile, bytes, ID, parent ID, then mode. Missing duration,

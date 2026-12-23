@@ -52,7 +52,7 @@ packages = ["Git.Git"]
 Always extend the existing arrays rather than duplicating TOML section headers,
 and use exact package identifiers rather than display names. A
 [private overlay](private-overlays.md) can add personal packages or override a
-matching declaration (see [Merge rules](private-overlays.md#merge-rules) and
+matching declaration (see [Merge rules](../reference/overlay-resolution.md#merge-rules) and
 the [Packages reference](../reference/packages.md#configuration)).
 
 On Linux distributions other than Arch, you can use the shared configuration

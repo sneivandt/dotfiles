@@ -98,36 +98,10 @@ Verification runs when downloading a release rather than continuously
 monitoring binaries already on disk. Passing `--build` compiles the local
 checkout and its dependencies instead of checking a release attestation.
 
-### Build provenance verification
-
-Wrappers download releases from the GitHub repository named by `origin`
-unless you set `DOTFILES_RELEASE_REPO`. An installed binary keeps using
-its original publisher for self-updates, even if you change the remote.
-To verify this repository's Linux release manually:
-
-```sh
-gh attestation verify bin/dotfiles --repo sneivandt/dotfiles
-```
-
-Use `bin/dotfiles.exe` on Windows. If the release came from a fork, substitute
-that fork's name only if it is the publisher you intended to trust.
-
-Install GitHub CLI before the first download. Both the wrapper and the
-self-updater reject the download if GitHub CLI is missing or authentication,
-checksum, or provenance verification fails. They leave any existing binary
-in place. Alternatively, use `--build` to compile a checkout you've reviewed.
-
-Setting `DOTFILES_SKIP_ATTESTATION=1` skips provenance checks in both paths;
-the CLI's `--skip-attestation` flag applies only to self-update, not bootstrap.
-Neither bypasses SHA-256 checksum verification. Avoid using either bypass to
-work around an unexplained failure.
-
-Automated GitHub CLI calls disable interactive prompts and Linux desktop keyring
-access, including under WSL. A working interactive login may therefore fail
-during verification. If your credentials live only in the keyring, supply
-`GH_TOKEN` or `GITHUB_TOKEN` in the invoking environment, not in tracked
-configuration or a shared diagnostic. See
-[Wrapper download fails](startup-problems.md#wrapper-download-fails).
+Check [which publisher supplies the binary](../reference/wrapper-and-self-update.md#which-publisher-supplies-the-binary)
+before trusting a fork. If verification fails, don't bypass it. Follow
+[Build provenance verification](../reference/wrapper-and-self-update.md#build-provenance-verification)
+to check the publisher and your GitHub CLI access.
 
 ## Elevation
 

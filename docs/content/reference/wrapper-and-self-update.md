@@ -37,7 +37,7 @@ The wrapper forwards your arguments to the CLI. If it needs to download
 a binary, it checks the SHA-256 checksum, verifies build provenance
 with `gh`, and checks that `--version` reports the requested release before
 installing it in `bin/`. A checksum mismatch always stops the download from
-being installed. See [Build provenance verification](../guides/security-and-trust.md#build-provenance-verification)
+being installed. See [Build provenance verification](#build-provenance-verification)
 if the publisher or authentication is in doubt. The Linux shell wrapper uses
 `flock` from `util-linux` to avoid concurrent installs.
 
@@ -59,6 +59,34 @@ Once the [Launcher](launcher.md) and [PATH](path.md) tasks succeed, open
 a new shell. The installed launcher in `~/.local/bin` delegates back to
 your checkout rather than standing alone, so keep your checkout at a
 stable path.
+
+## Build provenance verification
+
+To verify this repository's Linux release manually:
+
+```sh
+gh attestation verify bin/dotfiles --repo sneivandt/dotfiles
+```
+
+Use `bin/dotfiles.exe` on Windows. If the release came from a fork, substitute
+that fork's name only if it is the publisher you intended to trust.
+
+Install GitHub CLI before the first download. Both the wrapper and the
+self-updater reject the download if GitHub CLI is missing or authentication,
+checksum, or provenance verification fails. They leave any existing binary
+in place. Alternatively, use `--build` to compile a checkout you've reviewed.
+
+Setting `DOTFILES_SKIP_ATTESTATION=1` skips provenance checks in both paths;
+the CLI's `--skip-attestation` flag applies only to self-update, not bootstrap.
+Neither bypasses SHA-256 checksum verification. Avoid using either bypass to
+work around an unexplained failure.
+
+Automated GitHub CLI calls disable interactive prompts and Linux desktop keyring
+access, including under WSL. A working interactive login may therefore fail
+during verification. If your credentials live only in the keyring, supply
+`GH_TOKEN` or `GITHUB_TOKEN` in the invoking environment, not in tracked
+configuration or a shared diagnostic. See
+[Wrapper download fails](../guides/startup-problems.md#wrapper-download-fails).
 
 ## CLI self-update
 

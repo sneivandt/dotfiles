@@ -51,13 +51,13 @@ The second shows the source, destination, and proposed action.
 Even the base profile can install packages, change your login shell, or
 merge system files under `/etc`. Both Linux profiles select
 [automatic file cleanup](security-and-trust.md#automatic-file-cleanup).
-Review a [preview](everyday-commands.md#dry-run-scope) before applying either profile.
+Review a [preview](../reference/previews-and-side-effects.md#dry-run-scope) before applying either profile.
 :::
 
 ### Preview a different profile
 
 To try desktop, inspect the full preview, including services, packages,
-and home links. [Review any overlay scripts](everyday-commands.md#dry-run-scope)
+and home links. [Review any overlay scripts](../reference/previews-and-side-effects.md#dry-run-scope)
 first. The flag won't change your saved profile.
 
 ```sh
@@ -82,19 +82,11 @@ excludes other work, such as installing packages. It doesn't change which
 TOML sections match. If something you expected is missing, check the
 [task's availability and prerequisites](troubleshooting.md#task-is-missing-or-skipped).
 
-## Resolution priority
+## Save a default profile
 
-Dotfiles resolves the active profile in this order:
-
-1. `--profile "$profile_name"` on the command line.
-2. A nonempty `DOTFILES_PROFILE` environment variable.
-3. The repository-local Git setting `dotfiles.profile`.
-4. An interactive prompt, when the command supports one.
-
-A command-line **profile** lasts one run. Answering the prompt saves your
-choice once configuration loads, even during a check or preview. An
-[overlay path](private-overlays.md#selection-and-persistence) works
-differently: passing it on the command line can change the saved default.
+The profile flag only affects one run. Answering the interactive prompt
+saves your choice, even during a preview. If another profile keeps winning,
+check the [resolution order](../reference/profile-resolution.md#resolution-priority).
 
 To inspect the saved default from your checkout:
 
@@ -106,16 +98,6 @@ No output with exit code 1 means there's no saved default. To make base
 the default, run `git config --local dotfiles.profile base`. This changes
 the choice for every linked worktree, not a tracked file. Use the command-line
 flag to try a different profile in just one worktree.
-
-### When there is no prompt
-
-Listing tasks, viewing a graph, inspecting a path, and running unattended require a
-profile from a flag, environment variable, or saved setting. Help, version, logs, and
-[repository-only recovery](../reference/repository.md#sync-with-broken-configuration)
-need none. See [Unattended runs](everyday-commands.md#unattended-runs) for
-automation flags, or
-[No profile selected](troubleshooting.md#no-profile-selected) if you run into a
-selection error.
 
 ## How profiles affect packages
 
@@ -132,7 +114,7 @@ flowchart TB
 ```
 
 When editing a declaration, check the
-[supported tags and matching rules](../reference/configuration-files-and-paths.md#category-sections)
+[supported tags and matching rules](../reference/profile-resolution.md#category-sections)
 to see which machines will pick it up.
 
 ## Changing profiles or categories
@@ -143,7 +125,7 @@ changes what dotfiles manages from now on (see
 [Removing declarations](../reference/configuration-files-and-paths.md#removing-declarations)).
 
 If you only want future runs to manage base settings, [save base as the
-default](#resolution-priority). Bear in mind that existing desktop links
+default](#save-a-default-profile). Bear in mind that existing desktop links
 still point to the checkout. A Git sync can change what those applications
 read even when the base profile no longer selects the links.
 
@@ -169,7 +151,7 @@ before changing the saved profile:
    Leave desktop-only copies you still want in place.
 4. Save the new default in your checkout with
    `git config --local dotfiles.profile base`, make sure `DOTFILES_PROFILE` is
-   not overriding it, and [review overlay scripts](everyday-commands.md#dry-run-scope)
+   not overriding it, and [review overlay scripts](../reference/previews-and-side-effects.md#dry-run-scope)
    before previewing `dot -n`. Confirm
    the base profile appears in the header without forcing it with a flag.
 5. Leave desktop-only package entries in place for other machines. Uninstall

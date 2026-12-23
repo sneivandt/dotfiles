@@ -23,7 +23,7 @@ checks and applies **all active links**.
 Create `symlinks/config/example.conf` in your checkout with some non-sensitive
 text. In [conf/symlinks.toml](https://github.com/sneivandt/dotfiles/blob/main/conf/symlinks.toml),
 add `"config/example.conf",` on its own line inside the existing `symlinks`
-list under `[base]`. This [category](../reference/configuration-files-and-paths.md#category-sections)
+list under `[base]`. This [category](../reference/profile-resolution.md#category-sections)
 applies to both profiles. For a machine-specific change, use a private overlay instead.
 
 Check the source, inspect the destination, then preview the task:

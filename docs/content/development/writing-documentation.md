@@ -53,11 +53,18 @@ a distinct workflow or audience, not just because a page is getting long.
 | How do I recover from a failed run? | [Troubleshooting](../guides/troubleshooting.md) |
 | Which application file should I edit or borrow from? | The relevant Developer tools guide, such as [Shells](../guides/shells.md) or [Visual Studio Code](../guides/visual-studio-code.md) |
 | What is the exact command or flag? | [Commands and flags](../reference/cli-reference.md) |
+| What does an update advance or removal leave behind? | [Updates and removal](../reference/updates-and-removal.md) |
+| Which tasks are included, and what do graph labels mean? | [Task selection](../reference/task-selection.md) and [Task discovery](../reference/task-discovery.md) |
+| What can a preview change? | [Previews and side effects](../reference/previews-and-side-effects.md) |
+| When do prompts, strict skips and locks apply? | [Automation and concurrency](../reference/automation-and-concurrency.md) |
+| What do task symbols and totals mean? | [Console output](../reference/console-output.md) |
 | Where are logs stored and how can I filter them? | [Run logs](../reference/run-logs.md) |
 | Which declaration owns this destination? | [Path lookup](../reference/path-lookup.md) |
 | How do I parse a result or detect failure? | [Output and exit codes](../reference/output-and-exit-codes.md) |
 | When is the CLI downloaded or replaced? | [Wrapper and self-update](../reference/wrapper-and-self-update.md) |
-| How do categories, paths, and overlays combine? | [Configuration](../reference/configuration-files-and-paths.md) |
+| Which checkout, files and paths does the CLI read? | [Configuration](../reference/configuration-files-and-paths.md) |
+| Which categories apply, and which entries win? | [Profile resolution](../reference/profile-resolution.md) and [Overlay resolution](../reference/overlay-resolution.md) |
+| What can I override, and what persists? | [Environment variables](../reference/environment-variables.md) and [State and storage](../reference/state-and-storage.md) |
 | When does dotfiles check or reload configuration? | [Validation and reloading](../reference/configuration-files-and-paths.md#validation-and-reloading) |
 | What does one task manage, and how is it declared? | Its [task reference page](../reference/task-reference.md) |
 | Why is a behavior or boundary designed this way, or what should not change? | [Design decisions](design-decisions.md) |
@@ -71,7 +78,7 @@ a distinct workflow or audience, not just because a page is getting long.
 A guide walks the reader through a job; a reference answers a lookup. Give the
 full explanation one home and link to it from the other. Repeat a consequence
 where it changes the reader's decision, not a disclaimer on every page. For
-example, the overlay guide owns script selection, but anyone about to preview
+example, the overlay scripts task owns the script protocol, but anyone about to preview
 an untrusted overlay still needs to know that the scripts execute.
 
 ## Verify behavior and transitions

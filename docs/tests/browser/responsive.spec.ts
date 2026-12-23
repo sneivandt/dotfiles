@@ -290,9 +290,19 @@ test('header navigation and direct links select the matching sidebar', async ({ 
     await expect(page.locator(`.VPSidebar a[href="${entry}"]`)).toHaveCount(1);
     if (label === 'CLI reference') {
       const groups = page.locator('.VPSidebar .group');
-      await expect(groups.locator('h2')).toHaveText(['Running the CLI', 'Inspecting results']);
-      await expect(groups.nth(0).locator('a')).toHaveText(['Commands and flags', 'Configuration', 'Wrapper and self-update']);
-      await expect(groups.nth(1).locator('a')).toHaveText(['Path lookup', 'Run logs', 'Output and exit codes']);
+      await expect(groups.locator('h2')).toHaveText(['Commands', 'Configuration', 'Execution', 'Results']);
+      await expect(groups.nth(0).locator('a')).toHaveText([
+        'Commands and flags', 'Updates and removal', 'Task selection', 'Task discovery',
+      ]);
+      await expect(groups.nth(1).locator('a')).toHaveText([
+        'Configuration', 'Profile resolution', 'Overlay resolution', 'Environment variables',
+      ]);
+      await expect(groups.nth(2).locator('a')).toHaveText([
+        'Previews and side effects', 'Automation and concurrency', 'State and storage', 'Wrapper and self-update',
+      ]);
+      await expect(groups.nth(3).locator('a')).toHaveText([
+        'Console output', 'Output and exit codes', 'Run logs', 'Path lookup',
+      ]);
     }
     if (!isMobile) await expect(page.locator('.VPNavBarMenu a.active')).toHaveText(label);
   }
@@ -397,7 +407,7 @@ test('operator searches open the relevant page or option section from the keyboa
     ['how do I uninstall dotfiles?', '/remove-or-move-dotfiles'],
     ['where are my logs?', '/run-logs'],
     ['dot why', '/path-lookup'],
-    ['--only', '/cli-reference#task-selection-and-previews'],
+    ['--only', '/task-selection#task-filters'],
     ['--mode', '/run-logs#log-filters'],
   ]) {
     await openSearch(page);

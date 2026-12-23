@@ -8,6 +8,17 @@ description: Find required TOML files, resolve paths and categories, and see whe
 Each declaration says what dotfiles should manage. For a worked example,
 see [Add a home link](../guides/manage-home-links.md#add-a-home-link).
 
+## Checkout root
+
+Use `--root .` to read configuration from your current directory. Without
+an explicit root, the CLI checks `DOTFILES_ROOT`, paths relative to the
+executable, then the current directory. Wrappers set the variable to their
+own checkout. A binary invoked directly prefers its own checkout even
+when it's nested inside another.
+
+The root selects configuration, **not the executable**. To run a particular
+binary, invoke it or its checkout's wrapper directly.
+
 ## Files and paths
 
 Open a file to see the current choices, or follow the task link for its
@@ -54,55 +65,13 @@ tree, not the main checkout.
 Always use `/` as the path separator for portability, and write home-relative
 paths without a leading `~/`.
 
-## Categories and overlays
+## Which declarations apply?
 
-### Category sections
-
-Both [profiles](../guides/profiles-and-categories.md) activate `base`.
-The desktop profile also activates `desktop`. The CLI adds these tags
-based on where it runs:
-
-| Where the CLI runs | Automatic categories |
-|---|---|
-| Windows | `windows` |
-| Non-Arch Linux | `linux` |
-| Arch Linux | `linux`, `arch` |
-| Non-Arch WSL | `linux`, `wsl` |
-| Arch WSL | `linux`, `arch`, `wsl` |
-
-The CLI detects Arch by checking for `/etc/arch-release` and WSL by
-reading the Linux kernel release string. Windows and its WSL distributions
-select their configurations independently.
-
-A section matches when **all** its hyphen-separated tags are active.
-Tag order and case don't matter. Unknown tags are errors. All matching
-sections contribute, so `[arch-desktop]` adds to `[arch]` rather than
-replacing it. Add entries to an existing section instead of repeating its header.
-
-For example, these home links apply to different machines:
-
-```toml title="conf/symlinks.toml (excerpt)"
-[base]
-symlinks = ["config/git/config"]
-
-[windows]
-symlinks = ["wslconfig"]
-
-[arch-desktop]
-symlinks = ["config/hypr/hyprland.lua"]
-```
-
-Everyone gets the Git link. Only Windows gets the WSL file, and only Arch
-machines using the desktop profile get the Hyprland link.
-
-`conf/registry.toml` doesn't use categories. Its named settings groups
-apply on Windows regardless of profile.
-
-### Private overlays
-
-Keep personal, work, or machine-specific configuration in a separate
-[private overlay](../guides/private-overlays.md). An overlay can replace a matching
-entry, but can't hide an error in the main configuration.
+The [profile and platform](profile-resolution.md#category-sections) select
+matching sections in each checkout. An [overlay](overlay-resolution.md#merge-rules)
+then replaces whole entries by resource key, not by section name.
+For example, two symlink entries compete for the same home destination
+even if their source filenames differ.
 
 ## Validation and reloading
 

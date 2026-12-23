@@ -108,7 +108,7 @@ installation, use the checkout wrapper shown in
 
 1. Start an update or removal with `-n` (dry run). Add `-v` for details.
    A preview can [save selections, write logs, contact the network, and
-   execute overlay scripts](../guides/everyday-commands.md#dry-run-scope).
+   execute overlay scripts](previews-and-side-effects.md#dry-run-scope).
 2. Review the **whole task**, including conflicts and unmet prerequisites.
    If you change the selection or resolve a conflict, preview again.
 3. Remove only `-n` to apply. The task inspects current state again.
@@ -164,7 +164,7 @@ path [requested] — PATH
 The second selection can **install the launcher** as well as change PATH.
 Expansion follows both kinds of dependency, so other selections can pull
 in package installs or repository sync. `--skip` wins even after expansion.
-The [graph labels](cli-reference.md#dependency-graphs) show excluded tasks
+The [graph labels](task-discovery.md#dependency-graphs) show excluded tasks
 too. A graph isn't a preview of changes.
 
 Use `dot graph rm` or `dot graph check` for the other commands.

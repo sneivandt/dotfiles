@@ -94,7 +94,7 @@ Don't run removal first.
    Use your usual file tools for a normal clone or `git worktree move`
    for a linked worktree.
 2. **In the new checkout**, correct `DOTFILES_ROOT` if set. If the
-   overlay moved too, [update its path](private-overlays.md#selection-and-persistence).
+   overlay moved too, [update its path](../reference/overlay-resolution.md#selection-and-persistence).
 3. **Preview the repair** with your original profile and overlay:
 
    <PlatformCommands>

@@ -6,7 +6,13 @@ description: Look up dotfiles CLI syntax, flag compatibility, defaults and alias
 # Commands and flags
 
 Usage: `dot [OPTIONS] [COMMAND]`. **Omitting the command selects `up`.**
-Square brackets mark optional arguments. For the options supported by
+Square brackets mark optional arguments.
+
+Use `dot -V` or `dot --version` to print the version. Lowercase `-v` requires
+an explicit command: `dot -v` stops without updating, while `dot up -v` and
+`dot --verbose` run a verbose update.
+
+For the options supported by
 your installed version, use the built-in help:
 
 ```sh

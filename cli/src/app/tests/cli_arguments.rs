@@ -62,6 +62,26 @@ fn version_aliases_and_verbose_remains_lowercase_v() {
 }
 
 #[test]
+fn short_verbose_requires_an_explicit_command() {
+    for args in [
+        &["dot", "-v"][..],
+        &["dot", "-nv"],
+        &["dot", "-v", "-p", "up"],
+    ] {
+        let error = Cli::try_parse_from(args).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::MissingSubcommand);
+        assert!(error.to_string().contains("dot --version"));
+        assert!(error.to_string().contains("dot up -v"));
+    }
+
+    let Command::Up(opts) = Cli::parse_from(["dot", "--verbose", "-pvm"]).command else {
+        panic!("expected default update");
+    };
+    assert!(opts.execution.verbose);
+    assert_eq!(opts.repository.profile.as_deref(), Some("vm"));
+}
+
+#[test]
 fn update_accepts_scoped_options_and_new_names() {
     let cli = Cli::parse_from([
         "dotfiles",

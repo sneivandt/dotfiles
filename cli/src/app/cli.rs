@@ -118,31 +118,47 @@ impl Cli {
     {
         let mut args: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
         let mut command = Self::command();
-        normalize_command_position(&mut args, &command);
+        let implicit_short_verbose = normalize_command_position(&mut args, &command);
         let mut matches = command.try_get_matches_from_mut(args)?;
+        if implicit_short_verbose {
+            return Err(command.error(
+                clap::error::ErrorKind::MissingSubcommand,
+                "-v requires an explicit command. Use dot --version to show the version or dot up -v to run a verbose update.",
+            ));
+        }
         Self::from_arg_matches_mut(&mut matches).map_err(|error| error.format(&mut command))
     }
 }
 
 /// Move an explicit command ahead of its options, skipping option values.
-/// Derive value-taking options from Clap so command names used as values stay values.
+/// Return whether an implicit update used the ambiguous short flag `-v`.
 pub(super) fn normalize_command_position(
     args: &mut Vec<std::ffi::OsString>,
     command: &clap::Command,
-) {
+) -> bool {
     use super::cli_words::{Word, value_options, words};
     let raw = clap_lex::RawArgs::new(args.iter().skip(1));
-    if let Some(position) = words(&raw, value_options(command)).find_map(|word| match word {
-        Word::Positional(index, _) => Some(index + 1),
-        Word::Option(_, _) => None,
-    }) {
-        let explicit = args.remove(position);
-        args.insert(1, explicit);
-        return;
+    // Recognize -v in clusters without matching --verbose or attached values.
+    let short_verbose = clap::Arg::new("verbose")
+        .short('v')
+        .action(clap::ArgAction::SetTrue);
+    let mut options = value_options(command);
+    options.push(&short_verbose);
+    let mut saw_short_verbose = false;
+    for word in words(&raw, options) {
+        match word {
+            Word::Positional(index, _) => {
+                let explicit = args.remove(index + 1);
+                args.insert(1, explicit);
+                return false;
+            }
+            Word::Option(arg, _) => saw_short_verbose |= arg.get_short() == Some('v'),
+        }
     }
     if !is_top_level_display(args, command) {
         args.insert(1.min(args.len()), "up".into());
     }
+    saw_short_verbose
 }
 
 /// Return whether every flag in `args[1..]` is either a top-level option on

@@ -9,10 +9,15 @@ Set up dotfiles on Arch Linux, Windows, or WSL. Before you install,
 you'll check where Git would read its settings and preview the changes
 to your machine.
 
-Just want a
-[shell prompt](shells.md#prompts), [Git alias](../reference/git-config.md#shared-git-aliases),
-or [desktop shortcut](arch-desktop.md#everyday-shortcuts)?
-You can borrow those without installing dotfiles.
+You can borrow individual settings without installing dotfiles:
+
+- **Review staged changes with `git dis`.** Copy `dis = diff --staged` from the
+  [Git aliases](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/aliases)
+  into the `[alias]` section of `~/.gitconfig`.
+- **Ignore case when completing filenames in Bash.** Copy
+  `set completion-ignore-case on` from the
+  [Readline settings](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/readline/inputrc)
+  into `~/.inputrc` and open a new shell.
 
 ## 1. Clone into a permanent directory
 

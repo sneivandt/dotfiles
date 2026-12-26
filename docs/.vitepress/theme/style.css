@@ -235,7 +235,7 @@ html:not(.dark) .VPNavBarTitle .logo {
   color: inherit;
 }
 
-.vp-doc .mermaid {
+.vp-doc div.mermaid {
   margin: 1rem 0;
   padding: 1rem;
   border: 1px solid var(--vp-c-divider);
@@ -244,11 +244,11 @@ html:not(.dark) .VPNavBarTitle .logo {
   background: var(--vp-c-bg-soft);
 }
 
-.dark .vp-doc .mermaid .edgeLabel p {
+.dark .vp-doc div.mermaid .edgeLabel p {
   color: #fff;
 }
 
-.vp-doc .mermaid svg {
+.vp-doc div.mermaid svg {
   display: block;
   max-width: none;
   height: auto;

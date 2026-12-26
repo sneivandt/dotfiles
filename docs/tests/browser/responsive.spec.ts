@@ -9,7 +9,7 @@ import {
 } from './helpers';
 
 async function assertDiagramReadable(page: Page) {
-  const diagram = page.locator('.mermaid svg');
+  const diagram = page.locator('div.mermaid > svg');
   // Mermaid loads asynchronously; shared runners can delay a cold render.
   await expect(diagram).toBeVisible({ timeout: 30_000 });
   await expect(diagram.locator('title')).not.toBeEmpty();
@@ -19,11 +19,11 @@ async function assertDiagramReadable(page: Page) {
     const viewBox = svg.getAttribute('viewBox')?.split(/\s+/).map(Number);
     if (!viewBox) throw new Error('Diagram has no viewBox');
     const scale = svg.getBoundingClientRect().width / viewBox[2];
-    return [...svg.querySelectorAll('.nodeLabel')].map((label) => parseFloat(getComputedStyle(label).fontSize) * scale);
+    return [...svg.querySelectorAll('g.node text')].map((label) => parseFloat(getComputedStyle(label).fontSize) * scale);
   });
   expect(labels.length).toBeGreaterThan(0);
   for (const size of labels) expect(size).toBeGreaterThanOrEqual(14);
-  const frame = page.locator('.mermaid');
+  const frame = page.locator('div.mermaid');
   expect(await frame.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   await assertNoPageOverflow(page);
   return await diagram.getAttribute('id');
@@ -560,7 +560,7 @@ test('client navigation and theme changes rerender diagrams', async ({ page, isM
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/quickstart');
   await page.locator('.vp-doc a[href$="/profiles-and-categories"]').first().click();
-  const diagram = page.locator('.mermaid svg');
+  const diagram = page.locator('div.mermaid > svg');
   await expect(diagram).toBeVisible({ timeout: 30_000 });
   const previous = await diagram.getAttribute('id');
   await toggleTheme(page, isMobile);
@@ -586,7 +586,7 @@ for (const { name } of documents.filter(({ source }) => /^```mermaid\s*$/m.test(
 
     await toggleTheme(page, isMobile);
     await expect(page.locator('html')).toHaveClass(/dark/);
-    await expect(page.locator('.mermaid svg')).not.toHaveAttribute('id', lightId!);
+    await expect(page.locator('div.mermaid > svg')).not.toHaveAttribute('id', lightId!);
     await assertDiagramReadable(page);
     expect(errors).toEqual([]);
   });

@@ -170,20 +170,13 @@ impl Platform {
     }
 
     fn detect_arch() -> bool {
-        if cfg!(target_os = "linux") {
-            std::path::Path::new("/etc/arch-release").exists()
-        } else {
-            false
-        }
+        cfg!(target_os = "linux") && std::path::Path::new("/etc/arch-release").exists()
     }
 
     fn detect_wsl() -> bool {
-        if cfg!(target_os = "linux") {
-            std::fs::read_to_string("/proc/version")
+        cfg!(target_os = "linux")
+            && std::fs::read_to_string("/proc/version")
                 .is_ok_and(|version| is_wsl_proc_version(&version))
-        } else {
-            false
-        }
     }
 }
 

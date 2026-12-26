@@ -81,7 +81,7 @@ impl Task for InstallVsCodeExtensions {
         } else {
             None
         };
-        let extensions = queued.as_deref().unwrap_or(self.config.get());
+        let extensions = queued.as_deref().unwrap_or_else(|| self.config.get());
         anyhow::ensure!(
             !resuming || !extensions.is_empty(),
             "cannot verify deferred VS Code extensions because their list is empty"

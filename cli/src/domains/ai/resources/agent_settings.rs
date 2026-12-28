@@ -357,6 +357,10 @@ pub(crate) struct AgentSettingsDocument {
 }
 
 impl AgentSettingsDocument {
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Group keys by filesystem destination, rejecting incompatible document formats.
     ///
     /// # Errors

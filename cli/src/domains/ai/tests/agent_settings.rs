@@ -10,6 +10,198 @@ fn make_linux_context(root: PathBuf, overlay: Option<PathBuf>) -> Context {
     crate::test_helpers::make_linux_context(root, overlay).with_env(MapEnv::new().into_handle())
 }
 
+fn app_setting(key: &str, value: impl Into<toml::Value>) -> AgentSetting {
+    AgentSetting {
+        target: AgentHarness::CopilotApp,
+        segments: key.split('.').map(String::from).collect(),
+        value: value.into(),
+    }
+}
+
+#[test]
+fn copilot_app_skips_absent_database_and_reports_missing_python_only_when_present() {
+    let home = tempfile::tempdir().unwrap();
+    let ctx = make_linux_context(home.path().into(), None).with_home(home.path().into());
+    let task = ConfigureAgentSettings::new(ConfigHandle::new(vec![
+        app_setting("updates.autoUpdate", false),
+        AgentSetting {
+            target: AgentHarness::Codex,
+            segments: vec!["desktop".into(), "conversationDetailMode".into()],
+            value: "STEPS_PROSE".into(),
+        },
+    ]));
+    assert_eq!(task_batch(&task.run(&ctx).unwrap()).changed_count(), 1);
+    let db = home.path().join(".copilot/data.db");
+    assert!(!db.exists());
+    std::fs::create_dir(db.parent().unwrap()).unwrap();
+    std::fs::write(&db, b"unchanged").unwrap();
+    let result = task.run(&ctx).unwrap();
+    assert_eq!(task_batch(&result).unmet_count(), 1);
+    assert_eq!(task_batch(&result).already_ok_count(), 1);
+    assert_eq!(std::fs::read(&db).unwrap(), b"unchanged");
+}
+
+fn app_test_context(home: &Path) -> Option<(Context, &'static str)> {
+    use crate::infra::exec::ProcessExecutor;
+    use crate::infra::platform::{Os, Platform};
+    use std::sync::Arc;
+
+    let ctx = crate::test_helpers::make_context(
+        home.into(),
+        None,
+        Platform::new(Os::Linux, false),
+        Arc::new(ProcessExecutor::system()),
+    )
+    .with_home(home.into());
+    let Some(python) = ["python3", "python"]
+        .into_iter()
+        .find(|name| ctx.which(name))
+    else {
+        assert!(
+            std::env::var_os("CI").is_none()
+                && std::env::var_os("DOTFILES_CHECK_STRICT").as_deref() != Some("1".as_ref())
+        );
+        return None;
+    };
+    Some((ctx, python))
+}
+
+fn run_app_fixture(python: &str, db: &Path, script: &str) {
+    let result = std::process::Command::new(python)
+        .args(["-I", "-c", script])
+        .arg(db)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+const APP_FIXTURE: &str = r#"
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as db:
+    db.executescript("""
+    CREATE TABLE user_settings(kind TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL,
+        revision INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(kind, name));
+    INSERT INTO user_settings VALUES
+        ('settings','updates.autoUpdate','true',3,'old',0),
+        ('settings','appearance.zoom','1.0',7,'old',0),
+        ('settings','notifications.sound.enabled','false',4,'old',1),
+        ('settings','unknown','unmanaged',9,'old',0),
+        ('_meta','updates.autoUpdate','metadata',2,'old',0);
+    """)
+"#;
+
+#[test]
+fn copilot_app_preserves_unmanaged_rows_and_rejects_stale_plans() {
+    use crate::engine::{PlannedResource, PlannedState};
+    use std::sync::Arc;
+
+    let home = tempfile::tempdir().unwrap();
+    let Some((ctx, python)) = app_test_context(home.path()) else {
+        return;
+    };
+    let db = home.path().join(".copilot/data.db");
+    std::fs::create_dir(db.parent().unwrap()).unwrap();
+    let fixture = |script: &str| run_app_fixture(python, &db, script);
+    fixture(APP_FIXTURE);
+    let settings = vec![
+        app_setting("updates.autoUpdate", false),
+        app_setting("appearance.zoom", 1.0),
+        app_setting("notifications.sound.enabled", false),
+        app_setting("workspace.storageLocation", "~/src"),
+    ];
+    let task = ConfigureAgentSettings::new(ConfigHandle::new(settings.clone()));
+    let original = std::fs::read(&db).unwrap();
+    let log = Arc::new(crate::test_helpers::CapturingOutput::default());
+    let preview = task
+        .run(&ctx.with_dry_run(true).with_log(log.clone()))
+        .unwrap();
+    assert_eq!(task_batch(&preview).changed_count(), 1);
+    assert_eq!(std::fs::read(&db).unwrap(), original);
+    let messages = log
+        .messages_of(crate::infra::logging::MsgKind::Debug)
+        .join("\n");
+    assert!(messages.contains("copilot-app:updates.autoUpdate"));
+    assert!(!messages.contains("appearance.zoom"));
+    assert!(!messages.contains("~/src"));
+
+    let app = CopilotAppSettings::new(
+        &ctx,
+        python,
+        crate::infra::fs::canonicalize(&db).unwrap(),
+        &settings.iter().collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let PlannedState::Incorrect { plan, .. } = app.discover().unwrap() else {
+        panic!("expected changed preferences");
+    };
+    fixture(
+        r#"
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute("UPDATE user_settings SET revision=8 WHERE name='appearance.zoom'")
+"#,
+    );
+    let raced = std::fs::read(&db).unwrap();
+    assert!(app.apply_plan(plan).is_err());
+    assert_eq!(std::fs::read(&db).unwrap(), raced);
+    assert_eq!(task_batch(&task.run(&ctx).unwrap()).changed_count(), 1);
+    let applied = std::fs::read(&db).unwrap();
+    assert_eq!(task_batch(&task.run(&ctx).unwrap()).already_ok_count(), 1);
+    assert_eq!(std::fs::read(&db).unwrap(), applied);
+    fixture(
+        r#"
+import json, pathlib, sqlite3, sys
+path = pathlib.Path(sys.argv[1])
+with sqlite3.connect(path) as db:
+    rows = {(k, n): (v, r, t, d) for k,n,v,r,t,d in db.execute("SELECT * FROM user_settings")}
+    assert len(rows) == 6
+    assert rows['_meta','updates.autoUpdate'] == ('metadata',2,'old',0)
+    assert rows['settings','unknown'] == ('unmanaged',9,'old',0)
+    assert rows['settings','appearance.zoom'] == ('1.0',8,'old',0)
+    for key, revision in [('updates.autoUpdate',4),('notifications.sound.enabled',5)]:
+        v,r,t,d = rows['settings',key]
+        assert (v,r,d) == ('false',revision,0) and t.endswith('Z')
+    v,r,t,d = rows['settings','workspace.storageLocation']
+    assert (json.loads(v),r,d) == (str(path.parent.parent / 'src'),1,0)
+"#,
+    );
+}
+
+#[test]
+fn copilot_app_rolls_back_failed_writes_and_rejects_incompatible_schemas() {
+    let home = tempfile::tempdir().unwrap();
+    let Some((ctx, python)) = app_test_context(home.path()) else {
+        return;
+    };
+    let db = home.path().join(".copilot/data.db");
+    std::fs::create_dir(db.parent().unwrap()).unwrap();
+    run_app_fixture(python, &db, APP_FIXTURE);
+    let task = ConfigureAgentSettings::new(ConfigHandle::new(vec![
+        app_setting("appearance.theme.name", "Tokyo Night"),
+        app_setting("updates.autoUpdate", false),
+    ]));
+    for sql in [
+        "CREATE TRIGGER fail BEFORE UPDATE ON user_settings BEGIN SELECT RAISE(ABORT, 'stop'); END",
+        "ALTER TABLE user_settings RENAME TO previous_settings",
+    ] {
+        run_app_fixture(
+            python,
+            &db,
+            &format!(
+                "import sqlite3, sys\nwith sqlite3.connect(sys.argv[1]) as db: db.execute({sql:?})"
+            ),
+        );
+        let before = std::fs::read(&db).unwrap();
+        assert!(task.run(&ctx).is_err());
+        assert_eq!(std::fs::read(&db).unwrap(), before);
+    }
+}
+
 #[test]
 fn codex_home_override_preserves_default_config_and_converges() {
     let fixture = tempfile::tempdir().unwrap();
@@ -250,10 +442,10 @@ fn conflicting_settings_fail_before_changing_any_document() {
         for dry_run in [false, true] {
             for existing in [false, true] {
                 let home = tempfile::tempdir_in(".").unwrap();
-                let (_, path) = target_document(target, home.path(), &MapEnv::new()).unwrap();
-                let before = match target {
-                    AgentHarness::Copilot => "{\"model\":\"original\",\"unmanaged\":true}\n",
-                    AgentHarness::Codex => "model = \"original\"\nunmanaged = true\n",
+                let (format, path) = target_document(target, home.path(), &MapEnv::new()).unwrap();
+                let before = match format {
+                    SettingsFormat::Json => "{\"model\":\"original\",\"unmanaged\":true}\n",
+                    SettingsFormat::Toml => "model = \"original\"\nunmanaged = true\n",
                 };
                 if existing {
                     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -303,10 +495,10 @@ fn conflicting_settings_fail_before_changing_any_document() {
 fn failed_setting_preserves_the_entire_document_and_retry_converges() {
     for target in [AgentHarness::Copilot, AgentHarness::Codex] {
         let home = tempfile::tempdir_in(".").unwrap();
-        let (_, path) = target_document(target, home.path(), &MapEnv::new()).unwrap();
-        let before = match target {
-            AgentHarness::Copilot => r#"{"model":"old","footer":false,"unmanaged":"keep"}"#,
-            AgentHarness::Codex => "model = \"old\"\nfooter = false\nunmanaged = \"keep\"\n",
+        let (format, path) = target_document(target, home.path(), &MapEnv::new()).unwrap();
+        let before = match format {
+            SettingsFormat::Json => r#"{"model":"old","footer":false,"unmanaged":"keep"}"#,
+            SettingsFormat::Toml => "model = \"old\"\nfooter = false\nunmanaged = \"keep\"\n",
         };
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, before).unwrap();
@@ -339,7 +531,7 @@ fn failed_setting_preserves_the_entire_document_and_retry_converges() {
                 format!("{error:#}").contains("footer.showBranch"),
                 "{error:#}"
             );
-            let report = error.downcast_ref::<crate::engine::BatchReport>().unwrap();
+            let report = error.downcast_ref::<BatchReport>().unwrap();
             assert_eq!(report.stats().changed_count(), 0);
             assert_eq!(report.stats().failed_count(), 1);
             assert_eq!(report.not_attempted_count(), 0);
@@ -347,8 +539,8 @@ fn failed_setting_preserves_the_entire_document_and_retry_converges() {
         }
         let contents = std::fs::read_to_string(&path).unwrap();
         assert_eq!(contents, before);
-        match target {
-            AgentHarness::Copilot => {
+        match format {
+            SettingsFormat::Json => {
                 let mut document: serde_json::Value = serde_json::from_str(&contents).unwrap();
                 assert_eq!(
                     document,
@@ -357,7 +549,7 @@ fn failed_setting_preserves_the_entire_document_and_retry_converges() {
                 document["footer"] = serde_json::json!({});
                 std::fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
             }
-            AgentHarness::Codex => {
+            SettingsFormat::Toml => {
                 let mut document: toml::Table = toml::from_str(&contents).unwrap();
                 assert_eq!(document["model"].as_str(), Some("old"));
                 assert_eq!(document["footer"].as_bool(), Some(false));

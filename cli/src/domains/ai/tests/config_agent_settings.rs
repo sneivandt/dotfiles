@@ -37,6 +37,32 @@ model_reasoning_effort = "high"
 }
 
 #[test]
+fn copilot_app_accepts_only_supported_dotted_preferences_with_scalar_values() {
+    let (_dir, path) = write_temp_toml(
+        r#"[base.copilot-app]
+appearance.zoom = 1.0
+notifications.sound.enabled = false
+"appearance.theme.name" = "not a nested key"
+sessions.lifecycle.deleteAfterDays = -1
+updates.autoUpdate = "false"
+unrelated.state = true
+"#,
+    );
+    let settings = load(&path, &[Category::Base]).unwrap();
+    let errors = validate(&settings);
+    assert_eq!(errors.len(), 4);
+    assert!(
+        errors
+            .iter()
+            .all(|d| d.code == AGENT_SETTINGS_INVALID_APP_SETTING)
+    );
+    assert!(errors.iter().all(|d| !matches!(
+        d.item.as_str(),
+        "appearance.zoom" | "notifications.sound.enabled"
+    )));
+}
+
+#[test]
 fn load_flattens_nested_tables_and_preserves_empty_tables_and_arrays() {
     let (_dir, path) = write_temp_toml(
         r#"[base.copilot]

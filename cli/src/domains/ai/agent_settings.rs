@@ -5,11 +5,17 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use crate::domains::ai::config::agent_settings::{AgentHarness, AgentSetting, validate};
+use crate::domains::ai::copilot_app::{AppDbProbe, probe_app_db};
 use crate::domains::ai::resources::agent_settings::{
     AgentSettingResource, AgentSettingsDocument, SettingsFormat,
 };
-use crate::engine::{Context, ProcessOpts, Task, TaskMeta, TaskResult, run_planned_resource_task};
+use crate::domains::ai::resources::copilot_app::CopilotAppSettings;
+use crate::engine::{
+    BatchReport, Context, ProcessOpts, Task, TaskMeta, TaskResult, TaskStats,
+    run_planned_resource_task,
+};
 use crate::infra::ConfigHandle;
+use crate::infra::logging::OutputExt as _;
 
 /// Configure agent harness settings from `agent-settings.toml`.
 ///
@@ -55,6 +61,7 @@ fn target_document(
             SettingsFormat::Json,
             home.join(".copilot").join("settings.json"),
         ),
+        AgentHarness::CopilotApp => anyhow::bail!("Copilot App preferences require a database"),
         AgentHarness::Codex => {
             let directory = match env.var_os("CODEX_HOME").filter(|value| !value.is_empty()) {
                 Some(value) => {
@@ -82,15 +89,66 @@ impl Task for ConfigureAgentSettings {
         {
             anyhow::bail!("{}: {}", conflict.item, conflict.message);
         }
-        let resources = settings
+        let (app, files): (Vec<_>, Vec<_>) = settings
             .iter()
+            .partition(|setting| setting.target == AgentHarness::CopilotApp);
+        let resources = files
+            .into_iter()
             .map(|setting| Self::resource(setting, ctx))
             .collect::<Result<Vec<_>>>()?;
-        run_planned_resource_task(
-            ctx,
-            AgentSettingsDocument::group(resources)?,
-            &ProcessOpts::strict("configure"),
-        )
+        let documents = AgentSettingsDocument::group(resources)?;
+        let opts = ProcessOpts::strict("configure");
+        if app.is_empty() {
+            return run_planned_resource_task(ctx, documents, &opts);
+        }
+        let app = match probe_app_db(ctx) {
+            AppDbProbe::Ready { python, db_str } => {
+                let path = crate::infra::fs::canonicalize(Path::new(&db_str))?;
+                anyhow::ensure!(
+                    documents.iter().all(|doc| doc.path() != path),
+                    "a settings document aliases the Copilot App database"
+                );
+                Some(CopilotAppSettings::new(ctx, python, path, &app)?)
+            }
+            AppDbProbe::DbMissing { path } => {
+                ctx.debug_fmt(|| format!("omitting Copilot App preferences: {path} is missing"));
+                return run_planned_resource_task(ctx, documents, &opts);
+            }
+            AppDbProbe::PythonMissing => None,
+            AppDbProbe::DbStatError { path, error } => {
+                anyhow::bail!("cannot inspect Copilot App database {path}: {error}")
+            }
+            AppDbProbe::DbPathNotUtf8 { path } => {
+                anyhow::bail!("Copilot App database path is not valid UTF-8: {path}")
+            }
+        };
+        let mut stats = if documents.is_empty() {
+            TaskStats::new()
+        } else {
+            let result = run_planned_resource_task(ctx, documents, &opts)?;
+            let TaskResult::Batch(stats) = result else {
+                return Ok(result);
+            };
+            stats
+        };
+        let Some(app) = app else {
+            let reason = "Copilot App preferences require python3 or python on PATH";
+            ctx.log().warn(reason);
+            return Ok(stats.with_unmet(1).with_message(reason).finish());
+        };
+        match run_planned_resource_task(ctx, vec![app], &opts) {
+            Ok(TaskResult::Batch(app_stats)) => {
+                stats.merge(&app_stats);
+                Ok(stats.finish())
+            }
+            Err(mut error) => {
+                if let Some(report) = error.downcast_mut::<BatchReport>() {
+                    report.merge_stats(&stats);
+                }
+                Err(error)
+            }
+            other => other,
+        }
     }
 }
 

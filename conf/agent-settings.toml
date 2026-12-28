@@ -3,6 +3,7 @@
 # Each `[<category>.<target>]` table converges leaf keys in one harness's user
 # settings document (nested tables and dotted keys flatten to dot-separated paths):
 #   copilot -> ~/.copilot/settings.json (JSON)
+#   copilot-app -> ~/.copilot/data.db (existing user_settings table only)
 #   codex   -> ~/.codex/config.toml      (TOML)
 #
 # Only listed leaf keys are managed. Volatile harness state, credentials, integrations,
@@ -39,6 +40,25 @@ showCodeChanges = true
 showUsername = false
 showSandbox = false
 showCustom = true
+
+[base.copilot-app]
+appearance.theme.mode = "dark"
+appearance.theme.name = "Tokyo Night"
+appearance.terminal.mode = "dark"
+appearance.zoom = 1.0
+notifications.sound.enabled = false
+sessions.agentMerge.replyByline = false
+updates.autoUpdate = false
+workspace.storageLocation = "~/src"
+
+# These defaults allow unattended actions, skip prompts and shorten retention.
+sessions.permissionMode = "allow-all"
+sessions.lifecycle.archiveAfterDays = 1
+sessions.lifecycle.deleteAfterDays = 1
+confirmations.skipArchiveSession = true
+confirmations.skipCloseTerminal = true
+confirmations.skipDeleteChat = true
+confirmations.skipDeleteSession = true
 
 [base.codex]
 # Permissions shared by the CLI, IDE extension, and desktop app
@@ -79,6 +99,8 @@ notification_condition = "unfocused"
 # App-specific keys may change between releases
 notifications-sound = "none"
 followUpQueueMode = "steer"
+conversationDetailMode = "STEPS_PROSE"
+accessibilityHighContrast = "system"
 show-context-window-usage = true
 ambient-suggestions-enabled = false
 appearanceTheme = "dark"

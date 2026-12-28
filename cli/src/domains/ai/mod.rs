@@ -3,4 +3,5 @@
 pub(crate) mod agent_settings;
 pub(crate) mod apm;
 pub(crate) mod config;
+mod copilot_app;
 pub(crate) mod resources;

@@ -46,13 +46,12 @@ use anyhow::Result;
 use crate::engine::Context;
 use crate::infra::exec::{CommandSpec, ExecResult};
 
-mod db;
 mod lockfile;
 mod outcome;
 mod schedules;
 mod scripts;
 
-use db::{WorkflowDbProbe, probe_workflow_db};
+use crate::domains::ai::copilot_app::{AppDbProbe, probe_app_db};
 use lockfile::read_deployed_workflow_ids;
 use outcome::{FixupExecution, FixupOutcome, interpret_fixup_result, report_fixup_execution};
 use schedules::read_source_cron_schedules;
@@ -150,23 +149,23 @@ pub(super) fn apply_workflow_autopilot_fixup(
     let Some(ids) = fixup_workflow_ids(ctx)? else {
         return Ok(WorkflowRepair::NotApplicable);
     };
-    let (python, db_str) = match probe_workflow_db(ctx) {
-        WorkflowDbProbe::Ready { python, db_str } => (python, db_str),
-        WorkflowDbProbe::DbMissing { path } => {
+    let (python, db_str) = match probe_app_db(ctx) {
+        AppDbProbe::Ready { python, db_str } => (python, db_str),
+        AppDbProbe::DbMissing { path } => {
             return Ok(WorkflowRepair::Unmet(format!(
                 "workflow database {path} is missing; open the Copilot App to initialize it, then retry"
             )));
         }
-        WorkflowDbProbe::PythonMissing => {
+        AppDbProbe::PythonMissing => {
             return Ok(WorkflowRepair::Unmet(
                 "workflow repair requires python3 or python on PATH; install Python and retry"
                     .into(),
             ));
         }
-        WorkflowDbProbe::DbStatError { path, error } => {
+        AppDbProbe::DbStatError { path, error } => {
             anyhow::bail!("cannot inspect workflow database {path}: {error}")
         }
-        WorkflowDbProbe::DbPathNotUtf8 { path } => {
+        AppDbProbe::DbPathNotUtf8 { path } => {
             anyhow::bail!("workflow database path is not valid UTF-8: {path}")
         }
     };
@@ -271,20 +270,20 @@ pub(super) fn snapshot_desired_apm_workflow_ids(ctx: &Context) -> DesiredApmWork
         }
     };
 
-    let (python, db_str) = match probe_workflow_db(ctx) {
-        WorkflowDbProbe::Ready { python, db_str } => (python, db_str),
-        WorkflowDbProbe::DbMissing { .. } => return DesiredApmWorkflows::FirstInstall,
-        WorkflowDbProbe::DbStatError { path, error } => {
+    let (python, db_str) = match probe_app_db(ctx) {
+        AppDbProbe::Ready { python, db_str } => (python, db_str),
+        AppDbProbe::DbMissing { .. } => return DesiredApmWorkflows::FirstInstall,
+        AppDbProbe::DbStatError { path, error } => {
             ctx.debug_fmt(|| format!("apm workflow snapshot: cannot stat {path}: {error}"));
             return DesiredApmWorkflows::Unavailable;
         }
-        WorkflowDbProbe::DbPathNotUtf8 { path } => {
+        AppDbProbe::DbPathNotUtf8 { path } => {
             ctx.debug_fmt(|| {
                 format!("apm workflow snapshot: database path {path} is not valid UTF-8")
             });
             return DesiredApmWorkflows::Unavailable;
         }
-        WorkflowDbProbe::PythonMissing => {
+        AppDbProbe::PythonMissing => {
             ctx.debug_fmt(|| {
                 "apm workflow snapshot: neither python3 nor python found in PATH".to_string()
             });

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
 
+use crate::domains::ai::copilot_app::copilot_app_db_path;
 use crate::engine::Context;
 
 pub(super) const ONEDRIVE_COMMERCIAL: &str = "ONEDRIVECOMMERCIAL";
@@ -128,11 +129,6 @@ impl ApmTargets {
             .into_iter()
             .filter(move |target| self.includes(*target))
     }
-}
-
-/// Return the user-scope Copilot App database path used by APM.
-pub(super) fn copilot_app_db_path(ctx: &Context) -> PathBuf {
-    ctx.home().join(".copilot").join("data.db")
 }
 
 /// Resolve Cowork's skills directory using the same precedence as APM.

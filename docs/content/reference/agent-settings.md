@@ -1,6 +1,6 @@
 ---
 title: Agent settings
-description: Manage Copilot JSON and Codex TOML preferences while preserving undeclared settings and applying private overlay overrides.
+description: Manage Copilot CLI, GitHub Copilot App and ChatGPT desktop preferences alongside Codex settings, with per-machine overrides.
 ---
 
 # Agent settings
@@ -42,11 +42,16 @@ model_reasoning_effort = "medium"
 | Target | Document |
 |---|---|
 | `copilot` | `~/.copilot/settings.json` |
+| `copilot-app` | `user_settings` in the existing `~/.copilot/data.db` |
 | `codex` | `$CODEX_HOME/config.toml`, defaulting to `~/.codex/config.toml` |
 
 An unset or empty `CODEX_HOME` falls back to `~/.codex/config.toml`; a nonempty
 value must be an absolute path (changing it doesn't migrate or delete the old
 file, so run dotfiles with the same environment as Codex).
+
+The `[base.codex.desktop]` table maps to `[desktop]` in the Codex file.
+It includes the ChatGPT desktop conversation detail and high contrast
+preferences. Desktop key names can change between app releases.
 
 Write keys as dotted paths or nested tables (for example `[base.copilot.footer]`).
 Non-empty nested tables flatten to dot-separated leaf keys so undeclared and
@@ -75,6 +80,35 @@ recognizes every key; consult upstream docs such as
 [Codex configuration](https://developers.openai.com/codex/config-basic/) when
 choosing keys, and check project or policy layers if a stored value appears
 overridden.
+
+## Copilot App preferences
+
+::: warning These defaults apply on every profile with an initialized app
+The shared configuration sets `sessions.permissionMode` to `allow-all`,
+skips confirmation for archiving sessions, closing terminals and deleting
+chats or sessions, and sets both archive and deletion timers to one day.
+The app enforces these settings. Restoring a longer retention period later
+cannot recover deleted sessions.
+:::
+
+Review `[base.copilot-app]` before applying. Edit the declarations or override
+individual keys in a private overlay. Use unquoted dotted keys such as
+`notifications.sound.enabled`. Only the preferences listed in the shipped
+table are supported. For `workspace.storageLocation`, a leading `~/` expands
+to the current user's home directory.
+
+Open the app once to create its database. Dotfiles skips this target if the
+database is absent and needs Python 3 with SQLite when it's present. Close
+the app before applying and reopen it to load the changes. Preview and logs
+list changed preference names, not their values.
+
+Dotfiles updates changed preferences in one transaction without replacing
+the database or managing accounts, metadata, sessions or workflows. This is
+an internal app schema, not a public settings API. If the database is locked
+or a managed preference changes during the update, close the app and retry.
+If the schema is incompatible, leave the database intact and check the
+adapter against the installed app version. Other settings files may already
+have been updated.
 
 ## Preview and apply
 

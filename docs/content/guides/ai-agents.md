@@ -29,16 +29,24 @@ JSON object for Copilot or above the first TOML table for Codex.
 
 | Tool | Reasoning effort | File dotfiles updates |
 |---|---|---|
-| Copilot | `effortLevel` | `~/.copilot/settings.json` |
+| Copilot CLI | `effortLevel` | `~/.copilot/settings.json` |
 | Codex | `model_reasoning_effort` | `~/.codex/config.toml` by default |
 
 If you set `CODEX_HOME`, use the same absolute path for dotfiles and Codex.
 Dotfiles writes `config.toml` there without moving the old file.
 
-If you use dotfiles, edit the source table for the tool you want to change.
-The preview covers **all declared preferences for both tools**, including
-Codex permissions and memory settings. Review the diff locally because it
-can show private values:
+For ChatGPT desktop preferences, edit `[base.codex.desktop]`. For the GitHub
+Copilot App, edit `[base.copilot-app]`, not the CLI table. Open the app once
+to initialize its database, then close it before applying preferences.
+
+::: warning Review permissions and retention before applying
+The [Copilot App defaults](../reference/agent-settings.md#copilot-app-preferences)
+allow unattended actions, skip confirmations and set both archive and deletion
+timers to one day. The task also applies Codex permissions and memory settings.
+:::
+
+Preview **all declared preferences** locally because the file diffs can show
+private values:
 
 ```sh
 dot -n -o agent-settings -v

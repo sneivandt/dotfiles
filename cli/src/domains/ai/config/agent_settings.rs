@@ -14,6 +14,7 @@ crate::infra::config::diagnostic_codes! {
     AGENT_SETTINGS_KEY_EMPTY_SEGMENT => "key-empty-segment",
     AGENT_SETTINGS_CONFLICTING_VALUES => "conflicting-values",
     AGENT_SETTINGS_NONFINITE_VALUE => "nonfinite-value",
+    AGENT_SETTINGS_INVALID_APP_SETTING => "invalid-copilot-app-setting",
 }
 
 /// An agent harness with a supported user settings document.
@@ -21,6 +22,8 @@ crate::infra::config::diagnostic_codes! {
 pub enum AgentHarness {
     /// GitHub Copilot CLI.
     Copilot,
+    /// GitHub Copilot desktop app.
+    CopilotApp,
     /// `OpenAI` Codex CLI, IDE extension, and desktop app agent.
     Codex,
 }
@@ -31,6 +34,7 @@ impl AgentHarness {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Copilot => "copilot",
+            Self::CopilotApp => "copilot-app",
             Self::Codex => "codex",
         }
     }
@@ -91,6 +95,8 @@ impl AgentSetting {
 struct HarnessSection {
     #[serde(default)]
     copilot: toml::Table,
+    #[serde(default, rename = "copilot-app")]
+    copilot_app: toml::Table,
     #[serde(default)]
     codex: toml::Table,
 }
@@ -144,6 +150,12 @@ pub(crate) fn decode(
             AgentHarness::Copilot,
             &mut prefix,
             section.copilot,
+            &mut settings,
+        );
+        flatten_table(
+            AgentHarness::CopilotApp,
+            &mut prefix,
+            section.copilot_app,
             &mut settings,
         );
         flatten_table(
@@ -220,6 +232,34 @@ pub(crate) fn value_is_finite(value: &toml::Value) -> bool {
     }
 }
 
+// Unlike the public CLI files, the app database has a private, flat schema.
+// Only accept known scalar preferences, never arbitrary state or metadata.
+fn valid_app_setting(key: &str, value: &toml::Value) -> bool {
+    match key {
+        "appearance.theme.mode" | "appearance.terminal.mode" => {
+            matches!(value.as_str(), Some("light" | "dark" | "system"))
+        }
+        "appearance.theme.name" | "workspace.storageLocation" | "sessions.permissionMode" => {
+            value.as_str().is_some_and(|text| !text.trim().is_empty())
+        }
+        "appearance.zoom" => {
+            value.as_float().is_some_and(|zoom| zoom > 0.0)
+                || value.as_integer().is_some_and(|zoom| zoom > 0)
+        }
+        "sessions.lifecycle.archiveAfterDays" | "sessions.lifecycle.deleteAfterDays" => {
+            value.as_integer().is_some_and(|days| days >= 0)
+        }
+        "notifications.sound.enabled"
+        | "sessions.agentMerge.replyByline"
+        | "updates.autoUpdate"
+        | "confirmations.skipArchiveSession"
+        | "confirmations.skipCloseTerminal"
+        | "confirmations.skipDeleteChat"
+        | "confirmations.skipDeleteSession" => value.is_bool(),
+        _ => false,
+    }
+}
+
 /// Validate agent settings entries and return semantic diagnostics.
 #[must_use]
 pub(crate) fn validate(settings: &[AgentSetting]) -> Vec<Diagnostic> {
@@ -241,8 +281,14 @@ pub(crate) fn validate_entries(settings: &[AgentSetting]) -> Vec<Diagnostic> {
         .check_each(
             &labeled,
             |(_, label)| label.as_str(),
-            |(setting, _)| {
+            |(setting, key)| {
                 [
+                    check_error(
+                        setting.target == AgentHarness::CopilotApp
+                            && !valid_app_setting(key, &setting.value),
+                        AGENT_SETTINGS_INVALID_APP_SETTING,
+                        "unsupported Copilot App preference or invalid value; use an unquoted dotted key and the expected scalar type",
+                    ),
                     check_error(
                         !value_is_finite(&setting.value),
                         AGENT_SETTINGS_NONFINITE_VALUE,

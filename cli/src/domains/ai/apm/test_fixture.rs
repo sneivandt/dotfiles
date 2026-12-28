@@ -11,7 +11,7 @@ use crate::infra::platform::{Os, Platform};
 use crate::test_helpers::make_context;
 
 use super::fragments::{discover_fragment_files, merge_fragments};
-use super::install::{ApmPackageMode, InstallApmPackages};
+use super::install::InstallApmPackages;
 
 pub(super) const DEFAULT_FRAGMENT: &str =
     "name: base\nversion: 1.0.0\ndependencies:\n  apm:\n    - example/plugin\n";
@@ -73,12 +73,8 @@ pub(super) fn make_home_context_with_executor(home: &Path, executor: MockExecuto
     make_context_with_home(home, Platform::new(Os::Linux, false), executor)
 }
 
-pub(super) fn install_task() -> InstallApmPackages {
-    InstallApmPackages::new(ConfigHandle::new(Vec::new()), ApmPackageMode::Install)
-}
-
 pub(super) fn update_task() -> InstallApmPackages {
-    InstallApmPackages::new(ConfigHandle::new(Vec::new()), ApmPackageMode::UpdatePins)
+    InstallApmPackages::new(ConfigHandle::new(Vec::new()))
 }
 
 pub(super) fn expect_which_apm(mock: &mut MockExecutor, found: bool) {
@@ -175,12 +171,6 @@ impl<'a> ApmRun<'a> {
             &["install", "-g", "--target", "copilot-app", "--only", "apm"],
             "installed workflows\n",
         );
-    }
-
-    pub(super) fn copilot_install(&mut self) {
-        self.ok(INSTALL, "installed\n");
-        self.enable("copilot-app");
-        self.workflow_install();
     }
 
     pub(super) fn copilot_update(&mut self, stdout: &'static str) {

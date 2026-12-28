@@ -164,32 +164,26 @@ fn update_reports_ok_when_lock_is_byte_identical() {
 
 #[test]
 fn current_previews_are_quiet_even_with_both_copilot_targets() {
-    for update in [false, true] {
-        let dir = tempfile::tempdir().unwrap();
-        write_current_manifest_and_lock(dir.path());
-        let db = write_copilot_app_db(dir.path());
-        let (task, mock) = if update {
-            let mut run = ApmRun::new(dir.path(), 1);
-            run.ok(
-                PREVIEW_UPDATE,
-                "[>] Checking upstream for revision-pin freshness...\n\
-                [+] All dependencies already at their latest matching refs.\n",
-            );
-            (update_task(), run.mock)
-        } else {
-            (install_task(), MockExecutor::new())
-        };
-        let output = Arc::new(CapturingOutput::default());
-        let ctx = make_windows_cowork_context(dir.path(), mock)
-            .with_dry_run(true)
-            .with_log(output.clone());
+    let dir = tempfile::tempdir().unwrap();
+    write_current_manifest_and_lock(dir.path());
+    let db = write_copilot_app_db(dir.path());
 
-        assert_task_ok(&task.run(&ctx).unwrap());
-        assert!(output.actions().is_empty());
-        assert!(output.messages_of(logging::MsgKind::DryRun).is_empty());
-        assert_eq!(std::fs::read(db).unwrap(), b"db");
-        assert!(!dir.path().join("OneDrive - Test").exists());
-    }
+    let mut run = ApmRun::new(dir.path(), 1);
+    run.ok(
+        PREVIEW_UPDATE,
+        "[>] Checking upstream for revision-pin freshness...\n\
+                [+] All dependencies already at their latest matching refs.\n",
+    );
+    let output = Arc::new(CapturingOutput::default());
+    let ctx = make_windows_cowork_context(dir.path(), run.mock)
+        .with_dry_run(true)
+        .with_log(output.clone());
+
+    assert_task_ok(&update_task().run(&ctx).unwrap());
+    assert!(output.actions().is_empty());
+    assert!(output.messages_of(logging::MsgKind::DryRun).is_empty());
+    assert_eq!(std::fs::read(db).unwrap(), b"db");
+    assert!(!dir.path().join("OneDrive - Test").exists());
 }
 
 #[test]
@@ -257,83 +251,75 @@ fn update_dry_run_counts_only_native_package_changes() {
 
 #[test]
 fn stale_or_missing_manifest_previews_preserve_all_managed_target_state() {
-    for update in [false, true] {
-        let previous_owned = format!("{GENERATED_HEADER}name: previous\n");
-        for manifest in [None, Some(previous_owned.as_str())] {
-            let dir = tempfile::tempdir_in(".").unwrap();
-            write_default_home_fragment(dir.path());
-            let manifest_path = dir.path().join(".apm/apm.yml");
-            if let Some(manifest) = manifest {
-                std::fs::write(&manifest_path, manifest).unwrap();
-            }
-            let db_path = write_copilot_app_db(dir.path());
-            let lock_path = dir.path().join(".apm/apm.lock.yaml");
-            std::fs::write(
-                &lock_path,
-                "# retain legacy evidence\n\
+    let previous_owned = format!("{GENERATED_HEADER}name: previous\n");
+    for manifest in [None, Some(previous_owned.as_str())] {
+        let dir = tempfile::tempdir_in(".").unwrap();
+        write_default_home_fragment(dir.path());
+        let manifest_path = dir.path().join(".apm/apm.yml");
+        if let Some(manifest) = manifest {
+            std::fs::write(&manifest_path, manifest).unwrap();
+        }
+        let db_path = write_copilot_app_db(dir.path());
+        let lock_path = dir.path().join(".apm/apm.lock.yaml");
+        std::fs::write(
+            &lock_path,
+            "# retain legacy evidence\n\
                  dependencies:\n- deployed_files: [cowork://skills/example/SKILL.md]\n",
-            )
-            .unwrap();
-            let target = dir.path().join("OneDrive - Test/Documents/Cowork/skills");
-            std::fs::create_dir_all(target.join("example")).unwrap();
-            let skill_path = target.join("example/SKILL.md");
-            std::fs::write(&skill_path, "stale deployment\n").unwrap();
-            let ownership_path = target.join(".dotfiles-apm-skills.json");
-            std::fs::write(&ownership_path, "[ \"example\" ]\n").unwrap();
-            let snapshots: Vec<_> = [
-                dir.path().join(".apm/config/base.yml"),
-                lock_path,
-                db_path,
-                skill_path,
-                ownership_path,
-            ]
-            .into_iter()
-            .map(|path| {
-                let bytes = std::fs::read(&path).unwrap();
-                (path, bytes)
-            })
-            .collect();
-            let mut mock = MockExecutor::new();
-            if update {
-                expect_which_apm(&mut mock, true);
-            }
-            let output = Arc::new(CapturingOutput::default());
-            let ctx = make_windows_cowork_context(dir.path(), mock)
-                .with_dry_run(true)
-                .with_log(output.clone());
-            let task = if update {
-                update_task()
-            } else {
-                install_task()
-            };
+        )
+        .unwrap();
+        let target = dir.path().join("OneDrive - Test/Documents/Cowork/skills");
+        std::fs::create_dir_all(target.join("example")).unwrap();
+        let skill_path = target.join("example/SKILL.md");
+        std::fs::write(&skill_path, "stale deployment\n").unwrap();
+        let ownership_path = target.join(".dotfiles-apm-skills.json");
+        std::fs::write(&ownership_path, "[ \"example\" ]\n").unwrap();
+        let snapshots: Vec<_> = [
+            dir.path().join(".apm/config/base.yml"),
+            lock_path,
+            db_path,
+            skill_path,
+            ownership_path,
+        ]
+        .into_iter()
+        .map(|path| {
+            let bytes = std::fs::read(&path).unwrap();
+            (path, bytes)
+        })
+        .collect();
+        let mut mock = MockExecutor::new();
+        expect_which_apm(&mut mock, true);
+        let output = Arc::new(CapturingOutput::default());
+        let ctx = make_windows_cowork_context(dir.path(), mock)
+            .with_dry_run(true)
+            .with_log(output.clone());
+        let task = update_task();
 
-            let result = task.run(&ctx).expect("preview stale or missing manifest");
-            assert_eq!(task_batch(&result).changed_count(), 2);
-            let actions = output.actions();
-            let mut verbs: Vec<_> = actions.iter().map(|action| action.verb.as_str()).collect();
-            verbs.sort_unstable();
-            assert_eq!(verbs, ["merge", "remove"]);
-            assert_eq!(
-                actions.len(),
-                output.messages_of(logging::MsgKind::DryRun).len()
+        let result = task.run(&ctx).expect("preview stale or missing manifest");
+        assert_eq!(task_batch(&result).changed_count(), 2);
+        let actions = output.actions();
+        let mut verbs: Vec<_> = actions.iter().map(|action| action.verb.as_str()).collect();
+        verbs.sort_unstable();
+        assert_eq!(verbs, ["merge", "remove"]);
+        assert_eq!(
+            actions.len(),
+            output.messages_of(logging::MsgKind::DryRun).len()
+        );
+        for action in &actions {
+            assert!(action.planned);
+            assert!(
+                action
+                    .message
+                    .starts_with(&format!("{} {} ", action.verb, action.subject))
             );
-            for action in &actions {
-                assert!(action.planned);
-                assert!(
-                    action
-                        .message
-                        .starts_with(&format!("{} {} ", action.verb, action.subject))
-                );
-            }
+        }
 
-            if let Some(manifest) = manifest {
-                assert_eq!(std::fs::read(&manifest_path).unwrap(), manifest.as_bytes());
-            } else {
-                assert!(!manifest_path.try_exists().unwrap());
-            }
-            for (path, before) in snapshots {
-                assert_eq!(std::fs::read(&path).unwrap(), before, "{}", path.display());
-            }
+        if let Some(manifest) = manifest {
+            assert_eq!(std::fs::read(&manifest_path).unwrap(), manifest.as_bytes());
+        } else {
+            assert!(!manifest_path.try_exists().unwrap());
+        }
+        for (path, before) in snapshots {
+            assert_eq!(std::fs::read(&path).unwrap(), before, "{}", path.display());
         }
     }
 }

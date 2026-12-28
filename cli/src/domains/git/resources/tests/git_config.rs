@@ -1,5 +1,13 @@
 use super::*;
 
+fn apply(path: &Path, entry: &GitConfigEntry) -> Result<ResourceChange> {
+    GitConfigPlan::inspect(path, std::slice::from_ref(entry))?.apply(path)
+}
+
+fn state(path: &Path, entry: &GitConfigEntry) -> ResourceResult<ResourceState> {
+    entry.state_from_config(&open_file(path)?)
+}
+
 #[test]
 fn grouped_update_preserves_include_precedence_and_converges() {
     let dir = tempfile::tempdir().unwrap();
@@ -9,9 +17,9 @@ fn grouped_update_preserves_include_precedence_and_converges() {
     std::fs::write(&include, included).unwrap();
     std::fs::write(&path, "[user]\nname = Managed\n").unwrap();
     let settings = [
-        GitConfigResource::new("user.name".into(), "Managed".into()),
-        GitConfigResource::new("user.email".into(), "managed@test.local".into()),
-        GitConfigResource::new("include.path".into(), "included".into()),
+        GitConfigEntry::new("user.name".into(), "Managed".into()),
+        GitConfigEntry::new("user.email".into(), "managed@test.local".into()),
+        GitConfigEntry::new("include.path".into(), "included".into()),
     ];
 
     let plan = GitConfigPlan::inspect(&path, &settings).unwrap();
@@ -39,8 +47,8 @@ fn grouped_update_refuses_a_stale_plan() {
     let path = dir.path().join("config");
     std::fs::write(&path, "[user]\nname = Original\n").unwrap();
     let settings = [
-        GitConfigResource::new("user.name".into(), "Managed".into()),
-        GitConfigResource::new("core.editor".into(), "nvim".into()),
+        GitConfigEntry::new("user.name".into(), "Managed".into()),
+        GitConfigEntry::new("core.editor".into(), "nvim".into()),
     ];
     let plan = GitConfigPlan::inspect(&path, &settings).unwrap();
     let concurrent_edit = "[user]\nname = Edited\n";
@@ -102,20 +110,15 @@ fn transactions_respect_git_locks_and_retry_with_new_desired_values() {
         std::fs::write(&path, before).unwrap();
         std::fs::write(dir.path().join("included"), "[core]\n editor = inherited\n").unwrap();
         std::fs::write(&lock, "foreign writer").unwrap();
-        let blocked =
-            GitConfigResource::with_config_path("core.editor".into(), "first".into(), path.clone());
-        assert!(format!("{:#}", blocked.apply().unwrap_err()).contains("Git config lock"));
+        let blocked = GitConfigEntry::new("core.editor".into(), "first".into());
+        assert!(format!("{:#}", apply(&path, &blocked).unwrap_err()).contains("Git config lock"));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
         assert_eq!(std::fs::read_to_string(&lock).unwrap(), "foreign writer");
         std::fs::remove_file(&lock).unwrap();
         for value in ["first", "second"] {
-            let resource = GitConfigResource::with_config_path(
-                "core.editor".into(),
-                value.into(),
-                path.clone(),
-            );
-            resource.apply().unwrap();
-            assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+            let resource = GitConfigEntry::new("core.editor".into(), value.into());
+            apply(&path, &resource).unwrap();
+            assert_eq!(state(&path, &resource).unwrap(), ResourceState::Correct);
             assert!(
                 !lock.exists(),
                 "completed transactions release their Git lock"
@@ -135,14 +138,13 @@ fn failed_transactions_preserve_content_and_release_lock_before_retry() {
     let path = dir.path().join("config");
     let before = "[core]\n editor = before\n";
     std::fs::write(&path, before).unwrap();
-    let invalid =
-        GitConfigResource::with_config_path("invalid-key".into(), "value".into(), path.clone());
-    assert!(invalid.apply().is_err());
+    let invalid = GitConfigEntry::new("invalid-key".into(), "value".into());
+    assert!(apply(&path, &invalid).is_err());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-    let valid = GitConfigResource::with_config_path("core.editor".into(), "after".into(), path);
-    valid.apply().unwrap();
-    assert_eq!(valid.current_state().unwrap(), ResourceState::Correct);
+    let valid = GitConfigEntry::new("core.editor".into(), "after".into());
+    apply(&path, &valid).unwrap();
+    assert_eq!(state(&path, &valid).unwrap(), ResourceState::Correct);
 }
 
 #[cfg(unix)]
@@ -170,17 +172,13 @@ fn every_git_write_preserves_existing_modes_and_new_files_are_private() {
             if mode.is_some() {
                 std::os::unix::fs::symlink(&path, &alias).unwrap();
             }
-            let resource = GitConfigResource::with_config_path(
-                "core.editor".into(),
-                "after".into(),
-                if mode.is_some() {
-                    alias.clone()
-                } else {
-                    path.clone()
-                },
+            let resource = GitConfigEntry::new("core.editor".into(), "after".into());
+            let configured = if mode.is_some() { &alias } else { &path };
+            apply(configured, &resource).unwrap();
+            assert_eq!(
+                state(configured, &resource).unwrap(),
+                ResourceState::Correct
             );
-            resource.apply().unwrap();
-            assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
             assert_eq!(
                 path.metadata().unwrap().permissions().mode() & 0o777,
                 mode.unwrap_or(0o600)
@@ -271,9 +269,8 @@ fn implicit_local_value_with_includes_fails_without_rewriting_either_file() {
     let contents = "[core]\n autocrlf\n[include]\n path = included\n";
     std::fs::write(&path, contents).unwrap();
     std::fs::write(&included, "[core]\n autocrlf = true\n").unwrap();
-    let resource =
-        GitConfigResource::with_config_path("core.autocrlf".into(), "false".into(), path.clone());
-    assert!(format!("{:#}", resource.apply().unwrap_err()).contains("implicit values"));
+    let resource = GitConfigEntry::new("core.autocrlf".into(), "false".into());
+    assert!(format!("{:#}", apply(&path, &resource).unwrap_err()).contains("implicit values"));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), contents);
     assert_eq!(
         std::fs::read_to_string(&included).unwrap(),
@@ -312,27 +309,19 @@ fn included_values_are_preserved_and_global_overrides_converge() {
                 },
             )
             .unwrap();
-            let resource = GitConfigResource::with_config_path(
-                "core.autocrlf".into(),
-                "false".into(),
-                path.clone(),
-            );
+            let resource = GitConfigEntry::new("core.autocrlf".into(), "false".into());
             assert_eq!(
-                resource
-                    .open_config()
-                    .unwrap()
-                    .get_string("core.editor")
-                    .unwrap(),
+                open_file(&path).unwrap().get_string("core.editor").unwrap(),
                 "user-editor",
                 "relative includes must load from the configuration directory"
             );
             assert_eq!(
-                resource.current_state().unwrap() == ResourceState::Correct,
+                state(&path, &resource).unwrap() == ResourceState::Correct,
                 include_first && local.contains("false"),
                 "a later include must not override a managed scalar value"
             );
-            resource.apply().unwrap();
-            assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+            apply(&path, &resource).unwrap();
+            assert_eq!(state(&path, &resource).unwrap(), ResourceState::Correct);
             let after = std::fs::read(&path).unwrap();
             assert_eq!(
                 open_file(&path)
@@ -352,19 +341,14 @@ fn git_config_path(path: &Path) -> String {
 }
 
 #[test]
-fn plan_reports_include_changes_access_claims_and_read_errors() {
+fn plan_reports_include_changes_and_read_errors() {
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("gitconfig");
     let included = dir.path().join("extra.gitconfig");
     std::fs::write(&included, "[user]\n name = Alice\n").unwrap();
     std::fs::write(&config_path, "[core]\n autocrlf = false\n").unwrap();
 
-    let include = GitConfigResource::with_config_path(
-        "include.path".into(),
-        git_config_path(&included),
-        config_path.clone(),
-    );
-    assert_eq!(include.access_claims(), vec![config_access_claim()]);
+    let include = GitConfigEntry::new("include.path".into(), git_config_path(&included));
 
     let plan = GitConfigPlan::inspect(&config_path, &[include]).unwrap();
     assert_eq!(plan.changed().len(), 1);
@@ -411,16 +395,8 @@ fn nested_include_defining_include_path_updates_depth_zero_in_order() {
     // Update depth-0 `include.path` alongside a managed scalar value while
     // the currently included `outer.gitconfig` also defines `include.path`.
     let settings = vec![
-        GitConfigResource::with_config_path(
-            "include.path".into(),
-            git_config_path(&updated),
-            config_path.clone(),
-        ),
-        GitConfigResource::with_config_path(
-            "user.name".into(),
-            "Managed".into(),
-            config_path.clone(),
-        ),
+        GitConfigEntry::new("include.path".into(), git_config_path(&updated)),
+        GitConfigEntry::new("user.name".into(), "Managed".into()),
     ];
     let plan = GitConfigPlan::inspect(&config_path, &settings).unwrap();
     assert_eq!(plan.apply(&config_path).unwrap(), ResourceChange::Applied);
@@ -444,36 +420,27 @@ fn nested_include_defining_include_path_updates_depth_zero_in_order() {
         "managed values must stay after include directives:\n{rewritten}"
     );
     for setting in &settings {
-        assert_eq!(setting.current_state().unwrap(), ResourceState::Correct);
+        assert_eq!(
+            state(&config_path, setting).unwrap(),
+            ResourceState::Correct
+        );
     }
     assert_eq!(std::fs::read_to_string(&outer).unwrap(), outer_content);
     assert_eq!(std::fs::read_to_string(&inner).unwrap(), inner_content);
 }
 
 #[test]
-fn open_failure_names_the_key() {
+fn open_failure_names_the_config_file() {
     let dir = tempfile::tempdir().unwrap();
-    // A directory can never be opened as a config file.
-    let resource = GitConfigResource::with_config_path(
-        "core.autocrlf".to_string(),
-        "false".to_string(),
-        dir.path().to_path_buf(),
-    );
-
-    let error = resource
-        .apply()
-        .expect_err("opening a directory as a config file must fail");
-
-    let rendered = format!("{:#}", anyhow::Error::new(error));
-    assert!(
-        rendered.contains("core.autocrlf"),
-        "error must name the failing key, got: {rendered}"
-    );
+    let Err(error) = GitConfigPlan::inspect(dir.path(), &[]) else {
+        panic!("accepted a directory as a Git configuration file");
+    };
+    assert!(format!("{error:#}").contains("not a regular file"));
 }
 
 #[test]
 fn description_format() {
-    let resource = GitConfigResource::new("core.autocrlf".to_string(), "false".to_string());
+    let resource = GitConfigEntry::new("core.autocrlf".to_string(), "false".to_string());
     assert_eq!(resource.description(), "core.autocrlf = false");
 }
 
@@ -499,7 +466,7 @@ fn configured_value_state_matches_current_config() {
         if let Some(value) = current {
             config.set_str("core.autocrlf", value).unwrap();
         }
-        let resource = GitConfigResource::new("core.autocrlf".to_string(), "false".to_string());
+        let resource = GitConfigEntry::new("core.autocrlf".to_string(), "false".to_string());
         assert_eq!(
             resource.state_from_config(&config).unwrap(),
             expected,
@@ -551,22 +518,21 @@ fn repeated_git_config_values_converge() {
             format!("[{section}]\n\t{variable} = {}\n\t{variable} = {}\n[core]\n\teditor = fixture-editor\n", values[0], values[1]),
         )
         .unwrap();
-        let resource =
-            GitConfigResource::with_config_path(key.into(), desired.into(), path.clone());
+        let resource = GitConfigEntry::new(key.into(), desired.into());
 
         assert!(
             matches!(
-                resource.current_state().unwrap(),
+                state(&path, &resource).unwrap(),
                 ResourceState::Incorrect { .. }
             ),
             "duplicate settings are not yet in the desired state {desired}"
         );
         assert_eq!(
-            resource.apply().unwrap(),
+            apply(&path, &resource).unwrap(),
             ResourceChange::Applied,
             "must converge even when Git has repeated values for {desired}"
         );
-        assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+        assert_eq!(state(&path, &resource).unwrap(), ResourceState::Correct);
 
         let observed = git2::Config::open(&path).unwrap();
         assert_eq!(
@@ -596,15 +562,14 @@ fn repeated_git_config_values_preserve_escaped_special_characters() {
         "[custom]\n\tpattern = first\n\tpattern = second\n[core]\n\teditor = keep\n",
     )
     .unwrap();
-    let resource =
-        GitConfigResource::with_config_path("custom.pattern".into(), desired.into(), path.clone());
+    let resource = GitConfigEntry::new("custom.pattern".into(), desired.into());
 
     assert!(matches!(
-        resource.current_state().unwrap(),
+        state(&path, &resource).unwrap(),
         ResourceState::Incorrect { .. }
     ));
-    assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(apply(&path, &resource).unwrap(), ResourceChange::Applied);
+    assert_eq!(state(&path, &resource).unwrap(), ResourceState::Correct);
 
     let observed = git2::Config::open(&path).unwrap();
     assert_eq!(observed.get_string("core.editor").unwrap(), "keep");
@@ -619,7 +584,10 @@ fn repeated_git_config_values_preserve_escaped_special_characters() {
         "multivar escaping must round-trip all special characters: {values:?}"
     );
     let after_first = std::fs::read(&path).unwrap();
-    assert_eq!(resource.apply().unwrap(), ResourceChange::AlreadyCorrect);
+    assert_eq!(
+        apply(&path, &resource).unwrap(),
+        ResourceChange::AlreadyCorrect
+    );
     assert_eq!(std::fs::read(&path).unwrap(), after_first);
 }
 
@@ -629,8 +597,8 @@ fn plan_deduplicates_case_variant_keys_preserving_first_entry() {
     let path = dir.path().join("config");
     std::fs::write(&path, "[core]\n\teditor = old\n").unwrap();
     let settings = [
-        GitConfigResource::new("core.Editor".into(), "nvim".into()),
-        GitConfigResource::new("core.editor".into(), "vim".into()),
+        GitConfigEntry::new("core.Editor".into(), "nvim".into()),
+        GitConfigEntry::new("core.editor".into(), "vim".into()),
     ];
 
     let plan = GitConfigPlan::inspect(&path, &settings).unwrap();
@@ -647,18 +615,17 @@ fn plan_deduplicates_case_variant_keys_preserving_first_entry() {
 fn implicit_and_non_utf8_values_are_not_silently_accepted() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config");
-    let resource =
-        GitConfigResource::with_config_path("core.autocrlf".into(), "false".into(), path.clone());
+    let resource = GitConfigEntry::new("core.autocrlf".into(), "false".into());
     std::fs::write(&path, "[core]\n\tautocrlf\n").unwrap();
     assert!(matches!(
-        resource.current_state().unwrap(),
+        state(&path, &resource).unwrap(),
         ResourceState::Incorrect { .. }
     ));
-    resource.apply().unwrap();
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    apply(&path, &resource).unwrap();
+    assert_eq!(state(&path, &resource).unwrap(), ResourceState::Correct);
 
     std::fs::write(&path, b"[core]\n\tautocrlf = \xff\n\tautocrlf = false\n").unwrap();
-    let error = resource.current_state().unwrap_err();
+    let error = state(&path, &resource).unwrap_err();
     assert!(format!("{error:#}").contains("reading git config core.autocrlf"));
 }
 
@@ -668,15 +635,15 @@ fn malformed_config_is_rejected_without_rewriting_user_content() {
     let path = dir.path().join("config");
     let content = "[core\n  autocrlf = true\n";
     std::fs::write(&path, content).unwrap();
-    let resource =
-        GitConfigResource::with_config_path("core.autocrlf".into(), "false".into(), path.clone());
+    let resource = GitConfigEntry::new("core.autocrlf".into(), "false".into());
 
-    for error in [
-        resource.current_state().unwrap_err(),
-        resource.apply().unwrap_err(),
-    ] {
-        assert!(format!("{error:#}").contains("core.autocrlf"), "{error:#}");
-    }
+    let Err(error) = GitConfigPlan::inspect(&path, &[resource]) else {
+        panic!("accepted malformed Git configuration");
+    };
+    assert!(
+        format!("{error:#}").contains("opening Git config"),
+        "{error:#}"
+    );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
 }
 
@@ -686,13 +653,14 @@ fn repeated_implicit_values_fail_safely_without_entering_native_regex_mutation()
     let path = dir.path().join("config");
     let content = "[core]\n\tautocrlf\n\tautocrlf = false\n";
     std::fs::write(&path, content).unwrap();
-    let resource =
-        GitConfigResource::with_config_path("core.autocrlf".into(), "false".into(), path.clone());
+    let resource = GitConfigEntry::new("core.autocrlf".into(), "false".into());
     assert!(matches!(
-        resource.current_state().unwrap(),
+        state(&path, &resource).unwrap(),
         ResourceState::Incorrect { .. }
     ));
-    assert!(format!("{:#}", resource.apply().unwrap_err()).contains("repeated implicit values"));
+    assert!(
+        format!("{:#}", apply(&path, &resource).unwrap_err()).contains("repeated implicit values")
+    );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
 }
 
@@ -702,15 +670,11 @@ fn explicit_config_path_is_used_for_state_and_apply() {
     let path = dir.path().join("config");
     let mut config = git2::Config::open(&path).unwrap();
     config.set_str("core.editor", "fixture-editor").unwrap();
-    let resource = GitConfigResource::with_config_path(
-        "core.autocrlf".to_string(),
-        "false".to_string(),
-        path.clone(),
-    );
+    let resource = GitConfigEntry::new("core.autocrlf".to_string(), "false".to_string());
 
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Missing);
-    assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(state(&path, &resource).unwrap(), ResourceState::Missing);
+    assert_eq!(apply(&path, &resource).unwrap(), ResourceChange::Applied);
+    assert_eq!(state(&path, &resource).unwrap(), ResourceState::Correct);
 
     let observed = git2::Config::open(&path).unwrap();
     assert_eq!(observed.get_string("core.autocrlf").unwrap(), "false");
@@ -725,17 +689,12 @@ fn managed_includes_converge_without_oscillating() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config");
     let resources = vec![
-        GitConfigResource::with_config_path(
-            "include.path".into(),
-            "~/.gitconfig.base".into(),
-            path.clone(),
-        ),
-        GitConfigResource::with_config_path(
+        GitConfigEntry::new("include.path".into(), "~/.gitconfig.base".into()),
+        GitConfigEntry::new(
             "includeIf.gitdir:~/work/.path".into(),
             "~/.gitconfig.work".into(),
-            path.clone(),
         ),
-        GitConfigResource::with_config_path("core.autocrlf".into(), "false".into(), path.clone()),
+        GitConfigEntry::new("core.autocrlf".into(), "false".into()),
     ];
 
     let plan = GitConfigPlan::inspect(&path, &resources).unwrap();
@@ -750,7 +709,7 @@ fn managed_includes_converge_without_oscillating() {
     );
     for resource in &resources {
         assert_eq!(
-            resource.current_state().unwrap(),
+            state(&path, resource).unwrap(),
             ResourceState::Correct,
             "managed setting {} must report Correct after one apply",
             resource.key
@@ -768,17 +727,13 @@ fn managed_include_preserves_precedence_before_existing_include_if() {
     )
     .unwrap();
 
-    let resource = GitConfigResource::with_config_path(
-        "include.path".into(),
-        "~/.gitconfig.base".into(),
-        path.clone(),
-    );
+    let resource = GitConfigEntry::new("include.path".into(), "~/.gitconfig.base".into());
     assert!(matches!(
-        resource.current_state().unwrap(),
+        state(&path, &resource).unwrap(),
         ResourceState::Incorrect { .. }
     ));
-    assert_eq!(resource.apply().unwrap(), ResourceChange::Applied);
-    assert_eq!(resource.current_state().unwrap(), ResourceState::Correct);
+    assert_eq!(apply(&path, &resource).unwrap(), ResourceChange::Applied);
+    assert_eq!(state(&path, &resource).unwrap(), ResourceState::Correct);
 
     let contents = std::fs::read_to_string(&path).unwrap();
     let include_pos = contents

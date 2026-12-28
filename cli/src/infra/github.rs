@@ -351,19 +351,22 @@ impl<'a> Releases<'a> {
         let path = self.path(repository);
         let requested_at = (self.clock)()?;
         let cached: Option<Entry> = self.read(&path);
-        let cached = cached.filter(|entry| {
-            entry.repository == repository
-                && entry.body.len() <= MAX_METADATA_BYTES
-                && validate(&entry.body).is_ok()
-        });
-        if let Some(entry) = &cached
-            && entry
-                .stamp
-                .age(requested_at, self.boot.as_deref())
-                .is_some_and(|age| age < CACHE_MAX_AGE)
-        {
-            return validate(&entry.body);
-        }
+        let cached = cached
+            .filter(|entry| {
+                entry.repository == repository && entry.body.len() <= MAX_METADATA_BYTES
+            })
+            .and_then(|entry| validate(&entry.body).ok().map(|value| (entry, value)));
+        let cached = match cached {
+            Some((entry, value))
+                if entry
+                    .stamp
+                    .age(requested_at, self.boot.as_deref())
+                    .is_some_and(|age| age < CACHE_MAX_AGE) =>
+            {
+                return Ok(value);
+            }
+            stale => stale,
+        };
         self.check_cooldown(requested_at)?;
         let url = format!("https://api.github.com/repos/{repository}/releases/latest");
         let authorization = self.token.as_ref().map(|token| format!("Bearer {token}"));
@@ -374,7 +377,7 @@ impl<'a> Releases<'a> {
         if let Some(value) = &authorization {
             headers.push(("Authorization", value));
         }
-        if let Some(etag) = cached.as_ref().and_then(|entry| entry.etag.as_deref()) {
+        if let Some(etag) = cached.as_ref().and_then(|(entry, _)| entry.etag.as_deref()) {
             headers.push(("If-None-Match", etag));
         }
         let response = self.request(&url, &headers)?;
@@ -407,8 +410,9 @@ impl<'a> Releases<'a> {
                 response.status
             );
         }
-        let (body, etag) = if response.status == 304 {
-            let entry = cached.context("GitHub returned 304 without usable cached metadata")?;
+        let (body, etag, result) = if response.status == 304 {
+            let (entry, value) =
+                cached.context("GitHub returned 304 without usable cached metadata")?;
             ensure!(
                 entry.etag.is_some(),
                 "GitHub returned 304 without a conditional request"
@@ -416,15 +420,16 @@ impl<'a> Releases<'a> {
             (
                 entry.body,
                 response.headers.get("etag").cloned().or(entry.etag),
+                value,
             )
         } else {
             ensure!(
                 response.body.len() <= MAX_METADATA_BYTES,
                 "GitHub response exceeds the {MAX_METADATA_BYTES}-byte limit"
             );
-            (response.body, response.headers.get("etag").cloned())
+            let value = validate(&response.body)?;
+            (response.body, response.headers.get("etag").cloned(), value)
         };
-        let result = validate(&body)?;
         self.save(
             path,
             &Entry {

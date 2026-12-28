@@ -8,7 +8,6 @@
 use crate::common;
 
 use dotfiles_cli::testing as test_api;
-#[cfg(unix)]
 use test_api::tasks::Task;
 #[cfg(unix)]
 use test_api::tasks::files::chmod::ApplyFilePermissions;
@@ -16,11 +15,8 @@ use test_api::tasks::files::chmod::ApplyFilePermissions;
 use test_api::tasks::files::symlinks::InstallSymlinks;
 #[cfg(unix)]
 use test_api::tasks::files::symlinks::UninstallSymlinks;
+use test_api::tasks::git::git_config::ConfigureGit;
 use test_api::tasks::{self, TaskResult};
-use test_api::{
-    engine::{ProcessOpts, process_resources},
-    resources::git_config::GitConfigResource,
-};
 
 const fn batch_changed(result: &TaskResult) -> bool {
     matches!(result, TaskResult::Batch(stats)
@@ -143,20 +139,9 @@ fn git_config_converges_without_mutating_dry_runs_or_current_values() {
         }
         let before = std::fs::read(&config_path).unwrap();
 
-        let settings = ec.store.git_settings.get();
-        let resources = settings.iter().map(|setting| {
-            GitConfigResource::with_config_path(
-                setting.key.clone(),
-                setting.value.clone(),
-                config_path.clone(),
-            )
-        });
-        let result = process_resources(
-            &ctx,
-            resources,
-            &ProcessOpts::strict("configure").sequential(),
-        )
-        .unwrap();
+        let result = ConfigureGit::with_config_path(ec.store.git_settings, config_path.clone())
+            .run(&ctx)
+            .unwrap();
         assert!(
             if changed {
                 batch_changed(&result)
@@ -220,12 +205,10 @@ fn dry_run_pipeline_produces_no_failures() {
         if FILESYSTEM_TASKS.contains(&selector.as_str()) {
             if selector == "git" {
                 // Native libgit2 is not scoped by Context's injected HOME.
-                task = tasks::RegisteredTask::new(
-                    tasks::git::git_config::ConfigureGit::with_config_path(
-                        ec.store.git_settings.clone(),
-                        git_config.clone(),
-                    ),
-                );
+                task = tasks::RegisteredTask::new(ConfigureGit::with_config_path(
+                    ec.store.git_settings.clone(),
+                    git_config.clone(),
+                ));
             }
             assert!(task.should_run(&ec.ctx), "{selector} must be applicable");
             assert_eq!(

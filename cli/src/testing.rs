@@ -107,10 +107,6 @@ pub mod resources {
         pub use crate::domains::files::config::chmod::OctalMode;
     }
 
-    pub mod git_config {
-        pub use crate::domains::git::resources::git_config::GitConfigResource;
-    }
-
     pub mod symlink {
         pub use crate::domains::files::resources::symlink::SymlinkResource;
     }

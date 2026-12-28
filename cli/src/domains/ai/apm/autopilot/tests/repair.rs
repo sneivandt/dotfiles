@@ -71,59 +71,49 @@ fn run_sets_apm_workflows_to_autopilot_after_install() {
 
 fn assert_install_repairs(home: &Path, ids: &[&str], repaired: &'static str) {
     let mut run = ApmRun::snapshot(home, ids, ExecResult::success(""));
-    run.copilot_install();
+    run.copilot_update("");
     run.workflow_script(
         WORKFLOW_AUTOPILOT_SCRIPT,
         ids,
         ExecResult::success(repaired),
     );
     let ctx = make_home_context_with_executor(home, run.mock);
-    let result = install_task().run(&ctx).expect("run should not error");
+    let result = update_task().run(&ctx).expect("run should not error");
     assert_task_changed(&result);
 }
 
 #[test]
 fn run_restores_workflows_when_cowork_reconciliation_fails() {
-    for update in [false, true] {
-        let dir = tempfile::tempdir_in(".").expect("create fixture directory");
-        let home = dir.path().canonicalize().expect("resolve fixture home");
-        write_current_manifest_and_lock(&home);
-        write_copilot_app_db(&home);
-        std::fs::write(
-            home.join(".apm").join("apm.lock.yaml"),
-            "dependencies:\n- deployed_files:\n  - copilot-app-db://workflows/apm--a\n  \
+    let dir = tempfile::tempdir_in(".").expect("create fixture directory");
+    let home = dir.path().canonicalize().expect("resolve fixture home");
+    write_current_manifest_and_lock(&home);
+    write_copilot_app_db(&home);
+    std::fs::write(
+        home.join(".apm").join("apm.lock.yaml"),
+        "dependencies:\n- deployed_files:\n  - copilot-app-db://workflows/apm--a\n  \
              - .agents/skills/missing/SKILL.md\n",
-        )
-        .unwrap();
+    )
+    .unwrap();
 
-        let mut run = ApmRun::snapshot(&home, &["apm--a"], ExecResult::success("apm--a\n"));
-        if update {
-            run.copilot_update("updated\n");
-        } else {
-            run.copilot_install();
-        }
-        run.enable("copilot-cowork");
-        run.workflow_script(
-            WORKFLOW_AUTOPILOT_SCRIPT,
-            &["apm--a"],
-            ExecResult::success("1 1\napm--a\n"),
-        );
-        let ctx = make_windows_cowork_context(&home, run.mock);
-        let task = if update {
-            update_task()
-        } else {
-            install_task()
-        };
+    let mut run = ApmRun::snapshot(&home, &["apm--a"], ExecResult::success("apm--a\n"));
+    run.copilot_update("updated\n");
+    run.enable("copilot-cowork");
+    run.workflow_script(
+        WORKFLOW_AUTOPILOT_SCRIPT,
+        &["apm--a"],
+        ExecResult::success("1 1\napm--a\n"),
+    );
+    let ctx = make_windows_cowork_context(&home, run.mock);
+    let task = update_task();
 
-        let error = task
-            .run(&ctx)
-            .expect_err("Cowork failure must still propagate");
-        let message = format!("{error:#}");
-        assert!(
-            message.contains("APM shared skill") && message.contains("missing"),
-            "{message}"
-        );
-    }
+    let error = task
+        .run(&ctx)
+        .expect_err("Cowork failure must still propagate");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("APM shared skill") && message.contains("missing"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -142,6 +132,7 @@ fn run_restores_workflows_without_masking_native_failure_outcomes() {
         } else {
             "deployment failed"
         };
+        run.ok(UPDATE, "");
         run.command(INSTALL, move |_| {
             Err(ExecError::non_zero(
                 "apm",
@@ -156,7 +147,7 @@ fn run_restores_workflows_without_masking_native_failure_outcomes() {
         run.workflow_script(WORKFLOW_AUTOPILOT_SCRIPT, &["apm--a"], repair);
         let output = Arc::new(CapturingOutput::default());
         let ctx = make_home_context_with_executor(dir.path(), run.mock).with_log(output.clone());
-        let result = install_task().run(&ctx);
+        let result = update_task().run(&ctx);
         let warnings = output.messages_of(crate::infra::logging::MsgKind::Warn);
         assert_eq!(
             warnings
@@ -182,7 +173,7 @@ fn run_warns_when_python_missing_for_autopilot_fixup() {
         write_autopilot_fixture(dir.path(), &["apm--a"]);
 
         let mut run = ApmRun::new(dir.path(), 1);
-        run.copilot_install();
+        run.copilot_update("");
         // Probed twice (pre-install snapshot + post-install fixup); both fall
         // back to `python` and then give up, so neither runs a query.
         expect_python3(&mut run.mock, 2, false);
@@ -196,11 +187,11 @@ fn run_warns_when_python_missing_for_autopilot_fixup() {
             make_home_context_with_executor(dir.path(), run.mock).with_require_complete(strict);
         if strict {
             assert_eq!(
-                crate::engine::execute(&install_task(), &ctx),
+                crate::engine::execute(&update_task(), &ctx),
                 crate::infra::logging::TaskStatus::Failed
             );
         } else {
-            let result = install_task().run(&ctx).expect("run should not error");
+            let result = update_task().run(&ctx).expect("run should not error");
             assert!(matches!(result, crate::engine::TaskResult::Unmet { .. }));
         }
     }
@@ -214,10 +205,10 @@ fn run_fails_on_degraded_workflow_db_cases() {
 
         let failure = || ExecResult::failure("", message, Some(1));
         let mut run = ApmRun::snapshot(dir.path(), &["apm--a"], failure());
-        run.copilot_install();
+        run.copilot_update("");
         run.workflow_script(WORKFLOW_AUTOPILOT_SCRIPT, &["apm--a"], failure());
         let ctx = make_home_context_with_executor(dir.path(), run.mock);
-        let error = install_task()
+        let error = update_task()
             .run(&ctx)
             .expect_err("failed repair must fail the task");
         assert!(
@@ -242,13 +233,13 @@ fn run_skips_autopilot_fixup_when_lock_lists_no_workflows() {
     )
     .expect("write lock without workflows");
 
-    // Only the apm install runs; no python probe is queued, so the mock would
+    // Only the APM commands run; no python probe is queued, so the mock would
     // panic on any unexpected `which("python3")`/`execute` call.
     let mut run = ApmRun::new(dir.path(), 1);
-    run.copilot_install();
+    run.copilot_update("");
 
     let ctx = make_home_context_with_executor(dir.path(), run.mock);
-    let result = install_task().run(&ctx).expect("run should not error");
+    let result = update_task().run(&ctx).expect("run should not error");
     assert_task_changed(&result);
 }
 
@@ -264,8 +255,13 @@ fn workflow_ids_alone_do_not_imply_a_planned_repair() {
     let dir = tempfile::tempdir().expect("create temp dir");
     write_current_workflows(dir.path(), &["apm--a"]);
 
-    let ctx = make_home_context_with_executor(dir.path(), MockExecutor::new()).with_dry_run(true);
-    let result = install_task().run(&ctx).expect("run should not error");
+    let mut run = ApmRun::new(dir.path(), 1);
+    run.ok(
+        PREVIEW_UPDATE,
+        "All dependencies already at their latest matching refs.\n",
+    );
+    let ctx = make_home_context_with_executor(dir.path(), run.mock).with_dry_run(true);
+    let result = update_task().run(&ctx).expect("run should not error");
 
     assert_task_ok(&result);
 }

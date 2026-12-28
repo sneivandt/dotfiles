@@ -224,14 +224,21 @@ fn metadata_is_authenticated_cached_and_conditionally_revalidated() {
     clock.set(699);
     let mut fresh = Releases::new(dir.path(), &http, Some("fixture-token".into()));
     fresh.clock = &now;
-    assert_eq!(fresh.latest("example/tool", tag).unwrap(), "v1");
+    let validations = std::cell::Cell::new(0);
+    let validate = |body: &str| {
+        validations.set(validations.get() + 1);
+        tag(body)
+    };
+    assert_eq!(fresh.latest("example/tool", validate).unwrap(), "v1");
+    assert_eq!(validations.get(), 1);
     assert_eq!(
         http.request_urls().len(),
         1,
         "fresh persisted metadata skips HTTP"
     );
     clock.set(700);
-    assert_eq!(fresh.latest("example/tool", tag).unwrap(), "v1");
+    assert_eq!(fresh.latest("example/tool", validate).unwrap(), "v1");
+    assert_eq!(validations.get(), 2);
     let headers = http.request_headers();
     assert_eq!(headers.len(), 2);
     assert!(headers[0].contains(&("Authorization".into(), "Bearer fixture-token".into())));

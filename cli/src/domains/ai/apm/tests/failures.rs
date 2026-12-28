@@ -4,30 +4,20 @@ use super::*;
 
 #[test]
 fn invalid_target_configuration_fails_before_manifest_writes_or_native_commands() {
-    for update in [false, true] {
-        for dry_run in [false, true] {
-            let dir = tempfile::tempdir_in(".").unwrap();
-            write_default_home_fragment(dir.path());
-            let config = dir.path().join(".apm").join("config.json");
-            std::fs::write(&config, "{invalid").unwrap();
-            let mut mock = MockExecutor::new();
-            if update || !dry_run {
-                expect_which_apm(&mut mock, true);
-            }
-            let ctx = linux_context(dir.path(), mock).with_dry_run(dry_run);
-            let error = if update {
-                update_task()
-            } else {
-                install_task()
-            }
-            .run(&ctx)
-            .unwrap_err();
+    for dry_run in [false, true] {
+        let dir = tempfile::tempdir_in(".").unwrap();
+        write_default_home_fragment(dir.path());
+        let config = dir.path().join(".apm").join("config.json");
+        std::fs::write(&config, "{invalid").unwrap();
+        let mut mock = MockExecutor::new();
+        expect_which_apm(&mut mock, true);
+        let ctx = linux_context(dir.path(), mock).with_dry_run(dry_run);
+        let error = update_task().run(&ctx).unwrap_err();
 
-            assert!(format!("{error:#}").contains("config.json"), "{error:#}");
-            assert_eq!(std::fs::read_to_string(&config).unwrap(), "{invalid");
-            assert!(!dir.path().join(".apm").join("apm.yml").exists());
-            assert!(!dir.path().join(".apm").join("apm.lock.yaml").exists());
-        }
+        assert!(format!("{error:#}").contains("config.json"), "{error:#}");
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), "{invalid");
+        assert!(!dir.path().join(".apm").join("apm.yml").exists());
+        assert!(!dir.path().join(".apm").join("apm.lock.yaml").exists());
     }
 }
 
@@ -50,16 +40,14 @@ fn native_commands_classify_auth_failures_but_propagate_other_failures() {
         let dir = tempfile::tempdir().expect("create temp dir");
         write_default_home_fragment(dir.path());
         let mut run = ApmRun::new(dir.path(), 1);
+        if !update {
+            run.ok(UPDATE, "");
+        }
         run.command(if update { UPDATE } else { INSTALL }, move |_| {
             Err(command_failure(message))
         });
         let ctx = linux_context(dir.path(), run.mock);
-        let result = if update {
-            update_task()
-        } else {
-            install_task()
-        }
-        .run(&ctx);
+        let result = update_task().run(&ctx);
 
         if auth_failure {
             assert!(matches!(
@@ -88,6 +76,9 @@ fn cancelled_native_commands_preserve_cancellation_instead_of_skipping() {
         let dir = tempfile::tempdir_in(".").unwrap();
         write_current_manifest_and_lock(dir.path());
         let mut run = ApmRun::new(dir.path(), 1);
+        if !update {
+            run.ok(UPDATE, "");
+        }
         run.command(if update { UPDATE } else { INSTALL }, |_| {
             Err(ExecError::Cancelled {
                 command: "apm".to_string(),
@@ -99,13 +90,7 @@ fn cancelled_native_commands_preserve_cancellation_instead_of_skipping() {
             })
         });
         let ctx = linux_context(dir.path(), run.mock);
-        let error = if update {
-            update_task()
-        } else {
-            install_task()
-        }
-        .run(&ctx)
-        .unwrap_err();
+        let error = update_task().run(&ctx).unwrap_err();
         assert!(
             error
                 .downcast_ref::<ExecError>()
@@ -135,6 +120,7 @@ fn cancelled_target_enablement_stops_before_native_install_or_cowork_copy() {
             write_copilot_app_db(dir.path());
         }
         let mut run = ApmRun::new(dir.path(), 0);
+        run.ok(UPDATE, "");
         run.ok(INSTALL, "installed\n");
         run.command(&["experimental", "enable", target], |_| {
             Err(ExecError::Cancelled {
@@ -149,7 +135,7 @@ fn cancelled_target_enablement_stops_before_native_install_or_cowork_copy() {
         };
         let error = managed_targets::ManagedTargets::detect(&ctx)
             .unwrap()
-            .run_apm_command(&ctx, commands::ApmCommand::Install)
+            .run_apm_command(&ctx)
             .unwrap_err();
 
         assert!(
@@ -181,7 +167,7 @@ fn early_apm_readiness_retains_waits_without_apm_or_with_uncertain_targets() {
         }
 
         let ctx = linux_context(dir.path(), mock);
-        let task = install_task();
+        let task = update_task();
         let requirements = task.ordering_requirements();
         let state = requirements[0].check(&ctx, crate::engine::RequirementStage::Ordering);
         match case {
@@ -202,7 +188,7 @@ fn early_apm_readiness_retains_waits_without_apm_or_with_uncertain_targets() {
 }
 
 #[test]
-fn missing_apm_blocks_ordering_and_update_preview_but_not_install_preview() {
+fn missing_apm_blocks_ordering_and_update_preview() {
     use crate::engine::{RequirementStage, RequirementState};
 
     let dir = tempfile::tempdir_in(".").unwrap();
@@ -213,13 +199,12 @@ fn missing_apm_blocks_ordering_and_update_preview_but_not_install_preview() {
         .with(crate::infra::exec::mock::eq("apm"))
         .return_const(false);
     let ctx = linux_context(dir.path(), mock).with_dry_run(true);
-    let install = install_task();
+    let task = update_task();
     assert!(matches!(
-        install.ordering_requirements()[0].check(&ctx, RequirementStage::Ordering),
+        task.ordering_requirements()[0].check(&ctx, RequirementStage::Ordering),
         RequirementState::Unsatisfied { .. },
     ));
-    assert_task_changed(&install.run(&ctx).unwrap());
-    assert!(task_unmet(&update_task().run(&ctx).unwrap()).contains("apm not found"));
+    assert!(task_unmet(&task.run(&ctx).unwrap()).contains("apm not found"));
     assert!(!dir.path().join(".apm/apm.yml").exists());
     assert!(!dir.path().join(".apm/apm.lock.yaml").exists());
 }
@@ -234,19 +219,16 @@ fn apm_respects_an_inactive_owned_fragment_left_in_the_home() {
     std::fs::write(&retired, test_fixture::DEFAULT_FRAGMENT).unwrap();
     crate::infra::fs::create_native_symlink(&retired, &link, false).unwrap();
     let ctx = linux_context(dir.path(), MockExecutor::new());
-    let task = InstallApmPackages::new(
-        crate::infra::ConfigHandle::new(Vec::new()),
-        ApmPackageMode::Install,
-    )
-    .with_inactive_fragments(crate::infra::ConfigHandle::new(InactiveApmFragments::new(
-        vec![ApmFragmentSource::new(
-            retired,
-            ".apm/config/retired.yml".into(),
-        )],
-        Vec::new(),
-    )));
+    let task = InstallApmPackages::new(crate::infra::ConfigHandle::new(Vec::new()))
+        .with_inactive_fragments(crate::infra::ConfigHandle::new(InactiveApmFragments::new(
+            vec![ApmFragmentSource::new(
+                retired,
+                ".apm/config/retired.yml".into(),
+            )],
+            Vec::new(),
+        )));
     assert!(!task.should_run(&ctx));
-    assert!(install_task().should_run(&ctx));
+    assert!(update_task().should_run(&ctx));
     assert!(link.symlink_metadata().unwrap().is_symlink());
 }
 
@@ -255,6 +237,7 @@ fn install_reports_lock_metadata_changes_without_inventing_dependency_changes() 
     let dir = tempfile::tempdir().unwrap();
     write_current_manifest_and_lock(dir.path());
     let mut run = ApmRun::new(dir.path(), 1);
+    run.ok(UPDATE, "");
     run.command(INSTALL, |home| {
         std::fs::write(
             home.join(".apm/apm.lock.yaml"),
@@ -265,11 +248,11 @@ fn install_reports_lock_metadata_changes_without_inventing_dependency_changes() 
     });
     let capture = Arc::new(CapturingOutput::default());
     let ctx = linux_context(dir.path(), run.mock).with_log(capture.clone());
-    let result = install_task().run(&ctx).unwrap();
+    let result = update_task().run(&ctx).unwrap();
     assert_task_changed(&result);
     assert_eq!(
         task_batch(&result).message(),
-        Some("updated APM configuration")
+        Some("updated APM deployments")
     );
     let actions = capture.actions();
     assert_eq!(actions.len(), 1, "{actions:?}");

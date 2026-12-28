@@ -5,11 +5,11 @@ use std::path::PathBuf;
 
 use crate::domains::git::config::git_config::{GitSetting, target_key};
 use crate::domains::git::resources::git_config::{
-    GitConfigPlan, GitConfigResource, config_access_claim,
+    GitConfigEntry, GitConfigPlan, config_access_claim,
 };
 use crate::engine::{
-    AccessClaim, Context, Operation, OperationState, Resource, Task, TaskMeta, TaskResult,
-    TaskStats, process_operation,
+    AccessClaim, Context, Operation, OperationState, Task, TaskMeta, TaskResult, TaskStats,
+    process_operation,
 };
 use crate::infra::ConfigHandle;
 
@@ -72,7 +72,7 @@ impl Task for ConfigureGit {
         )?;
         let settings: Vec<_> = settings
             .iter()
-            .map(|setting| GitConfigResource::new(setting.key.clone(), setting.value.clone()))
+            .map(|setting| GitConfigEntry::new(setting.key.clone(), setting.value.clone()))
             .collect();
         let operation = ConfigureGitFile {
             path: config_path,
@@ -84,11 +84,11 @@ impl Task for ConfigureGit {
 
 struct ConfigureGitFile {
     path: PathBuf,
-    settings: Vec<GitConfigResource>,
+    settings: Vec<GitConfigEntry>,
 }
 
 impl ConfigureGitFile {
-    fn unique_settings(&self) -> Vec<&GitConfigResource> {
+    fn unique_settings(&self) -> Vec<&GitConfigEntry> {
         let mut seen = std::collections::HashSet::new();
         self.settings
             .iter()
@@ -99,7 +99,7 @@ impl ConfigureGitFile {
     fn report(
         &self,
         ctx: &Context,
-        changed: &[GitConfigResource],
+        changed: &[GitConfigEntry],
         creates_file: bool,
         dry_run: bool,
     ) -> Result<TaskResult> {
@@ -190,8 +190,8 @@ mod tests {
         let op = ConfigureGitFile {
             path: config_path,
             settings: vec![
-                GitConfigResource::new("core.autocrlf".into(), "false".into()),
-                GitConfigResource::new("user.name".into(), "Alice".into()),
+                GitConfigEntry::new("core.autocrlf".into(), "false".into()),
+                GitConfigEntry::new("user.name".into(), "Alice".into()),
             ],
         };
         let state = op.current_state(&ctx).unwrap();
@@ -210,9 +210,9 @@ mod tests {
         let stats_op = ConfigureGitFile {
             path: dir.path().join("gitconfig-stats"),
             settings: vec![
-                GitConfigResource::new("a.b".into(), "1".into()),
-                GitConfigResource::new("c.d".into(), "2".into()),
-                GitConfigResource::new("e.f".into(), "3".into()),
+                GitConfigEntry::new("a.b".into(), "1".into()),
+                GitConfigEntry::new("c.d".into(), "2".into()),
+                GitConfigEntry::new("e.f".into(), "3".into()),
             ],
         };
         let reported = stats_op

@@ -4,8 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::test_fixture::{
-    ApmRun, INSTALL, PREVIEW_UPDATE, UPDATE, expect_which_apm, install_task,
-    make_context_with_home, make_windows_cowork_context, update_task, write_copilot_app_db,
+    ApmRun, INSTALL, PREVIEW_UPDATE, UPDATE, expect_which_apm, make_context_with_home,
+    make_windows_cowork_context, update_task, write_copilot_app_db,
     write_current_manifest_and_lock, write_default_home_fragment,
 };
 use super::*;
@@ -64,57 +64,45 @@ fn apm_apply_refuses_a_shared_home_lock_before_invoking_apm() {
 
 #[test]
 fn cowork_repairs_report_changes_even_when_the_lock_is_unchanged() {
-    for update in [false, true] {
-        let dir = tempfile::tempdir().unwrap();
-        write_current_manifest_and_lock(dir.path());
-        let lock = "dependencies:\n  - deployed_files:\n      - .agents/skills/example/SKILL.md\n    target_subset: [agent-skills, copilot-cowork]\n";
-        std::fs::write(dir.path().join(".apm/apm.lock.yaml"), lock).unwrap();
-        let source = dir.path().join(".agents/skills/example");
-        let target = dir
-            .path()
-            .join("OneDrive - Test/Documents/Cowork/skills/example");
-        std::fs::create_dir_all(&source).unwrap();
-        std::fs::create_dir_all(&target).unwrap();
-        std::fs::write(source.join("SKILL.md"), "stale fixture").unwrap();
-        std::fs::write(target.join("cowork-owned.txt"), "preserve").unwrap();
-        let mut run = ApmRun::new(dir.path(), 2);
-        for _ in 0..2 {
-            if update {
-                run.ok(UPDATE, "");
-            }
-            run.ok(INSTALL, "");
-            run.ok(&["experimental", "enable", "copilot-cowork"], "");
-        }
-        let ctx = make_windows_cowork_context(dir.path(), run.mock);
-        assert!(cowork::reconcile_cowork_skills(&ctx).unwrap());
-        std::fs::write(source.join("SKILL.md"), "current fixture").unwrap();
-        let task = if update {
-            update_task()
-        } else {
-            install_task()
-        };
-        let result = task.run(&ctx).unwrap();
-        assert_task_changed(&result);
-        let message = if update {
-            "updated APM deployments"
-        } else {
-            "updated APM configuration"
-        };
-        assert_eq!(task_batch(&result).message(), Some(message));
-        assert_task_ok(&task.run(&ctx).unwrap());
-        assert_eq!(
-            std::fs::read_to_string(target.join("SKILL.md")).unwrap(),
-            "current fixture"
-        );
-        assert_eq!(
-            std::fs::read_to_string(target.join("cowork-owned.txt")).unwrap(),
-            "preserve"
-        );
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join(".apm/apm.lock.yaml")).unwrap(),
-            lock
-        );
+    let dir = tempfile::tempdir().unwrap();
+    write_current_manifest_and_lock(dir.path());
+    let lock = "dependencies:\n  - deployed_files:\n      - .agents/skills/example/SKILL.md\n    target_subset: [agent-skills, copilot-cowork]\n";
+    std::fs::write(dir.path().join(".apm/apm.lock.yaml"), lock).unwrap();
+    let source = dir.path().join(".agents/skills/example");
+    let target = dir
+        .path()
+        .join("OneDrive - Test/Documents/Cowork/skills/example");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(source.join("SKILL.md"), "stale fixture").unwrap();
+    std::fs::write(target.join("cowork-owned.txt"), "preserve").unwrap();
+    let mut run = ApmRun::new(dir.path(), 2);
+    for _ in 0..2 {
+        run.ok(UPDATE, "");
+        run.ok(INSTALL, "");
+        run.ok(&["experimental", "enable", "copilot-cowork"], "");
     }
+    let ctx = make_windows_cowork_context(dir.path(), run.mock);
+    assert!(cowork::reconcile_cowork_skills(&ctx).unwrap());
+    std::fs::write(source.join("SKILL.md"), "current fixture").unwrap();
+    let task = update_task();
+    let result = task.run(&ctx).unwrap();
+    assert_task_changed(&result);
+    let message = "updated APM deployments";
+    assert_eq!(task_batch(&result).message(), Some(message));
+    assert_task_ok(&task.run(&ctx).unwrap());
+    assert_eq!(
+        std::fs::read_to_string(target.join("SKILL.md")).unwrap(),
+        "current fixture"
+    );
+    assert_eq!(
+        std::fs::read_to_string(target.join("cowork-owned.txt")).unwrap(),
+        "preserve"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join(".apm/apm.lock.yaml")).unwrap(),
+        lock
+    );
 }
 
 const REFS_CURRENT: &str = "All dependencies already at their latest matching refs.\n";
@@ -123,10 +111,9 @@ const REFS_CURRENT: &str = "All dependencies already at their latest matching re
 fn should_run_tracks_effective_fragments() {
     let dir = tempfile::tempdir().expect("create temp dir");
     let ctx = linux_context(dir.path(), MockExecutor::new());
-    assert!(!install_task().should_run(&ctx));
+    assert!(!update_task().should_run(&ctx));
 
     write_default_home_fragment(dir.path());
-    assert!(install_task().should_run(&ctx));
     assert!(update_task().should_run(&ctx));
 }
 
@@ -138,22 +125,9 @@ fn install_skips_when_apm_is_missing() {
     expect_which_apm(&mut mock, false);
     let ctx = linux_context(dir.path(), mock);
 
-    let result = install_task().run(&ctx).expect("run install");
+    let result = update_task().run(&ctx).expect("run install");
 
     assert!(task_unmet(&result).contains("apm not found"));
-}
-
-#[test]
-fn install_always_delegates_but_reports_unchanged_lock_as_ok() {
-    let dir = tempfile::tempdir().expect("create temp dir");
-    write_current_manifest_and_lock(dir.path());
-    let mut run = ApmRun::new(dir.path(), 1);
-    run.ok(INSTALL, "installed\n");
-    let ctx = linux_context(dir.path(), run.mock);
-
-    let result = install_task().run(&ctx).expect("run install");
-
-    assert_task_ok(&result);
 }
 
 #[test]
@@ -161,6 +135,7 @@ fn install_reports_manifest_and_lock_changes() {
     let dir = tempfile::tempdir().expect("create temp dir");
     write_default_home_fragment(dir.path());
     let mut run = ApmRun::new(dir.path(), 1);
+    run.ok(UPDATE, "");
     run.command(INSTALL, |home| {
         std::fs::write(
             home.join(".apm/apm.lock.yaml"),
@@ -171,7 +146,7 @@ fn install_reports_manifest_and_lock_changes() {
     });
     let ctx = linux_context(dir.path(), run.mock);
 
-    let result = install_task().run(&ctx).expect("run install");
+    let result = update_task().run(&ctx).expect("run install");
 
     assert_task_changed(&result);
     assert!(dir.path().join(".apm").join("apm.yml").is_file());
@@ -189,10 +164,10 @@ fn install_uses_native_copilot_app_target() {
     write_default_home_fragment(dir.path());
     write_copilot_app_db(dir.path());
     let mut run = ApmRun::new(dir.path(), 1);
-    run.copilot_install();
+    run.copilot_update("");
     let ctx = linux_context(dir.path(), run.mock);
 
-    assert_task_changed(&install_task().run(&ctx).expect("run install"));
+    assert_task_changed(&update_task().run(&ctx).expect("run install"));
 }
 
 #[test]
@@ -206,11 +181,12 @@ fn install_skips_enable_when_apm_config_has_flag() {
     )
     .expect("write APM config");
     let mut run = ApmRun::new(dir.path(), 1);
+    run.ok(UPDATE, "");
     run.ok(INSTALL, "installed\n");
     run.workflow_install();
     let ctx = linux_context(dir.path(), run.mock);
 
-    assert_task_changed(&install_task().run(&ctx).expect("run install"));
+    assert_task_changed(&update_task().run(&ctx).expect("run install"));
 }
 
 #[test]
@@ -232,6 +208,7 @@ fn install_configures_cowork_but_reconciles_files_without_native_target() {
         .expect("write Cowork placeholder");
 
     let mut run = ApmRun::new(dir.path(), 1);
+    run.ok(UPDATE, "");
     run.command(INSTALL, |home| {
         std::fs::write(
             home.join(".apm/apm.lock.yaml"),
@@ -245,7 +222,7 @@ fn install_configures_cowork_but_reconciles_files_without_native_target() {
     run.enable("copilot-cowork");
     let ctx = make_windows_cowork_context(dir.path(), run.mock);
 
-    assert_task_changed(&install_task().run(&ctx).expect("run install"));
+    assert_task_changed(&update_task().run(&ctx).expect("run install"));
     assert_eq!(
         std::fs::read_to_string(cowork_skill.join("SKILL.md")).expect("read Cowork skill"),
         "current"
@@ -264,6 +241,7 @@ fn install_removes_legacy_cowork_records_without_a_detectable_cowork_path() {
     )
     .expect("write legacy Cowork lock");
     let mut run = ApmRun::new(dir.path(), 1);
+    run.ok(UPDATE, "");
     run.command(INSTALL, |home| {
         let lock =
             std::fs::read_to_string(home.join(".apm/apm.lock.yaml")).expect("read sanitized lock");
@@ -272,7 +250,7 @@ fn install_removes_legacy_cowork_records_without_a_detectable_cowork_path() {
     });
     let ctx = linux_context(dir.path(), run.mock);
 
-    assert_task_changed(&install_task().run(&ctx).expect("run install"));
+    assert_task_changed(&update_task().run(&ctx).expect("run install"));
 }
 
 #[test]
@@ -290,9 +268,11 @@ fn cowork_dry_run_preserves_legacy_lock_skills_and_ownership() {
         .join("skills");
     std::fs::create_dir_all(target.join("example")).unwrap();
     std::fs::write(target.join("example").join("SKILL.md"), "legacy").unwrap();
-    let ctx = make_windows_cowork_context(dir.path(), MockExecutor::new()).with_dry_run(true);
+    let mut run = ApmRun::new(dir.path(), 1);
+    run.ok(PREVIEW_UPDATE, REFS_CURRENT);
+    let ctx = make_windows_cowork_context(dir.path(), run.mock).with_dry_run(true);
 
-    assert_task_changed(&install_task().run(&ctx).expect("preview install"));
+    assert_task_changed(&update_task().run(&ctx).expect("preview install"));
 
     assert_eq!(std::fs::read_to_string(lock_path).unwrap(), lock);
     assert_eq!(

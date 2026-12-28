@@ -52,9 +52,9 @@ pub(crate) use orchestrate::{
     process_planned_resources_with, process_resources_remove, run_batch_resource_task,
     run_planned_resource_task, run_resource_task,
 };
-pub(crate) use requirement::{
-    Requirement, RequirementStage, RequirementState, process_requirement,
-};
+#[cfg(test)]
+pub(crate) use requirement::RequirementStage;
+pub(crate) use requirement::{Requirement, RequirementState, process_requirement};
 pub use resource::{IntrinsicState, ResourceChange, ResourceState};
 pub(crate) use resource::{
     PlannedResource, PlannedState, RemovableResource, Resource, ResourceResult, apply_discovered,

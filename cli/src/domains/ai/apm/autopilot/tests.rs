@@ -6,9 +6,9 @@ use crate::infra::exec::{ExecError, ExecResult, MockExecutor};
 use crate::test_helpers::{assert_task_changed, assert_task_ok, task_unmet};
 
 use super::super::test_fixture::{
-    ApmRun, INSTALL, install_task, make_context_with_home, make_home_context_with_executor,
-    make_windows_cowork_context, update_task, write_copilot_app_db,
-    write_current_manifest_and_lock, write_home_fragment,
+    ApmRun, INSTALL, PREVIEW_UPDATE, UPDATE, make_context_with_home,
+    make_home_context_with_executor, make_windows_cowork_context, update_task,
+    write_copilot_app_db, write_current_manifest_and_lock, write_home_fragment,
 };
 use super::DesiredApmWorkflows;
 use crate::engine::Context;

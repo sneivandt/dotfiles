@@ -17,29 +17,11 @@ use super::targets::missing_apm_reason;
 use super::update::describe_update_plan;
 use super::{ApmFragmentSource, InactiveApmFragments};
 use crate::engine::{
-    Context, ItemOutcome, Requirement, RequirementStage, RequirementState, Task, TaskMeta,
-    TaskResult, TaskStats, process_requirement,
+    Context, ItemOutcome, Requirement, RequirementState, Task, TaskMeta, TaskResult, TaskStats,
+    process_requirement,
 };
 use crate::infra::ConfigHandle;
 use crate::infra::logging::OutputExt as _;
-
-/// Select the native APM operation for an install command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ApmPackageMode {
-    /// Converge the locked dependency graph without advancing refs.
-    Install,
-    /// Advance eligible refs and converge the resulting dependency graph.
-    UpdatePins,
-}
-
-impl ApmPackageMode {
-    const fn command(self) -> ApmCommand {
-        match self {
-            Self::Install => ApmCommand::Install,
-            Self::UpdatePins => ApmCommand::Update,
-        }
-    }
-}
 
 /// Converge AI plugin manifests via Microsoft APM.
 ///
@@ -50,20 +32,15 @@ impl ApmPackageMode {
 pub(crate) struct InstallApmPackages {
     fragments: ConfigHandle<Vec<ApmFragmentSource>>,
     inactive: Option<ConfigHandle<InactiveApmFragments>>,
-    mode: ApmPackageMode,
 }
 
 impl InstallApmPackages {
     /// Create the task with the managed symlink configuration that supplies APM
     /// fragments.
     #[must_use]
-    pub(crate) const fn new(
-        fragments: ConfigHandle<Vec<ApmFragmentSource>>,
-        mode: ApmPackageMode,
-    ) -> Self {
+    pub(crate) const fn new(fragments: ConfigHandle<Vec<ApmFragmentSource>>) -> Self {
         Self {
             fragments,
-            mode,
             inactive: None,
         }
     }
@@ -93,12 +70,12 @@ impl Task for InstallApmPackages {
     }
 
     fn ordering_requirements(&self) -> Vec<Requirement<'_>> {
-        vec![environment_requirement(self.mode).without_evidence()]
+        vec![environment_requirement().without_evidence()]
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
         let inactive = self.inactive_fragments()?;
-        process_requirement(ctx, &environment_requirement(self.mode), |targets| {
+        process_requirement(ctx, &environment_requirement(), |targets| {
             let _lock = if ctx.dry_run() {
                 None
             } else {
@@ -113,7 +90,7 @@ impl Task for InstallApmPackages {
                 return Ok(skip("no manifest fragments found under ~/.apm/config/"));
             }
 
-            let plan = ApmInstallPlan::build(ctx, &fragments, self.mode, targets)?;
+            let plan = ApmInstallPlan::build(ctx, &fragments, targets)?;
             if ctx.dry_run() {
                 return plan.preview(ctx);
             }
@@ -122,13 +99,9 @@ impl Task for InstallApmPackages {
     }
 }
 
-fn environment_requirement(mode: ApmPackageMode) -> Requirement<'static, ManagedTargets> {
-    Requirement::new("apm-environment", move |ctx, stage| {
-        // Install previews render a local plan without invoking APM. Ordering
-        // proof and pin-update previews still require the executable.
-        if (stage != RequirementStage::Preview || mode == ApmPackageMode::UpdatePins)
-            && !ctx.which("apm")
-        {
+fn environment_requirement() -> Requirement<'static, ManagedTargets> {
+    Requirement::new("apm-environment", |ctx, _| {
+        if !ctx.which("apm") {
             return Ok(RequirementState::unsatisfied(missing_apm_reason(ctx)));
         }
         Ok(RequirementState::Satisfied(ManagedTargets::detect(ctx)?))
@@ -143,16 +116,10 @@ struct ApmInstallPlan {
     lock_path: PathBuf,
     merged: String,
     manifest_needs_write: bool,
-    mode: ApmPackageMode,
 }
 
 impl ApmInstallPlan {
-    fn build(
-        ctx: &Context,
-        fragments: &[PathBuf],
-        mode: ApmPackageMode,
-        targets: ManagedTargets,
-    ) -> Result<Self> {
+    fn build(ctx: &Context, fragments: &[PathBuf], targets: ManagedTargets) -> Result<Self> {
         let apm_dir = ctx.home().join(".apm");
         let manifest_path = apm_dir.join("apm.yml");
         let lock_path = apm_dir.join("apm.lock.yaml");
@@ -165,7 +132,6 @@ impl ApmInstallPlan {
             lock_path,
             merged,
             manifest_needs_write,
-            mode,
         })
     }
 
@@ -189,7 +155,7 @@ impl ApmInstallPlan {
                 &format!("merge {subject} into {}", self.manifest_path.display()),
             );
             stats.record(ItemOutcome::Changed);
-        } else if self.mode == ApmPackageMode::UpdatePins {
+        } else {
             let result = match run_apm_invocation(
                 ctx,
                 ApmCommand::Update,
@@ -223,7 +189,7 @@ impl ApmInstallPlan {
             write_merged_manifest(&self.manifest_path, &self.merged)?;
         }
 
-        let command = self.targets.run_apm_command(ctx, self.mode.command());
+        let command = self.targets.run_apm_command(ctx);
         // A later target can fail after APM reset Copilot App workflows.
         // Restore retained policy before propagating any convergence failure.
         let repair = target_snapshot.finish(ctx);
@@ -268,26 +234,14 @@ impl ApmInstallPlan {
         let changed =
             self.manifest_needs_write || lock_changed || autopilot_changed || command.changed;
         if changed {
-            let message = match (
-                dependency_changes.is_empty(),
-                self.mode,
-                self.manifest_needs_write,
-            ) {
-                (true, ApmPackageMode::UpdatePins, false) => "updated APM deployments".to_string(),
-                (true, _, _) => "updated APM configuration".to_string(),
-                (false, mode, _) => {
-                    let verb = match mode {
-                        ApmPackageMode::Install => "changed",
-                        ApmPackageMode::UpdatePins => "updated",
-                    };
-                    dependency_summary(verb, dependency_changes.len())
-                }
+            let message = if !dependency_changes.is_empty() {
+                dependency_summary(dependency_changes.len())
+            } else if self.manifest_needs_write {
+                "updated APM configuration".to_string()
+            } else {
+                "updated APM deployments".to_string()
             };
-            let summary = match self.mode {
-                ApmPackageMode::Install => "APM change summary",
-                ApmPackageMode::UpdatePins => "APM update summary",
-            };
-            ctx.log().trace(format!("{summary}: {message}"));
+            ctx.log().trace(format!("APM update summary: {message}"));
             Ok(TaskStats::changed_with_message(message).finish())
         } else {
             ctx.log()
@@ -297,9 +251,9 @@ impl ApmInstallPlan {
     }
 }
 
-fn dependency_summary(verb: &str, count: usize) -> String {
+fn dependency_summary(count: usize) -> String {
     let noun = if count == 1 { "package" } else { "packages" };
-    format!("{verb} {count} agent {noun}")
+    format!("updated {count} agent {noun}")
 }
 
 /// Whether an APM task should run on this machine.

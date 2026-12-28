@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use crate::app::config::store::ConfigStore;
 use crate::domains::ai::agent_settings::ConfigureAgentSettings;
-use crate::domains::ai::apm::{ApmPackageMode, InstallApmPackages};
+use crate::domains::ai::apm::InstallApmPackages;
 use crate::domains::dotfiles::launcher::{InstallLauncher, UninstallLauncher};
 use crate::domains::dotfiles::path::ConfigurePath;
 use crate::domains::editors::vscode_extensions::InstallVsCodeExtensions;
@@ -50,7 +50,7 @@ pub(crate) fn update_tasks(
     store: &ConfigStore,
     signal: &RepositoryUpdateSignal,
 ) -> Vec<RegisteredTask> {
-    let mut tasks = update_tasks_for_run(store, signal, ApmPackageMode::UpdatePins);
+    let mut tasks = update_tasks_for_run(store, signal);
     if let Some(root) = &store.aggregate.get().overlay {
         tasks.extend(overlay_script_tasks(
             store.scripts.get(),
@@ -81,14 +81,13 @@ pub fn all_remove_tasks(store: &ConfigStore, restore_missing: bool) -> Vec<Regis
 #[must_use]
 pub fn all_update_tasks(store: &ConfigStore) -> Vec<RegisteredTask> {
     let repo_updated = RepositoryUpdateSignal::new();
-    update_tasks_for_run(store, &repo_updated, ApmPackageMode::Install)
+    update_tasks_for_run(store, &repo_updated)
 }
 
 #[must_use]
 fn update_tasks_for_run(
     store: &ConfigStore,
     repo_updated: &RepositoryUpdateSignal,
-    apm_mode: ApmPackageMode,
 ) -> Vec<RegisteredTask> {
     use crate::infra::provisioning::{FIRST_LOGIN_UNIT, FIRST_LOGIN_UNIT_PATH};
     let pacman_inventory = PacmanInventoryCache::new();
@@ -166,7 +165,7 @@ fn update_tasks_for_run(
         .after_ids(extension_ordering)
         .waive_ordering_when(package_waiver_ids, Arc::clone(&package_stability)),
         RegisteredTask::new(
-            InstallApmPackages::new(store.apm_fragments.clone(), apm_mode)
+            InstallApmPackages::new(store.apm_fragments.clone())
                 .with_inactive_fragments(store.inactive_apm_fragments.clone()),
         )
         .requires::<InstallSymlinks>()
@@ -420,7 +419,7 @@ mod tests {
     fn update_mode_builds_one_apm_task() {
         let store = test_params();
         let repo_updated = RepositoryUpdateSignal::new();
-        let tasks = update_tasks_for_run(&store, &repo_updated, ApmPackageMode::UpdatePins);
+        let tasks = update_tasks_for_run(&store, &repo_updated);
 
         assert_eq!(
             tasks.iter().filter(|task| task.selector() == "apm").count(),

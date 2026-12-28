@@ -54,33 +54,28 @@ impl ManagedTargets {
     /// # Errors
     ///
     /// Returns an error when APM or Cowork reconciliation fails.
-    pub(super) fn run_apm_command(
-        self,
-        ctx: &Context,
-        command: ApmCommand,
-    ) -> Result<ManagedCommandResult> {
+    pub(super) fn run_apm_command(self, ctx: &Context) -> Result<ManagedCommandResult> {
         let mut changed = remove_legacy_cowork_lock_deployments(ctx)?;
-        let primary_result = match run_apm_invocation(ctx, command, command.args())? {
-            result @ ApmCommandResult::Success(_) => result,
-            result @ ApmCommandResult::AuthSkipped(_) => {
-                return Ok(ManagedCommandResult {
-                    outcome: result,
-                    changed,
-                });
-            }
-        };
+        let primary_result =
+            match run_apm_invocation(ctx, ApmCommand::Update, ApmCommand::Update.args())? {
+                result @ ApmCommandResult::Success(_) => result,
+                result @ ApmCommandResult::AuthSkipped(_) => {
+                    return Ok(ManagedCommandResult {
+                        outcome: result,
+                        changed,
+                    });
+                }
+            };
 
         // `apm update` can return early when remote refs are unchanged, without
         // reconciling local packages or deployment drift. Always converge the
         // resulting graph before copying skills or repairing managed targets.
-        if matches!(command, ApmCommand::Update) {
-            let result = run_apm_invocation(ctx, ApmCommand::Install, ApmCommand::Install.args())?;
-            if !matches!(result, ApmCommandResult::Success(_)) {
-                return Ok(ManagedCommandResult {
-                    outcome: result,
-                    changed,
-                });
-            }
+        let install = run_apm_invocation(ctx, ApmCommand::Install, ApmCommand::Install.args())?;
+        if !matches!(install, ApmCommandResult::Success(_)) {
+            return Ok(ManagedCommandResult {
+                outcome: install,
+                changed,
+            });
         }
 
         for target in self.active.active() {

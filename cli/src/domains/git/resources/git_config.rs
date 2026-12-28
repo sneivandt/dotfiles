@@ -1,4 +1,4 @@
-//! Git configuration resource.
+//! Grouped Git configuration transaction.
 use anyhow::{Context as _, Result};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -60,59 +60,28 @@ fn is_include(key: &str) -> bool {
     })
 }
 
-use crate::engine::{
-    AccessClaim, IntrinsicState, Resource, ResourceChange, ResourceResult, ResourceState,
-};
+use crate::engine::{AccessClaim, ResourceChange, ResourceResult, ResourceState};
 
-/// A git config entry resource that can be checked and applied.
-///
-/// Uses the `git2` crate to read and write global git configuration natively,
-/// without shelling out to `git config`.
+/// One desired entry in the global Git configuration.
 #[derive(Debug, Clone)]
-pub struct GitConfigResource {
+pub(crate) struct GitConfigEntry {
     /// Config key (e.g., "core.autocrlf").
-    pub key: String,
+    pub(crate) key: String,
     desired: String,
-    config_path: Option<PathBuf>,
 }
 
-impl GitConfigResource {
-    /// Create a new git config resource.
+impl GitConfigEntry {
+    /// Create a desired Git setting.
     #[must_use]
-    pub const fn new(key: String, desired_value: String) -> Self {
+    pub(crate) const fn new(key: String, desired_value: String) -> Self {
         Self {
             key,
             desired: desired_value,
-            config_path: None,
         }
     }
 
-    /// Create a resource backed by one explicit config file.
-    #[must_use]
-    pub const fn with_config_path(
-        key: String,
-        desired_value: String,
-        config_path: PathBuf,
-    ) -> Self {
-        Self {
-            key,
-            desired: desired_value,
-            config_path: Some(config_path),
-        }
-    }
-
-    fn open_config(&self) -> Result<git2::Config> {
-        self.config_path.as_deref().map_or_else(
-            || {
-                let config = git2::Config::open_default().context("opening git config")?;
-                config
-                    .open_level(git2::ConfigLevel::Global)
-                    .context("opening global git config")
-            },
-            |path| {
-                open_file(path).with_context(|| format!("opening git config {}", path.display()))
-            },
-        )
+    pub(crate) fn description(&self) -> String {
+        format!("{} = {}", self.key, self.desired)
     }
 
     fn values_from_config(&self, config: &git2::Config) -> Result<Vec<Option<String>>> {
@@ -135,9 +104,6 @@ impl GitConfigResource {
         .with_context(|| format!("reading git config {}", self.key))
     }
 
-    /// Check resource state against a pre-opened config snapshot.
-    ///
-    /// This enables unit testing without touching the real global git config.
     fn state_from_config(&self, config: &git2::Config) -> ResourceResult<ResourceState> {
         let values = self.values_from_config(config)?;
         if values.is_empty() {
@@ -223,16 +189,6 @@ impl GitConfigResource {
         }
         Ok((includes, after_includes))
     }
-
-    fn apply_transaction(&self) -> Result<ResourceChange> {
-        let configured = self
-            .config_path
-            .clone()
-            .map_or_else(git2::Config::find_global, Ok)?;
-        let settings = std::slice::from_ref(self);
-        let plan = GitConfigPlan::inspect(&configured, settings)?;
-        plan.apply(&configured)
-    }
 }
 
 pub(crate) fn config_access_claim() -> AccessClaim {
@@ -250,14 +206,15 @@ fn resolve_config(path: &Path) -> Result<PathBuf> {
 pub(crate) struct GitConfigPlan {
     path: PathBuf,
     before: Option<Vec<u8>>,
-    changed: Vec<GitConfigResource>,
+    changed: Vec<GitConfigEntry>,
 }
 
 impl GitConfigPlan {
-    pub(crate) fn inspect(configured: &Path, settings: &[GitConfigResource]) -> Result<Self> {
+    pub(crate) fn inspect(configured: &Path, settings: &[GitConfigEntry]) -> Result<Self> {
         let path = resolve_config(configured)?;
         let before = read_config_bytes(&path)?;
-        let config = open_file(&path)?;
+        let config =
+            open_file(&path).with_context(|| format!("opening Git config {}", path.display()))?;
         let mut changed = Vec::new();
         let mut include_changes = Vec::new();
         let mut unchanged_values = Vec::new();
@@ -294,7 +251,7 @@ impl GitConfigPlan {
         Ok(plan)
     }
 
-    pub(crate) fn changed(&self) -> &[GitConfigResource] {
+    pub(crate) fn changed(&self) -> &[GitConfigEntry] {
         &self.changed
     }
 
@@ -357,7 +314,7 @@ impl GitConfigPlan {
 }
 
 fn stage_setting(
-    setting: &GitConfigResource,
+    setting: &GitConfigEntry,
     stage_path: &Path,
     stanza_path: &Path,
     original: &git2::Config,
@@ -389,24 +346,6 @@ fn stage_setting(
     Ok(())
 }
 
-impl Resource for GitConfigResource {
-    fn access_claims(&self) -> Vec<AccessClaim> {
-        // Global configuration may include multiple files; keep one conservative
-        // domain-wide key, including explicit paths that could alias those files.
-        vec![config_access_claim()]
-    }
-
-    fn description(&self) -> String {
-        format!("{} = {}", self.key, self.desired)
-    }
-
-    fn apply(&self) -> ResourceResult<ResourceChange> {
-        Ok(self
-            .apply_transaction()
-            .with_context(|| format!("setting git config {}", self.key))?)
-    }
-}
-
 fn escape_multivar_value(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
     for ch in value.chars() {
@@ -428,15 +367,6 @@ fn read_config_bytes(path: &Path) -> Result<Option<Vec<u8>>> {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error).with_context(|| format!("reading Git config {}", path.display())),
-    }
-}
-
-impl IntrinsicState for GitConfigResource {
-    fn current_state(&self) -> ResourceResult<ResourceState> {
-        let config = self
-            .open_config()
-            .with_context(|| format!("reading git config {}", self.key))?;
-        self.state_from_config(&config)
     }
 }
 

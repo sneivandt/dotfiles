@@ -108,7 +108,7 @@ fn expands_glob_declared_inactive_apm_fragments() {
 #[cfg(unix)]
 #[test]
 fn non_enumerable_inactive_apm_glob_surfaces_error_before_reconciliation() {
-    use crate::domains::ai::apm::{ApmPackageMode, InstallApmPackages};
+    use crate::domains::ai::apm::InstallApmPackages;
     use crate::engine::Task as _;
     use crate::test_helpers::make_linux_context;
     use std::os::unix::fs::PermissionsExt as _;
@@ -169,7 +169,7 @@ fn non_enumerable_inactive_apm_glob_surfaces_error_before_reconciliation() {
         "{inspection_err}"
     );
 
-    let task = InstallApmPackages::new(store.apm_fragments, ApmPackageMode::Install)
+    let task = InstallApmPackages::new(store.apm_fragments)
         .with_inactive_fragments(store.inactive_apm_fragments);
     let ctx = make_linux_context(root, None).with_home(home.clone());
 

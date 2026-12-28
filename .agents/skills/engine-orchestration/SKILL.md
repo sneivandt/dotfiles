@@ -43,7 +43,8 @@ for choosing an abstraction. Preserve the [domain boundaries](../../../cli/tests
   discovered `Plan` flows to pre-apply warning, preview, and `apply_plan`
   without rediscovering (while still revalidating safety right before mutation
   for TOCTOU protection), and `Operation` for a single workflow. Keep discovery
-  read-only, preview non-mutating, and apply idempotent.
+  read-only and apply idempotent. Preview must not change the managed resource,
+  but the CLI can save selections and execute private overlay scripts.
 - Resource removal requires `RemovableResource`. Opt into
   `remove_when_missing()` only when absence itself requires work.
 - Declare all nested claims before dispatch. Acquire access before caching

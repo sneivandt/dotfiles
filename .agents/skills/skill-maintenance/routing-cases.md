@@ -29,6 +29,7 @@ for documentation acceptance cases.
 | Edit a personal APM skill under `symlinks/apm/plugins/dot-*/.apm/skills/` | `agent-tooling` | No `skill-maintenance` (repo-local `.agents/skills/` only) |
 | Add a field to `conf/agent-settings.toml` with semantic diagnostics | `agent-tooling` | Add `toml-configuration` for schema/validation/drift rules |
 | Change an optional overlay section's generic TOML loader or profile category | `toml-configuration` | Add `overlay-scripts` only for overlay path resolution or script execution |
+| Change how `dotfiles check` validates APM plugin sources | `agent-tooling` | Add `toml-configuration` if check registration or TOML validation changes |
 | Investigate a failed Mutation Testing workflow run or exclusion | `mutation-testing` | Add `ci-cd-patterns` only for workflow permissions or action pins |
 | Change `mutation.yml` permissions or action pins | `ci-cd-patterns` | Add `mutation-testing` only if selection/exclusion semantics change |
 | Monitor CI after pushing a repo-local skill wording change | `ci-cd-patterns` | No `skill-maintenance` for monitoring alone |

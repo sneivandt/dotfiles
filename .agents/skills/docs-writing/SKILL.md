@@ -24,11 +24,13 @@ for page ownership, authoring rules, and acceptance scenarios.
   profile” in prose, `--profile desktop` where someone needs the syntax.
   Keep exact selectors in lookup tables and commands. Explain the outcome
   instead of repeating flags. Preserve warnings at the decision point.
-- Verify update and removal graphs independently in
-  [catalog.rs](../../../cli/src/app/catalog.rs). Check validation membership in
-  [check.rs](../../../cli/src/app/commands/check.rs). Trace fresh, managed,
-  and partial-failure states, including persisted preview choices, installed
-  link conflicts, and copies left by removal.
+- For application guides, verify which file to edit and when changes take effect.
+  For task selection, dependencies, or removal, check the relevant update and
+  removal graphs independently in [catalog.rs](../../../cli/src/app/catalog.rs).
+  For validation membership, check [check.rs](../../../cli/src/app/commands/check.rs).
+- For procedures, trace fresh, managed, and partial-failure states as applicable,
+  including persisted preview choices, installed link conflicts, and copies
+  left by removal.
 - Preserve fence languages and title filenames parsed by
   [docs_contracts.rs](../../../cli/tests/docs_contracts.rs) and `documented_`
   tests for APM examples. Extend coverage for consequential new examples.

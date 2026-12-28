@@ -2,8 +2,10 @@
 name: toml-configuration
 description: >
   Use for TOML schemas, loaders, overlay merging, profile resolution,
-  Config::validate, check tasks, and config drift tests. Prefer the owning
-  domain skill for data-only edits. Overlay paths and scripts use overlay-scripts.
+  Config::validate, configuration validation, dotfiles check registration,
+  and config drift tests. Prefer the owning domain skill for data-only edits
+  and domain-specific check implementations. Overlay paths and scripts use
+  overlay-scripts.
 ---
 
 # TOML configuration and validation

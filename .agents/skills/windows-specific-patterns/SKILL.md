@@ -35,7 +35,9 @@ compile-time gates for platform-only APIs. Preserve the split enforced by
   only `developer-mode`; user-profile and HKCU tasks stay in the parent, and
   already-satisfied state must not prompt.
 - Never prompt in CI or non-interactive sessions. When elevation is unavailable,
-  skip elevating tasks and their transitive dependents.
+  mark tasks requiring it as unmet. Let the scheduler propagate that outcome
+  only through blocking dependencies. Ordering-only waits still allow home
+  symlinks to run after Developer Mode.
 - The elevated child uses exact selectors, resolved absolute root/overlay paths,
   an explicit working directory, and cannot recurse. Validate elevated-child
   scope both before startup and before task execution so dependency expansion

@@ -727,19 +727,8 @@ fn repository_only_update_recovers_bad_config_and_refuses_a_deleted_upstream() {
     std::fs::create_dir(&home).unwrap();
     let config = root.join("conf/symlinks.toml");
     std::fs::write(&config, "[invalid").unwrap();
-    git(
-        fixture.path(),
-        &["init", "--bare", "-b", "main", remote.to_str().unwrap()],
-    );
-    git(&root, &["init", "-b", "main"]);
-    git(&root, &["add", "."]);
-    git(&root, &["commit", "-m", "broken configuration"]);
+    initialize_local_remote(fixture.path(), &root, "remote");
     let broken = git(&root, &["rev-parse", "HEAD"]);
-    git(
-        &root,
-        &["remote", "add", "origin", remote.to_str().unwrap()],
-    );
-    git(&root, &["push", "-u", "origin", "main"]);
     std::fs::write(&config, "").unwrap();
     git(&root, &["add", "."]);
     git(&root, &["commit", "-m", "repair configuration"]);
@@ -752,6 +741,16 @@ fn repository_only_update_recovers_bad_config_and_refuses_a_deleted_upstream() {
     let update = |selector| {
         common::isolated_cli_command(&root, &home, Some(overlay.path()), "up", selector, true)
     };
+    let disabled = update("symlinks,REPO")
+        .arg("--no-git-sync")
+        .output()
+        .unwrap();
+    assert!(!disabled.status.success(), "{disabled:?}");
+    assert!(
+        common::combined_output(&disabled)
+            .contains("--only cannot select 'repo' when --no-git-sync is set"),
+        "reject the explicit selection before attempting to load the broken configuration: {disabled:?}"
+    );
     let config_file = std::fs::File::options().write(true).open(&config).unwrap();
     config_file
         .set_times(std::fs::FileTimes::new().set_modified(
@@ -761,7 +760,7 @@ fn repository_only_update_recovers_bad_config_and_refuses_a_deleted_upstream() {
     drop(config_file);
     let index = root.join(".git/index");
     let index_before = std::fs::read(&index).unwrap();
-    let preview = update("repo").arg("--dry-run").output().unwrap();
+    let preview = update("REPO,repo").arg("--dry-run").output().unwrap();
     assert!(preview.status.success(), "{preview:?}");
     let settings = git2::Repository::open(&root).unwrap().config().unwrap();
     assert_eq!(

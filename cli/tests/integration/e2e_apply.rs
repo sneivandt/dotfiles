@@ -3,7 +3,40 @@
 //! Exercise configuration loading, real task execution, dry-run safety,
 //! repeated installation, and conservative removal without system commands.
 
-use crate::common;
+use crate::common::{self, LifecycleCli, checked_output};
+use std::path::Path;
+
+fn assert_settings_converge(
+    cli: &LifecycleCli<'_>,
+    overlay: Option<&Path>,
+    expected: &serde_json::Value,
+) {
+    let path = cli.home.path().join(".copilot/settings.json");
+    let original = std::fs::read(&path).unwrap();
+    checked_output(
+        cli.command(overlay, "up", "agent-settings")
+            .arg("--dry-run"),
+        true,
+    );
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        original,
+        "preview must not change settings"
+    );
+
+    cli.run(overlay, "up", "agent-settings", true);
+    let applied = std::fs::read(&path).unwrap();
+    assert_eq!(
+        &serde_json::from_slice::<serde_json::Value>(&applied).unwrap(),
+        expected
+    );
+    cli.run(overlay, "up", "agent-settings", true);
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        applied,
+        "repeat must preserve settings bytes"
+    );
+}
 
 #[test]
 fn ambiguous_copilot_members_survive_preview_apply_and_retry() {
@@ -13,36 +46,27 @@ fn ambiguous_copilot_members_survive_preview_apply_and_retry() {
             "[base.copilot]\nmodel = 'requested'\nfooter.showBranch = true\n",
         )
         .build();
-    let home = tempfile::tempdir().unwrap();
-    let path = home.path().join(".copilot/settings.json");
+    let cli = LifecycleCli::new(repo.root_path());
+    let path = cli.home.path().join(".copilot/settings.json");
     std::fs::create_dir(path.parent().unwrap()).unwrap();
     let original = r#"{"model":"old","footer":{"note":"first","n\u006fte":"second"}}"#;
     std::fs::write(&path, original).unwrap();
-    let run = |preview| {
-        let mut command =
-            common::cli_command(repo.root_path(), home.path(), None, "up", "agent-settings");
+    for preview in [true, false] {
+        let mut command = cli.command(None, "up", "agent-settings");
         if preview {
             command.arg("--dry-run");
         }
-        command.output().unwrap()
-    };
-    for preview in [true, false] {
-        let result = run(preview);
-        assert!(!result.status.success(), "{result:?}");
-        let text = common::combined_output(&result);
+        let text = checked_output(&mut command, false);
         assert!(text.contains("duplicate JSON member"), "{text}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
     }
 
     std::fs::write(&path, r#"{"model":"old","footer":{"note":"retained"}}"#).unwrap();
-    assert!(run(false).status.success());
-    let applied = std::fs::read(&path).unwrap();
-    assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&applied).unwrap(),
-        serde_json::json!({"model":"requested","footer":{"note":"retained","showBranch":true}})
+    assert_settings_converge(
+        &cli,
+        None,
+        &serde_json::json!({"model":"requested","footer":{"note":"retained","showBranch":true}}),
     );
-    assert!(run(false).status.success());
-    assert_eq!(std::fs::read(&path).unwrap(), applied);
 }
 
 #[test]
@@ -54,7 +78,7 @@ fn agent_settings_overlay_preview_and_repeat_preserve_unmanaged_values() {
                 "[base.copilot]\nmodel = 'baseline'\nbeep = false\n",
             )
             .build();
-        let home = tempfile::tempdir().unwrap();
+        let cli = LifecycleCli::new(test.root_path());
         let overlay = tempfile::tempdir().unwrap();
         std::fs::create_dir(overlay.path().join("conf")).unwrap();
         std::fs::write(
@@ -62,48 +86,24 @@ fn agent_settings_overlay_preview_and_repeat_preserve_unmanaged_values() {
             "[base.copilot]\nmodel = 'work-model'\n",
         )
         .unwrap();
-        let settings_path = home.path().join(".copilot/settings.json");
+        let settings_path = cli.home.path().join(".copilot/settings.json");
         std::fs::create_dir(settings_path.parent().unwrap()).unwrap();
         let original = "{\"model\":\"original\",\"unmanaged\":true}\n";
         std::fs::write(&settings_path, original).unwrap();
-        let overlay_path = with_overlay.then_some(overlay.path());
-        for dry_run in [true, false, false] {
-            let mut command = common::cli_command(
-                test.root_path(),
-                home.path(),
-                overlay_path,
-                "up",
-                "agent-settings",
-            );
-            if dry_run {
-                command.arg("--dry-run");
-            }
-            let output = command.output().unwrap();
-            assert!(
-                output.status.success(),
-                "overlay={with_overlay}, dry_run={dry_run}:\n{}\n{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            let actual = std::fs::read_to_string(&settings_path).unwrap();
-            if dry_run {
-                assert_eq!(actual, original, "preview must not change settings");
-            } else {
-                let expected_model = if with_overlay {
-                    "work-model"
-                } else {
-                    "baseline"
-                };
-                assert_eq!(
-                    serde_json::from_str::<serde_json::Value>(&actual).unwrap(),
-                    serde_json::json!({
-                        "model": expected_model,
-                        "beep": false,
-                        "unmanaged": true,
-                    })
-                );
-            }
-        }
+        let expected_model = if with_overlay {
+            "work-model"
+        } else {
+            "baseline"
+        };
+        assert_settings_converge(
+            &cli,
+            with_overlay.then_some(overlay.path()),
+            &serde_json::json!({
+                "model": expected_model,
+                "beep": false,
+                "unmanaged": true,
+            }),
+        );
     }
 }
 
@@ -127,11 +127,11 @@ mod unix_e2e {
             )
             .with_symlink_source_content("config/git/config", "managed\n")
             .build();
-        let home = tempfile::tempdir().unwrap();
-        let target = home.path().join(".config/git/config");
-        let backup = home.path().join("saved");
+        let cli = common::LifecycleCli::new(repo.root_path());
+        let target = cli.home.path().join(".config/git/config");
+        let backup = cli.home.path().join("saved");
         let run = |verb, selector, args: &[&str]| {
-            common::cli_command(repo.root_path(), home.path(), None, verb, selector)
+            cli.command(None, verb, selector)
                 .args(args)
                 .output()
                 .unwrap()
@@ -186,29 +186,21 @@ mod unix_e2e {
             )
             .with_symlink_source_content("settings", "managed config\n")
             .build();
-        let home = tempfile::tempdir().unwrap();
+        let cli = common::LifecycleCli::new(test.root_path());
         let outside = tempfile::tempdir().unwrap();
         let source = test.root_path().join("symlinks/settings");
         let target = outside.path().join("config");
         std::os::unix::fs::symlink(&source, &target).unwrap();
-        std::os::unix::fs::symlink(outside.path(), home.path().join("redirect")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), cli.home.path().join("redirect")).unwrap();
 
         for dry_run in [true, false] {
-            let mut command =
-                common::cli_command(test.root_path(), home.path(), None, "rm", "symlinks");
+            let mut command = cli.command(None, "rm", "symlinks");
             command.arg("--fail-on-skip");
             if dry_run {
                 command.arg("--dry-run");
             }
-            let output = command.output().unwrap();
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            assert!(!output.status.success(), "{stdout}\n{stderr}");
-            assert!(
-                stdout.contains("resolves outside home")
-                    || stderr.contains("resolves outside home"),
-                "{stdout}\n{stderr}"
-            );
+            let output = common::checked_output(&mut command, false);
+            assert!(output.contains("resolves outside home"), "{output}");
             assert_eq!(std::fs::read_link(&target).unwrap(), source);
         }
     }

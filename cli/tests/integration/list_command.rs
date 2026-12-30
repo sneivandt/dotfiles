@@ -99,6 +99,7 @@ fn list_hides_empty_configuration_and_all_restores_the_catalog() {
 #[test]
 fn list_hides_system_tasks_in_ci_unless_all_is_requested() {
     let repo = common::TestContextBuilder::new()
+        .with_config_file("shell.toml", "[linux]\nlogin = 'bash'\n")
         .with_config_file(
             "systemd-units.toml",
             "[linux]\nunits = ['fixture.service']\n",
@@ -126,7 +127,7 @@ fn list_hides_system_tasks_in_ci_unless_all_is_requested() {
             String::from_utf8_lossy(&output.stderr)
         );
         let rows: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
-        for selector in ["systemd", "system-files"] {
+        for selector in ["systemd", "system-files", "login-shell"] {
             assert_eq!(
                 rows.iter().any(|row| row["selector"] == selector),
                 !is_ci || all,
@@ -167,19 +168,17 @@ fn list_displays_custom_packages_with_canonical_selectors_and_labels() {
 
 #[test]
 fn list_keeps_configured_work_and_validates_sources_outside_the_profile() {
-    let repo = common::IntegrationTestContext::new();
+    let repo = common::TestContextBuilder::new()
+        .with_config_file("packages.toml", "[base]\npackages = ['example']\n")
+        .with_config_file(
+            "vscode-extensions.toml",
+            "[base]\nextensions = ['example.extension']\n",
+        )
+        .with_config_file("symlinks.toml", "[desktop]\nsymlinks = ['example']\n")
+        .build();
     let home = tempfile::tempdir().unwrap();
-    std::fs::write(
-        repo.root_path().join("conf/vscode-extensions.toml"),
-        "[base]\nextensions = [\"example.extension\"]\n",
-    )
-    .unwrap();
-    std::fs::write(
-        repo.root_path().join("conf/symlinks.toml"),
-        "[desktop]\nsymlinks = [\"example\"]\n",
-    )
-    .unwrap();
     let output = common::cli_command(repo.root_path(), home.path(), None, "list", "")
+        .env("PATH", home.path())
         .args(["--format", "json"])
         .output()
         .unwrap();
@@ -189,9 +188,12 @@ fn list_keeps_configured_work_and_validates_sources_outside_the_profile() {
         String::from_utf8_lossy(&output.stderr)
     );
     let rows: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
-    assert!(rows.iter().any(|row| row["selector"] == "vscode"));
-    assert!(rows.iter().any(|row| row["selector"] == "symlink-sources"));
-    assert!(!rows.iter().any(|row| row["selector"] == "symlinks"));
+    let visible = |selector: &str| rows.iter().any(|row| row["selector"] == selector);
+    assert!(visible("packages"));
+    assert!(!visible("aur"));
+    assert!(visible("vscode"));
+    assert!(visible("symlink-sources"));
+    assert!(!visible("symlinks"));
     assert!(!home.path().join("logs").exists());
 }
 

@@ -8,33 +8,21 @@
 use crate::common;
 
 use dotfiles_cli::testing as test_api;
-use test_api::tasks::Task;
 #[cfg(unix)]
 use test_api::tasks::files::chmod::ApplyFilePermissions;
 #[cfg(unix)]
-use test_api::tasks::files::symlinks::InstallSymlinks;
-#[cfg(unix)]
-use test_api::tasks::files::symlinks::UninstallSymlinks;
+use test_api::tasks::files::symlinks::{InstallSymlinks, UninstallSymlinks};
 use test_api::tasks::git::git_config::ConfigureGit;
-use test_api::tasks::{self, TaskResult};
+use test_api::tasks::{self, Task, TaskResult};
 
-const fn batch_changed(result: &TaskResult) -> bool {
-    matches!(result, TaskResult::Batch(stats)
-        if stats.changed_count() > 0 && stats.failed_count() == 0 && stats.skipped_count() == 0)
+#[track_caller]
+fn assert_task_batch(task: &dyn Task, ctx: &tasks::Context, changed: u32, current: u32) {
+    let result = task.run(ctx).unwrap();
+    let TaskResult::Batch(stats) = result else {
+        panic!("expected a resource batch, got {result:?}");
+    };
+    common::assert_counts(&stats, changed, current, 0);
 }
-
-const fn batch_unchanged(result: &TaskResult) -> bool {
-    matches!(
-        result,
-        TaskResult::Batch(stats)
-            if stats.changed_count() == 0 && stats.failed_count() == 0 && stats.skipped_count() == 0
-                && stats.already_ok_count() > 0
-    )
-}
-
-// ===========================================================================
-// Symlink task execution
-// ===========================================================================
 
 /// The desktop profile should pick up symlinks from both `[base]` and
 /// `[desktop]` sections in the config.
@@ -51,10 +39,7 @@ fn symlinks_install_desktop_profile_includes_both_sections() {
         .build();
 
     let ec = test.make_context("desktop");
-    let result = InstallSymlinks::new(ec.store.symlinks.clone())
-        .run(&ec.ctx)
-        .unwrap();
-    assert!(batch_changed(&result));
+    assert_task_batch(&InstallSymlinks::new(ec.store.symlinks), &ec.ctx, 2, 0);
 
     assert!(
         ec.ctx
@@ -76,102 +61,64 @@ fn symlinks_install_desktop_profile_includes_both_sections() {
     );
 }
 
-// ===========================================================================
-// Chmod task execution
-// ===========================================================================
-
 #[cfg(unix)]
 #[test]
 fn chmod_apply_repeat_and_dry_run_preserve_permissions() {
     use std::os::unix::fs::PermissionsExt as _;
 
-    for (case, dry_run, expected_mode) in [("apply", false, 0o600), ("dry-run", true, 0o644)] {
-        let test = common::TestContextBuilder::new()
-            .with_config_file(
-                "chmod.toml",
-                "[base]\npermissions = [{ path = \"ssh/config\", mode = \"600\" }]\n",
-            )
-            .build();
-        let ec = test.make_context("base");
-        let ctx = ec.ctx.with_dry_run(dry_run);
-        let target = ctx.home().join(".ssh/config");
-        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-        std::fs::write(&target, "Host *\n").unwrap();
-        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let test = common::TestContextBuilder::new()
+        .with_config_file(
+            "chmod.toml",
+            "[base]\npermissions = [{ path = \"ssh/config\", mode = \"600\" }]\n",
+        )
+        .build();
+    let ec = test.make_context("base");
+    let target = ec.ctx.home().join(".ssh/config");
+    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+    std::fs::write(&target, "Host *\n").unwrap();
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let mode = || target.metadata().unwrap().permissions().mode() & 0o777;
+    let task = ApplyFilePermissions::new(ec.store.chmod);
 
-        let task = ApplyFilePermissions::new(ec.store.chmod);
-        let result = task.run(&ctx).unwrap();
-        assert!(batch_changed(&result), "{case}: {result:?}");
-        let mode = || std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(), expected_mode, "{case}");
-
-        if !dry_run {
-            let second = task.run(&ctx).unwrap();
-            assert!(batch_unchanged(&second), "repeat: {second:?}");
-            assert_eq!(mode(), 0o600, "repeat must preserve applied permissions");
-        }
-    }
+    assert_task_batch(&task, &ec.ctx.with_dry_run(true), 1, 0);
+    assert_eq!(mode(), 0o644, "preview must not chmod");
+    assert_task_batch(&task, &ec.ctx, 1, 0);
+    assert_eq!(mode(), 0o600, "apply configured permissions");
+    assert_task_batch(&task, &ec.ctx, 0, 1);
+    assert_eq!(mode(), 0o600, "repeat must preserve applied permissions");
 }
-
-// ===========================================================================
-// Isolated Git config convergence
-// ===========================================================================
 
 #[test]
 fn git_config_converges_without_mutating_dry_runs_or_current_values() {
-    for (case, initial, dry_run, expected, changed) in [
-        ("dry-run missing value", None, true, None, true),
-        ("incorrect value", Some("true"), false, Some("false"), true),
-        ("current value", Some("false"), false, Some("false"), false),
-    ] {
-        let test = common::TestContextBuilder::new()
-            .with_config_file("git-config.toml", "[base]\ncore.autocrlf = \"false\"\n")
-            .build();
-        let ec = test.make_context("base");
-        let ctx = ec.ctx.with_dry_run(dry_run);
-        let config_path = ctx.home().join("gitconfig");
-        std::fs::write(&config_path, "").unwrap();
-        if let Some(value) = initial {
-            git2::Config::open(&config_path)
-                .unwrap()
-                .set_str("core.autocrlf", value)
-                .unwrap();
-        }
-        let before = std::fs::read(&config_path).unwrap();
+    let test = common::TestContextBuilder::new()
+        .with_config_file("git-config.toml", "[base]\ncore.autocrlf = \"false\"\n")
+        .build();
+    let ec = test.make_context("base");
+    let path = ec.ctx.home().join("gitconfig");
+    std::fs::write(&path, "").unwrap();
+    let config = || git2::Config::open(&path).unwrap();
+    let task = ConfigureGit::with_config_path(ec.store.git_settings, path.clone());
 
-        let result = ConfigureGit::with_config_path(ec.store.git_settings, config_path.clone())
-            .run(&ctx)
-            .unwrap();
-        assert!(
-            if changed {
-                batch_changed(&result)
-            } else {
-                batch_unchanged(&result)
-            },
-            "{case}: {result:?}"
-        );
-        let config = git2::Config::open(&config_path).unwrap();
-        match expected {
-            Some(value) => assert_eq!(config.get_string("core.autocrlf").unwrap(), value, "{case}"),
-            None => assert_eq!(
-                config.get_string("core.autocrlf").unwrap_err().code(),
-                git2::ErrorCode::NotFound,
-                "{case}: absence must not hide a config read error"
-            ),
-        }
-        if dry_run || !changed {
-            assert_eq!(
-                std::fs::read(&config_path).unwrap(),
-                before,
-                "{case}: preview/current config must not be rewritten"
-            );
-        }
-    }
+    assert_task_batch(&task, &ec.ctx.with_dry_run(true), 1, 0);
+    assert_eq!(std::fs::read(&path).unwrap(), b"", "preview must not write");
+    assert_eq!(
+        config().get_string("core.autocrlf").unwrap_err().code(),
+        git2::ErrorCode::NotFound,
+        "absence must not hide a config read error"
+    );
+
+    config().set_str("core.autocrlf", "true").unwrap();
+    assert_task_batch(&task, &ec.ctx, 1, 0);
+    assert_eq!(config().get_string("core.autocrlf").unwrap(), "false");
+    let applied = std::fs::read(&path).unwrap();
+    assert_task_batch(&task, &ec.ctx, 0, 1);
+    assert_eq!(config().get_string("core.autocrlf").unwrap(), "false");
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        applied,
+        "current config must not be rewritten"
+    );
 }
-
-// ===========================================================================
-// Dry-run pipeline
-// ===========================================================================
 
 /// Running filesystem-safe install tasks in dry-run mode against a minimal
 /// config must not produce any failures. This validates the config → task →
@@ -299,22 +246,16 @@ fn offline_service_survives_symlink_uninstall_and_checkout_removal() {
             .with("DOTFILES_PROVISIONING", "arch-chroot")
             .into_handle(),
     );
-    assert!(batch_changed(
-        &InstallSymlinks::new(ec.store.symlinks.clone())
-            .run(&ctx)
-            .unwrap()
-    ));
+    assert_task_batch(&InstallSymlinks::new(ec.store.symlinks.clone()), &ctx, 1, 0);
     let task = ConfigureSystemd::new(ec.store.units.clone());
     let link = ctx
         .home()
         .join(".config/systemd/user/default.target.wants/example.service");
-    assert!(batch_changed(&task.run(&ctx.with_dry_run(true)).unwrap()));
+    assert_task_batch(&task, &ctx.with_dry_run(true), 1, 0);
     assert!(!link.is_symlink(), "dry-run must not enable the unit");
-    assert!(batch_changed(&task.run(&ctx).unwrap()));
-    assert!(batch_unchanged(&task.run(&ctx).unwrap()));
-    assert!(batch_changed(
-        &UninstallSymlinks::new(ec.store.symlinks).run(&ctx).unwrap()
-    ));
+    assert_task_batch(&task, &ctx, 1, 0);
+    assert_task_batch(&task, &ctx, 0, 1);
+    assert_task_batch(&UninstallSymlinks::new(ec.store.symlinks), &ctx, 1, 0);
     let materialized = ctx.home().join(".config/systemd/user/example.service");
     assert!(materialized.is_file() && !materialized.is_symlink());
     std::fs::remove_dir_all(test.root_path().join("symlinks")).unwrap();
@@ -323,5 +264,5 @@ fn offline_service_survives_symlink_uninstall_and_checkout_removal() {
         std::fs::read_to_string(&link).unwrap(),
         std::fs::read_to_string(&materialized).unwrap()
     );
-    assert!(batch_unchanged(&task.run(&ctx).unwrap()));
+    assert_task_batch(&task, &ctx, 0, 1);
 }

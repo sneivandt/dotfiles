@@ -20,6 +20,14 @@ const LINK_SUBJECTS: &[&str] = &[
     "~/Documents/profile.ps1 → symlinks/profile file",
 ];
 
+fn install_symlinks(store: ConfigStore) -> Box<dyn Task> {
+    Box::new(InstallSymlinks::new(store.symlinks))
+}
+
+fn uninstall_symlinks(store: ConfigStore) -> Box<dyn Task> {
+    Box::new(UninstallSymlinks::new(store.symlinks))
+}
+
 fn symlink_fixture() -> Fixture {
     let fixture = Fixture::new(Platform::detect());
     fixture.config(
@@ -114,7 +122,7 @@ fn symlinks_preview_apply_repeat_and_conservative_uninstall() {
         assert_lifecycle(
             &fixture,
             parallel,
-            |store| Box::new(InstallSymlinks::new(store.symlinks)),
+            install_symlinks,
             "link",
             LINK_SUBJECTS,
             3,
@@ -124,10 +132,11 @@ fn symlinks_preview_apply_repeat_and_conservative_uninstall() {
         let replaced = fixture.home.join(".first");
         std::fs::remove_file(&replaced).unwrap();
         write(&replaced, "user replacement must survive\n");
+        let before_removal = fixture.snapshot();
         assert_lifecycle(
             &fixture,
             parallel,
-            |store| Box::new(UninstallSymlinks::new(store.symlinks)),
+            uninstall_symlinks,
             "copy",
             &[
                 "~/.folder from symlinks/folder",
@@ -162,6 +171,13 @@ fn symlinks_preview_apply_repeat_and_conservative_uninstall() {
                 );
             },
         );
+        before_removal.assert_changes_confined_to(
+            fixture.snapshot(),
+            &[
+                Path::new("home/.folder"),
+                Path::new("home/Documents/profile.ps1"),
+            ],
+        );
         assert_eq!(
             fixture.command_count(),
             0,
@@ -171,7 +187,7 @@ fn symlinks_preview_apply_repeat_and_conservative_uninstall() {
 }
 
 #[test]
-fn symlink_apply_changes_only_configured_targets() {
+fn symlink_config_transition_preserves_removed_and_inactive_targets() {
     for parallel in [false, true] {
         let fixture = symlink_fixture();
         write(
@@ -182,15 +198,12 @@ fn symlink_apply_changes_only_configured_targets() {
             &fixture.home.join(".unmanaged/nested"),
             "retain unrelated tree\n",
         );
-        let before = fixture.snapshot();
-
-        let run = fixture.run(false, parallel, |store| {
-            Box::new(InstallSymlinks::new(store.symlinks))
-        });
-        run.assert_batch(3, 0);
-        run.assert_actions("link", LINK_SUBJECTS, false);
+        let before_install = fixture.snapshot();
+        let initial = fixture.run(false, parallel, install_symlinks);
+        initial.assert_batch(3, 0);
+        initial.assert_actions("link", LINK_SUBJECTS, false);
         assert_symlinks_installed(&fixture);
-        before.assert_changes_confined_to(
+        before_install.assert_changes_confined_to(
             fixture.snapshot(),
             &[
                 Path::new("home/.first"),
@@ -198,19 +211,6 @@ fn symlink_apply_changes_only_configured_targets() {
                 Path::new("home/Documents/profile.ps1"),
             ],
         );
-        assert_eq!(fixture.command_count(), 0);
-    }
-}
-
-#[test]
-fn symlink_config_transition_preserves_removed_and_inactive_targets() {
-    for parallel in [false, true] {
-        let fixture = symlink_fixture();
-        let initial = fixture.run(false, parallel, |store| {
-            Box::new(InstallSymlinks::new(store.symlinks))
-        });
-        initial.assert_batch(3, 0);
-        assert_symlinks_installed(&fixture);
 
         write(
             &fixture.repo.join("symlinks/replacement"),
@@ -224,9 +224,7 @@ fn symlink_config_transition_preserves_removed_and_inactive_targets() {
         // The old folder declaration is gone; the profile declaration is now
         // inactive. Neither change authorizes removing its installed link.
         let before_conflict = fixture.snapshot();
-        let conflict = fixture.run(false, parallel, |store| {
-            Box::new(InstallSymlinks::new(store.symlinks))
-        });
+        let conflict = fixture.run(false, parallel, install_symlinks);
         conflict.assert_batch_with_failures(0, 0, 1);
         conflict.assert_actions("link", &[], false);
         before_conflict.assert_changes_confined_to(fixture.snapshot(), &[]);
@@ -238,7 +236,7 @@ fn symlink_config_transition_preserves_removed_and_inactive_targets() {
         assert_lifecycle(
             &fixture,
             parallel,
-            |store| Box::new(InstallSymlinks::new(store.symlinks)),
+            install_symlinks,
             "link",
             &["~/.first → symlinks/replacement"],
             1,
@@ -271,9 +269,7 @@ fn symlink_conflict_preserves_unrelated_progress_and_retry_converges() {
     let fixture = symlink_fixture();
     let blocker = fixture.home.join(".folder");
     write(&blocker.join("user-file"), "do not recursively delete\n");
-    let run = fixture.run(false, false, |store| {
-        Box::new(InstallSymlinks::new(store.symlinks))
-    });
+    let run = fixture.run(false, false, install_symlinks);
     run.assert_batch_with_failures(2, 0, 1);
     run.assert_actions(
         "link",
@@ -297,17 +293,18 @@ fn symlink_conflict_preserves_unrelated_progress_and_retry_converges() {
         &fixture.repo.join("symlinks/profile file"),
     );
 
-    std::fs::remove_file(blocker.join("user-file")).unwrap();
-    std::fs::remove_dir(&blocker).unwrap();
+    std::fs::rename(&blocker, fixture.home.join(".folder.previous")).unwrap();
+    let before_retry = fixture.snapshot();
     assert_lifecycle(
         &fixture,
         false,
-        |store| Box::new(InstallSymlinks::new(store.symlinks)),
+        install_symlinks,
         "link",
         &["~/.folder → symlinks/folder"],
         3,
         || assert_symlinks_installed(&fixture),
     );
+    before_retry.assert_changes_confined_to(fixture.snapshot(), &[Path::new("home/.folder")]);
 }
 
 #[test]
@@ -326,9 +323,7 @@ fn resolved_symlink_collisions_and_overlaps_fail_before_any_write() {
         );
         let before = fixture.snapshot();
         for dry_run in [true, false] {
-            let result = fixture.run(dry_run, true, |store| {
-                Box::new(InstallSymlinks::new(store.symlinks))
-            });
+            let result = fixture.run(dry_run, true, install_symlinks);
             result.assert_failure(&[reason, "~/real/item", &format!("~/alias/{other}")]);
             assert_eq!(fixture.snapshot(), before);
         }
@@ -381,15 +376,11 @@ fn materialization_preserves_internal_relative_links_and_refuses_escaping_links(
         );
         if let Some(problem) = problem {
             let before = fixture.snapshot();
-            let preview = fixture.run(true, false, |store| {
-                Box::new(UninstallSymlinks::new(store.symlinks))
-            });
+            let preview = fixture.run(true, false, uninstall_symlinks);
             preview.assert_failure(&[problem]);
             assert_eq!(fixture.snapshot(), before);
         }
-        let run = fixture.run(false, false, |store| {
-            Box::new(UninstallSymlinks::new(store.symlinks))
-        });
+        let run = fixture.run(false, false, uninstall_symlinks);
         if let Some(problem) = problem {
             run.assert_failure(&[problem]);
             assert_link(&target, &source);
@@ -640,11 +631,20 @@ fn git_fixture(os: Os) -> Fixture {
     fixture
 }
 
-fn assert_git_settings(fixture: &Fixture) {
+fn git_task(fixture: &Fixture) -> impl Fn(ConfigStore) -> Box<dyn Task> + '_ {
+    move |store| {
+        Box::new(ConfigureGit::with_config_path(
+            store.git_settings,
+            fixture.home.join(".gitconfig"),
+        ))
+    }
+}
+
+fn assert_git_settings(fixture: &Fixture, first: &str, second: &str) {
     let config = git2::Config::open(&fixture.home.join(".gitconfig")).unwrap();
     for (key, expected) in [
-        ("fixture.first", "one"),
-        ("fixture.second", "two"),
+        ("fixture.first", first),
+        ("fixture.second", second),
         ("fixture.third", "three"),
         ("fixture.unmanaged", "retain"),
         ("core.autocrlf", "true"),
@@ -657,35 +657,32 @@ fn assert_git_settings(fixture: &Fixture) {
     }
 }
 
+fn assert_git_lifecycle(fixture: &Fixture, parallel: bool) {
+    assert_lifecycle(
+        fixture,
+        parallel,
+        git_task(fixture),
+        "configure",
+        &[
+            "fixture.first = one",
+            "fixture.second = two",
+            "fixture.third = three",
+        ],
+        3,
+        || assert_git_settings(fixture, "one", "two"),
+    );
+    assert_eq!(
+        fixture.command_count(),
+        0,
+        "Git lifecycle mutations use isolated native config, never commands"
+    );
+}
+
 #[test]
 fn git_settings_preview_apply_and_fresh_repeat_preserve_unmanaged_values() {
     for os in [Os::Linux, Os::Windows] {
         for parallel in [false, true] {
-            let fixture = git_fixture(os);
-            let subjects = [
-                "fixture.first = one",
-                "fixture.second = two",
-                "fixture.third = three",
-            ];
-            assert_lifecycle(
-                &fixture,
-                parallel,
-                |store| {
-                    Box::new(ConfigureGit::with_config_path(
-                        store.git_settings,
-                        fixture.home.join(".gitconfig"),
-                    ))
-                },
-                "configure",
-                &subjects,
-                u32::try_from(subjects.len()).unwrap(),
-                || assert_git_settings(&fixture),
-            );
-            assert_eq!(
-                fixture.command_count(),
-                0,
-                "Git lifecycle mutations use isolated native config, never commands"
-            );
+            assert_git_lifecycle(&git_fixture(os), parallel);
         }
     }
 }
@@ -694,15 +691,9 @@ fn git_settings_preview_apply_and_fresh_repeat_preserve_unmanaged_values() {
 fn git_config_transition_updates_selected_keys_and_preserves_other_values() {
     for os in [Os::Linux, Os::Windows] {
         let fixture = git_fixture(os);
-        let task = |store: ConfigStore| -> Box<dyn Task> {
-            Box::new(ConfigureGit::with_config_path(
-                store.git_settings,
-                fixture.home.join(".gitconfig"),
-            ))
-        };
-        let initial = fixture.run(false, false, task);
+        let initial = fixture.run(false, false, git_task(&fixture));
         initial.assert_batch(3, 0);
-        assert_git_settings(&fixture);
+        assert_git_settings(&fixture, "one", "two");
 
         let path = fixture.home.join(".gitconfig");
         git2::Config::open(&path)
@@ -718,22 +709,11 @@ fn git_config_transition_updates_selected_keys_and_preserves_other_values() {
         assert_lifecycle(
             &fixture,
             true,
-            task,
+            git_task(&fixture),
             "configure",
             &["fixture.first = updated"],
             1,
-            || {
-                let config = git2::Config::open(&path).unwrap();
-                for (key, value) in [
-                    ("fixture.first", "updated"),
-                    ("fixture.second", "user edit"),
-                    ("fixture.third", "three"),
-                    ("fixture.unmanaged", "retain"),
-                    ("core.autocrlf", "true"),
-                ] {
-                    assert_eq!(config.get_string(key).unwrap(), value, "{key}");
-                }
-            },
+            || assert_git_settings(&fixture, "updated", "user edit"),
         );
         before.assert_changes_confined_to(fixture.snapshot(), &[Path::new("home/.gitconfig")]);
         assert_eq!(fixture.command_count(), 0);
@@ -748,12 +728,7 @@ fn git_settings_commit_together_and_retry_converges() {
         let original = std::fs::read_to_string(&path).unwrap();
         let unsafe_values = format!("{original}\n[fixture]\nsecond\nsecond\n");
         write(&path, &unsafe_values);
-        let run = fixture.run(false, true, |store| {
-            Box::new(ConfigureGit::with_config_path(
-                store.git_settings,
-                path.clone(),
-            ))
-        });
+        let run = fixture.run(false, true, git_task(&fixture));
         run.assert_failure(&[
             "staging git config fixture.second",
             "repeated implicit values",
@@ -763,24 +738,6 @@ fn git_settings_commit_together_and_retry_converges() {
         assert!(!fixture.home.join(".gitconfig.lock").exists());
 
         write(&path, &original);
-        let subjects = [
-            "fixture.first = one",
-            "fixture.second = two",
-            "fixture.third = three",
-        ];
-        assert_lifecycle(
-            &fixture,
-            true,
-            |store| {
-                Box::new(ConfigureGit::with_config_path(
-                    store.git_settings,
-                    path.clone(),
-                ))
-            },
-            "configure",
-            &subjects,
-            u32::try_from(subjects.len()).unwrap(),
-            || assert_git_settings(&fixture),
-        );
+        assert_git_lifecycle(&fixture, true);
     }
 }

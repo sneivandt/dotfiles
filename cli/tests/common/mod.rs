@@ -18,7 +18,7 @@ use test_api::config::profiles;
 use test_api::exec::{CommandSpec, ExecError, ExecResult, Executor};
 use test_api::logging::{Logger, isolated_logger};
 use test_api::platform::Platform;
-use test_api::tasks::{Context, ContextOpts, RegisteredTask, TaskId};
+use test_api::tasks::{Context, ContextOpts, RegisteredTask, TaskId, TaskStats};
 
 /// For assertions about diagnostics that may appear on either stream.
 pub(crate) fn combined_output(output: &Output) -> String {
@@ -27,6 +27,43 @@ pub(crate) fn combined_output(output: &Output) -> String {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     )
+}
+
+/// Check a fixture command's exit status and retain both streams for diagnostics.
+pub(crate) fn checked_output(command: &mut Command, success: bool) -> String {
+    let result = command.output().expect("run fixture command");
+    let text = combined_output(&result);
+    assert_eq!(result.status.success(), success, "{text}");
+    text
+}
+
+/// Keep one isolated home across multiple invocations of the real CLI.
+pub(crate) struct LifecycleCli<'a> {
+    repo: &'a Path,
+    pub(crate) home: tempfile::TempDir,
+}
+
+impl<'a> LifecycleCli<'a> {
+    pub(crate) fn new(repo: &'a Path) -> Self {
+        Self {
+            repo,
+            home: tempfile::tempdir().expect("create fixture home"),
+        }
+    }
+
+    pub(crate) fn command(&self, overlay: Option<&Path>, verb: &str, selector: &str) -> Command {
+        cli_command(self.repo, self.home.path(), overlay, verb, selector)
+    }
+
+    pub(crate) fn run(
+        &self,
+        overlay: Option<&Path>,
+        verb: &str,
+        selector: &str,
+        success: bool,
+    ) -> String {
+        checked_output(&mut self.command(overlay, verb, selector), success)
+    }
 }
 
 /// Enumerate retained logs, excluding lease and directory-coordination files.
@@ -104,13 +141,27 @@ pub(crate) fn isolated_cli_command(
     command
 }
 
-fn initialize_git_repo(root: &Path) {
+pub(crate) fn initialize_git_repo(root: &Path) {
     git2::Repository::init(root)
         .expect("initialize fixture repository")
         .config()
         .expect("repository config")
         .set_str("core.hooksPath", ".git/hooks")
         .expect("override inherited hook path");
+}
+
+/// Account for every resource in a batch that expects no skips or unmet work.
+#[track_caller]
+pub(crate) fn assert_counts(stats: &TaskStats, changed: u32, current: u32, failed: u32) {
+    assert_eq!(stats.changed_count(), changed, "changed resources");
+    assert_eq!(
+        stats.already_ok_count(),
+        current,
+        "already-correct resources"
+    );
+    assert_eq!(stats.skipped_count(), 0, "unexpected skipped resources");
+    assert_eq!(stats.unmet_count(), 0, "unexpected unmet resources");
+    assert_eq!(stats.failed_count(), failed, "failed resources");
 }
 
 /// Assert the structural invariants shared by every static task catalog.

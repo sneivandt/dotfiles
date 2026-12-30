@@ -15,7 +15,9 @@ use dotfiles_cli::testing::env::MapEnv;
 use dotfiles_cli::testing::exec::{CommandSpec, ExecError, ExecResult, Executor};
 use dotfiles_cli::testing::logging::isolated_logger;
 use dotfiles_cli::testing::platform::Platform;
-use dotfiles_cli::testing::tasks::{Context, ContextOpts, Task, TaskResult, TaskStats};
+use dotfiles_cli::testing::tasks::{Context, ContextOpts, Task, TaskResult};
+
+use crate::common::{assert_counts, initialize_git_repo, setup_minimal_repo};
 
 /// A subprocess tripwire, not an always-successful executor.
 ///
@@ -190,17 +192,6 @@ impl Run {
     }
 }
 
-fn assert_counts(stats: &TaskStats, changed: u32, current: u32, failed: u32) {
-    assert_eq!(stats.changed_count(), changed, "changed resources");
-    assert_eq!(
-        stats.already_ok_count(),
-        current,
-        "already-correct resources"
-    );
-    assert_eq!(stats.skipped_count(), 0, "unexpected skipped resources");
-    assert_eq!(stats.failed_count(), failed, "failed resources");
-}
-
 /// Owns every writable path used by a lifecycle, including persistent run logs.
 pub(crate) struct Fixture {
     sandbox: tempfile::TempDir,
@@ -220,13 +211,8 @@ impl Fixture {
         let repo = sandbox.path().join("repo with spaces");
         let home = sandbox.path().join("home with spaces");
         std::fs::create_dir_all(&home).expect("create fixture home");
-        crate::common::setup_minimal_repo(&repo);
-        let repository = git2::Repository::init(&repo).expect("initialize fixture Git repository");
-        repository
-            .config()
-            .expect("repository config")
-            .set_str("core.hooksPath", ".git/hooks")
-            .expect("override inherited hook path");
+        setup_minimal_repo(&repo);
+        initialize_git_repo(&repo);
         Self {
             sandbox,
             repo,

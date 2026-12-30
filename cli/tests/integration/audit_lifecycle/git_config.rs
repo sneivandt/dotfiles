@@ -208,13 +208,12 @@ fn git_update_lock_contention_retry_and_fresh_home_converge() {
         let cli = LifecycleCli::new(repo.root_path());
         let path = cli.home.path().join(".gitconfig");
         let lock = cli.home.path().join(".gitconfig.lock");
+        let included = cli.home.path().join("included");
+        let original = "[include]\n path = included\n";
+        let inherited = "[core]\n editor = inherited\n";
         if include {
-            std::fs::write(&path, "[include]\n path = included\n").unwrap();
-            std::fs::write(
-                cli.home.path().join("included"),
-                "[core]\n editor = inherited\n",
-            )
-            .unwrap();
+            std::fs::write(&path, original).unwrap();
+            std::fs::write(&included, inherited).unwrap();
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt as _;
@@ -224,11 +223,16 @@ fn git_update_lock_contention_retry_and_fresh_home_converge() {
         std::fs::write(&lock, "foreign writer").unwrap();
         cli.run(None, "up", "git", false);
         assert_eq!(std::fs::read_to_string(&lock).unwrap(), "foreign writer");
-        assert_eq!(
-            path.exists(),
-            include,
-            "a failed first install must leave the config absent"
-        );
+        if include {
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+            assert_eq!(std::fs::read_to_string(&included).unwrap(), inherited);
+        } else {
+            assert_eq!(
+                path.symlink_metadata().unwrap_err().kind(),
+                std::io::ErrorKind::NotFound,
+                "a failed first install must leave the config absent"
+            );
+        }
         std::fs::remove_file(&lock).unwrap();
         cli.run(None, "up", "git", true);
         let after = std::fs::read(&path).unwrap();
@@ -246,6 +250,9 @@ fn git_update_lock_contention_retry_and_fresh_home_converge() {
         }
         cli.run(None, "up", "git", true);
         assert_eq!(std::fs::read(&path).unwrap(), after);
+        if include {
+            assert_eq!(std::fs::read_to_string(&included).unwrap(), inherited);
+        }
         assert!(!lock.exists());
     }
 }

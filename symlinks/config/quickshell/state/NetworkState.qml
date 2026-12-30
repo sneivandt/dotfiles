@@ -5,25 +5,27 @@ import Quickshell.Io
 Scope {
     id: root
 
-    property bool connected: false
-    property string connectionName: ""
-    property string connectionType: ""
-    property string deviceName: ""
+    enum MenuSnapshot { Stale, ScanPending, Current }
+
+    readonly property bool connected: _summary.connected ?? false
+    readonly property string connectionName: _summary.connectionName ?? ""
+    readonly property string connectionType: _summary.connectionType ?? ""
+    readonly property string deviceName: _details.deviceName ?? ""
     readonly property string icon: !available ? "\uf071" : connected ? (connectionType === "wifi" ? "\uf1eb" : "\uf6ff") : "\uf127"
     property bool available: false
     property bool menuOpen: false
-    readonly property bool detailsAvailable: _hasMenuSnapshot && available
-    property bool wifiEnabled: false
-    property bool wifiHardwareEnabled: false
-    property bool wifiAvailable: false
-    property var adapters: []
-    property var networks: []
-    property var connections: []
-    property string connectivity: "unknown"
-    readonly property bool loading: _statusActive || statusQuery.running
+    readonly property bool detailsAvailable: available && _snapshot === NetworkState.Current
+    readonly property bool wifiEnabled: _details.wifiEnabled ?? false
+    readonly property bool wifiHardwareEnabled: _details.wifiHardwareEnabled ?? false
+    readonly property bool wifiAvailable: _details.wifiAvailable ?? false
+    readonly property var adapters: _details.adapters ?? []
+    readonly property var networks: _details.networks ?? []
+    readonly property var connections: _details.connections ?? []
+    readonly property string connectivity: _details.connectivity ?? "unknown"
+    readonly property bool loading: statusQuery.responseMode !== "" || statusQuery.running
     readonly property bool busy: working && operation !== "scan"
     readonly property bool scanning: working && operation === "scan"
-    readonly property bool working: _actionActive || actionProcess.running
+    readonly property bool working: operation !== "" || actionProcess.running
     readonly property string error: actionError || statusError
     property string operation: ""
     property string actionLabel: ""
@@ -31,12 +33,12 @@ Scope {
     property string statusError: ""
     property string pendingRequest: ""
     property var pendingNetwork: null
-    property bool scanOnRefresh: false
     property double lastScan: 0
-    property bool _statusActive: false
-    property bool _detailQuery: false
-    property bool _hasMenuSnapshot: false
-    property bool _actionActive: false
+    property var _summary: ({})
+    property var _details: ({})
+    property int _snapshot: NetworkState.Stale
+    readonly property bool _canAct: detailsAvailable && !working
+    readonly property string _startError: "Cannot start the network helper. Check that Python is installed and executable."
     property bool _monitorFallbackPolling: false
     readonly property int _monitorBaseBackoffMs: 5000
     readonly property int _monitorMaxBackoffMs: 60000
@@ -55,14 +57,21 @@ Scope {
     }
 
     onMenuOpenChanged: {
-        scanOnRefresh = menuOpen && Date.now() - lastScan > 10000;
+        _snapshot = menuOpen && Date.now() - lastScan > 10000 ? NetworkState.ScanPending : NetworkState.Stale;
         if (menuOpen) {
             refresh();
         } else {
-            // A late result from this menu visit must not enable choices on the next.
-            _detailQuery = false;
-            _hasMenuSnapshot = false;
+            // A late reply can still update the bar, never the next menu visit.
+            if (statusQuery.responseMode === "status")
+                statusQuery.responseMode = "summary";
             scanSettled.stop();
+        }
+    }
+
+    onAvailableChanged: {
+        if (available && !monitorProcess.running && !monitorRestart.running && _monitorRestartFailures >= _monitorMaxRestarts) {
+            _monitorRestartFailures = 0;
+            monitorProcess.running = true;
         }
     }
 
@@ -74,7 +83,6 @@ Scope {
             refresh();
             return;
         }
-        scanOnRefresh = false;
         lastScan = Date.now();
         runAction({
             "operation": "scan"
@@ -82,7 +90,7 @@ Scope {
     }
 
     function setWifiEnabled(enabled) {
-        if (!detailsAvailable || !wifiAvailable || working)
+        if (!_canAct || !wifiAvailable)
             return;
 
         if (enabled && !wifiHardwareEnabled) {
@@ -96,7 +104,7 @@ Scope {
     }
 
     function disconnectNetwork(accessPoint) {
-        if (!detailsAvailable || working || !accessPoint || !accessPoint.device)
+        if (!_canAct || !accessPoint || !accessPoint.device)
             return;
 
         runAction({
@@ -108,14 +116,13 @@ Scope {
     }
 
     function connectNetwork(accessPoint, password, ssid) {
-        if (!detailsAvailable || !wifiEnabled || working)
+        if (!_canAct || !wifiEnabled)
             return;
 
         if (accessPoint.advanced) {
             actionError = "This network requires Advanced settings.";
             return;
         }
-        pendingNetwork = accessPoint;
         runAction({
             "operation": "connect",
             "network": accessPoint,
@@ -125,21 +132,24 @@ Scope {
     }
 
     function runAction(request, label) {
-        if (working)
+        if (!_canAct)
             return;
 
         actionError = "";
         operation = request.operation;
         actionLabel = label;
+        pendingNetwork = operation === "connect" ? request.network : null;
         pendingRequest = JSON.stringify(request) + "\n";
-        _actionActive = true;
         actionProcess.stdinEnabled = true;
         actionProcess.running = true;
     }
 
     function readResult(text) {
         try {
-            return JSON.parse(text);
+            const result = JSON.parse(text);
+            if (typeof result?.ok !== "boolean" || (result.error !== undefined && typeof result.error !== "string"))
+                return {};
+            return result;
         } catch (_) {
             return {
                 "ok": false,
@@ -155,9 +165,8 @@ Scope {
 
         blocked: root.loading || root.working
         onReady: {
-            root._statusActive = true;
-            root._detailQuery = root.menuOpen;
-            statusQuery.exec(["python3", "-B", root.helperPath, root.menuOpen ? "status" : "summary"]);
+            statusQuery.responseMode = root.menuOpen ? "status" : "summary";
+            statusQuery.exec(["python3", "-B", root.helperPath, statusQuery.responseMode]);
         }
     }
 
@@ -165,55 +174,58 @@ Scope {
         id: statusQuery
         objectName: "networkStatusProcess"
 
-        onRunningChanged: {
-            // FailedToStart emits runningChanged without an exited signal.
-            if (!running && root._statusActive) {
-                root._statusActive = false;
-                root.available = false;
-                root.statusError = "Cannot start the network helper. Check that Python is installed and executable.";
-                if (root._detailQuery)
-                    root.scanOnRefresh = false;
-            }
+        property string responseMode: ""
+
+        function validNetwork(ap) {
+            return typeof ap?.name === "string" && typeof ap.device === "string"
+                && typeof ap.id === "string" && typeof ap.uuid === "string"
+                && typeof ap.ssid === "string" && typeof ap.bssid === "string"
+                && typeof ap.security === "string" && Number.isFinite(ap.signal)
+                && (ap.profileLabel === undefined || typeof ap.profileLabel === "string")
+                && typeof ap.available === "boolean" && typeof ap.active === "boolean"
+                && typeof ap.saved === "boolean" && typeof ap.advanced === "boolean"
+                && typeof ap.requiresSsid === "boolean" && typeof ap.protected === "boolean";
         }
-        onExited: code => {
-            if (!root._statusActive)
+
+        function validState(state, detailed) {
+            if (typeof state?.connected !== "boolean" || typeof state.connectionName !== "string" || typeof state.connectionType !== "string")
+                return false;
+            if (!detailed)
+                return true;
+            return typeof state.deviceName === "string" && typeof state.connectivity === "string"
+                && typeof state.wifiEnabled === "boolean" && typeof state.wifiHardwareEnabled === "boolean" && typeof state.wifiAvailable === "boolean"
+                && Array.isArray(state.adapters) && state.adapters.every(a => typeof a?.name === "string" && typeof a.managed === "boolean")
+                && Array.isArray(state.connections) && state.connections.every(c => typeof c?.name === "string"
+                    && typeof c.type === "string" && typeof c.device === "string" && typeof c.uuid === "string")
+                && Array.isArray(state.networks) && state.networks.every(validNetwork);
+        }
+
+        function complete(code, result) {
+            if (!responseMode)
                 return;
-            root._statusActive = false;
-            const wasAvailable = root.available;
-            const result = root.readResult(statusOutput.text);
-            if (code === 0 && result.ok) {
-                const state = result.state;
-                root.connected = state.connected;
-                root.connectionName = state.connectionName;
-                root.connectionType = state.connectionType;
-                if (root._detailQuery) {
-                    root.deviceName = state.deviceName;
-                    root.wifiEnabled = state.wifiEnabled;
-                    root.wifiHardwareEnabled = state.wifiHardwareEnabled;
-                    root.wifiAvailable = state.wifiAvailable;
-                    root.adapters = state.adapters;
-                    root.networks = state.networks;
-                    root.connections = state.connections;
-                    root.connectivity = state.connectivity;
-                    root._hasMenuSnapshot = true;
-                }
-                root.available = true;
-                root.statusError = "";
-                if (!wasAvailable && !monitorProcess.running && !monitorRestart.running
-                        && root._monitorRestartFailures >= root._monitorMaxRestarts) {
-                    root._monitorRestartFailures = 0;
-                    monitorProcess.running = true;
-                }
-            } else {
-                root.available = false;
-                root.statusError = result.error || "NetworkManager status is unavailable.";
+            const detailed = responseMode === "status";
+            const scan = detailed && root._snapshot === NetworkState.ScanPending;
+            responseMode = "";
+            const ok = code === 0 && result.ok === true && validState(result.state, detailed);
+            if (ok) {
+                root._summary = result.state;
+                if (detailed)
+                    root._details = result.state;
             }
-            if (root._detailQuery && root.scanOnRefresh) {
-                root.scanOnRefresh = false;
-                if (root.detailsAvailable && root.wifiAvailable && root.wifiEnabled && !root.working)
-                    root.rescan();
-            }
+            if (detailed)
+                root._snapshot = ok ? NetworkState.Current : NetworkState.Stale;
+            root.available = ok;
+            root.statusError = ok ? "" : result.error || "NetworkManager status is unavailable.";
+            if (scan && ok && root.wifiAvailable && root.wifiEnabled)
+                root.rescan();
         }
+
+        // FailedToStart emits runningChanged without an exited signal.
+        onRunningChanged: {
+            if (!running && responseMode)
+                complete(-1, { error: root._startError });
+        }
+        onExited: code => complete(code, root.readResult(statusOutput.text))
 
         stdout: StdioCollector {
             id: statusOutput
@@ -227,17 +239,21 @@ Scope {
         objectName: "networkActionProcess"
 
         command: ["python3", "-B", root.helperPath, "action"]
+
+        function clearAndRefresh() {
+            root.pendingRequest = "";
+            root.pendingNetwork = null;
+            root.actionLabel = "";
+            root.operation = "";
+            stdinEnabled = false;
+            root.refresh();
+        }
+
         onRunningChanged: {
-            if (!running && root._actionActive) {
-                root._actionActive = false;
+            if (!running && root.operation) {
                 root.available = false;
-                root.actionError = "Cannot start the network helper. Check that Python is installed and executable.";
-                root.pendingRequest = "";
-                root.pendingNetwork = null;
-                root.actionLabel = "";
-                root.operation = "";
-                stdinEnabled = false;
-                root.refresh();
+                root.actionError = root._startError;
+                clearAndRefresh();
             }
         }
         onStarted: {
@@ -246,21 +262,16 @@ Scope {
             stdinEnabled = false;
         }
         onExited: code => {
-            if (!root._actionActive)
+            if (!root.operation)
                 return;
-            root._actionActive = false;
-            root.pendingRequest = "";
             const result = root.readResult(actionOutput.text);
-            if (code !== 0 || !result.ok) {
+            if (code !== 0 || result.ok !== true) {
                 root.actionError = result.error || "The network operation failed.";
-                if (result.needsPassword && root.pendingNetwork)
+                if (result.needsPassword === true && root.pendingNetwork)
                     root.credentialsRequested(root.pendingNetwork);
             }
-            root.pendingNetwork = null;
-            root.actionLabel = "";
             const scanned = root.operation === "scan";
-            root.operation = "";
-            root.refresh();
+            clearAndRefresh();
             if (scanned && root.menuOpen)
                 scanSettled.restart();
         }

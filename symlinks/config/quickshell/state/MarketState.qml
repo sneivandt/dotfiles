@@ -4,9 +4,10 @@ import Quickshell.Io
 
 Scope {
     id: root
-    property var quotes: []
-    property var missingSymbols: []
-    property int updated: 0
+    property var _snapshot: ({ quotes: [], missing: [], updated: 0 })
+    readonly property var quotes: _snapshot.quotes
+    readonly property var missingSymbols: _snapshot.missing ?? []
+    readonly property int updated: _snapshot.updated
     property string error: ""
     property bool menuOpen: false
     property bool _queryActive: false
@@ -22,6 +23,41 @@ Scope {
         if (force === true)
             command.push("--force");
         query.exec(command);
+    }
+
+    function nonemptyText(value) {
+        return typeof value === "string" && value.trim().length > 0;
+    }
+
+    function validQuote(quote) {
+        return nonemptyText(quote?.symbol) && nonemptyText(quote.name) && nonemptyText(quote.prefix)
+            && Number.isFinite(quote.price) && Number.isFinite(quote.change)
+            && Number.isFinite(quote.updated) && quote.updated > 0
+            && Number.isFinite(quote.yearLow) && Number.isFinite(quote.yearHigh)
+            && Number.isFinite(quote.yearChange) && Number.isFinite(quote.historyStart)
+            && Array.isArray(quote.history) && quote.history.length > 0 && quote.history.every(Number.isFinite);
+    }
+
+    function validSymbols(symbols) {
+        return symbols === undefined || (Array.isArray(symbols) && symbols.every(nonemptyText));
+    }
+
+    function validSnapshot(payload) {
+        return Number.isFinite(payload?.updated) && Array.isArray(payload.quotes) && payload.quotes.every(validQuote)
+            && validSymbols(payload.missing) && validSymbols(payload.failed)
+            && (payload.configWarning === undefined || typeof payload.configWarning === "string");
+    }
+
+    function quoteWarning(payload, refreshError) {
+        if (payload.quotes.length === 0)
+            return refreshError || "No quotes available. The market service may be offline.";
+        if (payload.failed?.length)
+            return "Refresh failed for " + payload.failed.join(", ") + ". Showing cached prices.";
+        if (refreshError)
+            return refreshError;
+        if (payload.quotes.some(quote => Date.now() / 1000 - quote.updated >= staleAfterSeconds))
+            return "Some market quotes are stale. Showing the last available prices.";
+        return "";
     }
 
     onMenuOpenChanged: {
@@ -57,24 +93,13 @@ Scope {
                 console.warn(root.error, error.message);
                 return;
             }
-            if (!payload || !Array.isArray(payload.quotes) || !Number.isFinite(payload.updated)) {
+            if (!root.validSnapshot(payload)) {
                 root.error = refreshError || "The market service returned an unexpected response.";
                 console.warn(root.error);
                 return;
             }
-            root.quotes = payload.quotes;
-            root.missingSymbols = Array.isArray(payload.missing) ? payload.missing : [];
-            root.updated = payload.updated;
-            const failed = Array.isArray(payload.failed) ? payload.failed : [];
-            let warning = refreshError;
-            if (payload.quotes.length === 0)
-                warning = refreshError || "No quotes available. The market service may be offline.";
-            else if (failed.length > 0)
-                warning = "Refresh failed for " + failed.join(", ") + ". Showing cached prices.";
-            else if (!warning && payload.quotes.some(quote => !Number.isFinite(quote.updated) || Date.now() / 1000 - quote.updated >= root.staleAfterSeconds))
-                warning = "Some market quotes are stale. Showing the last available prices.";
-            const configWarning = typeof payload.configWarning === "string" ? payload.configWarning : "";
-            root.error = [configWarning, warning].filter(Boolean).join("\n");
+            root._snapshot = payload;
+            root.error = [payload.configWarning, root.quoteWarning(payload, refreshError)].filter(Boolean).join("\n");
         }
     }
     Timer {

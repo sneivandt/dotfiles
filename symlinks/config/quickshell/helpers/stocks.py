@@ -222,19 +222,23 @@ def filter_cache(cached, quote_specs):
     return {"quotes": filtered, "updated": updated}
 
 
-def fresh_cache(path, now, configured=None):
-    quote_specs = QUOTES if configured is None else configured
-    cached = read_cache(path)
+def _cache_is_fresh(path, cached, quote_specs, now):
     try:
-        if (
+        return (
             [(quote["query"], quote["symbol"]) for quote in cached["quotes"]]
             == [(item[0], item[1]) for item in quote_specs]
             and all(fresh_quote(quote, now) for quote in cached["quotes"])
             and 0 <= now - path.stat().st_mtime < CACHE_TTL
-        ):
-            return filter_cache(cached, quote_specs)
+        )
     except OSError:
-        pass
+        return False
+
+
+def fresh_cache(path, now, configured=None):
+    quote_specs = QUOTES if configured is None else configured
+    cached = read_cache(path)
+    if _cache_is_fresh(path, cached, quote_specs, now):
+        return filter_cache(cached, quote_specs)
     return None
 
 
@@ -258,6 +262,75 @@ def write_cache(path, payload):
                 temporary.unlink(missing_ok=True)
 
 
+def _refresh_error(cached, message):
+    if cached["quotes"]:
+        message += " Showing cached prices."
+    return {**cached, "error": message}
+
+
+def _refresh_cache(path, cached, quote_specs, fetch, force, now):
+    by_symbol = {quote["symbol"]: quote for quote in cached["quotes"]}
+    pending = []
+    for spec in quote_specs:
+        previous = by_symbol.get(spec[1])
+        if force or previous is None or not fresh_quote(previous, now):
+            pending.append(spec)
+
+    def refresh(item):
+        query, symbol, name, prefix = item
+        try:
+            quote = {**fetch(query, symbol, name, prefix, now), "query": query, "updated": now}
+            if valid_quote(quote):
+                return quote, None
+            return None, "invalid quote payload"
+        except (
+            http.client.HTTPException,
+            OSError,
+            urllib.error.URLError,
+            ValueError,
+            KeyError,
+            IndexError,
+            TypeError,
+            AttributeError,
+        ) as error:
+            return None, str(error) or type(error).__name__
+
+    failures = {}
+    with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
+        for spec, (quote, reason) in zip(pending, pool.map(refresh, pending), strict=True):
+            symbol = spec[1]
+            if quote is None:
+                failures[symbol] = reason
+            else:
+                by_symbol[symbol] = quote
+
+    fetched = len(pending) - len(failures)
+    payload = cached
+    if force and not fetched:
+        payload = _refresh_error(cached, "Could not refresh market data.")
+    else:
+        for symbol, reason in failures.items():
+            print(f"Failed to fetch quote for {symbol}: {reason}", file=sys.stderr)
+
+    # Save watchlist-only changes, but never rewrite the cache if every fetch failed.
+    if fetched or (not pending and by_symbol):
+        results = [by_symbol[s] for _, s, _, _ in quote_specs if s in by_symbol]
+        payload = {
+            "version": CACHE_VERSION,
+            "quotes": results,
+            "updated": min(quote["updated"] for quote in results),
+        }
+        try:
+            write_cache(path, payload)
+        except OSError as error:
+            print(f"Cannot save market cache: {error.strerror or error}", file=sys.stderr)
+    # Missing symbols are reported separately; only reused prices get a warning.
+    failed = [symbol for symbol in failures if symbol in by_symbol]
+    if failed:
+        payload["failed"] = failed
+    return payload
+
+
 def quotes(cache_dir, fetch=None, force=False, configured=None):
     quote_specs = QUOTES if configured is None else configured
     if fetch is None:
@@ -275,78 +348,13 @@ def quotes(cache_dir, fetch=None, force=False, configured=None):
         except BlockingIOError:
             cached = filter_cache(read_cache(path), quote_specs)
             if force:
-                error = (
-                    "Market data refresh is already in progress. Showing cached prices."
-                    if cached["quotes"]
-                    else "Market data refresh is already in progress."
-                )
-                return {**cached, "error": error}
+                return _refresh_error(cached, "Market data refresh is already in progress.")
             return cached
-        if not force:
-            cached = fresh_cache(path, time.time(), configured=quote_specs)
-            if cached is not None:
-                return cached
-        now = int(time.time())
-        cached = filter_cache(read_cache(path), quote_specs)
-        previous = {quote["symbol"]: quote for quote in cached["quotes"]}
-
-        def refresh(item):
-            query, symbol, name, prefix = item
-            cached_quote = previous.get(symbol)
-            if not force and cached_quote is not None and fresh_quote(cached_quote, now):
-                return cached_quote, False, None
-            try:
-                quote = {**fetch(query, symbol, name, prefix, now), "query": query, "updated": now}
-                if valid_quote(quote):
-                    return quote, True, None
-                reason = "invalid quote payload"
-            except (
-                http.client.HTTPException,
-                OSError,
-                urllib.error.URLError,
-                ValueError,
-                KeyError,
-                IndexError,
-                TypeError,
-                AttributeError,
-            ) as error:
-                reason = str(error) or type(error).__name__
-            return cached_quote, False, f"Failed to fetch quote for {symbol}: {reason}"
-
-        # map preserves configured display order even when requests finish out of order.
-        with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
-            refreshed = list(pool.map(refresh, quote_specs))
-        failures = [failure for _, _, failure in refreshed if failure]
-        # Missing quotes are reported separately. Only these symbols reused old prices.
-        failed = [q["symbol"] for q, _, failure in refreshed if failure and q is not None]
-        results = [quote for quote, _, _ in refreshed if quote is not None]
-        if not any(success for _, success, _ in refreshed) and (failures or not results):
-            if failed:
-                cached["failed"] = failed
-            if force:
-                error = (
-                    "Could not refresh market data. Showing cached prices."
-                    if cached["quotes"]
-                    else "Could not refresh market data."
-                )
-                return {**cached, "error": error}
-            for failure in failures:
-                print(failure, file=sys.stderr)
+        snapshot = read_cache(path)
+        cached = filter_cache(snapshot, quote_specs)
+        if not force and _cache_is_fresh(path, snapshot, quote_specs, time.time()):
             return cached
-        for failure in failures:
-            print(failure, file=sys.stderr)
-        payload = {
-            "version": CACHE_VERSION,
-            "quotes": results,
-            "updated": min(quote["updated"] for quote in results),
-        }
-        try:
-            write_cache(path, payload)
-        except OSError as error:
-            print(f"Cannot save market cache: {error.strerror or error}", file=sys.stderr)
-        if failed:
-            payload["failed"] = failed
-        return payload
+        return _refresh_cache(path, cached, quote_specs, fetch, force, int(time.time()))
 
 
 def main(argv=()):

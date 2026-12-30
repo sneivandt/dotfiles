@@ -47,22 +47,9 @@ class QuoteTests(unittest.TestCase):
         return stocks.parse_quote(payload, "TEST", "Fallback", "$", 5000)
 
     def test_quote_history_and_metadata(self):
-        quote = self.parse(PAYLOAD)
-        self.assertEqual(
-            quote,
-            {
-                "symbol": "TEST",
-                "name": "Test Instrument",
-                "prefix": "$",
-                "price": 110,
-                "change": 5.5,
-                "history": [80, 100, 110],
-                "historyStart": 1000,
-                "yearChange": 37.5,
-                "yearLow": 70,
-                "yearHigh": 120,
-            },
-        )
+        fixture = Path(__file__).resolve().parents[1] / "qml/fixtures/Market.js"
+        expected = json.loads(fixture.read_text(encoding="utf-8").removeprefix("var quote = "))
+        self.assertEqual(self.parse(PAYLOAD), expected)
 
     def test_history_and_change_start_at_the_first_dated_price(self):
         payload = copy.deepcopy(PAYLOAD)
@@ -547,6 +534,23 @@ class StocksCacheTests(unittest.TestCase):
                 self.assertEqual(self.fetch.call_args.args[1], stocks.QUOTES[0][1])
                 self.assertEqual(result["quotes"][-len(fresh) :], fresh)
 
+    def test_failed_repairs_keep_fresh_prices_without_rewriting_partial_cache(self):
+        self.write_cache(stale=False)
+        first, second, missing = stocks.QUOTES[:3]
+        fresh, stale = self.cached["quotes"][:2]
+        stale["updated"] = 1
+        self.cached["quotes"] = [fresh, stale]
+        self.cached["updated"] = 1
+        self.write_cache()
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            result = stocks.quotes(self.cache, self.fetch, configured=(second, missing, first))
+        self.assertEqual(result, {"quotes": [stale, fresh], "updated": 1, "failed": [second[1]]})
+        self.assertEqual(
+            errors.getvalue().splitlines(),
+            [f"Failed to fetch quote for {spec[1]}: offline" for spec in (second, missing)],
+        )
+        self.assertEqual(json.loads(self.path.read_text()), self.cached)
+
     def test_partial_cache_repair_preserves_fresh_quotes_and_becomes_fresh(self):
         self.write_cache(stale=False)
         fresh = copy.deepcopy(self.cached["quotes"][1:])
@@ -815,28 +819,7 @@ class StocksCacheTests(unittest.TestCase):
             )
 
     def test_subprocess_end_to_end_json_schema(self):
-        sample_chart = json.dumps(
-            {
-                "chart": {
-                    "result": [
-                        {
-                            "meta": {
-                                "regularMarketPrice": 110,
-                                "regularMarketChangePercent": 5.5,
-                                "chartPreviousClose": 80,
-                                "fiftyTwoWeekLow": 70,
-                                "fiftyTwoWeekHigh": 120,
-                                "shortName": "Test Instrument ",
-                            },
-                            "timestamp": [1000, 2000, 3000, 4000],
-                            "indicators": {
-                                "quote": [{"close": [80, None, 100, 110]}],
-                            },
-                        }
-                    ]
-                }
-            }
-        )
+        sample_chart = json.dumps(PAYLOAD)
         with tempfile.TemporaryDirectory() as root_str:
             root = Path(root_str)
             site_dir = root / "site"
@@ -855,6 +838,7 @@ class StocksCacheTests(unittest.TestCase):
             env = os.environ.copy()
             env["PYTHONPATH"] = str(site_dir)
             env["HOME"] = str(root / "home")
+            env["XDG_CONFIG_HOME"] = str(root / "home" / ".config")
             env["XDG_CACHE_HOME"] = str(root / "home" / ".cache")
             env.pop("DOTFILES_STOCKS_CONFIG", None)
 

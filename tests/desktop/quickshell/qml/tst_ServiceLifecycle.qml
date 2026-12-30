@@ -3,6 +3,8 @@ import QtTest
 import Quickshell
 import "../../../../symlinks/config/quickshell/state" as State
 import "../../../../symlinks/config/quickshell/menus" as Menus
+import "fixtures/Market.js" as MarketFixture
+import "fixtures/Network.js" as NetworkFixture
 
 Item {
     width: 500
@@ -52,22 +54,7 @@ Item {
         }
 
         function statusResult() {
-            return JSON.stringify({
-                ok: true,
-                state: {
-                    connected: true,
-                    connectionName: "Fixture Wi-Fi",
-                    connectionType: "wifi",
-                    deviceName: "wlan-test",
-                    wifiEnabled: true,
-                    wifiHardwareEnabled: true,
-                    wifiAvailable: true,
-                    adapters: [{ name: "wlan-test", managed: true }],
-                    networks: [],
-                    connections: [{ name: "Fixture Wi-Fi", type: "wifi", device: "wlan-test", uuid: "fixture" }],
-                    connectivity: "full"
-                }
-            });
+            return JSON.stringify(NetworkFixture.status);
         }
 
         function readyNetwork() {
@@ -123,22 +110,39 @@ Item {
             compare(network.detailsAvailable, false);
         }
 
-        function test_reopening_ignores_previous_visits_in_flight_details() {
+        function test_reopening_ignores_previous_visits_in_flight_details_data() {
+            return [{ tag: "late-status", failed: false }, { tag: "late-start-failure", failed: true }];
+        }
+
+        function test_reopening_ignores_previous_visits_in_flight_details(data) {
             const network = readyNetwork();
             const query = process(network, "networkStatusProcess");
+            const action = process(network, "networkActionProcess");
             network.refresh();
             compare(query.command[3], "status");
             network.menuOpen = false;
+            network.lastScan = 0;
             network.menuOpen = true;
-            query.finish(0, statusResult());
+            if (data.failed) {
+                query.failStart();
+            } else {
+                const late = JSON.parse(statusResult());
+                late.state.connectionName = "New bar summary";
+                late.state.networks = [];
+                query.finish(0, JSON.stringify(late));
+                compare(network.connectionName, "New bar summary");
+            }
             compare(network.detailsAvailable, false);
-            compare(network.connections[0].name, "Fixture Wi-Fi"); // last known, not actionable
-            network.connectNetwork({ name: "Fixture", advanced: false }, "", "");
-            compare(process(network, "networkActionProcess").attempts, 0);
+            compare(network.networks[0].uuid, "saved-uuid"); // last known, not actionable
+            network.connectNetwork(network.networks[0], "", "");
+            network.disconnectNetwork(network.connections[0]);
+            network.setWifiEnabled(false);
+            compare(action.attempts, 0);
             tryCompare(query, "attempts", 4);
             compare(query.command[3], "status");
             query.finish(0, statusResult());
             compare(network.detailsAvailable, true);
+            compare(network.scanning, true);
         }
 
         function test_initial_queries_report_start_failures() {
@@ -158,31 +162,69 @@ Item {
         function test_network_status_start_failure_invalidates_snapshot_and_retries() {
             const network = readyNetwork();
             const query = process(network, "networkStatusProcess");
-            network.scanOnRefresh = true;
-            network.refresh();
+            network.menuOpen = false;
+            network.lastScan = 0;
+            network.menuOpen = true;
             compare(network.loading, true);
             query.failStart();
 
             compare(network.available, false);
             compare(network.loading, false);
-            compare(network.scanOnRefresh, false);
             compare(network.detailsAvailable, false);
             verify(network.statusError.includes("Cannot start"));
-            compare(network.connections[0].name, "Fixture Wi-Fi");
+            compare(network.connections[0].name, "Fixture Ethernet");
 
             network.refresh();
             query.finish(0, statusResult());
             compare(network.available, true);
             compare(network.statusError, "");
             compare(network.loading, false);
+            compare(process(network, "networkActionProcess").attempts, 0);
         }
 
-        function test_network_status_exit_error_is_not_replaced_by_start_error() {
+        function test_network_status_exit_error_is_not_replaced_by_start_error_data() {
+            return [
+                { tag: "helper-error", code: 1, result: { ok: false, error: "Fixture status failure" }, error: "Fixture status failure" },
+                { tag: "non-text-error", code: 1, result: { ok: false, error: {} }, error: "NetworkManager status is unavailable." },
+                { tag: "missing-state", code: 0, result: { ok: true }, error: "NetworkManager status is unavailable." },
+                { tag: "empty-state", code: 0, result: { ok: true, state: {} }, error: "NetworkManager status is unavailable." }
+            ];
+        }
+
+        function test_network_status_exit_error_is_not_replaced_by_start_error(data) {
             const network = make(networkComponent);
-            process(network, "networkStatusProcess").finish(1, JSON.stringify({ ok: false, error: "Fixture status failure" }));
+            process(network, "networkStatusProcess").finish(data.code, JSON.stringify(data.result));
             compare(network.available, false);
             compare(network.loading, false);
-            compare(network.statusError, "Fixture status failure");
+            compare(network.statusError, data.error);
+        }
+
+        function test_network_partial_details_do_not_replace_or_enable_last_snapshot_data() {
+            return [
+                { tag: "missing-networks", key: "networks", value: null },
+                { tag: "null-connection", key: "connections", value: [null] },
+                { tag: "invalid-adapter", key: "adapters", value: [{ name: "wlan0", managed: "false" }] },
+                { tag: "invalid-profile", key: "networks", value: [Object.assign({}, NetworkFixture.status.state.networks[0], { name: null })] }
+            ];
+        }
+
+        function test_network_partial_details_do_not_replace_or_enable_last_snapshot(data) {
+            const network = readyNetwork();
+            const query = process(network, "networkStatusProcess");
+            const partial = JSON.parse(statusResult());
+            partial.state.connectionName = "Partial";
+            partial.state[data.key] = data.value;
+            network.refresh();
+            query.finish(0, JSON.stringify(partial));
+            compare(network.detailsAvailable, false);
+            compare(network.connectionName, "Fixture Ethernet");
+            compare(network.networks[0].uuid, "saved-uuid");
+            network.disconnectNetwork(network.connections[0]);
+            compare(process(network, "networkActionProcess").attempts, 0);
+            network.refresh();
+            query.finish(0, statusResult());
+            compare(network.detailsAvailable, true);
+            compare(network.error, "");
         }
 
         function test_network_action_start_failure_clears_credentials_and_refreshes() {
@@ -217,9 +259,42 @@ Item {
             compare(network.working, false);
         }
 
+        function test_network_saved_profile_retry() {
+            const network = readyNetwork();
+            const action = process(network, "networkActionProcess");
+            const query = process(network, "networkStatusProcess");
+            const prompts = createTemporaryObject(spyComponent, parent, {
+                target: network,
+                signalName: "credentialsRequested"
+            });
+            const ap = network.networks[0];
+            compare(ap.name, "Café:東京\\Wi-Fi");
+            compare(ap.device, network.adapters[0].name);
+            const fixtureInput = "synthetic-password";
+            network.connectNetwork(ap, fixtureInput, "");
+            action.started();
+            compare(action.command[3], "action");
+            verify(!action.command.join(" ").includes(fixtureInput));
+            compare(JSON.parse(action.input), {
+                operation: "connect", network: NetworkFixture.status.state.networks[0],
+                password: fixtureInput, ssid: ""
+            });
+            compare(network.pendingRequest, "");
+            network.refresh();
+            compare(query.attempts, 2);
+            action.finish(0, JSON.stringify({ ok: false, error: "Check password", needsPassword: true }));
+            compare(network.pendingNetwork, null);
+            compare(prompts.count, 1);
+            compare(prompts.signalArguments[0][0], ap);
+            tryCompare(query, "attempts", 3);
+            compare(query.command[3], "status");
+        }
+
         function test_network_action_exit_order_data() {
             return [
                 { tag: "success", code: 0, result: { ok: true }, error: "" },
+                { tag: "invalid-success", code: 0, result: { ok: "false" }, error: "The network operation failed." },
+                { tag: "non-text-error", code: 1, result: { ok: false, error: ["unexpected"] }, error: "The network operation failed." },
                 { tag: "failure", code: 4, result: { ok: false, error: "Fixture action failure" }, error: "Fixture action failure" }
             ];
         }
@@ -463,6 +538,10 @@ Item {
             compare(settled.running, false);
         }
 
+        function marketQuote(symbol, updated) {
+            return Object.assign({}, MarketFixture.quote, { symbol, updated });
+        }
+
         function test_market_stays_idle_until_menu_opens_and_stops_polling_when_closed() {
             const market = make(marketComponent);
             const query = process(market, "marketQueryProcess");
@@ -476,7 +555,7 @@ Item {
             compare(query.attempts, 1);
             compare(poll.running, true);
             const now = Math.floor(Date.now() / 1000);
-            query.finish(0, JSON.stringify({ quotes: [{ symbol: "TEST", updated: now }], updated: now }));
+            query.finish(0, JSON.stringify({ quotes: [marketQuote("TEST", now)], updated: now }));
             compare(market.loading, false);
 
             market.menuOpen = false;
@@ -486,7 +565,7 @@ Item {
         function test_market_start_failure_preserves_previous_quotes_and_recovers() {
             const market = make(marketComponent);
             const query = process(market, "marketQueryProcess");
-            const result = JSON.stringify({ quotes: [{ symbol: "TEST", price: 10, updated: Math.floor(Date.now() / 1000) }], updated: 123 });
+            const result = JSON.stringify({ quotes: [marketQuote("TEST", Math.floor(Date.now() / 1000))], updated: 123 });
             market.refresh();
             query.finish(0, result);
             compare(market.error, "");
@@ -509,7 +588,7 @@ Item {
             const market = make(marketComponent);
             const query = process(market, "marketQueryProcess");
             market.refresh();
-            query.finish(1, JSON.stringify({ quotes: [{ symbol: "CACHED", updated: 1 }], updated: 1 }), "Cache unavailable");
+            query.finish(1, JSON.stringify({ quotes: [marketQuote("CACHED", 1)], updated: 1, missing: ["NONE"] }), "Cache unavailable");
             compare(market.quotes[0].symbol, "CACHED");
             compare(market.updated, 1);
             compare(market.error, "Cache unavailable");
@@ -517,12 +596,28 @@ Item {
             query.finish(1, "invalid", "Still unavailable");
             compare(market.quotes[0].symbol, "CACHED");
             compare(market.error, "Still unavailable");
+            for (const invalid of [
+                { quotes: [], updated: null },
+                { quotes: [null], updated: 2 },
+                { quotes: [], updated: 0, missing: [null] },
+                { quotes: [marketQuote("BAD", 2)], updated: 2, failed: [{}] },
+                { quotes: [marketQuote("BAD", 2)], updated: 2, configWarning: false },
+                { quotes: [Object.assign(marketQuote("BAD", 2), { price: "unknown" })], updated: 2 },
+                { quotes: [Object.assign(marketQuote("BAD", 2), { history: [null] })], updated: 2 }
+            ]) {
+                market.refresh();
+                query.finish(0, JSON.stringify(invalid));
+                compare(market.error, "The market service returned an unexpected response.");
+                compare(market.quotes[0].symbol, "CACHED");
+                compare(market.missingSymbols, ["NONE"]);
+                compare(market.updated, 1);
+            }
         }
 
         function test_market_watchlist_warning_survives_success_and_clears_on_recovery() {
             const market = make(marketComponent);
             const query = process(market, "marketQueryProcess");
-            const quote = { symbol: "TEST", updated: Date.now() / 1000 };
+            const quote = marketQuote("TEST", Date.now() / 1000);
             const warning = "Using the default watchlist.";
             const payload = { quotes: [quote], updated: quote.updated, configWarning: warning };
             market.refresh();
@@ -543,7 +638,7 @@ Item {
             const market = make(marketComponent);
             const query = process(market, "marketQueryProcess");
             const now = Math.floor(Date.now() / 1000);
-            const quotes = [{ symbol: "OLD", updated: now - 1 }, { symbol: "NEW", updated: now }];
+            const quotes = [marketQuote("OLD", now - 1), marketQuote("NEW", now)];
             market.refresh(true);
             query.finish(1, JSON.stringify({ quotes, updated: now - 1, failed: ["OLD"], missing: ["NONE"] }), "raw diagnostic");
             compare(market.error, "Refresh failed for OLD. Showing cached prices.");
@@ -562,7 +657,7 @@ Item {
             compare(query.command, ["python3", "-B", market.helperPath]);
             verify(market.helperPath.endsWith("/symlinks/config/quickshell/helpers/stocks.py"));
             query.finish(0,
-                JSON.stringify({ quotes: [{ symbol: "OLD", updated: 1 }], updated: 1 }));
+                JSON.stringify({ quotes: [marketQuote("OLD", 1)], updated: 1 }));
             verify(market.error.includes("stale"));
             compare(market.quotes[0].symbol, "OLD");
 
@@ -570,26 +665,14 @@ Item {
             const now = Math.floor(Date.now() / 1000);
             market.refresh(true);
             compare(query.command, ["python3", "-B", market.helperPath, "--force"]);
-            query.finish(0, JSON.stringify({ quotes: [{ symbol: "FRESH", updated: now - 300 }], updated: now - 300 }));
+            query.finish(0, JSON.stringify({ quotes: [marketQuote("FRESH", now - 300)], updated: now - 300 }));
             compare(market.error, "");
         }
 
         function test_stock_card_stale_label_reacts_to_current_date() {
             const base = Date.UTC(2024, 0, 1) / 1000;
             const card = createTemporaryObject(stockCardComponent, parent, {
-                quote: {
-                    symbol: "TEST",
-                    name: "Test Corp",
-                    prefix: "$",
-                    price: 100,
-                    change: 1.5,
-                    history: [90, 100],
-                    historyStart: base - 86400,
-                    yearChange: 11.1,
-                    yearLow: 80,
-                    yearHigh: 120,
-                    updated: base
-                },
+                quote: marketQuote("TEST", base),
                 currentDate: new Date((base + 300) * 1000)
             });
             verify(card !== null);
@@ -603,14 +686,14 @@ Item {
             const query = process(market, "marketQueryProcess");
             const now = Date.now() / 1000;
             market.refresh();
-            query.finish(0, JSON.stringify({ quotes: [{ symbol: "FOUND", updated: now }],
+            query.finish(0, JSON.stringify({ quotes: [marketQuote("FOUND", now)],
                     updated: now, missing: ["MISSING"] }), "");
             compare(market.missingSymbols, ["MISSING"]);
             compare(market.quotes[0].symbol, "FOUND");
             compare(market.error, "");
             market.refresh();
-            query.finish(0, JSON.stringify({ quotes: [{ symbol: "FOUND", updated: now },
-                    { symbol: "MISSING", updated: now }], updated: now, missing: [] }), "");
+            query.finish(0, JSON.stringify({ quotes: [marketQuote("FOUND", now),
+                    marketQuote("MISSING", now)], updated: now, missing: [] }), "");
             compare(market.missingSymbols, []);
         }
 
@@ -627,7 +710,7 @@ Item {
             const query = process(market, "marketQueryProcess");
             const now = Math.floor(Date.now() / 1000);
             market.refresh();
-            query.finish(0, JSON.stringify({ quotes: [{ symbol: "OLD", updated: now }], updated: now }));
+            query.finish(0, JSON.stringify({ quotes: [marketQuote("OLD", now)], updated: now }));
             compare(market.quotes.length, 1);
 
             market.refresh();
@@ -700,11 +783,11 @@ Item {
             const network = readyNetwork();
             const query = process(network, "networkStatusProcess");
             const action = process(network, "networkActionProcess");
-            network.disconnectNetwork({ name: "Fixture Wi-Fi", device: "wlan-test" });
+            network.disconnectNetwork(network.connections[0]);
             compare(network.working, true);
             compare(network.operation, "disconnect");
             verify(network.pendingRequest.includes('"operation":"disconnect"'));
-            verify(network.pendingRequest.includes('"device":"wlan-test"'));
+            verify(network.pendingRequest.includes('"device":"eth0"'));
             action.started();
             action.finish(0, JSON.stringify({ ok: true }));
             compare(network.working, false);

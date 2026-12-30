@@ -958,6 +958,21 @@ class NetworkTests(unittest.TestCase):
                 self.assertIn("Cached networks", result["error"])
                 self.assertNotIn("private-value", repr(result))
 
+    @patch("network_helper.wifi_profiles", return_value=[profile()])
+    @patch("network_helper.nmcli")
+    def test_status_matches_qml_network_fixture(self, run, profiles):
+        run.side_effect = [
+            subprocess.CompletedProcess([], 0, text, "")
+            for text in (
+                "connected:full:enabled:enabled\n",
+                "eth0:ethernet:connected:Fixture Ethernet:wired-id\nwlan0:wifi:disconnected::\n",
+                ":Café\\:東京\\\\Wi-Fi:AA\\:BB\\:CC\\:DD\\:EE\\:FF:82:WPA2:wlan0\n",
+            )
+        ]
+        fixture = Path(__file__).resolve().parents[1] / "qml/fixtures/Network.js"
+        expected = json.loads(fixture.read_text(encoding="utf-8").removeprefix("var status = "))
+        self.assertEqual(self.run_main("", "status"), expected)
+
     @patch("network_helper.wifi_profiles", return_value=[])
     @patch("network_helper.query")
     def test_cached_status_preserves_ethernet_and_never_scans(self, query, profiles):

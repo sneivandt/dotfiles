@@ -84,6 +84,55 @@ fn config_preview_apply_and_repeat() {
 }
 
 #[test]
+fn stopped_publication_retains_snapshot_progress_and_retries_only_pending_work() {
+    for (cancelled, second_recipe) in [(true, false), (true, true), (false, false)] {
+        let f = SnapshotFixture::new();
+        if second_recipe {
+            let other = add_recipe(f.dir.path(), "z-bin");
+            std::fs::write(other.join("version.sh"), "original pins\n").unwrap();
+        }
+        let config = paru_config_path(&f.ctx).unwrap();
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        let ctx = f
+            .ctx
+            .with_cancellation(crate::engine::CancellationToken::new());
+        let log = if cancelled {
+            AfterPublication::Cancel(ctx.cancellation_token())
+        } else {
+            AfterPublication::EditConfig(config.clone())
+        };
+        let error = configure_paru(&ctx.with_log(Arc::new(log))).unwrap_err();
+        let report = error.downcast_ref::<BatchReport>().unwrap();
+        assert_eq!(report.stats().changed_count(), 1);
+        let remaining = 1 + u32::from(second_recipe);
+        assert_eq!(
+            report.not_attempted_count(),
+            if cancelled { remaining } else { 0 }
+        );
+        assert_eq!(report.stats().failed_count(), u32::from(!cancelled));
+        if cancelled {
+            assert_eq!(report.completion(), BatchCompletion::Interrupted);
+            assert!(!config.exists());
+            assert!(!build_root(&ctx).unwrap().join("z-bin").exists());
+        } else {
+            assert_eq!(report.completion(), BatchCompletion::Failed);
+            assert!(format!("{error:#}").contains("changed during preparation"));
+            assert_eq!(
+                std::fs::read_to_string(&config).unwrap(),
+                "[options]\nBottomUp\n"
+            );
+        }
+        let snapshot = f.repo().head().unwrap().target().unwrap();
+        assert_eq!(task_batch(&f.configure()).changed_count(), remaining);
+        assert_eq!(f.repo().head().unwrap().target(), Some(snapshot));
+        let published = std::fs::read_to_string(config).unwrap();
+        assert!(published.contains("[dotfiles-tool-bin]"));
+        assert_eq!(published.contains("[dotfiles-z-bin]"), second_recipe);
+        assert!(matches!(f.configure(), TaskResult::Ok));
+    }
+}
+
+#[test]
 fn config_paths_must_survive_paru_whitespace_and_comment_parsing() {
     for path in [
         "cache with spaces",

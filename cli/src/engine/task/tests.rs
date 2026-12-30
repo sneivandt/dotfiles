@@ -213,6 +213,13 @@ fn execute_records_status_reason_and_action_counts() {
             [0, 0, 0, 0],
         ),
         (
+            Ok(TaskResult::NotApplicable("empty".into())),
+            false,
+            TaskStatus::NotApplicable,
+            Some("empty"),
+            [0, 0, 0, 0],
+        ),
+        (
             Ok(TaskResult::DryRun),
             true,
             TaskStatus::DryRun,
@@ -229,16 +236,20 @@ fn execute_records_status_reason_and_action_counts() {
     ] {
         let (ctx, log) = make_static_context("/tmp".into(), None);
         let debug_result = format!("{result:?}");
-        let task = MockTask {
+        let task = RegisteredTask::new(MockTask {
             name: "outcome",
             should_run: true,
             result,
+        });
+        let ctx = ctx.with_dry_run(dry_run).with_require_complete(true);
+        let execution = execute_assessed(&task, &TaskAssessment::applicable(), &ctx);
+        assert_eq!(execution.status, status, "{debug_result}");
+        let expected = if status == TaskStatus::Failed {
+            TaskOutcome::Failed
+        } else {
+            TaskOutcome::Satisfied
         };
-        assert_eq!(
-            execute(&task, &ctx.with_dry_run(dry_run)),
-            status,
-            "{debug_result}"
-        );
+        assert_eq!(execution.outcome, expected, "{debug_result}");
         assert_eq!(
             log.failure_count(),
             usize::from(status == TaskStatus::Failed)
@@ -264,63 +275,95 @@ fn execute_records_status_reason_and_action_counts() {
 }
 
 #[test]
-fn execute_records_batch_counts_in_apply_and_preview_modes() {
-    for (counts, dry_run, status, actions) in [
-        ((3, 5, 2, 0), false, TaskStatus::Changed, [3, 0, 2, 0]),
-        ((4, 1, 0, 0), true, TaskStatus::DryRun, [0, 4, 0, 0]),
-        ((1, 0, 2, 3), false, TaskStatus::Failed, [1, 0, 2, 3]),
-        ((0, 2, 3, 0), false, TaskStatus::Skipped, [0, 0, 3, 0]),
-        ((1, 0, 0, 0), true, TaskStatus::DryRun, [0, 1, 0, 0]),
-    ] {
-        let (ctx, log) = make_static_context("/tmp".into(), None);
-        let (changed, already_ok, items_skipped, items_failed) = counts;
-        let task = MockTask {
-            name: "batch-task",
-            should_run: true,
-            result: Ok(TaskStats::new()
-                .with_changed(changed)
-                .with_already_ok(already_ok)
-                .with_skipped(items_skipped)
-                .with_failed(items_failed)
-                .finish()),
-        };
-        assert_eq!(
-            execute(&task, &ctx.with_dry_run(dry_run)),
-            status,
-            "{counts:?}, dry_run={dry_run}"
-        );
-        assert_eq!(
-            log.failure_count(),
-            usize::from(status == TaskStatus::Failed)
-        );
-        let entries = log.task_entries();
-        assert_eq!(entries.len(), 1);
-        let [applied, planned, skipped, failed] = actions;
-        assert_eq!(
-            entries[0].actions,
-            ActionCounts {
-                applied,
-                planned,
-                skipped,
-                failed,
-                ..ActionCounts::default()
+fn mixed_batches_preserve_counts_and_dependency_outcomes_in_every_mode() {
+    for dry_run in [false, true] {
+        for strict in [false, true] {
+            let change = if dry_run {
+                TaskStatus::DryRun
+            } else {
+                TaskStatus::Changed
+            };
+            let incomplete = if strict {
+                TaskStatus::Failed
+            } else {
+                TaskStatus::Skipped
+            };
+            for (changed, current, skipped, unmet, failed, status, outcome) in [
+                (0, 0, 0, 0, 0, TaskStatus::Ok, TaskOutcome::Satisfied),
+                (0, 3, 0, 0, 0, TaskStatus::Ok, TaskOutcome::Satisfied),
+                (0, 2, 3, 0, 0, TaskStatus::Skipped, TaskOutcome::Satisfied),
+                (1, 0, 0, 0, 0, change, TaskOutcome::Satisfied),
+                (3, 5, 2, 0, 0, change, TaskOutcome::Satisfied),
+                (2, 1, 1, 3, 0, incomplete, TaskOutcome::Unmet),
+                (1, 0, 2, 0, 3, TaskStatus::Failed, TaskOutcome::Failed),
+                (3, 1, 2, 4, 5, TaskStatus::Failed, TaskOutcome::Failed),
+            ] {
+                let (ctx, log) = make_static_context("/fixture".into(), None);
+                let ctx = ctx.with_dry_run(dry_run).with_require_complete(strict);
+                let stats = TaskStats::new()
+                    .with_changed(changed)
+                    .with_already_ok(current)
+                    .with_skipped(skipped)
+                    .with_unmet(unmet)
+                    .with_failed(failed);
+                let case = format!("{stats:?}, preview={dry_run}, strict={strict}");
+                let task = RegisteredTask::new(MockTask {
+                    name: "batch-task",
+                    should_run: true,
+                    result: Ok(stats.finish()),
+                });
+                let execution = execute_assessed(&task, &TaskAssessment::applicable(), &ctx);
+                assert_eq!(execution.outcome, outcome, "{case}");
+                assert_eq!(
+                    log.failure_count(),
+                    usize::from(status == TaskStatus::Failed),
+                    "{case}"
+                );
+                let entries = log.task_entries();
+                assert_eq!(entries.len(), 1, "{case}");
+                assert_eq!(entries[0].status, status, "{case}");
+                let (applied, planned) = if dry_run { (0, changed) } else { (changed, 0) };
+                assert_eq!(
+                    entries[0].actions,
+                    ActionCounts {
+                        applied,
+                        planned,
+                        skipped,
+                        unmet,
+                        failed,
+                        ..ActionCounts::default()
+                    },
+                    "{case}"
+                );
             }
-        );
+        }
     }
 }
 
 #[test]
-fn strict_completion_escalates_unmet_task_skip() {
-    let (ctx, log) = make_static_context(PathBuf::from("/tmp"), None);
-    let ctx = ctx.with_require_complete(true);
-    let task = MockTask {
-        name: "missing-tool",
-        should_run: true,
-        result: Ok(TaskResult::unmet("required tool unavailable")),
-    };
-
-    assert_eq!(execute(&task, &ctx), TaskStatus::Failed);
-    assert_eq!(log.failure_count(), 1);
+fn unmet_task_blocks_dependents_even_when_the_run_does_not_fail() {
+    for (strict, status) in [(false, TaskStatus::Skipped), (true, TaskStatus::Failed)] {
+        let (ctx, log) = make_static_context("/fixture".into(), None);
+        let ctx = ctx.with_require_complete(strict).with_dry_run(true);
+        let task = RegisteredTask::new(MockTask {
+            name: "missing-tool",
+            should_run: true,
+            result: Ok(TaskResult::unmet("required tool unavailable")),
+        });
+        let execution = execute_assessed(&task, &TaskAssessment::applicable(), &ctx);
+        assert_eq!(execution.outcome, TaskOutcome::Unmet);
+        assert_eq!(execution.status, status);
+        assert_eq!(log.failure_count(), usize::from(strict));
+        let entry = log.task_entries().pop().unwrap();
+        assert_eq!(
+            entry.actions,
+            ActionCounts {
+                unmet: 1,
+                ..ActionCounts::default()
+            }
+        );
+        assert_eq!(entry.message.as_deref(), Some("required tool unavailable"));
+    }
 }
 
 #[test]

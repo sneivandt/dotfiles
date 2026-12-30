@@ -29,6 +29,10 @@ impl Task for ApplyRegistry {
         TaskMeta::new(NAME).with_selector("registry")
     }
 
+    fn applies_to(&self, platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
+        platform.has_registry() && !self.config.get().is_empty()
+    }
+
     fn should_run(&self, ctx: &Context) -> bool {
         ctx.platform().has_registry()
     }

@@ -44,14 +44,6 @@ impl ConfigureSystemd {
         }
     }
 
-    pub(crate) const fn is_applicable(
-        platform: crate::infra::platform::Platform,
-        has_declarations: bool,
-        is_ci: bool,
-    ) -> bool {
-        platform.supports_systemd() && has_declarations && !is_ci
-    }
-
     fn take_assessed_system_batch(
         &self,
         executor: &Arc<dyn Executor>,
@@ -77,8 +69,8 @@ impl Task for ConfigureSystemd {
         TaskMeta::new("Systemd units").with_selector("systemd")
     }
 
-    fn should_run(&self, ctx: &Context) -> bool {
-        Self::is_applicable(ctx.platform(), !self.config.get().is_empty(), ctx.is_ci())
+    fn applies_to(&self, platform: crate::infra::platform::Platform, is_ci: bool) -> bool {
+        platform.supports_systemd() && !is_ci && !self.config.get().is_empty()
     }
 
     fn needs_elevation(&self, ctx: &Context) -> bool {
@@ -182,6 +174,7 @@ impl Task for ConfigureSystemd {
                 |resource| resolve_cached_unit_plan(ctx, resource, &batch_cache),
                 &ProcessOpts::lenient("configure").sequential(),
             )
+            .map(crate::engine::TaskStats::finish)
         })
     }
 }

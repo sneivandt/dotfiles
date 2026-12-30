@@ -565,56 +565,6 @@ fn sudo_priming_failure_leaves_elevation_unavailable() {
 }
 
 #[test]
-fn elevation_seed_distinguishes_delegation_unavailability_and_failure() {
-    use crate::engine::TaskOutcome;
-    use crate::infra::logging::TaskStatus;
-
-    for strict in [false, true] {
-        for (plan, expected) in [
-            (None, None),
-            (
-                Some(TaskSeed::Delegated),
-                Some((
-                    "ran in elevated session",
-                    TaskOutcome::Satisfied,
-                    TaskStatus::Skipped,
-                )),
-            ),
-            (
-                Some(TaskSeed::Unmet("unavailable")),
-                Some((
-                    "unavailable",
-                    TaskOutcome::Unmet,
-                    if strict {
-                        TaskStatus::Failed
-                    } else {
-                        TaskStatus::Skipped
-                    },
-                )),
-            ),
-            (
-                Some(TaskSeed::Failed("elevated step failed")),
-                Some((
-                    "elevated step failed",
-                    TaskOutcome::Failed,
-                    TaskStatus::Failed,
-                )),
-            ),
-        ] {
-            let actual = plan.map(|seed| {
-                let classified = seed.classify(strict);
-                (
-                    seed.reason(),
-                    classified.execution.outcome,
-                    classified.execution.status,
-                )
-            });
-            assert_eq!(actual, expected, "{plan:?}, strict={strict}");
-        }
-    }
-}
-
-#[test]
 fn elevation_broker_sets_and_clears_checking_privileges_for_all_plans() {
     let delegated = Some(TaskSeed::Delegated);
     let unmet = Some(TaskSeed::Unmet("unavailable"));

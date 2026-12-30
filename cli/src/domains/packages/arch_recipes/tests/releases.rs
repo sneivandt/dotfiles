@@ -596,6 +596,35 @@ fn cancellation_aborts_discovery_without_publishing_pending_updates() {
 }
 
 #[test]
+fn interruption_between_pin_writes_leaves_only_the_second_recipe_pending() {
+    let dir = fixture();
+    let first = dir.path().join("packages/tool-bin/version.sh");
+    let second = add_recipe(dir.path(), "z-bin").join("version.sh");
+    let context = || {
+        release_context(dir.path(), false).with_http(Arc::new(MockHttpClient::new(vec![
+            Ok(release().into_bytes()),
+            Ok(release().into_bytes()),
+        ])))
+    };
+    let ctx = context();
+    let log = AfterPublication::Cancel(ctx.cancellation_token());
+    let error = task().run(&ctx.with_log(Arc::new(log))).unwrap_err();
+    let report = error.downcast_ref::<BatchReport>().unwrap();
+    assert_eq!(report.completion(), BatchCompletion::Interrupted);
+    assert_eq!(report.stats().changed_count(), 1);
+    assert_eq!(report.not_attempted_count(), 1);
+    let pins = release_pins(&source(), &release()).unwrap();
+    assert_eq!(std::fs::read_to_string(&first).unwrap(), pins);
+    assert!(!second.exists());
+    assert_eq!(
+        task_batch(&task().run(&context()).unwrap()).changed_count(),
+        1
+    );
+    assert_eq!(std::fs::read_to_string(first).unwrap(), pins);
+    assert_eq!(std::fs::read_to_string(second).unwrap(), pins);
+}
+
+#[test]
 fn interruption_after_release_discovery_does_not_publish_pins_or_cache() {
     let dir = fixture();
     let ctx = release_context(dir.path(), false);
@@ -604,6 +633,10 @@ fn interruption_after_release_discovery_does_not_publish_pins_or_cache() {
     };
     ctx.cancellation_token().cancel();
     let error = ReleaseUpdates.apply(&ctx, &plan).unwrap_err();
+    let report = error.downcast_ref::<BatchReport>().unwrap();
+    assert_eq!(report.completion(), BatchCompletion::Interrupted);
+    assert_eq!(report.not_attempted_count(), 1);
+    assert_eq!(report.stats().changed_count(), 0);
     assert!(
         error
             .downcast_ref::<crate::infra::exec::ExecError>()

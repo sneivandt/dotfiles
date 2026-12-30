@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use crate::engine::{
     BatchCompletion, BatchReport, Context, IntrinsicState, ProcessOpts, RemovableResource,
-    Resource, ResourceChange, ResourceResult, ResourceState, Task, TaskMeta, TaskResult,
+    Resource, ResourceChange, ResourceResult, ResourceState, Task, TaskMeta, TaskResult, TaskStats,
     process_resources, process_resources_remove,
 };
 use crate::infra::exec::{ExecError, ExecResult};
@@ -329,9 +329,7 @@ fn terminal_failure_preserves_successful_items_without_inventing_failed_items() 
                 ExecResult::failure("", "post-install hook failed", Some(1)),
             ))
             .context(BatchReport::new(
-                crate::engine::TaskStats::new()
-                    .with_changed(2)
-                    .with_already_ok(1),
+                TaskStats::new().with_changed(2).with_already_ok(1),
                 BatchCompletion::Failed,
                 0,
                 0,
@@ -362,7 +360,7 @@ fn concise_failure_unwraps_batch_report_and_resource_error_variants() {
     use crate::engine::resource::ResourceError;
 
     let report = BatchReport::new(
-        crate::engine::TaskStats::changed().with_failed(1),
+        TaskStats::changed().with_failed(1),
         BatchCompletion::Failed,
         0,
         1,
@@ -435,34 +433,50 @@ fn lenient_failure_is_retained_when_later_work_is_interrupted() {
 }
 
 #[test]
-fn merge_stats_upgrades_interrupted_completion_when_failures_are_recorded() {
-    let mut with_failure = BatchReport::new(
-        crate::engine::TaskStats::new().with_already_ok(1),
-        BatchCompletion::Interrupted,
-        1,
-        0,
-    );
-    with_failure.merge_stats(
-        &crate::engine::TaskStats::new()
+fn earlier_failures_take_precedence_over_interruption_in_either_batch() {
+    for (prior, later, expected) in [
+        (0, 0, BatchCompletion::Interrupted),
+        (1, 0, BatchCompletion::Failed),
+        (0, 1, BatchCompletion::Failed),
+    ] {
+        let stopped = anyhow::Error::new(ExecError::cancelled_before_start("fixture")).context(
+            BatchReport::new(
+                TaskStats::new().with_already_ok(1).with_failed(later),
+                BatchCompletion::Interrupted,
+                1,
+                2,
+            ),
+        );
+        let error = TaskStats::new()
             .with_already_ok(2)
-            .with_failed(1),
-    );
-    assert_eq!(with_failure.completion(), BatchCompletion::Failed);
-    assert_eq!(with_failure.stats().already_ok_count(), 3);
-    assert_eq!(with_failure.stats().failed_count(), 1);
-    assert_eq!(with_failure.interrupted_count(), 1);
+            .with_failed(prior)
+            .combine(Err(stopped))
+            .unwrap_err();
+        let report = error.downcast_ref::<BatchReport>().unwrap();
+        assert_eq!(report.completion(), expected);
+        assert_eq!(report.stats().already_ok_count(), 3);
+        assert_eq!(report.stats().failed_count(), prior + later);
+        assert_eq!(report.interrupted_count(), 1);
+        assert_eq!(report.not_attempted_count(), 2);
+        assert!(ExecError::is_cancellation(&error));
+    }
+}
 
-    let mut without_failure = BatchReport::new(
-        crate::engine::TaskStats::new().with_already_ok(1),
-        BatchCompletion::Interrupted,
-        1,
-        0,
+#[test]
+fn failure_before_the_next_batch_starts_preserves_progress_and_the_original_cause() {
+    let error = TaskStats::changed()
+        .combine(Err(
+            std::io::Error::other("cannot start second batch").into()
+        ))
+        .unwrap_err();
+    let report = error.downcast_ref::<BatchReport>().unwrap();
+    assert_eq!(report.completion(), BatchCompletion::Failed);
+    assert_eq!(report.stats().changed_count(), 1);
+    assert_eq!(report.stats().failed_count(), 0);
+    assert_eq!(
+        error.downcast_ref::<std::io::Error>().unwrap().to_string(),
+        "cannot start second batch"
     );
-    without_failure.merge_stats(&crate::engine::TaskStats::new().with_already_ok(2));
-    assert_eq!(without_failure.completion(), BatchCompletion::Interrupted);
-    assert_eq!(without_failure.stats().already_ok_count(), 3);
-    assert_eq!(without_failure.stats().failed_count(), 0);
-    assert_eq!(without_failure.interrupted_count(), 1);
 }
 
 #[test]

@@ -123,7 +123,7 @@ impl Task for ValidateSymlinkSources {
         TaskMeta::new("Symlink sources").with_selector("symlink-sources")
     }
 
-    fn should_run(&self, _ctx: &Context) -> bool {
+    fn applies_to(&self, _platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
         let config = self.config.get();
         !config.validation_symlinks.is_empty() || !config.validation_chmod.is_empty()
     }

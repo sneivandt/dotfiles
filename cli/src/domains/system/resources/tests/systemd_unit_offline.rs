@@ -174,7 +174,7 @@ fn disable_reports_global_enablement_and_preserves_the_admin_link_online_and_off
 #[test]
 fn temporary_mask_cannot_confirm_persistent_disable_until_it_expires() {
     use crate::engine::{ProcessOpts, process_planned_resources};
-    use crate::test_helpers::{ContextBuilder, task_batch};
+    use crate::test_helpers::ContextBuilder;
 
     let fixture = tempfile::tempdir_in(".").unwrap();
     let home = fixture.path().join("home");
@@ -214,7 +214,7 @@ fn temporary_mask_cannot_confirm_persistent_disable_until_it_expires() {
             &ProcessOpts::lenient("configure"),
         )
         .unwrap();
-        assert_eq!(task_batch(&result).failed_count(), 1);
+        assert_eq!(result.failed_count(), 1);
         assert_eq!(std::fs::read_link(&mask).unwrap(), Path::new("/dev/null"));
         assert_eq!(
             std::fs::read_link(&link).unwrap(),
@@ -233,7 +233,7 @@ fn temporary_mask_cannot_confirm_persistent_disable_until_it_expires() {
 #[cfg(unix)]
 #[test]
 fn offline_disable_removes_stale_links_without_requiring_install_metadata() {
-    use crate::engine::{ProcessOpts, TaskResult, process_planned_resources};
+    use crate::engine::{ProcessOpts, process_planned_resources};
     use crate::test_helpers::ContextBuilder;
 
     for (label, definition) in [
@@ -279,8 +279,9 @@ fn offline_disable_removes_stale_links_without_requiring_install_metadata() {
         let result =
             process_planned_resources(&ctx, [resource()], &ProcessOpts::strict("configure"))
                 .unwrap();
-        assert!(
-            matches!(result, TaskResult::Batch(stats) if stats.changed_count() == 1),
+        assert_eq!(
+            result.changed_count(),
+            1,
             "{label}: dry-run must plan the stale-link removal"
         );
         assert!(wanted.is_symlink() && dependency.is_symlink(), "{label}");

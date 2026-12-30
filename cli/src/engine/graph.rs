@@ -291,89 +291,83 @@ mod tests {
 
     use anyhow::Result;
 
-    // -----------------------------------------------------------------------
-    // Mock tasks — each is a distinct type so TaskId-based deps work.
-    // -----------------------------------------------------------------------
-
     crate::test_helpers::test_task! {
         TaskA { name: "a", }
         TaskB { name: "b", }
         TaskC { name: "c", }
-        DepA { name: "dep-a", }
-        DepB { name: "dep-b", }
-        DepC { name: "dep-c", }
-        DiaA { name: "dia-a", }
-        DiaB { name: "dia-b", }
-        DiaC { name: "dia-c", }
-        DiaD { name: "dia-d", }
-        CycA { name: "cyc-a", }
-        CycB { name: "cyc-b", }
-        MissingDepTask { name: "missing-dep", }
-    }
-
-    // -----------------------------------------------------------------------
-    // validate
-    // -----------------------------------------------------------------------
-
-    #[test]
-    fn no_cycle_independent_tasks() {
-        let tasks = [
-            RegisteredTask::new(TaskA),
-            RegisteredTask::new(TaskB),
-            RegisteredTask::new(TaskC),
-        ];
-        let refs: Vec<&RegisteredTask> = tasks.iter().collect();
-        assert_eq!(validate(&refs), Ok(()));
+        TaskD { name: "d", }
     }
 
     #[test]
-    fn no_cycle_linear_chain() {
-        let tasks = [
-            RegisteredTask::new(DepA),
-            RegisteredTask::new(DepB).requires::<DepA>(),
-            RegisteredTask::new(DepC).requires::<DepB>(),
-        ];
-        let refs: Vec<&RegisteredTask> = tasks.iter().collect();
-        assert_eq!(validate(&refs), Ok(()));
-    }
-
-    #[test]
-    fn no_cycle_diamond() {
-        let tasks = [
-            RegisteredTask::new(DiaA),
-            RegisteredTask::new(DiaB).requires::<DiaA>(),
-            RegisteredTask::new(DiaC).requires::<DiaA>(),
-            RegisteredTask::new(DiaD)
-                .requires::<DiaB>()
-                .requires::<DiaC>(),
-        ];
-        let refs: Vec<&RegisteredTask> = tasks.iter().collect();
-        assert_eq!(validate(&refs), Ok(()));
+    fn selection_and_execution_respect_every_four_task_dag() {
+        // Every subset of the six forward edges, including chains, diamonds,
+        // disconnected tasks and redundant paths. Register in reverse order.
+        let edges = [(1, 0), (2, 0), (2, 1), (3, 0), (3, 1), (3, 2)];
+        for mask in 0..(1 << edges.len()) {
+            let mut tasks = Vec::<RegisteredTask>::new();
+            let mut closures = Vec::<HashSet<TaskId>>::new();
+            for (node, mut task) in [
+                RegisteredTask::new(TaskA),
+                RegisteredTask::new(TaskB),
+                RegisteredTask::new(TaskC),
+                RegisteredTask::new(TaskD),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let mut closure = HashSet::from([task.task_id()]);
+                for (bit, &(child, parent)) in edges.iter().enumerate() {
+                    if child == node && mask & (1 << bit) != 0 {
+                        closure.extend(closures[parent].iter().cloned());
+                        let id = tasks[parent].task_id();
+                        task = if bit % 2 == 0 {
+                            task.requires_ids([id])
+                        } else {
+                            task.after_ids([id])
+                        };
+                    }
+                }
+                tasks.push(task);
+                closures.push(closure);
+            }
+            let refs: Vec<_> = tasks.iter().rev().collect();
+            let graph = ResolvedTaskGraph::resolve(&refs).unwrap();
+            let mut finished = HashSet::new();
+            for idx in graph.execution_order() {
+                let id = refs[idx].task_id();
+                let mut selected = HashSet::from([id.clone()]);
+                graph.extend_dependency_closure(&mut selected);
+                assert_eq!(selected, closures[refs.len() - 1 - idx], "edges {mask:06b}");
+                assert!(finished.insert(id));
+                assert!(selected.is_subset(&finished), "edges {mask:06b}");
+            }
+            assert_eq!(finished.len(), tasks.len());
+        }
     }
 
     #[test]
     fn cycle_detected() {
-        // Complete TaskA before traversing the cycle that depends on it.
+        // Neither the completed prerequisite nor the blocked consumer is cyclic.
         let tasks = [
+            RegisteredTask::new(TaskD).requires::<TaskB>(),
             RegisteredTask::new(TaskA),
-            RegisteredTask::new(CycA)
+            RegisteredTask::new(TaskB)
                 .requires::<TaskA>()
-                .requires::<CycB>(),
-            RegisteredTask::new(CycB).requires::<CycA>(),
+                .after::<TaskC>(),
+            RegisteredTask::new(TaskC).requires::<TaskB>(),
         ];
         let refs: Vec<&RegisteredTask> = tasks.iter().collect();
         assert!(matches!(
             validate(&refs),
             Err(GraphError::Cycle { ref path })
-                if path == &["cyc-a", "cyc-b", "cyc-a"]
-                    || path == &["cyc-b", "cyc-a", "cyc-b"]
+                if path == &["b", "c", "b"] || path == &["c", "b", "c"]
         ));
     }
 
     #[test]
     fn missing_dep_not_a_cycle() {
         let tasks = [
-            RegisteredTask::new(MissingDepTask).requires::<DepC>(),
+            RegisteredTask::new(TaskB).requires::<TaskC>(),
             RegisteredTask::new(TaskA),
         ];
         let refs: Vec<&RegisteredTask> = tasks.iter().collect();

@@ -60,14 +60,15 @@ impl TaskSeed {
     /// Classify a seeded outcome into presentation status, dependency outcome,
     /// and action counts under `require_complete`.
     #[must_use]
-    pub(crate) fn classify(&self, require_complete: bool) -> ClassifiedResult {
-        let execution = match self {
+    fn classify(self, require_complete: bool) -> TaskExecution {
+        match self {
             Self::Delegated => TaskExecution::satisfied(TaskStatus::Skipped),
             Self::Unmet(_) => TaskExecution::unmet(require_complete),
-            Self::Failed(_) => TaskExecution::FAILED,
-            Self::Cancelled => TaskExecution::INTERRUPTED,
-        };
-        ClassifiedResult::single(execution)
+            Self::Failed(_) => TaskExecution::failed(),
+            Self::Cancelled => {
+                TaskExecution::stopped(BatchCompletion::Interrupted, ActionCounts::default())
+            }
+        }
     }
 
     /// Human-readable reason recorded with the seeded task entry.
@@ -92,51 +93,90 @@ pub(crate) fn execute_seeded(
     let span = tracing::info_span!("task", name = task.name());
     let _enter = span.enter();
     let _diag_context = log_task_context(task.log_key());
-    let classified = seed.classify(require_complete);
+    let execution = seed.classify(require_complete);
     let reason = seed.reason();
     log.debug(reason);
     log.record_task(task_entry(
         task,
-        classified.execution.status,
+        execution.status,
         Some(reason),
-        classified.actions,
+        execution.actions,
     ));
-    classified.execution
+    execution
 }
 
-/// Recorded presentation status plus dependency semantics.
+/// One decision for the task row, dependency propagation and action totals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TaskExecution {
     pub(crate) status: TaskStatus,
     pub(crate) outcome: TaskOutcome,
+    actions: ActionCounts,
 }
 
 impl TaskExecution {
-    pub(crate) const FAILED: Self = Self {
-        status: TaskStatus::Failed,
-        outcome: TaskOutcome::Failed,
-    };
-    const INTERRUPTED: Self = Self {
-        status: TaskStatus::Interrupted,
-        outcome: TaskOutcome::Cancelled,
-    };
-
-    const fn satisfied(status: TaskStatus) -> Self {
+    fn satisfied(status: TaskStatus) -> Self {
         Self {
             status,
             outcome: TaskOutcome::Satisfied,
+            actions: ActionCounts::default(),
         }
     }
 
-    const fn unmet(require_complete: bool) -> Self {
-        let status = if require_complete {
-            TaskStatus::Failed
-        } else {
-            TaskStatus::Skipped
+    fn unmet(require_complete: bool) -> Self {
+        Self {
+            status: if require_complete {
+                TaskStatus::Failed
+            } else {
+                TaskStatus::Skipped
+            },
+            outcome: TaskOutcome::Unmet,
+            actions: ActionCounts {
+                unmet: 1,
+                ..ActionCounts::default()
+            },
+        }
+    }
+
+    fn failed() -> Self {
+        Self::stopped(
+            BatchCompletion::Failed,
+            ActionCounts {
+                failed: 1,
+                ..ActionCounts::default()
+            },
+        )
+    }
+
+    fn stopped(completion: BatchCompletion, actions: ActionCounts) -> Self {
+        let (status, outcome) = match completion {
+            BatchCompletion::Failed => (TaskStatus::Failed, TaskOutcome::Failed),
+            BatchCompletion::Interrupted => (TaskStatus::Interrupted, TaskOutcome::Cancelled),
         };
         Self {
             status,
-            outcome: TaskOutcome::Unmet,
+            outcome,
+            actions,
+        }
+    }
+
+    fn batch(stats: &TaskStats, dry_run: bool, require_complete: bool) -> Self {
+        let actions = batch_actions(stats, dry_run);
+        let execution = if actions.failed > 0 {
+            Self::failed()
+        } else if actions.unmet > 0 {
+            Self::unmet(require_complete)
+        } else if actions.planned > 0 {
+            Self::satisfied(TaskStatus::DryRun)
+        } else if actions.applied > 0 {
+            Self::satisfied(TaskStatus::Changed)
+        } else if actions.skipped > 0 {
+            Self::satisfied(TaskStatus::Skipped)
+        } else {
+            Self::satisfied(TaskStatus::Ok)
+        };
+        Self {
+            actions,
+            ..execution
         }
     }
 }
@@ -183,7 +223,6 @@ fn execute_task_assessed(
         return recording.record(
             TaskExecution::satisfied(TaskStatus::NotApplicable),
             assessment.not_applicable_reason(),
-            ActionCounts::default(),
             false,
         );
     }
@@ -239,12 +278,17 @@ impl TaskRecording<'_> {
         &self,
         execution: TaskExecution,
         message: Option<&str>,
-        actions: ActionCounts,
         message_is_summary: bool,
     ) -> TaskExecution {
         self.ctx.log().record_task(
-            task_entry_for(self.task, self.task_id, execution.status, message, actions)
-                .with_summary_message(message_is_summary),
+            task_entry_for(
+                self.task,
+                self.task_id,
+                execution.status,
+                message,
+                execution.actions,
+            )
+            .with_summary_message(message_is_summary),
         );
         execution
     }
@@ -265,26 +309,7 @@ impl TaskRecording<'_> {
             self.task.run(run_ctx)
         })();
         match result {
-            Ok(result) => {
-                let classified =
-                    classify_result(&result, self.ctx.dry_run(), self.ctx.require_complete());
-                let message = match &result {
-                    TaskResult::Ok | TaskResult::DryRun | TaskResult::CheckPassed => None,
-                    TaskResult::NotApplicable(reason)
-                    | TaskResult::Skipped { reason }
-                    | TaskResult::Unmet { reason }
-                    | TaskResult::Failed(reason) => {
-                        if classified.execution.status == TaskStatus::Failed {
-                            self.ctx.log().warn(format!("failed: {reason}"));
-                        }
-                        Some(reason.as_str())
-                    }
-                    TaskResult::Batch(stats) => {
-                        return self.record_batch_outcome(stats, classified);
-                    }
-                };
-                self.record(classified.execution, message, classified.actions, false)
-            }
+            Ok(result) => self.record_result(&result),
             Err(e) => {
                 if let Some(report) = e.downcast_ref::<BatchReport>() {
                     return self.record_stopped_batch(&e, report);
@@ -294,9 +319,11 @@ impl TaskRecording<'_> {
                         .log()
                         .warn(format!("interrupted: {}", self.task.meta().name));
                     return self.record(
-                        TaskExecution::INTERRUPTED,
+                        TaskExecution::stopped(
+                            BatchCompletion::Interrupted,
+                            ActionCounts::default(),
+                        ),
                         Some("interrupted"),
-                        ActionCounts::default(),
                         false,
                     );
                 }
@@ -307,13 +334,40 @@ impl TaskRecording<'_> {
                 let summary = concise_failure(&e);
                 self.ctx.log().error(&summary);
                 self.record(
-                    TaskExecution::FAILED,
+                    TaskExecution::stopped(BatchCompletion::Failed, ActionCounts::default()),
                     Some(&summary),
-                    ActionCounts::default(),
                     false,
                 )
             }
         }
+    }
+
+    fn record_result(&self, result: &TaskResult) -> TaskExecution {
+        let (execution, message) = match result {
+            TaskResult::Ok => (TaskExecution::satisfied(TaskStatus::Ok), None),
+            TaskResult::DryRun => (TaskExecution::satisfied(TaskStatus::DryRun), None),
+            TaskResult::CheckPassed => (TaskExecution::satisfied(TaskStatus::Passed), None),
+            TaskResult::NotApplicable(reason) => (
+                TaskExecution::satisfied(TaskStatus::NotApplicable),
+                Some(reason.as_str()),
+            ),
+            TaskResult::Skipped { reason } => (
+                TaskExecution::satisfied(TaskStatus::Skipped),
+                Some(reason.as_str()),
+            ),
+            TaskResult::Unmet { reason } => (
+                TaskExecution::unmet(self.ctx.require_complete()),
+                Some(reason.as_str()),
+            ),
+            TaskResult::Failed(reason) => (TaskExecution::failed(), Some(reason.as_str())),
+            TaskResult::Batch(stats) => return self.record_batch_outcome(stats),
+        };
+        if execution.status == TaskStatus::Failed
+            && let Some(reason) = message
+        {
+            self.ctx.log().warn(format!("failed: {reason}"));
+        }
+        self.record(execution, message, false)
     }
 
     fn record_stopped_batch(&self, error: &anyhow::Error, report: &BatchReport) -> TaskExecution {
@@ -321,16 +375,10 @@ impl TaskRecording<'_> {
         actions.interrupted = report.interrupted_count();
         actions.not_attempted = report.not_attempted_count();
         let summary = report.summary(self.ctx.dry_run());
-        let (execution, message) = if report.completion() == BatchCompletion::Failed {
-            (
-                TaskExecution::FAILED,
-                format!("{summary}; {}", concise_failure(error)),
-            )
-        } else {
-            (
-                TaskExecution::INTERRUPTED,
-                format!("interrupted: {summary}"),
-            )
+        let execution = TaskExecution::stopped(report.completion(), actions);
+        let message = match report.completion() {
+            BatchCompletion::Failed => format!("{summary}; {}", concise_failure(error)),
+            BatchCompletion::Interrupted => format!("interrupted: {summary}"),
         };
         self.ctx.log().run_task_event(
             LogEvent::Debug,
@@ -338,17 +386,14 @@ impl TaskRecording<'_> {
             &format!("{message}\n{error:#}"),
         );
         self.ctx.log().warn(&message);
-        self.record(execution, Some(&message), actions, false)
+        self.record(execution, Some(&message), false)
     }
 
-    fn record_batch_outcome(
-        &self,
-        stats: &TaskStats,
-        classified: ClassifiedResult,
-    ) -> TaskExecution {
+    fn record_batch_outcome(&self, stats: &TaskStats) -> TaskExecution {
         use std::borrow::Cow;
 
-        let ClassifiedResult { execution, actions } = classified;
+        let execution =
+            TaskExecution::batch(stats, self.ctx.dry_run(), self.ctx.require_complete());
         let custom = stats.message();
         let message = custom.map_or_else(
             || Cow::Owned(stats.summary(self.ctx.dry_run())),
@@ -365,9 +410,11 @@ impl TaskRecording<'_> {
         let (reason, is_summary) = match execution.status {
             _ if custom.is_some() => (custom, false),
             TaskStatus::Changed | TaskStatus::Failed => (Some(message.as_ref()), true),
-            TaskStatus::Skipped if actions.unmet > 0 => (Some(message.as_ref()), false),
+            TaskStatus::Skipped if execution.outcome == TaskOutcome::Unmet => {
+                (Some(message.as_ref()), false)
+            }
             TaskStatus::Skipped => {
-                let count = actions.skipped;
+                let count = execution.actions.skipped;
                 let noun = if count == 1 { "item" } else { "items" };
                 skipped = format!("{count} {noun} skipped");
                 (Some(skipped.as_str()), false)
@@ -379,57 +426,8 @@ impl TaskRecording<'_> {
             | TaskStatus::Blocked
             | TaskStatus::Interrupted => (None, false),
         };
-        self.record(execution, reason, actions, is_summary)
+        self.record(execution, reason, is_summary)
     }
-}
-
-/// Presentation and dependency decisions computed before recording a result.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ClassifiedResult {
-    pub(crate) execution: TaskExecution,
-    pub(crate) actions: ActionCounts,
-}
-
-impl ClassifiedResult {
-    fn single(execution: TaskExecution) -> Self {
-        let actions = ActionCounts {
-            unmet: u32::from(execution.outcome == TaskOutcome::Unmet),
-            failed: u32::from(execution.outcome == TaskOutcome::Failed),
-            ..ActionCounts::default()
-        };
-        Self { execution, actions }
-    }
-}
-
-/// Classify completed task results without logging or inspecting process state.
-fn classify_result(result: &TaskResult, dry_run: bool, require_complete: bool) -> ClassifiedResult {
-    let execution = match result {
-        TaskResult::Ok => TaskExecution::satisfied(TaskStatus::Ok),
-        TaskResult::DryRun => TaskExecution::satisfied(TaskStatus::DryRun),
-        TaskResult::CheckPassed => TaskExecution::satisfied(TaskStatus::Passed),
-        TaskResult::NotApplicable(_) => TaskExecution::satisfied(TaskStatus::NotApplicable),
-        TaskResult::Skipped { .. } => TaskExecution::satisfied(TaskStatus::Skipped),
-        TaskResult::Unmet { .. } => TaskExecution::unmet(require_complete),
-        TaskResult::Failed(_) => TaskExecution::FAILED,
-        TaskResult::Batch(stats) => {
-            let actions = batch_actions(stats, dry_run);
-            let execution = if actions.failed > 0 {
-                TaskExecution::FAILED
-            } else if actions.unmet > 0 {
-                TaskExecution::unmet(require_complete)
-            } else if actions.planned > 0 {
-                TaskExecution::satisfied(TaskStatus::DryRun)
-            } else if actions.applied > 0 {
-                TaskExecution::satisfied(TaskStatus::Changed)
-            } else if actions.skipped > 0 {
-                TaskExecution::satisfied(TaskStatus::Skipped)
-            } else {
-                TaskExecution::satisfied(TaskStatus::Ok)
-            };
-            return ClassifiedResult { execution, actions };
-        }
-    };
-    ClassifiedResult::single(execution)
 }
 
 /// Keep the task context and first useful child diagnostic on the console.
@@ -500,324 +498,6 @@ mod classification_tests {
         ] {
             assert_eq!(outcome.is_failure(false), local_fail, "{outcome:?} local");
             assert_eq!(outcome.is_failure(true), strict_fail, "{outcome:?} strict");
-        }
-    }
-
-    #[test]
-    fn seed_classification_matches_task_result_policy() {
-        for (label, seed, require_complete, status, outcome, actions) in [
-            (
-                "delegated local",
-                TaskSeed::Delegated,
-                false,
-                TaskStatus::Skipped,
-                TaskOutcome::Satisfied,
-                ActionCounts::default(),
-            ),
-            (
-                "delegated strict",
-                TaskSeed::Delegated,
-                true,
-                TaskStatus::Skipped,
-                TaskOutcome::Satisfied,
-                ActionCounts::default(),
-            ),
-            (
-                "unmet local",
-                TaskSeed::Unmet("unavailable"),
-                false,
-                TaskStatus::Skipped,
-                TaskOutcome::Unmet,
-                ActionCounts {
-                    unmet: 1,
-                    ..ActionCounts::default()
-                },
-            ),
-            (
-                "unmet strict",
-                TaskSeed::Unmet("unavailable"),
-                true,
-                TaskStatus::Failed,
-                TaskOutcome::Unmet,
-                ActionCounts {
-                    unmet: 1,
-                    ..ActionCounts::default()
-                },
-            ),
-            (
-                "failed",
-                TaskSeed::Failed("elevated step failed"),
-                false,
-                TaskStatus::Failed,
-                TaskOutcome::Failed,
-                ActionCounts {
-                    failed: 1,
-                    ..ActionCounts::default()
-                },
-            ),
-            (
-                "cancelled",
-                TaskSeed::Cancelled,
-                true,
-                TaskStatus::Interrupted,
-                TaskOutcome::Cancelled,
-                ActionCounts::default(),
-            ),
-        ] {
-            let classified = seed.classify(require_complete);
-            assert_eq!(classified.execution.status, status, "{label}");
-            assert_eq!(classified.execution.outcome, outcome, "{label}");
-            assert_eq!(classified.actions, actions, "{label}");
-        }
-    }
-
-    #[test]
-    fn classification_preserves_completion_policy() {
-        let cases = [
-            (
-                "ok",
-                TaskResult::Ok,
-                false,
-                false,
-                TaskStatus::Ok,
-                TaskOutcome::Satisfied,
-                (0, 0, 0, 0, 0),
-            ),
-            (
-                "unquantified preview",
-                TaskResult::DryRun,
-                false,
-                false,
-                TaskStatus::DryRun,
-                TaskOutcome::Satisfied,
-                (0, 0, 0, 0, 0),
-            ),
-            (
-                "check",
-                TaskResult::CheckPassed,
-                false,
-                true,
-                TaskStatus::Passed,
-                TaskOutcome::Satisfied,
-                (0, 0, 0, 0, 0),
-            ),
-            (
-                "not applicable",
-                TaskResult::NotApplicable("empty".into()),
-                false,
-                true,
-                TaskStatus::NotApplicable,
-                TaskOutcome::Satisfied,
-                (0, 0, 0, 0, 0),
-            ),
-            (
-                "benign strict skip",
-                TaskResult::skipped("optional"),
-                false,
-                true,
-                TaskStatus::Skipped,
-                TaskOutcome::Satisfied,
-                (0, 0, 0, 0, 0),
-            ),
-            (
-                "unmet skip",
-                TaskResult::unmet("unavailable"),
-                false,
-                false,
-                TaskStatus::Skipped,
-                TaskOutcome::Unmet,
-                (0, 0, 0, 1, 0),
-            ),
-            (
-                "strict unmet preview",
-                TaskResult::unmet("unavailable"),
-                true,
-                true,
-                TaskStatus::Failed,
-                TaskOutcome::Unmet,
-                (0, 0, 0, 1, 0),
-            ),
-            (
-                "failure",
-                TaskResult::Failed("failed".into()),
-                true,
-                false,
-                TaskStatus::Failed,
-                TaskOutcome::Failed,
-                (0, 0, 0, 0, 1),
-            ),
-        ];
-        assert_cases(cases);
-    }
-
-    #[test]
-    fn satisfied_batches_classify_changes_before_skips() {
-        let cases = [
-            (
-                "empty batch",
-                TaskStats::new().finish(),
-                false,
-                true,
-                TaskStatus::Ok,
-                TaskOutcome::Satisfied,
-                (0, 0, 0, 0, 0),
-            ),
-            (
-                "current batch",
-                TaskStats::new().with_already_ok(3).finish(),
-                true,
-                true,
-                TaskStatus::Ok,
-                TaskOutcome::Satisfied,
-                (0, 0, 0, 0, 0),
-            ),
-            (
-                "skipped batch",
-                TaskStats::new().with_skipped(2).finish(),
-                false,
-                true,
-                TaskStatus::Skipped,
-                TaskOutcome::Satisfied,
-                (0, 0, 2, 0, 0),
-            ),
-            (
-                "changes precede skips",
-                TaskStats::new()
-                    .with_changed(3)
-                    .with_already_ok(1)
-                    .with_skipped(2)
-                    .finish(),
-                false,
-                true,
-                TaskStatus::Changed,
-                TaskOutcome::Satisfied,
-                (3, 0, 2, 0, 0),
-            ),
-            (
-                "planned changes",
-                TaskStats::new()
-                    .with_changed(3)
-                    .with_already_ok(1)
-                    .with_skipped(2)
-                    .finish(),
-                true,
-                true,
-                TaskStatus::DryRun,
-                TaskOutcome::Satisfied,
-                (0, 3, 2, 0, 0),
-            ),
-        ];
-        assert_cases(cases);
-    }
-
-    #[test]
-    fn incomplete_batches_classify_failures_before_unmet_and_changes() {
-        let cases = [
-            (
-                "unmet with applied changes locally",
-                TaskStats::new()
-                    .with_changed(2)
-                    .with_already_ok(1)
-                    .with_unmet(1)
-                    .finish(),
-                false,
-                false,
-                TaskStatus::Skipped,
-                TaskOutcome::Unmet,
-                (2, 0, 0, 1, 0),
-            ),
-            (
-                "unmet with applied changes under require_complete",
-                TaskStats::new()
-                    .with_changed(2)
-                    .with_already_ok(1)
-                    .with_unmet(1)
-                    .finish(),
-                false,
-                true,
-                TaskStatus::Failed,
-                TaskOutcome::Unmet,
-                (2, 0, 0, 1, 0),
-            ),
-            (
-                "unmet with planned preview changes",
-                TaskStats::new()
-                    .with_changed(2)
-                    .with_skipped(1)
-                    .with_unmet(3)
-                    .finish(),
-                true,
-                false,
-                TaskStatus::Skipped,
-                TaskOutcome::Unmet,
-                (0, 2, 1, 3, 0),
-            ),
-            (
-                "failure precedes unmet and changes",
-                TaskStats::new()
-                    .with_changed(3)
-                    .with_already_ok(1)
-                    .with_skipped(2)
-                    .with_failed(1)
-                    .with_unmet(2)
-                    .finish(),
-                false,
-                false,
-                TaskStatus::Failed,
-                TaskOutcome::Failed,
-                (3, 0, 2, 2, 1),
-            ),
-            (
-                "failure precedes preview",
-                TaskStats::new()
-                    .with_changed(3)
-                    .with_already_ok(1)
-                    .with_skipped(2)
-                    .with_failed(1)
-                    .finish(),
-                true,
-                true,
-                TaskStatus::Failed,
-                TaskOutcome::Failed,
-                (0, 3, 2, 0, 1),
-            ),
-        ];
-        assert_cases(cases);
-    }
-
-    type Case = (
-        &'static str,
-        TaskResult,
-        bool,
-        bool,
-        TaskStatus,
-        TaskOutcome,
-        (u32, u32, u32, u32, u32),
-    );
-
-    fn assert_cases<const N: usize>(cases: [Case; N]) {
-        for (case, result, dry_run, strict, display_status, outcome, counters) in cases {
-            let classified = classify_result(&result, dry_run, strict);
-            assert_eq!(
-                classified.execution,
-                TaskExecution {
-                    status: display_status,
-                    outcome
-                },
-                "{case}"
-            );
-            assert_eq!(
-                classified.actions,
-                ActionCounts {
-                    applied: counters.0,
-                    planned: counters.1,
-                    skipped: counters.2,
-                    unmet: counters.3,
-                    failed: counters.4,
-                    ..ActionCounts::default()
-                },
-                "{case}"
-            );
         }
     }
 }

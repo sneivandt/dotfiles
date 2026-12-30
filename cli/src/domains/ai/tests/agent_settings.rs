@@ -172,6 +172,19 @@ with sqlite3.connect(path) as db:
     );
 }
 
+fn execute_app_sql(python: &str, db: &Path, sql: &str) {
+    run_app_fixture(
+        python,
+        db,
+        &format!(
+            "import sqlite3, sys\nwith sqlite3.connect(sys.argv[1]) as db: db.execute({sql:?})"
+        ),
+    );
+}
+
+const FAIL_UPDATE: &str =
+    "CREATE TRIGGER fail BEFORE UPDATE ON user_settings BEGIN SELECT RAISE(ABORT, 'stop'); END";
+
 #[test]
 fn copilot_app_rolls_back_failed_writes_and_rejects_incompatible_schemas() {
     let home = tempfile::tempdir().unwrap();
@@ -186,20 +199,76 @@ fn copilot_app_rolls_back_failed_writes_and_rejects_incompatible_schemas() {
         app_setting("updates.autoUpdate", false),
     ]));
     for sql in [
-        "CREATE TRIGGER fail BEFORE UPDATE ON user_settings BEGIN SELECT RAISE(ABORT, 'stop'); END",
+        FAIL_UPDATE,
         "ALTER TABLE user_settings RENAME TO previous_settings",
     ] {
-        run_app_fixture(
-            python,
-            &db,
-            &format!(
-                "import sqlite3, sys\nwith sqlite3.connect(sys.argv[1]) as db: db.execute({sql:?})"
-            ),
-        );
+        execute_app_sql(python, &db, sql);
         let before = std::fs::read(&db).unwrap();
         assert!(task.run(&ctx).is_err());
         assert_eq!(std::fs::read(&db).unwrap(), before);
     }
+}
+
+#[test]
+fn retries_after_document_and_database_failures_keep_completed_changes() {
+    let home = tempfile::tempdir().unwrap();
+    let Some((ctx, python)) = app_test_context(home.path()) else {
+        return;
+    };
+    let db = home.path().join(".copilot/data.db");
+    let document = home.path().join(".copilot/settings.json");
+    std::fs::create_dir(db.parent().unwrap()).unwrap();
+    run_app_fixture(python, &db, APP_FIXTURE);
+    execute_app_sql(python, &db, FAIL_UPDATE);
+    let task = ConfigureAgentSettings::new(ConfigHandle::new(vec![
+        AgentSetting {
+            target: AgentHarness::Copilot,
+            segments: vec!["managed".into()],
+            value: true.into(),
+        },
+        app_setting("updates.autoUpdate", false),
+    ]));
+    let before = std::fs::read(&db).unwrap();
+    let cancelled = ctx.with_cancellation(crate::engine::CancellationToken::new());
+    cancelled.cancellation_token().cancel();
+    let interruption = task.run(&cancelled).unwrap_err();
+    let pending = interruption.downcast_ref::<BatchReport>().unwrap();
+    assert_eq!(
+        pending.completion(),
+        crate::engine::BatchCompletion::Interrupted
+    );
+    assert_eq!(pending.not_attempted_count(), 2);
+    assert!(!document.exists());
+    assert_eq!(std::fs::read(&db).unwrap(), before);
+
+    std::fs::write(&document, "{invalid").unwrap();
+    for preview in [true, false] {
+        let error = task.run(&ctx.with_dry_run(preview)).unwrap_err();
+        let report = error.downcast_ref::<BatchReport>().unwrap();
+        assert_eq!(report.stats().failed_count(), 1);
+        assert_eq!(report.not_attempted_count(), 1);
+        assert_eq!(std::fs::read(&document).unwrap(), b"{invalid");
+        assert_eq!(std::fs::read(&db).unwrap(), before);
+    }
+    std::fs::write(&document, r#"{"unmanaged":42}"#).unwrap();
+    let error = task.run(&ctx).unwrap_err();
+    let report = error.downcast_ref::<BatchReport>().unwrap();
+    assert_eq!(report.stats().changed_count(), 1);
+    assert_eq!(report.stats().failed_count(), 1);
+    assert_eq!(report.not_attempted_count(), 0);
+    assert_eq!(std::fs::read(&db).unwrap(), before);
+    let applied = std::fs::read(&document).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&applied).unwrap(),
+        serde_json::json!({"unmanaged":42, "managed":true})
+    );
+
+    execute_app_sql(python, &db, "DROP TRIGGER fail");
+    let retry = task.run(&ctx).unwrap();
+    assert_eq!(task_batch(&retry).changed_count(), 1);
+    assert_eq!(task_batch(&retry).already_ok_count(), 1);
+    assert_eq!(std::fs::read(&document).unwrap(), applied);
+    assert_eq!(task_batch(&task.run(&ctx).unwrap()).already_ok_count(), 2);
 }
 
 #[test]

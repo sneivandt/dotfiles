@@ -114,18 +114,6 @@ pub(crate) fn resolve_selection(
     })
 }
 
-/// Resolve the same selector set used by executing commands, without logging.
-#[cfg(test)]
-pub(crate) fn selected_task_ids(
-    tasks: &[&RegisteredTask],
-    only: &[String],
-    skip: &[String],
-    with_dependencies: bool,
-) -> Result<HashSet<TaskId>> {
-    resolve_selection(tasks, only, skip, with_dependencies, None)
-        .map(|selection| selection.selected)
-}
-
 fn resolve_filters(
     tasks: &[&RegisteredTask],
     filters: &[String],
@@ -134,16 +122,18 @@ fn resolve_filters(
     let mut selected = HashSet::new();
     let mut unmatched = Vec::new();
     for filter in filters {
-        let normalized = normalize_task_filter(filter);
         let matches: Vec<_> = tasks
             .iter()
-            .filter(|task| matches_normalized_selector(task, &normalized))
+            .filter(|task| task_matches_filter(task, filter))
             .collect();
         match matches.as_slice() {
             [task] => {
                 selected.insert(task.task_id());
             }
-            [] => unmatched.push(filter.as_str()),
+            [] => unmatched.push(closest_selector(tasks, filter).map_or_else(
+                || format!("'{filter}'"),
+                |selector| format!("'{filter}' (did you mean '{selector}'?)"),
+            )),
             _ => bail!(
                 "{flag} selector '{filter}' is ambiguous; use one of: {}",
                 matches
@@ -154,40 +144,13 @@ fn resolve_filters(
             ),
         }
     }
-    reject_unmatched_filters(tasks, &unmatched, flag)?;
-    Ok(selected)
-}
-
-/// Return filters that do not match any known task.
-#[cfg(test)]
-pub(crate) fn unmatched_filters<'a>(
-    tasks: &[&RegisteredTask],
-    filters: &'a [String],
-) -> Vec<&'a str> {
-    filters
-        .iter()
-        .filter(|filter| !tasks.iter().any(|task| task_matches_filter(task, filter)))
-        .map(String::as_str)
-        .collect()
-}
-
-fn reject_unmatched_filters(tasks: &[&RegisteredTask], filters: &[&str], flag: &str) -> Result<()> {
-    if filters.is_empty() {
-        return Ok(());
+    if !unmatched.is_empty() {
+        bail!(
+            "{flag} did not match a task selector: {}. Run 'dot list' to list selectors",
+            unmatched.join(", ")
+        );
     }
-    let messages = filters
-        .iter()
-        .map(|filter| {
-            closest_selector(tasks, filter).map_or_else(
-                || format!("'{filter}'"),
-                |selector| format!("'{filter}' (did you mean '{selector}'?)"),
-            )
-        })
-        .collect::<Vec<_>>();
-    bail!(
-        "{flag} did not match a task selector: {}. Run 'dot list' to list selectors",
-        messages.join(", ")
-    )
+    Ok(selected)
 }
 
 fn closest_selector<'a>(tasks: &[&'a RegisteredTask], filter: &str) -> Option<&'a str> {
@@ -206,25 +169,19 @@ fn closest_selector<'a>(tasks: &[&'a RegisteredTask], filter: &str) -> Option<&'
         .map(|(selector, _)| selector)
 }
 
-/// Return whether a task passes both the inclusion and exclusion filters.
-#[must_use]
-#[cfg(test)]
-pub(crate) fn task_passes_filters(task: &RegisteredTask, only: &[String], skip: &[String]) -> bool {
-    let included = only.is_empty() || only.iter().any(|filter| task_matches_filter(task, filter));
-    let excluded = skip.iter().any(|filter| task_matches_filter(task, filter));
-    included && !excluded
-}
-
 /// Match only the public selector, never the task's display name.
 #[must_use]
 pub(crate) fn task_matches_filter(task: &RegisteredTask, filter: &str) -> bool {
-    matches_normalized_selector(task, &normalize_task_filter(filter))
-}
-
-fn matches_normalized_selector(task: &RegisteredTask, normalized: &str) -> bool {
-    task.visibility().is_visible()
-        && !normalized.is_empty()
-        && normalize_task_filter(task.selector()) == normalized
+    let meta = task.meta();
+    let mut words = selector_words(filter).peekable();
+    meta.visibility.is_visible()
+        && words.peek().is_some()
+        && selector_words(meta.selector()).all(|word| {
+            words
+                .next()
+                .is_some_and(|part| part.eq_ignore_ascii_case(word))
+        })
+        && words.next().is_none()
 }
 
 fn omitted_blocking_dependencies<'a>(
@@ -264,10 +221,14 @@ fn warn_omitted_dependencies(dependencies: &[(&str, &str)], log: &dyn Output) {
     }
 }
 
-pub(crate) fn normalize_task_filter(value: &str) -> String {
+fn selector_words(value: &str) -> impl Iterator<Item = &str> {
     value
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|token| !token.is_empty())
+}
+
+pub(crate) fn normalize_task_filter(value: &str) -> String {
+    selector_words(value)
         .map(str::to_ascii_lowercase)
         .collect::<Vec<_>>()
         .join("-")

@@ -218,7 +218,7 @@ impl TestTask {
         status: TaskStatus,
         outcome: TaskOutcome,
         message: Option<&str>,
-    ) {
+    ) -> TaskEntry {
         let entry = log
             .task_entries()
             .into_iter()
@@ -232,6 +232,7 @@ impl TestTask {
             "{}",
             self.key
         );
+        entry
     }
 }
 

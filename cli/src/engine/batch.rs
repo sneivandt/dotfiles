@@ -2,29 +2,35 @@
 
 use anyhow::Result;
 
-use super::stats::ItemOutcome;
-use super::{TaskResult, TaskStats};
+use super::stats::{ItemOutcome, TaskStats};
 use crate::infra::exec::ExecError;
 
 /// Why resource processing stopped before normal completion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BatchCompletion {
-    /// At least one resource failed.
+    /// A resource or the batch itself failed.
     Failed,
     /// Cancellation prevented the remaining work from completing.
     Interrupted,
 }
 
-/// Partial results attached to an unsuccessful resource batch's error.
-///
-/// Successful batches retain [`TaskResult::Batch`]. On failure, this report is
-/// attached as typed `anyhow` context so callers can downcast both the report
-/// and the original error without discarding completed work.
+impl BatchCompletion {
+    pub(crate) fn from_error(error: &anyhow::Error) -> Self {
+        if is_interrupted(error) {
+            Self::Interrupted
+        } else {
+            Self::Failed
+        }
+    }
+}
+
+/// Partial results attached as typed `anyhow` context so callers can downcast
+/// both the report and the original error without discarding completed work.
 #[derive(Debug, thiserror::Error)]
 #[error("{}", Self::DISPLAY)]
 pub(crate) struct BatchReport {
     stats: TaskStats,
-    completion: BatchCompletion,
+    stopped_by: BatchCompletion,
     interrupted: u32,
     not_attempted: u32,
 }
@@ -33,23 +39,32 @@ impl BatchReport {
     pub(crate) const DISPLAY: &'static str = "resource batch did not complete";
     pub(crate) const fn new(
         stats: TaskStats,
-        completion: BatchCompletion,
+        stopped_by: BatchCompletion,
         interrupted: u32,
         not_attempted: u32,
     ) -> Self {
         Self {
             stats,
-            completion,
+            stopped_by,
             interrupted,
             not_attempted,
         }
     }
 
-    pub(crate) const fn merge_stats(&mut self, stats: &TaskStats) {
-        self.stats.merge(stats);
-        if self.stats.failed_count() > 0 {
-            self.completion = BatchCompletion::Failed;
+    /// Add completed and undispatched work from outside the stopped phase.
+    /// Keep a single report and preserve the original typed cause.
+    pub(crate) fn with_progress(
+        mut error: anyhow::Error,
+        completed: TaskStats,
+        not_attempted: u32,
+    ) -> anyhow::Error {
+        if let Some(report) = error.downcast_mut::<Self>() {
+            report.stats.merge(&completed);
+            report.not_attempted = report.not_attempted.saturating_add(not_attempted);
+            return error;
         }
+        let completion = BatchCompletion::from_error(&error);
+        error.context(Self::new(completed, completion, 0, not_attempted))
     }
 
     /// Outcomes of resources that finished, including failures.
@@ -61,7 +76,11 @@ impl BatchReport {
     /// Whether the batch failed or was interrupted without a failure.
     #[must_use]
     pub(crate) const fn completion(&self) -> BatchCompletion {
-        self.completion
+        if self.stats.failed_count() > 0 {
+            BatchCompletion::Failed
+        } else {
+            self.stopped_by
+        }
     }
 
     /// Resources whose in-flight processing was interrupted.
@@ -88,10 +107,23 @@ impl BatchReport {
     }
 }
 
+impl TaskStats {
+    /// Combine consecutive batches on both the success and error paths.
+    pub(crate) fn combine(mut self, next: Result<Self>) -> Result<Self> {
+        match next {
+            Ok(stats) => {
+                self.merge(&stats);
+                Ok(self)
+            }
+            Err(error) => Err(BatchReport::with_progress(error, self, 0)),
+        }
+    }
+}
+
 /// Detect typed interruption without turning an unrelated failure into one.
 pub(crate) fn is_interrupted(error: &anyhow::Error) -> bool {
     if let Some(report) = error.downcast_ref::<BatchReport>() {
-        return report.completion == BatchCompletion::Interrupted;
+        return report.completion() == BatchCompletion::Interrupted;
     }
     if error
         .downcast_ref::<super::access::AccessCancelled>()
@@ -165,21 +197,18 @@ impl BatchProgress {
         }
     }
 
-    pub(super) fn finish(self) -> Result<TaskResult> {
+    pub(super) fn finish(self) -> Result<TaskStats> {
         if self.error.is_none() && self.interrupted == 0 && self.not_attempted == 0 {
-            return Ok(self.stats.finish());
+            return Ok(self.stats);
         }
-        let completion = if self.stats.failed_count() > 0 {
-            BatchCompletion::Failed
-        } else {
-            BatchCompletion::Interrupted
-        };
-        let report = BatchReport {
-            stats: self.stats,
-            completion,
-            interrupted: self.interrupted,
-            not_attempted: self.not_attempted,
-        };
+        let report = BatchReport::new(
+            self.stats,
+            self.error
+                .as_ref()
+                .map_or(BatchCompletion::Interrupted, BatchCompletion::from_error),
+            self.interrupted,
+            self.not_attempted,
+        );
         Err(match self.error {
             Some(error) => error.context(report),
             None => anyhow::Error::new(report),

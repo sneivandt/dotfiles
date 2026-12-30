@@ -102,13 +102,16 @@ database is absent and needs Python 3 with SQLite when it's present. Close
 the app before applying and reopen it to load the changes. Preview and logs
 list changed preference names, not their values.
 
+Dotfiles applies settings files first. If a file fails, the summary counts
+the database as not attempted. A later database failure leaves completed
+file changes in place. Retry to apply the remaining changes.
+
 Dotfiles updates changed preferences in one transaction without replacing
 the database or managing accounts, metadata, sessions or workflows. This is
 an internal app schema, not a public settings API. If the database is locked
 or a managed preference changes during the update, close the app and retry.
 If the schema is incompatible, leave the database intact and check the
-adapter against the installed app version. Other settings files may already
-have been updated.
+adapter against the installed app version.
 
 ## Preview and apply
 

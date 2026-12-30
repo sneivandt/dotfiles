@@ -12,7 +12,7 @@ use crate::domains::ai::resources::agent_settings::{
 use crate::domains::ai::resources::copilot_app::CopilotAppSettings;
 use crate::engine::{
     BatchReport, Context, ProcessOpts, Task, TaskMeta, TaskResult, TaskStats,
-    run_planned_resource_task,
+    process_planned_resources, run_planned_resource_task,
 };
 use crate::infra::ConfigHandle;
 use crate::infra::logging::OutputExt as _;
@@ -81,6 +81,15 @@ impl Task for ConfigureAgentSettings {
         TaskMeta::new(NAME).with_selector("agent-settings")
     }
 
+    fn applies_to(&self, _platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
+        !self.config.get().is_empty()
+    }
+
+    fn should_run(&self, _ctx: &Context) -> bool {
+        // Let the resource adapter record the reason for an empty document set.
+        true
+    }
+
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
         let settings = self.config.get();
         if let Some(conflict) = validate(settings)
@@ -122,33 +131,17 @@ impl Task for ConfigureAgentSettings {
                 anyhow::bail!("Copilot App database path is not valid UTF-8: {path}")
             }
         };
-        let mut stats = if documents.is_empty() {
-            TaskStats::new()
-        } else {
-            let result = run_planned_resource_task(ctx, documents, &opts)?;
-            let TaskResult::Batch(stats) = result else {
-                return Ok(result);
-            };
-            stats
-        };
+        // The database is one more document, dispatched only after the files.
+        let stats = process_planned_resources(ctx, documents, &opts)
+            .map_err(|error| BatchReport::with_progress(error, TaskStats::new(), 1))?;
         let Some(app) = app else {
             let reason = "Copilot App preferences require python3 or python on PATH";
             ctx.log().warn(reason);
             return Ok(stats.with_unmet(1).with_message(reason).finish());
         };
-        match run_planned_resource_task(ctx, vec![app], &opts) {
-            Ok(TaskResult::Batch(app_stats)) => {
-                stats.merge(&app_stats);
-                Ok(stats.finish())
-            }
-            Err(mut error) => {
-                if let Some(report) = error.downcast_mut::<BatchReport>() {
-                    report.merge_stats(&stats);
-                }
-                Err(error)
-            }
-            other => other,
-        }
+        stats
+            .combine(process_planned_resources(ctx, [app], &opts))
+            .map(TaskStats::finish)
     }
 }
 

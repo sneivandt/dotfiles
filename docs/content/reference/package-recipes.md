@@ -79,6 +79,8 @@ generated repository sections. Unrelated preferences in that document are not
 merged or backed up. Review and back up an existing configuration before
 applying, and put durable preferences in the tracked base file.
 If the destination changes during preparation, dotfiles reports a conflict.
+Snapshots refreshed before a conflict or interruption stay in place and
+count toward the task's reported changes.
 Review the changed file and transfer any preferences you want to keep to
 the base before retrying. A retry plans against the new contents; it does
 not merge them.

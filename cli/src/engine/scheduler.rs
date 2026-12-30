@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, mpsc};
 
 use super::graph::{ResolvedTaskGraph, active_ordering_dependencies};
-use crate::engine::task::{TaskExecution, TaskOutcome, TaskSeed, execute_seeded, task_entry};
+use crate::engine::task::{TaskOutcome, TaskSeed, execute_seeded, task_entry};
 use crate::engine::{self, Context, RegisteredTask, TaskAssessment, TaskId};
 use crate::infra::logging::OutputExt as _;
 use crate::infra::logging::{
@@ -197,7 +197,7 @@ fn run_task_buffered(
     ctx: &Context,
     log: &Arc<Logger>,
     notify_start: bool,
-) -> TaskExecution {
+) -> TaskOutcome {
     if notify_start {
         log.notify_task_start(task.name());
     }
@@ -208,8 +208,8 @@ fn run_task_buffered(
         engine::task::execute_assessed(task, assessment, &task_ctx)
     }));
 
-    let execution = match result {
-        Ok(execution) => execution,
+    let outcome = match result {
+        Ok(execution) => execution.outcome,
         Err(payload) => {
             let msg = payload
                 .downcast_ref::<&str>()
@@ -227,12 +227,12 @@ fn run_task_buffered(
                 Some(&msg),
                 ActionCounts::default(),
             ));
-            TaskExecution::FAILED
+            TaskOutcome::Failed
         }
     };
 
     buf.flush_and_complete(task.log_key(), task.name());
-    execution
+    outcome
 }
 
 /// Resolve one task against its dependency outcome, running it only when the
@@ -274,7 +274,7 @@ fn dispatch_task(
             TaskRecord::new(task.name(), execution.outcome)
         }
         (DependencySignal::Satisfied, None) if !ctx.is_cancelled() => {
-            let execution = run_task_buffered(
+            let outcome = run_task_buffered(
                 task,
                 assessments
                     .get(&id)
@@ -284,7 +284,7 @@ fn dispatch_task(
                 ctx.parallel(),
             );
             // Buffered output completes the task while holding the console lock.
-            return TaskRecord::new(task.name(), execution.outcome);
+            return TaskRecord::new(task.name(), outcome);
         }
         (DependencySignal::Cancelled, _) | (DependencySignal::Satisfied, None) => {
             record_scheduler_skip(task, &**log, "cancelled", TaskStatus::Interrupted);

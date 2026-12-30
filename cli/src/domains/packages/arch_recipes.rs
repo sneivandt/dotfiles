@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
 
-use crate::engine::{Context, TaskResult, TaskStats};
 #[cfg(test)]
-use crate::engine::{Operation, OperationState, Task};
+use crate::engine::{BatchCompletion, Operation, OperationState, Task};
+use crate::engine::{BatchReport, Context, TaskResult, TaskStats};
 use crate::infra::logging::OutputExt as _;
 
 mod prepare;
@@ -28,13 +28,6 @@ use versions::{ReleaseUpdates, release_pins};
 
 fn preparation_cancelled() -> crate::infra::exec::ExecError {
     crate::infra::exec::ExecError::cancelled_before_start("custom package preparation")
-}
-
-fn check_publication(ctx: &Context) -> Result<()> {
-    if ctx.is_cancelled() {
-        return Err(preparation_cancelled().into());
-    }
-    Ok(())
 }
 
 /// Evaluate independent recipes in bounded workers; publication stays ordered.
@@ -236,14 +229,28 @@ impl<'a> RecipeReport<'a> {
         self.changed += 1;
     }
 
-    fn finish(self, failures: &[String]) -> Result<TaskResult> {
+    fn check_publication(&self, failures: &[String], pending: usize) -> Result<()> {
+        if self.ctx.is_cancelled() {
+            return Err(BatchReport::with_progress(
+                preparation_cancelled().into(),
+                self.report_stats(failures)?,
+                u32::try_from(pending)?,
+            ));
+        }
+        Ok(())
+    }
+
+    fn report_stats(&self, failures: &[String]) -> Result<TaskStats> {
         for failure in failures {
             self.ctx.log().warn(failure);
         }
         Ok(TaskStats::new()
             .with_changed(u32::try_from(self.changed)?)
-            .with_failed(u32::try_from(failures.len())?)
-            .finish())
+            .with_failed(u32::try_from(failures.len())?))
+    }
+
+    fn finish(self, failures: &[String]) -> Result<TaskResult> {
+        Ok(self.report_stats(failures)?.finish())
     }
 }
 

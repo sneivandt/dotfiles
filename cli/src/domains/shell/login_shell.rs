@@ -22,15 +22,6 @@ impl ConfigureShell {
     pub(crate) const fn new(config: ConfigHandle<Vec<LoginShell>>) -> Self {
         Self { config }
     }
-
-    /// Whether this task can run on `platform` in the current CI state.
-    pub(crate) const fn is_applicable(
-        platform: crate::infra::platform::Platform,
-        has_declaration: bool,
-        is_ci: bool,
-    ) -> bool {
-        platform.is_linux() && has_declaration && !is_ci
-    }
 }
 
 impl Task for ConfigureShell {
@@ -38,8 +29,8 @@ impl Task for ConfigureShell {
         TaskMeta::new(NAME).with_selector("login-shell")
     }
 
-    fn should_run(&self, ctx: &Context) -> bool {
-        Self::is_applicable(ctx.platform(), !self.config.get().is_empty(), ctx.is_ci())
+    fn applies_to(&self, platform: crate::infra::platform::Platform, is_ci: bool) -> bool {
+        platform.is_linux() && !is_ci && !self.config.get().is_empty()
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {

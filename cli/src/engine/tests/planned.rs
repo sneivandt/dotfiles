@@ -221,10 +221,7 @@ fn planned_resource_discovers_once_in_dry_run_and_previews_exact_plan() {
         .with_warning("should not warn during dry-run"),
     ];
 
-    let result = process_planned_resources(&ctx, resources, &bail_opts()).unwrap();
-    let TaskResult::Batch(stats) = result else {
-        panic!("expected batch result, got {result:?}");
-    };
+    let stats = process_planned_resources(&ctx, resources, &bail_opts()).unwrap();
     assert_eq!(stats.changed_count(), 2);
     assert_eq!(stats.failed_count(), 0);
 
@@ -287,10 +284,7 @@ fn planned_resource_discovers_once_in_apply_and_forwards_exact_plan() {
             .with_warning("updating"),
         ];
 
-        let result = process_planned_resources(&ctx, resources, &bail_opts()).unwrap();
-        let TaskResult::Batch(stats) = result else {
-            panic!("expected batch result, got {result:?}");
-        };
+        let stats = process_planned_resources(&ctx, resources, &bail_opts()).unwrap();
         assert_eq!(stats.changed_count(), 2);
 
         for (counters, expected_id) in [(c1, 11), (c2, 22)] {
@@ -393,10 +387,7 @@ fn non_mutating_planned_states_never_invoke_preview_warning_or_apply() {
             let probe = PlannedProbe::with_state(label, state, Arc::clone(&counters))
                 .with_warning("never emitted");
 
-            let result = process_planned_resources(&ctx, vec![probe], &opts).unwrap();
-            let TaskResult::Batch(stats) = result else {
-                panic!("{label} (dry_run={dry_run}): expected batch, got {result:?}");
-            };
+            let stats = process_planned_resources(&ctx, vec![probe], &opts).unwrap();
             assert_eq!(
                 (
                     stats.changed_count(),
@@ -437,11 +428,7 @@ fn non_mutating_planned_states_in_strict_mode() {
         let (ctx, _log) = test_context(PathBuf::from("/fixture"), None);
         let counters = Arc::new(ProbeCounters::default());
         let probe = PlannedProbe::with_state(label, state, Arc::clone(&counters));
-        let TaskResult::Batch(stats) =
-            process_planned_resources(&ctx, vec![probe], &bail_opts()).unwrap()
-        else {
-            panic!("{label}: expected batch");
-        };
+        let stats = process_planned_resources(&ctx, vec![probe], &bail_opts()).unwrap();
         assert_eq!(
             (
                 stats.changed_count(),
@@ -517,11 +504,8 @@ fn planned_apply_errors_honor_strict_and_lenient_modes() {
                 Arc::clone(&c2),
             ),
         ];
-        let TaskResult::Batch(stats) =
-            process_planned_resources(&ctx, resources, &default_opts().sequential()).unwrap()
-        else {
-            panic!("expected lenient batch");
-        };
+        let stats =
+            process_planned_resources(&ctx, resources, &default_opts().sequential()).unwrap();
         assert_eq!(stats.failed_count(), 1);
         assert_eq!(stats.changed_count(), 1);
         assert_eq!(c2.apply_calls.load(Ordering::SeqCst), 1);
@@ -608,7 +592,7 @@ fn cached_planned_resources_forward_plans_and_enforce_claim_order() {
         let mut opts = ProcessOpts::strict("configure");
         opts.sequential = sequential;
 
-        let result = process_planned_resources_with(
+        let stats = process_planned_resources_with(
             &ctx,
             resources,
             |resource| {
@@ -632,9 +616,6 @@ fn cached_planned_resources_forward_plans_and_enforce_claim_order() {
         )
         .unwrap();
 
-        let TaskResult::Batch(stats) = result else {
-            panic!("expected batch result, got {result:?}");
-        };
         assert_eq!(stats.changed_count(), 3);
         assert_eq!(active.load(Ordering::SeqCst), 0);
         assert_eq!(
@@ -676,7 +657,7 @@ fn cached_planned_resources_forward_plans_and_enforce_claim_order() {
         &ProcessOpts::strict("configure"),
     )
     .unwrap();
-    assert!(matches!(result, TaskResult::Batch(stats) if stats.changed_count() == 16));
+    assert_eq!(result.changed_count(), 16);
     assert_eq!(active.load(Ordering::SeqCst), 0);
 }
 

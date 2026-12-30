@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, ensure};
 
 use super::snapshots::Snapshot;
-use super::{RecipeReport, ReleaseSource, check_publication, map_recipes, read_optional, recipes};
+use super::{RecipeReport, ReleaseSource, map_recipes, read_optional, recipes};
 use crate::engine::{
-    Context, Operation, OperationState, Task, TaskMeta, TaskResult, process_operation,
+    BatchReport, Context, ItemOutcome, Operation, OperationState, Task, TaskMeta, TaskResult,
+    process_operation,
 };
 use crate::infra::ConfigHandle;
 
@@ -39,8 +40,8 @@ impl Task for PreparePackageRecipes {
         TaskMeta::new("Package recipes").with_selector("recipes")
     }
 
-    fn should_run(&self, ctx: &Context) -> bool {
-        ctx.platform().supports_aur()
+    fn applies_to(&self, platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
+        platform.supports_aur()
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
@@ -255,10 +256,12 @@ impl Operation for ParuConfig<'_> {
                 other => Ok(other),
             })
             .collect::<Result<_>>()?;
-        check_publication(ctx)?;
+        // The final configuration check or write follows every snapshot.
+        let publications = plan.snapshots.len() + 1;
+        report.check_publication(&failures, publications)?;
         plan.previous_config.verify(&plan.config_path)?;
-        for (prepared, validation) in plan.snapshots.iter().zip(validations) {
-            check_publication(ctx)?;
+        for (index, (prepared, validation)) in plan.snapshots.iter().zip(validations).enumerate() {
+            report.check_publication(&failures, publications - index)?;
             let snapshot = &prepared.snapshot;
             let result = validation.and_then(|srcinfo| {
                 let write_inputs = snapshot.metadata_changed(&srcinfo) || snapshot.needs_write()?;
@@ -282,14 +285,22 @@ impl Operation for ParuConfig<'_> {
                 }
             }
         }
-        check_publication(ctx)?;
-        if plan.previous_config.contents.as_deref() == Some(&content) {
-            plan.previous_config.verify(&plan.config_path)?;
-        } else {
-            let path = &plan.config_path;
+        report.check_publication(&failures, 1)?;
+        let path = &plan.config_path;
+        let write_config = plan.previous_config.contents.as_deref() != Some(&content);
+        let result = if write_config {
             crate::infra::fs::write_atomic_checked(path, &content, || {
                 plan.previous_config.verify(path)
-            })?;
+            })
+        } else {
+            plan.previous_config.verify(path)
+        };
+        if let Err(error) = result {
+            let mut stats = report.report_stats(&failures)?;
+            stats.record(ItemOutcome::Failed);
+            return Err(BatchReport::with_progress(error, stats, 0));
+        }
+        if write_config {
             report.update("paru configuration", path);
         }
         if report.changed == 0 && failures.is_empty() {

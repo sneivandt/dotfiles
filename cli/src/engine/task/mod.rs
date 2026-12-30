@@ -9,8 +9,7 @@ mod types;
 pub(crate) use crate::infra::logging::{TaskResultDisplay, TaskVisibility};
 pub use execute::execute;
 pub(crate) use execute::{
-    TaskExecution, TaskOutcome, TaskSeed, concise_failure, execute_assessed, execute_seeded,
-    task_entry,
+    TaskOutcome, TaskSeed, concise_failure, execute_assessed, execute_seeded, task_entry,
 };
 pub(crate) use types::TaskAssessment;
 pub use types::{TaskId, TaskMeta};
@@ -106,12 +105,18 @@ pub trait Task: Send + Sync + 'static {
         vec![]
     }
 
-    /// Whether this task should run on the current platform/profile.
+    /// Whether the platform, CI policy and loaded declarations permit work.
     ///
-    /// Tasks with platform, tool-availability, or configuration gates override
-    /// this method.
-    fn should_run(&self, _ctx: &Context) -> bool {
+    /// Used by read-only discovery and, by default, execution. Do not probe the
+    /// filesystem, tools or runtime prerequisites here. Keep uncertain work visible.
+    fn applies_to(&self, _platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
         true
+    }
+
+    /// Override only when execution needs more context or must report an
+    /// empty batch from the task body rather than skipping it during assessment.
+    fn should_run(&self, ctx: &Context) -> bool {
+        self.applies_to(ctx.platform(), ctx.is_ci())
     }
 
     /// Whether this task will need elevated privileges based on current state.

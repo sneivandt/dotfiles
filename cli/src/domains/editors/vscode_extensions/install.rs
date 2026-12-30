@@ -90,18 +90,18 @@ impl InstallPlan<'_> {
         interrupted: bool,
         not_attempted: usize,
     ) -> anyhow::Error {
-        let completion = if interrupted && failures.is_empty() {
-            BatchCompletion::Interrupted
-        } else {
-            BatchCompletion::Failed
-        };
-        let (failed, unfinished) = if interrupted {
+        let (completion, failed, unfinished) = if interrupted {
             (
+                BatchCompletion::Interrupted,
                 failures.len(),
                 self.missing.len() - not_attempted - failures.len(),
             )
         } else {
-            (self.missing.len() - not_attempted, 0)
+            (
+                BatchCompletion::Failed,
+                self.missing.len() - not_attempted,
+                0,
+            )
         };
         let stats = TaskStats::new()
             .with_already_ok(count(self.current.len()))

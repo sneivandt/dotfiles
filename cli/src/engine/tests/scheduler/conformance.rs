@@ -837,12 +837,24 @@ fn assert_seeded_propagation(
         let summary = mode.run_seeded(&[&leaf, &ordered, &child, &root], seeded, &ctx, log, None);
 
         root.assert_ran(false);
-        root.assert_record(
+        let entry = root.assert_record(
             log,
             &summary,
             expected_root.0,
             expected_root.1,
-            Some(seed.reason()),
+            Some(match seed {
+                TaskSeed::Delegated => "ran in elevated session",
+                TaskSeed::Cancelled => "cancelled",
+                TaskSeed::Unmet(reason) | TaskSeed::Failed(reason) => reason,
+            }),
+        );
+        assert_eq!(
+            entry.actions,
+            ActionCounts {
+                unmet: u32::from(expected_root.1 == TaskOutcome::Unmet),
+                failed: u32::from(expected_root.1 == TaskOutcome::Failed),
+                ..ActionCounts::default()
+            }
         );
         for dependent in [&child, &leaf] {
             dependent.assert_ran(expected_child.1 == TaskOutcome::Satisfied);

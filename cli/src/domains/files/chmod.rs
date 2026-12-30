@@ -13,6 +13,8 @@ pub struct ApplyFilePermissions {
     config: ConfigHandle<Vec<ChmodEntry>>,
 }
 
+const NAME: &str = "File permissions";
+
 impl ApplyFilePermissions {
     /// Create the task with a handle to its configuration slice.
     #[must_use]
@@ -21,24 +23,13 @@ impl ApplyFilePermissions {
     }
 }
 
-const NAME: &str = "File permissions";
-
-impl ApplyFilePermissions {
-    pub(crate) const fn is_applicable(
-        platform: crate::infra::platform::Platform,
-        has_declarations: bool,
-    ) -> bool {
-        platform.supports_chmod() && has_declarations
-    }
-}
-
 impl Task for ApplyFilePermissions {
     fn meta(&self) -> TaskMeta<'_> {
         TaskMeta::new(NAME).with_selector("permissions")
     }
 
-    fn should_run(&self, ctx: &Context) -> bool {
-        Self::is_applicable(ctx.platform(), !self.config.get().is_empty())
+    fn applies_to(&self, platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
+        platform.supports_chmod() && !self.config.get().is_empty()
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {

@@ -14,6 +14,8 @@ use crate::engine::{RegisteredTask, TaskId};
 use crate::infra::logging::Logger;
 use crate::infra::logging::OutputExt as _;
 
+const REPOSITORY: TaskId = TaskId::of::<UpdateRepository>();
+
 /// Run the up command.
 ///
 /// Converges the system to the declared state and advances eligible locked
@@ -29,26 +31,10 @@ pub(crate) fn run(
     token: &crate::engine::CancellationToken,
     interrupts: &mut InterruptInstaller<'_>,
 ) -> Result<()> {
-    super::record_scope(
-        log,
-        &opts.filters,
-        opts.with_deps,
-        runtime.global.no_repo_update,
-    );
+    let no_repo_update = runtime.global.no_repo_update;
+    super::record_scope(log, &opts.filters, opts.with_deps, no_repo_update);
     let repository_update = RepositoryUpdateSignal::new();
-    let repository_only =
-        RegisteredTask::new(UpdateRepository::standalone(repository_update.clone()));
-    let repository_task = repository_only.task_id();
-    let repository_only_selected = is_repository_only_selected(opts, &repository_only);
-    if runtime.global.no_repo_update {
-        reject_disabled_repository_selection(
-            opts.filters
-                .only
-                .iter()
-                .any(|selector| task_matches_filter(&repository_only, selector)),
-        )?;
-    }
-    if repository_only_selected {
+    if let Some(repository) = repository_only(&opts.filters, no_repo_update, &repository_update)? {
         let startup = super::runner::CommandStartup::for_repository_mutation(
             runtime, log, token, interrupts,
         )?;
@@ -56,7 +42,7 @@ pub(crate) fn run(
             runtime,
             log,
             token,
-            &repository_only,
+            &repository,
             &repository_update,
             startup,
         );
@@ -65,18 +51,12 @@ pub(crate) fn run(
 
     let checkout_snapshot = startup.checkout_snapshot()?;
     let mut runner = CommandRunner::from_startup(runtime, log, token, startup, interrupts)?;
-    let mut known_owned = crate::app::catalog::update_tasks(runner.store(), &repository_update);
-    let accepted = select_update_tasks(
-        &mut known_owned,
-        &repository_task,
-        opts,
-        runtime.global.no_repo_update,
-        log,
-    )?;
+    let mut tasks = crate::app::catalog::update_tasks(runner.store(), &repository_update);
+    let accepted = select_update_tasks(&mut tasks, opts, no_repo_update, log)?;
 
     runner.run_with_reload(
-        known_owned,
-        &repository_task,
+        tasks,
+        &REPOSITORY,
         checkout_snapshot,
         || match repository_update.was_updated() {
             _ if repository_update.recovery_required() => BoundaryAction::Stop,
@@ -84,54 +64,66 @@ pub(crate) fn run(
             _ => BoundaryAction::Continue,
         },
         &repository_update,
-        |tasks| reloaded_selection(tasks, accepted, opts.with_deps, &repository_task, log),
+        |tasks| reloaded_selection(tasks, accepted, opts.with_deps, log),
     )
 }
 
+// Recovery must work before loading a potentially broken configuration.
+fn repository_only(
+    filters: &TaskFilters,
+    disabled: bool,
+    signal: &RepositoryUpdateSignal,
+) -> Result<Option<RegisteredTask>> {
+    if filters.only.is_empty() {
+        return Ok(None);
+    }
+    let repo = RegisteredTask::new(UpdateRepository::standalone(signal.clone()));
+    let matches_repo = |selector: &String| task_matches_filter(&repo, selector);
+    if disabled {
+        anyhow::ensure!(
+            !filters.only.iter().any(matches_repo),
+            "--only cannot select 'repo' when --no-git-sync is set"
+        );
+        return Ok(None);
+    }
+    Ok((filters.skip.is_empty() && filters.only.iter().all(matches_repo)).then_some(repo))
+}
+
 fn select_update_tasks(
-    known_owned: &mut Vec<RegisteredTask>,
-    repository_task: &TaskId,
+    tasks: &mut Vec<RegisteredTask>,
     opts: &UpOpts,
     no_repo_update: bool,
     log: &Logger,
 ) -> Result<TaskFilters> {
-    let (selection, accepted) = {
-        let known: Vec<&RegisteredTask> = known_owned.iter().collect();
-        let mut selection = resolve_selection(
-            &known,
-            &opts.filters.only,
-            &opts.filters.skip,
-            opts.with_deps,
-            None,
-        )?;
-        if no_repo_update {
-            reject_disabled_repository_selection(selection.requested.contains(repository_task))?;
-            log.debug("repository update disabled — using the current checkout");
-            selection.selected.remove(repository_task);
-            if selection.selected.is_empty() {
-                anyhow::bail!("task filters selected no tasks; adjust --only or --skip");
-            }
-        }
-        let selectors_for = |ids: &HashSet<TaskId>| {
-            known
-                .iter()
-                .filter(|task| ids.contains(&task.task_id()))
-                .map(|task| task.selector().to_string())
-                .collect::<Vec<_>>()
-        };
-        let accepted = TaskFilters {
-            only: selectors_for(&selection.requested),
-            skip: selectors_for(&selection.excluded),
-        };
-        log_selection(
-            &known,
-            &selection.selected,
-            !opts.filters.only.is_empty() || !opts.filters.skip.is_empty() || no_repo_update,
-            log,
+    let TaskFilters { only, skip } = &opts.filters;
+    let filtered = !only.is_empty() || !skip.is_empty() || no_repo_update;
+    if !filtered && !opts.with_deps {
+        return Ok(TaskFilters::default());
+    }
+    let known: Vec<_> = tasks.iter().collect();
+    let mut selection = resolve_selection(&known, only, skip, opts.with_deps, None)?;
+    if no_repo_update {
+        log.debug("repository update disabled — using the current checkout");
+        selection.selected.remove(&REPOSITORY);
+        anyhow::ensure!(
+            !selection.selected.is_empty(),
+            "task filters selected no tasks; adjust --only or --skip"
         );
-        (selection, accepted)
-    };
-    known_owned.retain(|task| selection.selected.contains(&task.task_id()));
+    }
+    log_selection(&known, &selection.selected, filtered, log);
+
+    // Carry explicit selectors, not phase-local IDs or expanded dependencies.
+    let mut accepted = TaskFilters::default();
+    tasks.retain(|task| {
+        let id = task.task_id();
+        if selection.requested.contains(&id) {
+            accepted.only.push(task.selector().to_owned());
+        }
+        if selection.excluded.contains(&id) {
+            accepted.skip.push(task.selector().to_owned());
+        }
+        selection.selected.contains(&id)
+    });
     Ok(accepted)
 }
 
@@ -139,9 +131,12 @@ fn reloaded_selection(
     mut tasks: Vec<RegisteredTask>,
     mut filters: TaskFilters,
     with_deps: bool,
-    repository_task: &TaskId,
     log: &Logger,
 ) -> Result<Vec<RegisteredTask>> {
+    if filters.only.is_empty() && filters.skip.is_empty() && !with_deps {
+        tasks.retain(|task| task.task_id() != REPOSITORY);
+        return Ok(tasks);
+    }
     let had_inclusions = !filters.only.is_empty();
     let known_selectors: HashSet<&str> = tasks
         .iter()
@@ -166,67 +161,40 @@ fn reloaded_selection(
     }
     let known: Vec<_> = tasks.iter().collect();
     let mut selected = select_filtered_ids(&known, &filters.only, &filters.skip, with_deps, log)?;
-    selected.remove(repository_task);
+    selected.remove(&REPOSITORY);
     tasks.retain(|task| selected.contains(&task.task_id()));
     Ok(tasks)
-}
-
-fn is_repository_only_selected(opts: &UpOpts, repository_only: &RegisteredTask) -> bool {
-    !opts.filters.only.is_empty()
-        && opts.filters.skip.is_empty()
-        && opts
-            .filters
-            .only
-            .iter()
-            .all(|selector| task_matches_filter(repository_only, selector))
-}
-
-fn reject_disabled_repository_selection(selected: bool) -> Result<()> {
-    if selected {
-        anyhow::bail!("--only cannot select 'repo' when --no-git-sync is set");
-    }
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{Context, Task, TaskMeta, TaskResult};
 
-    struct StubTask(&'static str);
-
-    impl Task for StubTask {
-        fn meta(&self) -> TaskMeta<'_> {
-            TaskMeta::new(self.0)
-        }
-
-        fn run(&self, _ctx: &Context) -> Result<TaskResult> {
-            Ok(TaskResult::Ok)
-        }
+    crate::test_helpers::test_task! {
+        Symlinks { name: "symlinks", }
     }
 
-    #[test]
-    fn no_repository_update_rejects_selecting_the_repository_task() {
-        let error = reject_disabled_repository_selection(true)
-            .expect_err("disabled repository task should not look like an unknown selector");
-        assert_eq!(
-            error.to_string(),
-            "--only cannot select 'repo' when --no-git-sync is set"
-        );
+    fn repo() -> RegisteredTask {
+        RegisteredTask::new(UpdateRepository::new(RepositoryUpdateSignal::new()))
     }
 
     #[test]
     fn only_an_unqualified_repository_selection_can_bypass_configuration() {
-        let repo = RegisteredTask::new(UpdateRepository::standalone(RepositoryUpdateSignal::new()));
-        let mut opts = UpOpts::default();
-        assert!(!is_repository_only_selected(&opts, &repo));
-        opts.filters.only.push("repo".into());
-        assert!(is_repository_only_selected(&opts, &repo));
-        opts.filters.skip.push("symlinks".into());
-        assert!(!is_repository_only_selected(&opts, &repo));
-        opts.filters.skip.clear();
-        opts.filters.only.push("symlinks".into());
-        assert!(!is_repository_only_selected(&opts, &repo));
+        let signal = RepositoryUpdateSignal::new();
+        let mut filters = TaskFilters::default();
+        assert!(repository_only(&filters, false, &signal).unwrap().is_none());
+        filters.only = vec!["REPO".into(), "repo".into()];
+        assert!(repository_only(&filters, false, &signal).unwrap().is_some());
+        filters.skip.push("symlinks".into());
+        assert!(repository_only(&filters, false, &signal).unwrap().is_none());
+        filters.skip.clear();
+        filters.only.insert(0, "symlinks".into());
+        assert!(repository_only(&filters, false, &signal).unwrap().is_none());
+        let error = repository_only(&filters, true, &signal).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "--only cannot select 'repo' when --no-git-sync is set"
+        );
     }
 
     #[test]
@@ -239,22 +207,12 @@ mod tests {
         ] {
             let mut log = Logger::test();
             log.set_verbose(true);
-            let mut tasks = vec![
-                RegisteredTask::new(UpdateRepository::new(RepositoryUpdateSignal::new())),
-                RegisteredTask::new(StubTask("symlinks")),
-            ];
+            let mut tasks = vec![repo(), RegisteredTask::new(Symlinks)];
             let opts = UpOpts {
                 filters: TaskFilters { skip, only },
                 with_deps: false,
             };
-            select_update_tasks(
-                &mut tasks,
-                &TaskId::of::<UpdateRepository>(),
-                &opts,
-                disabled,
-                &log,
-            )
-            .unwrap();
+            select_update_tasks(&mut tasks, &opts, disabled, &log).unwrap();
             let lines = log.captured_lines();
             let names = lines
                 .iter()
@@ -264,27 +222,72 @@ mod tests {
     }
 
     #[test]
+    fn reload_rebinds_explicit_selectors_and_expands_only_fresh_dependencies() {
+        crate::test_helpers::test_task! {
+            Original { name: "Original", selector: "script-example", }
+            Replacement { name: "Replacement", selector: "script-example", }
+            Skipped { name: "skipped", }
+            Internal {
+                name: "Internal",
+                visibility: crate::engine::TaskVisibility::Internal,
+            }
+        }
+        let opts = UpOpts {
+            filters: TaskFilters {
+                only: vec!["SCRIPT_EXAMPLE".into(), "repo".into()],
+                skip: vec!["SKIPPED".into()],
+            },
+            with_deps: true,
+        };
+        let mut initial = vec![
+            repo(),
+            RegisteredTask::new(Original).requires::<Internal>(),
+            RegisteredTask::new(Internal),
+            RegisteredTask::new(Skipped),
+        ];
+        let accepted = select_update_tasks(&mut initial, &opts, false, &Logger::test()).unwrap();
+        let refreshed = vec![
+            RegisteredTask::new(Replacement)
+                .after::<UpdateRepository>()
+                .requires::<Skipped>(),
+            repo(),
+            RegisteredTask::new(Internal),
+            RegisteredTask::new(Skipped).after::<Symlinks>(),
+            RegisteredTask::new(Symlinks),
+        ];
+        let log = Logger::test();
+        let selected = reloaded_selection(refreshed, accepted, true, &log).unwrap();
+        assert_eq!(
+            selected
+                .iter()
+                .map(RegisteredTask::name)
+                .collect::<Vec<_>>(),
+            ["Replacement", "symlinks"]
+        );
+        let lines = log.captured_lines();
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("filtered prerequisite 'skipped'")),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
     fn reloaded_selection_does_not_widen_when_every_only_target_is_skipped_and_retired() {
         let reload = |only, skip| {
-            let tasks = vec![
-                RegisteredTask::new(UpdateRepository::new(RepositoryUpdateSignal::new())),
-                RegisteredTask::new(StubTask("symlinks")),
-            ];
-            reloaded_selection(
-                tasks,
-                TaskFilters { skip, only },
-                false,
-                &TaskId::of::<UpdateRepository>(),
-                &Logger::test(),
+            let tasks = vec![repo(), RegisteredTask::new(Symlinks)];
+            reloaded_selection(tasks, TaskFilters { skip, only }, false, &Logger::test()).map(
+                |tasks| {
+                    tasks
+                        .iter()
+                        .map(|task| task.selector().to_owned())
+                        .collect::<Vec<_>>()
+                },
             )
-            .map(|tasks| {
-                tasks
-                    .iter()
-                    .map(|task| task.selector().to_owned())
-                    .collect::<Vec<_>>()
-            })
         };
 
+        assert_eq!(reload(vec![], vec![]).unwrap(), ["symlinks"]);
         assert!(
             reload(vec!["retired-script".into()], vec!["retired-script".into()])
                 .unwrap()

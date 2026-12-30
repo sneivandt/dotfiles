@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use anyhow::{Context as _, Result};
 
 use super::apply;
-use super::batch::{BatchCompletion, BatchProgress, BatchReport, is_interrupted};
+use super::batch::{BatchCompletion, BatchProgress, BatchReport};
 use super::context::Context;
 use super::mode::ProcessOpts;
 use super::parallel;
@@ -24,7 +24,7 @@ fn process_items<T: Send>(
     sequential: bool,
     access_claims: impl Fn(&T) -> Vec<AccessClaim>,
     process_one: impl Fn(T) -> Result<TaskStats> + Sync + Send,
-) -> Result<TaskResult> {
+) -> Result<TaskStats> {
     let mut pending = VecDeque::with_capacity(items.len());
     for item in items {
         let claims = access_claims(&item);
@@ -88,20 +88,15 @@ fn process_items<T: Send>(
 
 fn dispatch_apply_resources<R, S>(
     ctx: &Context,
-    resources: impl IntoIterator<Item = R>,
+    resources: Vec<R>,
     kind: &'static str,
     opts: &ProcessOpts,
     discover: impl Fn(&R) -> ResourceResult<S> + Sync,
     process_one: impl Fn(&R, S) -> Result<TaskStats> + Sync,
-) -> Result<TaskResult>
+) -> Result<TaskStats>
 where
     R: Resource + Send,
 {
-    let resources: Vec<R> = resources.into_iter().collect();
-    if resources.is_empty() {
-        return Ok(TaskResult::Ok);
-    }
-
     let span = tracing::debug_span!(
         "process_apply_items",
         kind,
@@ -140,6 +135,10 @@ pub(crate) fn process_resources_with_state<R>(
 where
     R: Resource + Send,
 {
+    let resources: Vec<_> = resources.into_iter().collect();
+    if resources.is_empty() {
+        return Ok(TaskResult::Ok);
+    }
     dispatch_apply_resources(
         ctx,
         resources,
@@ -148,6 +147,7 @@ where
         state,
         |resource, current| apply::process_single(ctx, resource, &current, opts),
     )
+    .map(TaskStats::finish)
 }
 
 /// Process [`PlannedResource`] items by discovering each resource's state and
@@ -162,7 +162,7 @@ pub(crate) fn process_planned_resources<R: PlannedResource + Send>(
     ctx: &Context,
     resources: impl IntoIterator<Item = R>,
     opts: &ProcessOpts,
-) -> Result<TaskResult> {
+) -> Result<TaskStats> {
     process_planned_resources_with(ctx, resources, PlannedResource::discover, opts)
 }
 
@@ -181,10 +181,10 @@ pub(crate) fn process_planned_resources_with<R: PlannedResource + Send>(
     resources: impl IntoIterator<Item = R>,
     discover: impl Fn(&R) -> ResourceResult<PlannedState<R::Plan>> + Sync,
     opts: &ProcessOpts,
-) -> Result<TaskResult> {
+) -> Result<TaskStats> {
     dispatch_apply_resources(
         ctx,
-        resources,
+        resources.into_iter().collect(),
         "planned_discovery",
         opts,
         discover,
@@ -235,7 +235,7 @@ where
     if resources.is_empty() {
         return Ok(TaskResult::NotApplicable("nothing configured".to_string()));
     }
-    process_planned_resources(ctx, resources, opts)
+    process_planned_resources(ctx, resources, opts).map(TaskStats::finish)
 }
 
 /// Run a resource task whose state for every resource comes from one shared
@@ -257,16 +257,11 @@ where
     if resources.is_empty() {
         return Ok(TaskResult::NotApplicable("nothing configured".to_string()));
     }
-    let unstarted = |completion| {
-        BatchReport::new(
-            TaskStats::new(),
-            completion,
-            0,
-            u32::try_from(resources.len()).unwrap_or(u32::MAX),
-        )
-    };
+    let pending = u32::try_from(resources.len()).unwrap_or(u32::MAX);
     if ctx.is_cancelled() {
-        return Err(unstarted(BatchCompletion::Interrupted).into());
+        return Err(
+            BatchReport::new(TaskStats::new(), BatchCompletion::Interrupted, 0, pending).into(),
+        );
     }
     ctx.trace_fmt(|| {
         format!(
@@ -275,14 +270,8 @@ where
         )
     });
 
-    let cache = load(&resources, ctx).map_err(|error| {
-        let completion = if is_interrupted(&error) {
-            BatchCompletion::Interrupted
-        } else {
-            BatchCompletion::Failed
-        };
-        error.context(unstarted(completion))
-    })?;
+    let cache = load(&resources, ctx)
+        .map_err(|error| BatchReport::with_progress(error, TaskStats::new(), pending))?;
     process_resources_with_state(ctx, resources, |resource| state(resource, &cache), opts)
 }
 
@@ -321,6 +310,7 @@ pub(crate) fn process_resources_remove<R: IntrinsicState + RemovableResource + S
             apply::remove_single(ctx, &resource, &current, verb)
         },
     )
+    .map(TaskStats::finish)
 }
 
 #[cfg(test)]
@@ -334,7 +324,7 @@ mod tests {
             make_linux_context(std::path::PathBuf::from("/fixture"), None).with_parallel(true);
         let caller = std::thread::current().id();
         let ran_on = std::sync::Mutex::new(None);
-        let result = process_items(
+        process_items(
             &ctx,
             vec![1_u8],
             false,
@@ -345,7 +335,6 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(matches!(result, TaskResult::Batch(_)));
         assert_eq!(*ran_on.lock().unwrap(), Some(caller));
     }
 }

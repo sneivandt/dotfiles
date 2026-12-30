@@ -97,7 +97,7 @@ fn offline_install_targets_join_continued_directives() {
 #[cfg(unix)]
 #[test]
 fn offline_enablement_converges_all_continued_install_targets() {
-    use crate::engine::{ProcessOpts, TaskResult, process_planned_resources};
+    use crate::engine::{ProcessOpts, process_planned_resources};
     use crate::test_helpers::ContextBuilder;
 
     let fixture = tempfile::tempdir_in(".").unwrap();
@@ -115,11 +115,11 @@ fn offline_enablement_converges_all_continued_install_targets() {
     let opts = ProcessOpts::strict("configure");
 
     let preview = process_planned_resources(&ctx.with_dry_run(true), [resource()], &opts).unwrap();
-    assert!(matches!(preview, TaskResult::Batch(stats) if stats.changed_count() == 1));
+    assert_eq!(preview.changed_count(), 1);
     assert_eq!(std::fs::read_dir(&unit_dir).unwrap().count(), 1);
 
     let applied = process_planned_resources(&ctx, [resource()], &opts).unwrap();
-    assert!(matches!(applied, TaskResult::Batch(stats) if stats.changed_count() == 1));
+    assert_eq!(applied.changed_count(), 1);
     for target in [
         "default.target.wants",
         "graphical-session.target.wants",
@@ -132,7 +132,7 @@ fn offline_enablement_converges_all_continued_install_targets() {
         );
     }
     let repeated = process_planned_resources(&ctx, [resource()], &opts).unwrap();
-    assert!(matches!(repeated, TaskResult::Batch(stats) if stats.already_ok_count() == 1));
+    assert_eq!(repeated.already_ok_count(), 1);
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn offline_install_targets_reset_each_relationship_list_independently() {
 #[cfg(unix)]
 #[test]
 fn offline_enablement_reconciles_reset_install_targets() {
-    use crate::engine::{ProcessOpts, TaskResult, process_planned_resources};
+    use crate::engine::{ProcessOpts, process_planned_resources};
     use crate::test_helpers::ContextBuilder;
 
     let fixture = tempfile::tempdir_in(".").unwrap();
@@ -250,7 +250,7 @@ fn offline_enablement_reconciles_reset_install_targets() {
         &ProcessOpts::strict("configure"),
     )
     .unwrap();
-    assert!(matches!(preview, TaskResult::Batch(stats) if stats.changed_count() == 1));
+    assert_eq!(preview.changed_count(), 1);
     assert!(!unit_dir.join("new.target.wants").exists());
     assert!(!unit_dir.join("keep.target.requires").exists());
     assert!(obsolete.is_symlink());
@@ -290,7 +290,7 @@ fn offline_enablement_reconciles_reset_install_targets() {
     );
     let repeated =
         process_planned_resources(&ctx, [resource()], &ProcessOpts::strict("configure")).unwrap();
-    assert!(matches!(repeated, TaskResult::Batch(stats) if stats.already_ok_count() == 1));
+    assert_eq!(repeated.already_ok_count(), 1);
 }
 
 #[cfg(unix)]
@@ -357,7 +357,7 @@ fn live_link_repairs_preserve_manager_drift_and_prioritize_foreign_link_conflict
 #[test]
 fn live_user_enablement_reconciles_changed_targets_and_preserves_foreign_links() {
     use crate::engine::{ProcessOpts, process_planned_resources};
-    use crate::test_helpers::{ContextBuilder, task_batch};
+    use crate::test_helpers::ContextBuilder;
 
     let fixture = tempfile::tempdir_in(".").unwrap();
     let home = fixture.path().canonicalize().unwrap();
@@ -397,7 +397,7 @@ fn live_user_enablement_reconciles_changed_targets_and_preserves_foreign_links()
         &ProcessOpts::strict("configure"),
     )
     .unwrap();
-    assert_eq!(task_batch(&preview).changed_count(), 1);
+    assert_eq!(preview.changed_count(), 1);
     assert!(old.join(name).is_symlink());
     assert!(!user_dir.join("new.target.wants").exists());
     let resource = resource();

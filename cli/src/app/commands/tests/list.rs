@@ -1,6 +1,7 @@
 use super::*;
 use crate::domains::overlay::config::scripts::ScriptEntry;
 use crate::engine::{Context, Task, TaskMeta, TaskResult};
+use crate::infra::platform::Os;
 use crate::test_helpers::{empty_config, test_task};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -33,14 +34,14 @@ fn graph_fixture_tasks() -> Vec<RegisteredTask> {
 
 #[test]
 fn discovery_filters_only_proven_inapplicability() {
-    use crate::infra::platform::Os;
-
-    let config = empty_config(PathBuf::from("/fixture"));
+    let store = ConfigStore::from_config(empty_config(PathBuf::from("/fixture")));
     for platform in [
         Platform::new(Os::Linux, true),
         Platform::new(Os::Linux, false),
         Platform::new(Os::Windows, false),
     ] {
+        let listings = collect_listings(&store, Some((platform, false))).unwrap();
+        let visible = |selector: &str| listings.iter().any(|row| row.selector == selector);
         for selector in [
             "registry",
             "permissions",
@@ -54,10 +55,7 @@ fn discovery_filters_only_proven_inapplicability() {
             "symlinks",
             "symlink-sources",
         ] {
-            assert!(
-                !potentially_applicable(selector, &config, platform, false),
-                "{selector} on {platform}"
-            );
+            assert!(!visible(selector), "{selector} on {platform}");
         }
         for selector in [
             "apm",
@@ -69,25 +67,17 @@ fn discovery_filters_only_proven_inapplicability() {
             "apm-plugins",
             "config-files",
             "diagnostics",
-            "script-example",
-            "unknown",
         ] {
             assert!(
-                potentially_applicable(selector, &config, platform, false),
+                visible(selector),
                 "uncertain or unconditional {selector} on {platform}"
             );
         }
-        assert_eq!(
-            potentially_applicable("developer-mode", &config, platform, false),
-            platform.is_windows()
-        );
-        assert_eq!(
-            potentially_applicable("paru", &config, platform, false),
-            platform.uses_pacman()
-        );
+        assert_eq!(visible("developer-mode"), platform.is_windows());
+        assert_eq!(visible("paru"), platform.uses_pacman());
         for selector in ["recipes", "recipe-versions"] {
             assert_eq!(
-                potentially_applicable(selector, &config, platform, false),
+                visible(selector),
                 platform.supports_aur(),
                 "{selector} requires AUR support on {platform}"
             );
@@ -96,32 +86,77 @@ fn discovery_filters_only_proven_inapplicability() {
 }
 
 #[test]
-fn configured_packages_remain_visible_without_tool_probes() {
+fn discovery_selects_configured_work_by_platform_and_ci_policy() {
+    use crate::domains::files::config::chmod::ChmodEntry;
     use crate::domains::packages::config::packages::Package;
-    use crate::infra::platform::Os;
+    use crate::domains::shell::config::LoginShell;
 
-    let mut config = empty_config(PathBuf::from("/fixture"));
-    config.packages = vec![Package {
-        name: "example".into(),
-        is_aur: true,
-    }];
     let arch = Platform::new(Os::Linux, true);
+    let linux = Platform::new(Os::Linux, false);
     let windows = Platform::new(Os::Windows, false);
-    assert!(potentially_applicable("aur", &config, arch, false));
-    assert!(!potentially_applicable("aur", &config, windows, false));
-    assert!(!potentially_applicable("packages", &config, arch, false));
-    config.packages.push(Package {
-        name: "native-example".into(),
-        is_aur: false,
-    });
-    assert!(potentially_applicable("packages", &config, arch, false));
-    assert!(potentially_applicable("packages", &config, windows, false));
+    for (platform, kinds, is_ci, expected) in [
+        (
+            arch,
+            &[true][..],
+            false,
+            &["aur", "login-shell", "permissions"][..],
+        ),
+        (
+            arch,
+            &[false],
+            false,
+            &["login-shell", "packages", "permissions"],
+        ),
+        (
+            arch,
+            &[true, false],
+            true,
+            &["aur", "packages", "permissions"],
+        ),
+        (
+            linux,
+            &[false, true],
+            false,
+            &["login-shell", "packages", "permissions"],
+        ),
+        (linux, &[true], true, &["permissions"]),
+        (windows, &[true, false], false, &["packages"]),
+    ] {
+        let mut config = empty_config(PathBuf::from("/fixture"));
+        config.packages = kinds
+            .iter()
+            .map(|&is_aur| Package {
+                name: if is_aur { "paru-bin" } else { "git" }.into(),
+                is_aur,
+            })
+            .collect();
+        config.login_shells.push(LoginShell {
+            login: "bash".into(),
+        });
+        config.chmod.push(ChmodEntry::new("600", "fixture"));
+        let store = ConfigStore::from_config(config);
+        let listings = collect_listings(&store, Some((platform, is_ci))).unwrap();
+        let visible = listings
+            .iter()
+            .map(|row| row.selector.as_str())
+            .filter(|selector| {
+                matches!(
+                    *selector,
+                    "packages" | "aur" | "login-shell" | "permissions"
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            visible, expected,
+            "{platform}, AUR flags={kinds:?}, CI={is_ci}"
+        );
+    }
 }
 
 #[test]
 fn documented_selectors_match_catalog() {
     let store = ConfigStore::from_config(empty_config(PathBuf::from("/fixture")));
-    let actual: HashSet<_> = collect_listings(&store)
+    let actual: HashSet<_> = collect_listings(&store, None)
         .expect("collect static public tasks")
         .into_iter()
         .map(|listing| listing.selector)
@@ -149,20 +184,46 @@ fn documented_selectors_match_catalog() {
 
 #[test]
 fn task_membership_merges_by_selector() {
-    let tasks = vec![RegisteredTask::new(VisibleTask)];
-    let mut listings = BTreeMap::new();
-    add_tasks(&mut listings, &tasks, TaskGraphCommand::Rm).expect("uninstall membership");
-    add_tasks(&mut listings, &tasks, TaskGraphCommand::Up).expect("install membership");
-    add_tasks(&mut listings, &tasks, TaskGraphCommand::Up).expect("repeated membership");
+    struct Empty;
+    impl Task for Empty {
+        fn meta(&self) -> TaskMeta<'_> {
+            VisibleTask.meta()
+        }
 
-    assert_eq!(listings.len(), 1);
-    assert_eq!(command_membership(&listings["visible"]), "up, rm");
+        fn applies_to(&self, _platform: Platform, _is_ci: bool) -> bool {
+            false
+        }
+
+        fn should_run(&self, _ctx: &Context) -> bool {
+            panic!("discovery must not assess execution prerequisites")
+        }
+
+        fn run(&self, _ctx: &Context) -> Result<TaskResult> {
+            panic!("discovery must not execute tasks")
+        }
+    }
+    let scope = Some((Platform::new(Os::Linux, false), false));
+    let mut listings = BTreeMap::new();
+    let empty = [RegisteredTask::new(Empty)];
+    add_tasks(&mut listings, &empty, TaskGraphCommand::Rm, scope).unwrap();
+    assert!(!listings["visible"].1);
+    add_tasks(
+        &mut listings,
+        &[RegisteredTask::new(VisibleTask)],
+        TaskGraphCommand::Up,
+        scope,
+    )
+    .unwrap();
+    add_tasks(&mut listings, &empty, TaskGraphCommand::Rm, scope).unwrap();
+    let (listing, applicable) = &listings["visible"];
+    assert!(*applicable);
+    assert_eq!(command_membership(listing), "up, rm");
 }
 
 #[test]
 fn apm_lists_install_and_update_membership() {
     let store = ConfigStore::from_config(empty_config(PathBuf::from("/tmp")));
-    let listings = collect_listings(&store).expect("collect task listings");
+    let listings = collect_listings(&store, None).expect("collect task listings");
     let apm = listings
         .iter()
         .find(|listing| listing.selector == "apm")
@@ -187,12 +248,17 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
     }];
     config.overlay = Some(PathBuf::from("/tmp/overlay"));
     let store = ConfigStore::from_config(config);
-    let listings = collect_listings(&store).expect("task discovery");
+    let listings = collect_listings(&store, None).expect("task discovery");
     let script = listings
         .iter()
         .find(|listing| listing.selector == "script-private-tools")
         .expect("overlay script listing");
     assert_eq!(command_membership(script), "up, rm");
+    let defaults = collect_listings(&store, Some((Platform::new(Os::Linux, false), true))).unwrap();
+    assert!(
+        defaults.contains(script),
+        "discovery must not probe the script path"
+    );
 
     assert!(
         listings
@@ -234,7 +300,7 @@ fn overlay_script_is_listed_for_uninstall_and_its_graph() {
 fn internal_tasks_are_hidden() {
     let tasks = vec![RegisteredTask::new(InternalTask)];
     let mut listings = BTreeMap::new();
-    add_tasks(&mut listings, &tasks, TaskGraphCommand::Up).expect("task discovery");
+    add_tasks(&mut listings, &tasks, TaskGraphCommand::Up, None).expect("task discovery");
     assert!(listings.is_empty());
 }
 
@@ -321,7 +387,7 @@ fn output_formats_are_stable() {
 #[test]
 fn table_groups_shared_tasks_under_each_command_alphabetically() {
     let store = ConfigStore::from_config(empty_config(PathBuf::from("/fixture")));
-    let listings = collect_listings(&store).unwrap();
+    let listings = collect_listings(&store, None).unwrap();
     let mut output = Vec::new();
     write_table(&listings, StyleChoice::plain(), &mut output).unwrap();
     let output = String::from_utf8(output).unwrap();
@@ -430,12 +496,14 @@ fn reused_selector_with_a_different_label_is_rejected() {
         &mut listings,
         &[RegisteredTask::new(VisibleTask)],
         TaskGraphCommand::Up,
+        None,
     )
     .unwrap();
     let error = add_tasks(
         &mut listings,
         &[RegisteredTask::new(ConflictingTask)],
         TaskGraphCommand::Check,
+        None,
     )
     .unwrap_err();
     assert_eq!(
@@ -443,7 +511,7 @@ fn reused_selector_with_a_different_label_is_rejected() {
         "task selector 'visible' is shared by 'Visible task' and 'Different task'"
     );
     assert_eq!(listings.len(), 1);
-    assert_eq!(listings["visible"].commands, [TaskGraphCommand::Up]);
+    assert_eq!(listings["visible"].0.commands, [TaskGraphCommand::Up]);
 }
 
 #[test]
@@ -513,40 +581,4 @@ fn graph_shows_blocking_and_ordering_edges_in_dependency_order() {
     .expect("graph JSON");
     let json: serde_json::Value = serde_json::from_slice(&output).expect("valid JSON");
     assert_eq!(json[2]["blocking"][0], "visible");
-}
-
-#[test]
-fn login_shell_is_excluded_from_default_list_under_ci() {
-    use crate::infra::platform::{Os, Platform};
-
-    let mut config = empty_config(PathBuf::from("/fixture"));
-    config
-        .login_shells
-        .push(crate::domains::shell::config::LoginShell {
-            login: "bash".into(),
-        });
-    let linux = Platform::new(Os::Linux, false);
-    let arch_linux = Platform::new(Os::Linux, true);
-    let windows = Platform::new(Os::Windows, false);
-
-    assert!(potentially_applicable("login-shell", &config, linux, false));
-    assert!(potentially_applicable(
-        "login-shell",
-        &config,
-        arch_linux,
-        false
-    ));
-    assert!(!potentially_applicable("login-shell", &config, linux, true));
-    assert!(!potentially_applicable(
-        "login-shell",
-        &config,
-        arch_linux,
-        true
-    ));
-    assert!(!potentially_applicable(
-        "login-shell",
-        &config,
-        windows,
-        false
-    ));
 }

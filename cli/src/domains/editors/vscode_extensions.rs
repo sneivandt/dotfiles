@@ -41,8 +41,12 @@ impl Task for InstallVsCodeExtensions {
         TaskMeta::new("VS Code extensions").with_selector("vscode")
     }
 
+    fn applies_to(&self, _platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
+        !self.config.get().is_empty()
+    }
+
     fn should_run(&self, ctx: &Context) -> bool {
-        resuming_extensions(ctx.env().as_ref()) || !self.config.get().is_empty()
+        resuming_extensions(ctx.env().as_ref()) || self.applies_to(ctx.platform(), ctx.is_ci())
     }
 
     fn ordering_requirements(&self) -> Vec<Requirement<'_>> {

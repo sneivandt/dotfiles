@@ -250,21 +250,14 @@ impl<'a> Operation for PackageInstallOperation<'a> {
             .install_missing(&plan.missing, ctx.executor(), &progress)
         {
             Ok(report) => report,
-            Err(mut e) => {
-                if let Some(report) = e.downcast_mut::<BatchReport>() {
-                    report.merge_stats(&plan.base_stats());
-                    return Err(e);
-                }
+            Err(e) if e.is::<BatchReport>() => {
+                return Err(BatchReport::with_progress(e, plan.base_stats(), 0));
+            }
+            Err(e) => {
                 if ExecError::is_cancellation(&e) {
-                    let base_stats = plan.base_stats();
-                    let completion = if base_stats.failed_count() > 0 {
-                        BatchCompletion::Failed
-                    } else {
-                        BatchCompletion::Interrupted
-                    };
                     return Err(e.context(BatchReport::new(
-                        base_stats,
-                        completion,
+                        plan.base_stats(),
+                        BatchCompletion::Interrupted,
                         u32::try_from(plan.missing.len()).unwrap_or(u32::MAX),
                         0,
                     )));

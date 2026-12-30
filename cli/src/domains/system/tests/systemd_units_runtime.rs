@@ -1101,14 +1101,13 @@ fn cached_discovery_runs_once_and_invalidates_only_mutated_scope() {
         })
         .collect();
     let cache = ScopeBatchCache::prepare(exec_arc.as_ref(), &resources, false).unwrap();
-    let result = process_planned_resources_with(
+    let stats = process_planned_resources_with(
         &ctx,
         resources,
         |resource| resolve_cached_unit_plan(&ctx, resource, &cache),
         &ProcessOpts::lenient("configure").sequential(),
     )
     .unwrap();
-    let stats = crate::test_helpers::task_batch(&result);
     assert_eq!(
         stats.changed_count(),
         2,

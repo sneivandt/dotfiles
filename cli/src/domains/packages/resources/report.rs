@@ -1,7 +1,6 @@
 //! Package installation outcome reporting.
 
 use crate::engine::{BatchCompletion, BatchReport, ItemOutcome, TaskStats};
-use crate::infra::exec::ExecError;
 
 /// Per-package installation failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,14 +46,9 @@ impl PackageInstallReport {
         interrupted: usize,
         not_attempted: usize,
     ) -> anyhow::Error {
-        let completion = if !self.has_failures() && ExecError::is_cancellation(&error) {
-            BatchCompletion::Interrupted
-        } else {
-            BatchCompletion::Failed
-        };
         let report = BatchReport::new(
             self.stats,
-            completion,
+            BatchCompletion::from_error(&error),
             u32::try_from(interrupted).unwrap_or(u32::MAX),
             u32::try_from(not_attempted).unwrap_or(u32::MAX),
         );

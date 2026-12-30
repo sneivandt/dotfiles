@@ -16,8 +16,8 @@ impl Task for EnableDeveloperMode {
         TaskMeta::new(NAME).with_selector("developer-mode")
     }
 
-    fn should_run(&self, ctx: &Context) -> bool {
-        ctx.platform().is_windows()
+    fn applies_to(&self, platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
+        platform.is_windows()
     }
 
     /// Writing `HKLM\...\AppModelUnlock` is the one Windows mutation in the

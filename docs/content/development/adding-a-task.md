@@ -63,7 +63,7 @@ Here is how that single entry flows through the codebase:
 | Decode and select | The [chmod decoder](https://github.com/sneivandt/dotfiles/blob/main/cli/src/domains/files/config/chmod.rs) parses `permissions` into `ChmodEntry` values while the shared loader filters active categories |
 | Share the input | The [configuration inventory](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/mod.rs) exposes the selected entries as `store.chmod` |
 | Construct the task | The update catalog registers `ApplyFilePermissions` with `store.chmod`; the remove catalog omits it |
-| Schedule it | `Task::meta` sets selector `permissions`, `app/catalog.rs` wires `.requires::<InstallSymlinks>()`, and `should_run` requires chmod support and at least one active rule |
+| Schedule it | `Task::meta` sets selector `permissions`, `app/catalog.rs` wires `.requires::<InstallSymlinks>()`, and `applies_to` requires chmod support and at least one active rule |
 | Inspect and apply | Each entry builds a `ChmodResource` via `from_entry` against `ctx.home()`; the adapter passes managed source roots and descendant exclusions into the shared lifecycle |
 
 Here are the core metadata, catalog registration, and lifecycle calls from the
@@ -126,18 +126,21 @@ When adding a new configuration section:
    validation in the domain's config module.
 2. Register the field, type, filename constant, and count labels in
    [config_section_inventory!](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/mod.rs).
-   This generates the active config field, typed store handle, summary count,
-   empty fixture value, and required-file list. Add the main TOML file and
+   If diagnostics need inactive or overridden entries, name the validation
+   field beside the active field. The inventory initializes both in empty
+   fixtures and generates the typed store handle, summary count, and
+   required-file list. Add the main TOML file and
    update fixtures. Omit the filename only for sections loaded exclusively
    from an overlay, such as scripts.
 3. Define what an overlay replaces in
-   [OverlayEntry::same_target](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/merge.rs).
+   [OverlayEntry::target_key](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/config/merge.rs).
+   Return the normalized identity, not a display label. Replacements follow
+   unmatched main entries unless the domain needs to preserve their positions.
    Use `set_origin` for repository-relative sources and `prepare` for checks
    that must run on each repository's active entries before replacement.
 4. Wire the decoder into `Config::load`. For category-based files, use
-   `SectionLoader::collect_views`. Pass the active entries to tasks. If
-   diagnostics need inactive or overridden entries, store the second view
-   explicitly and initialize it in `Config::empty` too.
+   `SectionLoader::collect_views`. Pass the active entries to tasks and
+   keep the unfiltered view in the validation field when needed.
 5. Reject unsafe combinations that only appear after merging in
    `validate_loaded`. Put nonfatal startup diagnostics in `Config::validate`
    and test that the diagnostics check fails on them.
@@ -174,8 +177,12 @@ helper that matches the information your task needs:
 The [resource task helpers](https://github.com/sneivandt/dotfiles/blob/main/cli/src/engine/orchestrate.rs)
 return `NotApplicable` for an empty list. If discovery needs both a shared
 inventory and a typed plan per item, pass a closure that borrows the inventory
-to `process_planned_resources_with`. Handle empty input in the adapter:
-this lower-level processor returns `Ok` for no items.
+to `process_planned_resources_with`. The lower-level planned processors
+return `TaskStats` with zero counts for empty input. Call `finish()` at the
+task boundary, after deciding whether an empty task applies.
+
+For a task with several planned batches, use `prior.combine(next_batch)`
+to keep earlier counts even if the next batch fails or is interrupted.
 
 Choose the processing policy by what should happen to missing items. File
 permissions uses `fix_existing` because changing a mode must never create a file.
@@ -200,10 +207,11 @@ both in the task's metadata. Override visibility or result display only if
 the defaults don't fit. Static tasks use their type as their identity.
 Dynamic tasks also need a stable key for each instance.
 
-Check [list discovery](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/list.rs)
-separately. If the platform, CI environment, or loaded declarations rule out
-the task, share that predicate with `potentially_applicable`. Otherwise keep
-the selector visible. Discovery must not probe tools or run the task.
+Put platform, CI, and declaration checks in `Task::applies_to`. Both
+[list discovery](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/list.rs)
+and the default `should_run` use it. Keep uncertain work visible: discovery
+must not probe tools or files. Override `should_run` only for execution-specific
+checks, such as resuming queued work without an active declaration.
 
 Keep applicability and runtime requirements cleanly separated: applicability
 decides whether the task belongs in this run, whereas a requirement checks

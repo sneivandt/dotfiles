@@ -58,8 +58,14 @@ macro_rules! package_task {
                 TaskMeta::new($name).with_selector($selector)
             }
 
-            fn should_run(&self, ctx: &Context) -> bool {
-                PackageTaskKind::$kind.should_run(ctx, self.config.get())
+            fn applies_to(&self, platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
+                let kind = PackageTaskKind::$kind;
+                (!kind.is_aur() || platform.supports_aur())
+                    && self
+                        .config
+                        .get()
+                        .iter()
+                        .any(|package| kind.includes(package))
             }
 
             fn needs_elevation(&self, ctx: &Context) -> bool {
@@ -91,23 +97,16 @@ impl PackageTaskKind {
         matches!(self, Self::Aur)
     }
 
+    const fn includes(self, package: &Package) -> bool {
+        package.is_aur == self.is_aur()
+    }
+
     fn select(self, packages: &[Package]) -> Vec<&str> {
         packages
             .iter()
-            .filter(|p| p.is_aur == self.is_aur())
+            .filter(|p| self.includes(p))
             .map(|p| p.name.as_str())
             .collect()
-    }
-
-    fn should_run(self, ctx: &Context, packages: &[Package]) -> bool {
-        let platform_is_supported = match self {
-            Self::Native => true,
-            Self::Aur => ctx.platform().supports_aur(),
-        };
-        platform_is_supported
-            && packages
-                .iter()
-                .any(|package| package.is_aur == self.is_aur())
     }
 
     fn needs_elevation(
@@ -205,8 +204,8 @@ impl Task for InstallParu {
         TaskMeta::new("Paru").with_selector("paru")
     }
 
-    fn should_run(&self, ctx: &Context) -> bool {
-        ctx.platform().uses_pacman()
+    fn applies_to(&self, platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
+        platform.uses_pacman()
     }
 
     fn needs_elevation(&self, ctx: &Context) -> bool {

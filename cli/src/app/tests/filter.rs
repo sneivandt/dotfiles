@@ -63,11 +63,15 @@ fn canonical_selector_wins_for_both_includes_and_exclusions() {
     let tasks = [&sample, &collision];
     let selector = ["symlinks".to_string()];
     assert_eq!(
-        selected_task_ids(&tasks, &selector, &[], false).unwrap(),
+        resolve_selection(&tasks, &selector, &[], false, None)
+            .unwrap()
+            .selected,
         HashSet::from([sample.task_id()])
     );
     assert_eq!(
-        selected_task_ids(&tasks, &[], &selector, false).unwrap(),
+        resolve_selection(&tasks, &[], &selector, false, None)
+            .unwrap()
+            .selected,
         HashSet::from([collision.task_id()])
     );
 }
@@ -84,8 +88,35 @@ fn task_matches_filter_uses_explicit_selector() {
 #[test]
 fn selector_matching_normalizes_punctuation_and_case() {
     let task = overlay_collision_task();
-    assert!(task_matches_filter(&task, "SCRIPT_SYMLINKS"));
-    assert!(!task_matches_filter(&task, "Symlinks"));
+    assert!(task_matches_filter(&task, "--SCRIPT__SYMLINKS!"));
+    for filter in [
+        "Symlinks",
+        "script",
+        "script-symlinks-extra",
+        "scriptsymlinks",
+    ] {
+        assert!(!task_matches_filter(&task, filter), "{filter}");
+    }
+}
+
+#[test]
+fn normalized_collisions_are_ambiguous_even_with_an_exact_spelling() {
+    crate::test_helpers::test_task! {
+        Alias { name: "Alias", selector: "SCRIPT_SYMLINKS", }
+    }
+    let tasks = [overlay_collision_task(), RegisteredTask::new(Alias)];
+    let error = apply_task_filters(
+        &tasks,
+        &[],
+        &["SCRIPT_SYMLINKS".into()],
+        false,
+        &Logger::test(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "--skip selector 'SCRIPT_SYMLINKS' is ambiguous; use one of: script-symlinks, SCRIPT_SYMLINKS"
+    );
 }
 
 #[test]
@@ -93,14 +124,6 @@ fn internal_tasks_cannot_match_user_filters() {
     let task = internal_task();
     assert!(!task_matches_filter(&task, "reload-configuration"));
     assert!(!task_matches_filter(&task, "Reload configuration"));
-    assert!(
-        task_passes_filters(&task, &[], &["reload-configuration".to_string()]),
-        "--skip must not remove an internal orchestration boundary"
-    );
-    assert!(
-        !task_passes_filters(&task, &["reload-configuration".to_string()], &[]),
-        "--only must not select an internal orchestration task"
-    );
 }
 
 #[test]
@@ -112,16 +135,6 @@ fn blank_filters_never_match() {
             "filter {filter:?} normalizes to nothing and must not match"
         );
     }
-}
-
-#[test]
-fn task_passes_filters_combines_only_and_skip() {
-    let only = vec!["symlinks".to_string()];
-    let task = sample_task();
-    assert!(task_passes_filters(&task, &only, &[]));
-
-    let skip = vec!["symlinks".to_string()];
-    assert!(!task_passes_filters(&task, &only, &skip));
 }
 
 #[test]
@@ -141,9 +154,14 @@ fn explicit_filters_cannot_select_an_empty_task_set() {
 
 #[test]
 fn empty_unfiltered_catalog_is_allowed_but_skipping_the_only_task_fails() {
-    assert!(selected_task_ids(&[], &[], &[], false).unwrap().is_empty());
+    assert!(
+        resolve_selection(&[], &[], &[], false, None)
+            .unwrap()
+            .selected
+            .is_empty()
+    );
     let sample = sample_task();
-    let error = selected_task_ids(&[&sample], &[], &["symlinks".into()], false).unwrap_err();
+    let error = resolve_selection(&[&sample], &[], &["symlinks".into()], false, None).unwrap_err();
     assert!(error.to_string().contains("selected no tasks"));
 }
 
@@ -199,55 +217,38 @@ fn omitted_dependency_warnings_collapse_duplicate_edges() {
 }
 
 #[test]
-fn empty_only_includes_every_task_not_skipped() {
-    let sample = sample_task();
-    assert!(
-        task_passes_filters(&sample, &[], &[]),
-        "no filters should keep every task"
+fn skip_keeps_internal_tasks_in_catalog_order_but_out_of_debug_output() {
+    let tasks = [internal_task(), other_task(), sample_task()];
+    let mut log = Logger::test();
+    log.set_verbose(true);
+    let selected = apply_task_filters(&tasks, &[], &["packages".into()], false, &log).unwrap();
+    assert_eq!(
+        selected
+            .iter()
+            .map(|task| task.selector())
+            .collect::<Vec<_>>(),
+        ["reload-configuration", "symlinks"]
     );
+    let lines = log.captured_lines();
     assert!(
-        task_passes_filters(&sample, &[], &["packages".to_string()]),
-        "skipping another task must not exclude this one"
-    );
-    assert!(
-        !task_passes_filters(&sample, &["packages".to_string()], &[]),
-        "an --only filter naming another task must exclude this one"
+        lines
+            .iter()
+            .any(|line| line.ends_with("selected tasks: Home symlinks")),
+        "{lines:?}"
     );
 }
 
 #[test]
-fn unmatched_filters_returns_only_unknown_selectors() {
+fn unknown_selectors_report_only_misses_in_argument_order_with_suggestions() {
     let sample = sample_task();
     let other = other_task();
     let tasks = [&sample, &other];
+    let filters = ["symlink".into(), "packages".into(), "packges".into()];
+    let error = resolve_selection(&tasks, &filters, &[], false, None).unwrap_err();
     assert_eq!(
-        unmatched_filters(&tasks, &["symlinks".to_string(), "packages".to_string()]),
-        Vec::<&str>::new(),
-        "known selectors should not be returned"
+        error.to_string(),
+        "--only did not match a task selector: 'symlink' (did you mean 'symlinks'?), 'packges' (did you mean 'packages'?). Run 'dot list' to list selectors"
     );
-    assert_eq!(
-        unmatched_filters(&tasks, &["symlinks".to_string(), "typo".to_string()]),
-        vec!["typo"],
-        "only unknown selectors should be returned"
-    );
-    assert_eq!(
-        unmatched_filters(&tasks, &[]),
-        Vec::<&str>::new(),
-        "an empty filter list has nothing to mismatch"
-    );
-}
-
-#[test]
-fn unmatched_filters_fail_with_a_selector_suggestion() {
-    let sample = sample_task();
-    let other = other_task();
-    let tasks = [&sample, &other];
-    let filters = ["symlink".to_string()];
-    let unmatched = unmatched_filters(&tasks, &filters);
-    let error = reject_unmatched_filters(&tasks, &unmatched, "--only")
-        .expect_err("unknown selector should fail");
-
-    assert!(error.to_string().contains("did you mean 'symlinks'?"));
 }
 
 #[test]
@@ -257,7 +258,8 @@ fn selector_suggestions_never_recommend_internal_tasks() {
     let tasks = [&sample, &internal];
     for filter in ["reload-configuration", "reload-configuratio"] {
         let filters = [filter.to_string()];
-        let error = selected_task_ids(&tasks, &filters, &[], false).expect_err("internal selector");
+        let error =
+            resolve_selection(&tasks, &filters, &[], false, None).expect_err("internal selector");
         assert!(
             !error.to_string().contains("did you mean"),
             "unselectable tasks must not be suggested: {error}"
@@ -405,7 +407,7 @@ fn selector_validation_rejects_unknown_skip_and_internal_selectors() {
             "reload-configuration",
         ),
     ] {
-        let error = selected_task_ids(&tasks, &only, &skip, false).unwrap_err();
+        let error = resolve_selection(&tasks, &only, &skip, false, None).unwrap_err();
         let message = error.to_string();
         assert!(
             message.starts_with(&format!(
@@ -454,7 +456,9 @@ fn selection_does_not_rescan_every_identity_for_each_task() {
     let refs = tasks.iter().collect::<Vec<_>>();
     for skip in [vec![], vec!["task-0".into()]] {
         calls.store(0, Ordering::Relaxed);
-        let selected = selected_task_ids(&refs, &[], &skip, false).unwrap();
+        let selected = resolve_selection(&refs, &[], &skip, false, None)
+            .unwrap()
+            .selected;
         let count = calls.load(Ordering::Relaxed);
         assert_eq!(selected.len(), tasks.len() - skip.len());
         assert_eq!(

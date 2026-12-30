@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use crate::infra::exec::{ExecResult, MockExecutor};
 use crate::infra::github::tests::MockHttpClient;
+use crate::infra::logging::{Output, TaskEntry, TaskRecorder};
 use crate::infra::platform::{Os, Platform};
 use crate::test_helpers::{ContextBuilder, make_context, task_batch};
 use std::time::Duration;
@@ -16,6 +17,28 @@ fn paru_task(ctx: &Context) -> PreparePackageRecipes {
 
 fn configure_paru(ctx: &Context) -> Result<TaskResult> {
     paru_task(ctx).run(ctx)
+}
+
+enum AfterPublication {
+    Cancel(crate::engine::CancellationToken),
+    EditConfig(PathBuf),
+}
+
+impl Output for AfterPublication {
+    fn emit(&self, _: crate::infra::logging::MsgKind, _: std::borrow::Cow<'_, str>) {}
+
+    fn action(&self, _: &str, subject: &str, planned: bool, _: &str) {
+        assert!(!planned);
+        assert_eq!(subject, "tool-bin");
+        match self {
+            Self::Cancel(token) => token.cancel(),
+            Self::EditConfig(path) => std::fs::write(path, "[options]\nBottomUp\n").unwrap(),
+        }
+    }
+}
+
+impl TaskRecorder for AfterPublication {
+    fn record_task(&self, _: TaskEntry) {}
 }
 
 fn source() -> ReleaseSource {

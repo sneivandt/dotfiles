@@ -6,9 +6,7 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result, ensure};
 use serde::Deserialize;
 
-use super::{
-    RecipeReport, ReleaseSource, check_publication, read_optional, recipes, safe_component,
-};
+use super::{RecipeReport, ReleaseSource, read_optional, recipes, safe_component};
 use crate::engine::{
     Context, Operation, OperationState, Task, TaskMeta, TaskResult, process_operation,
 };
@@ -24,8 +22,8 @@ impl Task for UpdateRecipeVersions {
         TaskMeta::new("Recipe versions").with_selector("recipe-versions")
     }
 
-    fn should_run(&self, ctx: &Context) -> bool {
-        ctx.platform().supports_aur()
+    fn applies_to(&self, platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
+        platform.supports_aur()
     }
 
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
@@ -126,12 +124,12 @@ impl Operation for ReleaseUpdates {
     }
 
     fn apply(&self, ctx: &Context, plan: &Self::Plan) -> Result<TaskResult> {
-        check_publication(ctx)?;
-        plan.cache.persist();
         let mut failures = plan.failures.clone();
         let mut report = RecipeReport::new(ctx, false);
-        for pins in &plan.files {
-            check_publication(ctx)?;
+        report.check_publication(&failures, plan.files.len())?;
+        plan.cache.persist();
+        for (index, pins) in plan.files.iter().enumerate() {
+            report.check_publication(&failures, plan.files.len() - index)?;
             let path = &pins.path;
             match write_atomic(path, &pins.content) {
                 Ok(()) => report.update(&pins.recipe, path),

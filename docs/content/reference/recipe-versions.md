@@ -55,6 +55,10 @@ authentication, or network problem before retrying. Once the diff looks right,
 [apply the reviewed change](task-reference.md#preview-and-apply). Refreshing pins
 alone does not prepare snapshots or install applications.
 
+If you interrupt a refresh while it writes pins, completed updates stay in
+place. The summary distinguishes them from files not yet attempted. Preview
+again to see what remains.
+
 ## Removal
 
 This task has no remove action. Removing a recipe does not uninstall packages previously

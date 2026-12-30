@@ -76,7 +76,7 @@ fn unsafe_configured_targets_cannot_be_assessed_or_delegated_after_permission_fa
 #[test]
 fn protected_targets_and_parents_remain_unknown_without_executor_calls_or_preview_writes() {
     use crate::engine::{ProcessOpts, process_planned_resources};
-    use crate::test_helpers::{ContextBuilder, task_batch};
+    use crate::test_helpers::ContextBuilder;
     use std::os::unix::fs::PermissionsExt as _;
 
     if rustix::process::geteuid().is_root() {
@@ -112,7 +112,7 @@ fn protected_targets_and_parents_remain_unknown_without_executor_calls_or_previe
             .with_dry_run(true);
         let result =
             process_planned_resources(&ctx, [resource], &ProcessOpts::strict("configure")).unwrap();
-        assert_eq!(task_batch(&result).changed_count(), 1);
+        assert_eq!(result.changed_count(), 1);
         let mut executor = MockExecutor::new();
         executor.expect_execute().once().returning(|spec| {
             assert_eq!(spec.program(), "sudo");
@@ -335,7 +335,7 @@ fn malformed_fragments_are_invalid_for_missing_and_existing_targets() {
 #[test]
 fn system_file_dry_runs_preserve_missing_and_existing_targets() {
     use crate::engine::{ProcessOpts, process_planned_resources};
-    use crate::test_helpers::{ContextBuilder, task_batch};
+    use crate::test_helpers::ContextBuilder;
 
     for (merge, fragment, current) in [
         (MergeStrategy::Toml, "managed = true\n", None),
@@ -394,10 +394,9 @@ fn system_file_dry_runs_preserve_missing_and_existing_targets() {
             .build()
             .with_dry_run(true);
 
-        let result =
+        let stats =
             process_planned_resources(&ctx, [resource], &ProcessOpts::strict("configure")).unwrap();
 
-        let stats = task_batch(&result);
         assert_eq!(stats.changed_count(), 1, "{merge:?}, current={current:?}");
         assert_eq!(stats.already_ok_count(), 0);
         assert_eq!(stats.failed_count(), 0);

@@ -30,14 +30,6 @@ impl ConfigureSystemFiles {
             .map(|entry| SystemFileResource::new(entry, ctx.executor_arc()))
             .collect()
     }
-
-    pub(crate) const fn is_applicable(
-        platform: crate::infra::platform::Platform,
-        has_declarations: bool,
-        is_ci: bool,
-    ) -> bool {
-        platform.is_linux() && has_declarations && !is_ci
-    }
 }
 
 impl Task for ConfigureSystemFiles {
@@ -45,8 +37,8 @@ impl Task for ConfigureSystemFiles {
         TaskMeta::new("System files").with_selector("system-files")
     }
 
-    fn should_run(&self, ctx: &Context) -> bool {
-        Self::is_applicable(ctx.platform(), !self.files.get().is_empty(), ctx.is_ci())
+    fn applies_to(&self, platform: crate::infra::platform::Platform, is_ci: bool) -> bool {
+        platform.is_linux() && !is_ci && !self.files.get().is_empty()
     }
 
     fn needs_elevation(&self, ctx: &Context) -> bool {

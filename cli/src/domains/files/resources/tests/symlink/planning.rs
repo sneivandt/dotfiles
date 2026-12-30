@@ -139,7 +139,7 @@ fn apply_plan_rejects_stale_create_plan_when_destination_or_source_changes() {
 #[test]
 fn process_planned_resources_installs_and_preserves_conflicts() {
     use crate::engine::{ProcessOpts, process_planned_resources};
-    use crate::test_helpers::{ContextBuilder, task_batch};
+    use crate::test_helpers::ContextBuilder;
 
     let fixture = tempfile::tempdir_in(".").unwrap();
     let root = fixture.path().canonicalize().unwrap();
@@ -181,20 +181,19 @@ fn process_planned_resources_installs_and_preserves_conflicts() {
         .build()
         .with_home(home.clone());
 
-    let dry = process_planned_resources(
+    let dry_stats = process_planned_resources(
         &ctx.with_dry_run(true),
         resources(),
         &ProcessOpts::strict("link"),
     )
     .unwrap();
-    let dry_stats = task_batch(&dry);
     assert_eq!(dry_stats.changed_count(), 1);
     assert_eq!(dry_stats.already_ok_count(), 1);
     assert_eq!(dry_stats.failed_count(), 1);
     assert!(tgt_create.symlink_metadata().is_err());
 
-    let real = process_planned_resources(&ctx, resources(), &ProcessOpts::strict("link")).unwrap();
-    let real_stats = task_batch(&real);
+    let real_stats =
+        process_planned_resources(&ctx, resources(), &ProcessOpts::strict("link")).unwrap();
     assert_eq!(real_stats.changed_count(), 1);
     assert_eq!(real_stats.already_ok_count(), 1);
     assert_eq!(real_stats.failed_count(), 1);

@@ -6,8 +6,9 @@ use std::sync::Arc;
 use crate::domains::files::config::symlinks::{Symlink, validate_target_paths};
 use crate::domains::files::resources::symlink::SymlinkResource;
 use crate::engine::{
-    BatchReport, Context, PlannedResource as _, PlannedState, ProcessOpts, Resource as _, Task,
-    TaskMeta, TaskResult, TaskStats, process_resources_remove, run_planned_resource_task,
+    Context, PlannedResource as _, PlannedState, ProcessOpts, Resource as _, Task, TaskMeta,
+    TaskResult, TaskStats, process_planned_resources, process_resources_remove,
+    run_planned_resource_task,
 };
 use crate::infra::logging::OutputExt as _;
 
@@ -116,6 +117,15 @@ impl Task for InstallSymlinks {
         TaskMeta::new(INSTALL_NAME).with_selector("symlinks")
     }
 
+    fn applies_to(&self, _platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
+        !self.config.get().is_empty()
+    }
+
+    fn should_run(&self, _ctx: &Context) -> bool {
+        // Keep install-time validation and the empty-batch reason in run().
+        true
+    }
+
     fn run(&self, ctx: &Context) -> Result<TaskResult> {
         let symlinks = self.config.get();
         check_install_config_home(symlinks, ctx.home(), ctx.env().as_ref())?;
@@ -143,36 +153,18 @@ fn install_resources(
                 Ok(PlannedState::Missing(_) | PlannedState::Incorrect { .. })
             )
     });
-    let result = run_planned_resource_task(ctx, runnable, &ProcessOpts::strict("link"));
     if unavailable.is_empty() {
-        return result;
+        return run_planned_resource_task(ctx, runnable, &ProcessOpts::strict("link"));
     }
+    let had_runnable = !runnable.is_empty();
+    let result = process_planned_resources(ctx, runnable, &ProcessOpts::strict("link"));
     let unmet = u32::try_from(unavailable.len()).unwrap_or(u32::MAX);
     let reason = format!(
         "{} file link(s) require Developer Mode in the original user's session; home symlinks are never delegated through UAC",
         unavailable.len()
     );
     ctx.log().warn(&reason);
-    let result = match result {
-        Ok(result) => result,
-        Err(mut error) => {
-            if let Some(report) = error.downcast_mut::<BatchReport>() {
-                report.merge_stats(&TaskStats::new().with_unmet(unmet));
-            }
-            return Err(error);
-        }
-    };
-    let (mut stats, had_runnable) = match result {
-        TaskResult::Batch(stats) => (stats, true),
-        TaskResult::Ok
-        | TaskResult::DryRun
-        | TaskResult::CheckPassed
-        | TaskResult::NotApplicable(_)
-        | TaskResult::Skipped { .. }
-        | TaskResult::Unmet { .. }
-        | TaskResult::Failed(_) => (TaskStats::new(), false),
-    };
-    stats.merge(&TaskStats::new().with_unmet(unmet));
+    let stats = TaskStats::new().with_unmet(unmet).combine(result)?;
     let detail = if had_runnable {
         format!("{}; {reason}", stats.summary(ctx.dry_run()))
     } else {
@@ -211,7 +203,7 @@ impl Task for UninstallSymlinks {
         TaskMeta::new("Symlinks").with_selector("symlinks")
     }
 
-    fn should_run(&self, _ctx: &Context) -> bool {
+    fn applies_to(&self, _platform: crate::infra::platform::Platform, _is_ci: bool) -> bool {
         !self.config.get().is_empty()
     }
 

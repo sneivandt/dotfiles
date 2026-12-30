@@ -9,10 +9,7 @@ use crate::app::cli::{DiscoveryFormat, ListOpts, TaskGraphCommand};
 use crate::app::config::Config;
 use crate::app::config::store::ConfigStore;
 use crate::app::filter::{FilterSelection, resolve_selection};
-use crate::domains::files::chmod::ApplyFilePermissions;
 use crate::domains::repository::update::RepositoryUpdateSignal;
-use crate::domains::shell::login_shell::ConfigureShell;
-use crate::domains::system::{system_files::ConfigureSystemFiles, systemd_units::ConfigureSystemd};
 use crate::engine::graph::ResolvedTaskGraph;
 use crate::engine::{RegisteredTask, TaskVisibility};
 use crate::infra::logging::{ColorMode, StyleChoice, TextStyle, stdout_style_for};
@@ -89,13 +86,8 @@ pub(crate) fn run(list: &ListOpts, color: ColorMode) -> Result<()> {
         let listings = collect_graph(&tasks, &opts.only, &opts.skip, opts.with_deps)?;
         write_graph(&listings, opts.format, style, &mut stdout.lock())
     } else {
-        let mut listings = collect_listings(&store)?;
-        if !list.all {
-            let is_ci = env.var_os("CI").is_some();
-            listings.retain(|listing| {
-                potentially_applicable(&listing.selector, store.aggregate.get(), platform, is_ci)
-            });
-        }
+        let scope = (!list.all).then(|| (platform, env.var_os("CI").is_some()));
+        let listings = collect_listings(&store, scope)?;
         write_listings(&listings, opts.format, style, &mut stdout.lock())
     }
 }
@@ -106,7 +98,7 @@ pub(crate) fn discover_all_listings(
     let env = crate::infra::env::system();
     // Completions must never prompt, even outside CI.
     let config = load_discovery_config(repository, env.as_ref(), Platform::detect(), true)?;
-    collect_listings(&ConfigStore::from_config(config))
+    collect_listings(&ConfigStore::from_config(config), None)
 }
 
 pub(super) fn load_discovery_config(
@@ -130,39 +122,6 @@ pub(super) fn load_discovery_config(
         env,
     )?;
     Config::load(&root, &profile, platform, overlay.as_deref())
-}
-
-/// Only reject tasks whose platform or immutable configuration proves there
-/// is no work. Keep unknown tasks and filesystem/runtime-dependent cases.
-fn potentially_applicable(
-    selector: &str,
-    config: &Config,
-    platform: Platform,
-    is_ci: bool,
-) -> bool {
-    match selector {
-        "developer-mode" => platform.is_windows(),
-        "registry" => platform.has_registry() && !config.registry.is_empty(),
-        "permissions" => ApplyFilePermissions::is_applicable(platform, !config.chmod.is_empty()),
-        "packages" => config.packages.iter().any(|package| !package.is_aur),
-        "aur" => platform.supports_aur() && config.packages.iter().any(|package| package.is_aur),
-        "paru" => platform.uses_pacman(),
-        "recipes" | "recipe-versions" => platform.supports_aur(),
-        "system-files" => {
-            ConfigureSystemFiles::is_applicable(platform, !config.system_files.is_empty(), is_ci)
-        }
-        "systemd" => ConfigureSystemd::is_applicable(platform, !config.units.is_empty(), is_ci),
-        "login-shell" => {
-            ConfigureShell::is_applicable(platform, !config.login_shells.is_empty(), is_ci)
-        }
-        "vscode" => !config.vscode_extensions.is_empty(),
-        "agent-settings" => !config.agent_settings.is_empty(),
-        "symlinks" => !config.symlinks.is_empty(),
-        "symlink-sources" => {
-            !config.validation_symlinks.is_empty() || !config.validation_chmod.is_empty()
-        }
-        _ => true,
-    }
 }
 
 fn command_tasks(store: &ConfigStore, command: TaskGraphCommand) -> Vec<RegisteredTask> {
@@ -321,43 +280,57 @@ fn write_graph(
     Ok(())
 }
 
-fn collect_listings(store: &ConfigStore) -> Result<Vec<TaskListing>> {
+fn collect_listings(
+    store: &ConfigStore,
+    scope: Option<(Platform, bool)>,
+) -> Result<Vec<TaskListing>> {
     let mut listings = BTreeMap::new();
-
-    // Keying by selector merges command membership and keeps public output sorted.
+    // Validate labels and merge all command memberships before filtering.
+    // A selector stays visible if any of its public tasks could have work.
     for &command in TaskGraphCommand::value_variants() {
         let tasks = command_tasks(store, command);
-        add_tasks(&mut listings, &tasks, command)?;
+        add_tasks(&mut listings, &tasks, command, scope)?;
     }
-
-    Ok(listings.into_values().collect())
+    Ok(listings
+        .into_values()
+        .filter_map(|(listing, applicable)| applicable.then_some(listing))
+        .collect())
 }
 
 fn add_tasks(
-    listings: &mut BTreeMap<String, TaskListing>,
+    listings: &mut BTreeMap<String, (TaskListing, bool)>,
     tasks: &[RegisteredTask],
     command: TaskGraphCommand,
+    scope: Option<(Platform, bool)>,
 ) -> Result<()> {
     for task in tasks {
-        if task.visibility() == TaskVisibility::Internal {
+        let meta = task.meta();
+        if !meta.visibility.is_visible() {
             continue;
         }
-        let listing = listings
-            .entry(task.selector().to_string())
-            .or_insert_with(|| TaskListing {
-                selector: task.selector().to_string(),
-                task: task.name().to_string(),
-                ..TaskListing::default()
+        let (listing, applicable) = listings
+            .entry(meta.selector().to_owned())
+            .or_insert_with_key(|selector| {
+                (
+                    TaskListing {
+                        selector: selector.clone(),
+                        task: meta.name.to_owned(),
+                        ..TaskListing::default()
+                    },
+                    false,
+                )
             });
-        if listing.task != task.name() {
+        if listing.task != meta.name {
             bail!(
                 "task selector '{}' is shared by '{}' and '{}'",
-                task.selector(),
+                meta.selector(),
                 listing.task,
-                task.name()
+                meta.name
             );
         }
         listing.include(command);
+        *applicable |=
+            scope.is_none_or(|(platform, is_ci)| task.task().applies_to(platform, is_ci));
     }
     Ok(())
 }

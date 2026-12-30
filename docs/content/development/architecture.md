@@ -227,7 +227,8 @@ in [catalog.rs](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/cata
 
 Don't infer success from a console label. A skipped task may have had
 nothing to do, lacked a prerequisite, or run in an elevated child.
-`TaskExecution` pairs the display status with the outcome the scheduler uses.
+`TaskExecution` keeps the display status, the outcome the scheduler uses,
+and the action counts for the task record together.
 
 | Outcome | Effect on the failure count |
 |---|---|

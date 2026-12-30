@@ -125,12 +125,8 @@ pub(super) fn apply_repository_updates(
             .finish()),
         Err(error) if changed.is_empty() => Err(error),
         Err(error) => {
-            let interrupted = ExecError::is_cancellation(&error);
-            let completion = if interrupted {
-                BatchCompletion::Interrupted
-            } else {
-                BatchCompletion::Failed
-            };
+            let completion = BatchCompletion::from_error(&error);
+            let interrupted = completion == BatchCompletion::Interrupted;
             Err(error.context(BatchReport::new(
                 TaskStats::new()
                     .with_changed(applied)

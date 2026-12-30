@@ -96,8 +96,7 @@ function Prompt
     )
 
     $origLastSuccess = $?
-    $hasOrigLastExitCode = Test-Path -LiteralPath Variable:global:LASTEXITCODE
-    $origLastExitCode = if ($hasOrigLastExitCode) { $global:LASTEXITCODE } else { $null }
+    $variables = $ExecutionContext.SessionState.PSVariable
 
     $esc = [char]27
     $reset = "$esc[0m"
@@ -109,13 +108,12 @@ function Prompt
     $yellow = "$esc[38;2;224;175;104m"
 
     $promptLine = ""
-    $promptHostPrefix = if (Test-Path -LiteralPath Variable:global:PromptHostPrefix) { $Global:PromptHostPrefix } else { "" }
+    $promptHostPrefix = $variables.GetValue('global:PromptHostPrefix')
     if (-not [string]::IsNullOrEmpty($promptHostPrefix))
     {
         $promptLine += "${cyan}${promptHostPrefix}${reset}"
     }
-    $isNestedPwsh = (Test-Path -LiteralPath Variable:global:IsNestedPwsh) -and $Global:IsNestedPwsh
-    if ($isNestedPwsh)
+    if ($variables.GetValue('global:IsNestedPwsh'))
     {
         $promptLine += "${cyan}pwsh ${reset}"
     }
@@ -124,9 +122,13 @@ function Prompt
 
     $promptLine += "${yellow}${curPath}${reset}"
 
-    $gitExists = (Test-Path -LiteralPath Variable:global:GitExists) -and $Global:GitExists
-    if ($gitExists)
+    if ($variables.GetValue('global:GitExists'))
     {
+        $exitCode = $variables.Get('global:LASTEXITCODE')
+        if ($null -ne $exitCode)
+        {
+            $origLastExitCode = $exitCode.Value
+        }
         try
         {
             # Detached HEAD (1) and an absent exact tag are expected native exits.
@@ -160,7 +162,7 @@ function Prompt
         }
         finally
         {
-            if ($hasOrigLastExitCode)
+            if ($null -ne $exitCode)
             {
                 $global:LASTEXITCODE = $origLastExitCode
             }
@@ -177,8 +179,7 @@ function Prompt
 
     $durationText = ""
     $lastHistory = Get-History -Count 1 -ErrorAction SilentlyContinue
-    $lastHistoryId = if (Test-Path -LiteralPath Variable:global:PromptLastHistoryId) { $Global:PromptLastHistoryId } else { $null }
-    if ($null -ne $lastHistory -and $lastHistory.Id -ne $lastHistoryId)
+    if ($null -ne $lastHistory -and $lastHistory.Id -ne $variables.GetValue('global:PromptLastHistoryId'))
     {
         $Global:PromptLastHistoryId = $lastHistory.Id
         if ($null -ne $lastHistory.StartExecutionTime -and $null -ne $lastHistory.EndExecutionTime)

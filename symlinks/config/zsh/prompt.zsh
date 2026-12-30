@@ -18,6 +18,7 @@ fi
 
 typeset -g _ZSH_PROMPT_DURATION=""
 typeset -g _ZSH_PROMPT_CMD_START=""
+typeset -g _ZSH_PROMPT_GIT=""
 
 _zsh_prompt_preexec()
 {
@@ -49,6 +50,7 @@ _zsh_prompt_precmd()
       _ZSH_PROMPT_DURATION=" %F{magenta}${formatted}%f"
     fi
   fi
+  git_prompt_info || :
 }
 
 add-zsh-hook preexec _zsh_prompt_preexec
@@ -58,6 +60,7 @@ add-zsh-hook precmd _zsh_prompt_precmd
 git_prompt_info()
 {
   local current_branch sha result
+  _ZSH_PROMPT_GIT=""
   current_branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null) || {
     result=$?
     # Only exit 1 means a detached HEAD.
@@ -71,9 +74,9 @@ git_prompt_info()
   if [ -n "$current_branch" ]; then
     # Keep branch-name percent signs from becoming zsh prompt escapes.
     current_branch=${current_branch//\%/%%}
-    print -rn -- " %F{white}${current_branch}%f"
+    _ZSH_PROMPT_GIT=" %F{white}${current_branch}%f"
   fi
 }
 
-PROMPT='%f${_ZSH_PROMPT_HOST}${_ZSH_PROMPT_SHELL}%F{yellow}%~%f$(git_prompt_info)${_ZSH_PROMPT_DURATION}%f
+PROMPT='%f${_ZSH_PROMPT_HOST}${_ZSH_PROMPT_SHELL}%F{yellow}%~%f${_ZSH_PROMPT_GIT}${_ZSH_PROMPT_DURATION}%f
 %(?.%(!.%F{red}.%f).%F{red})%(!.#.$)%f '

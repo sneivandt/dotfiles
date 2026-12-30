@@ -54,21 +54,22 @@ _pwsh_bash_unquote() {
   _PWSH_BASH_QUOTE_STYLE=$quote
 }
 
-_pwsh_bash_format_candidate() {
+_pwsh_bash_add_candidate() {
   local val=$1 style=$2 escaped=""
   case "$style" in
     "'")
-      printf "'%s'" "${val//\'/\'\\\'\'}"
+      COMPREPLY+=("'${val//\'/\'\\\'\'}'")
       ;;
     '"')
       escaped=${val//\\/\\\\}
       escaped=${escaped//\"/\\\"}
       escaped=${escaped//\$/\\\$}
       escaped=${escaped//\`/\\\`}
-      printf '"%s"' "$escaped"
+      COMPREPLY+=("\"$escaped\"")
       ;;
     *)
-      printf '%q' "$val"
+      printf -v escaped '%q' "$val"
+      COMPREPLY+=("$escaped")
       ;;
   esac
 }
@@ -114,7 +115,7 @@ _pwsh_bash_complete() {
   case "$rc" in
     0)
       local -a raw_vals=() prefix_vals=() substr_vals=() selected_vals=()
-      local val formatted filter_cur=${args[${#args[@]}-1]:-}
+      local val filter_cur=${args[${#args[@]}-1]:-}
       if [[ -n $strip_prefix && ${filter_cur,,} == "${strip_prefix,,}"* ]]; then
         filter_cur=${filter_cur:${#strip_prefix}}
       fi
@@ -150,8 +151,7 @@ _pwsh_bash_complete() {
       fi
 
       for val in "${selected_vals[@]}"; do
-        formatted=$(_pwsh_bash_format_candidate "$val" "$cur_quote")
-        COMPREPLY+=("$formatted")
+        _pwsh_bash_add_candidate "$val" "$cur_quote"
       done
       ;;
     2)

@@ -286,24 +286,17 @@ mod tests {
     }
 
     #[test]
-    fn optional_glob_allows_absent_sources_but_surfaces_non_enumerable_directory_errors() {
+    fn optional_glob_surfaces_non_enumerable_directory_errors() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let fixture = tempfile::tempdir().unwrap();
-        let absent = fixture.path().join("absent-overlay");
-        assert!(
-            expand_optional_glob_patterns(&[symlink("apm/config/*", None)], &absent)
-                .unwrap()
-                .is_empty()
-        );
-
-        let root = fixture.path().join("repo");
+        let fixture = tempfile::tempdir_in(".").unwrap();
+        let root = fixture.path();
         let dir = root.join("symlinks/apm/config");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("desktop.yml"), "name: desktop\n").unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o111)).unwrap();
         let probe = std::fs::read_dir(&dir);
-        let result = expand_optional_glob_patterns(&[symlink("apm/config/*", None)], &root);
+        let result = expand_optional_glob_patterns(&[symlink("apm/config/*", None)], root);
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         if probe.is_ok() {
             return;
@@ -314,12 +307,5 @@ mod tests {
         );
         let error = format!("{:#}", result.unwrap_err());
         assert_mentions(&error, &["expanding symlink glob", "reading directory"]);
-    }
-
-    #[test]
-    fn validate_supported_pattern_rejects_recursive_and_partial_wildcards() {
-        validate_supported_pattern("source", "apm/config/*").unwrap();
-        assert!(validate_supported_pattern("source", "apm/**/config").is_err());
-        assert!(validate_supported_pattern("source", "apm/con*fig").is_err());
     }
 }

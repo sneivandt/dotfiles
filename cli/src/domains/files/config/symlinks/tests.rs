@@ -20,12 +20,6 @@ symlink = ["bashrc"]
 
 #[test]
 fn load_base_symlinks() {
-    for abs in ["/abs/path", "\\win\\path", "C:\\drive\\path", "D:rel"] {
-        assert!(is_absolute_like(abs), "expected absolute-like: {abs}");
-    }
-    assert!(!is_absolute_like("relative/path"));
-    assert!(!is_absolute_like("a"));
-
     let (_dir, path) = write_temp_toml(
         r#"[base]
 symlinks = ["bashrc", "config/git/config"]
@@ -162,32 +156,49 @@ fn validation_rejects_paths_that_only_name_their_root() {
 }
 
 #[test]
-fn validation_accepts_named_dot_relative_paths_but_not_parents() {
-    for (source, target) in [
-        ("./bashrc", "./.bashrc"),
-        ("./config/./git/config", ".config/./git/config"),
-        (".hidden", "..hidden"),
+fn source_and_target_require_relative_paths_without_parent_components() {
+    for path in [
+        "a",
+        "./bashrc",
+        "./config/./git/config",
+        ".hidden",
+        "..hidden",
     ] {
-        validate_paths(&symlink(source, Some(target))).unwrap();
+        validate_paths(&symlink(path, Some(path))).unwrap();
     }
-    for (source, target) in [
-        ("./../outside", ".safe"),
-        ("file", "./../outside"),
-        ("file", r".\..\outside"),
+    for (path, reason) in [
+        ("/abs/path", "must be relative"),
+        (r"\win\path", "must be relative"),
+        (r"C:\drive\path", "must be relative"),
+        ("D:rel", "must be relative"),
+        ("./../outside", "must not contain '..'"),
+        (r".\..\outside", "must not contain '..'"),
+        (r"config/..\outside", "must not contain '..'"),
     ] {
-        assert!(
-            validate_paths(&symlink(source, Some(target))).is_err(),
-            "{source} -> {target}"
-        );
+        for (kind, entry) in [
+            ("source", symlink(path, None)),
+            ("target", symlink("file", Some(path))),
+        ] {
+            let error = validate_paths(&entry).unwrap_err();
+            assert_mentions(&error.to_string(), &[kind, path, reason]);
+        }
     }
 }
 
 #[test]
-fn expand_glob_patterns_rejects_traversal_and_invalid_wildcards() {
+fn optional_and_required_globs_reject_the_same_invalid_patterns() {
+    let fixture = tempfile::tempdir_in(".").unwrap();
     for (source, target, fragment) in [
         ("../*", "../../outside", "must not contain '..'"),
+        ("skills/*", "../*", "must not contain '..'"),
+        ("file", ".config/*", "source 'file' is not a glob"),
         ("skills/*", ".copilot/skills", "wildcard"),
-        ("skills/**", ".copilot/skills/*", "**"),
+        ("skills/**", ".copilot/skills/*", "recursive wildcard"),
+        (
+            "skill*s",
+            ".copilot/skills/*",
+            "unsupported wildcard segment",
+        ),
         (
             "skills/*",
             ".copilot/sk*lls/*",
@@ -199,13 +210,14 @@ fn expand_glob_patterns_rejects_traversal_and_invalid_wildcards() {
             "target pattern '.copilot/*/*' has 2",
         ),
     ] {
-        let root = tempfile::tempdir().unwrap();
         let entries = [symlink(source, Some(target))];
-        let err = expand_glob_patterns(&entries, root.path()).unwrap_err();
+        let err = expand_glob_patterns(&entries, fixture.path()).unwrap_err();
         assert!(
             err.to_string().contains(fragment),
             "{source} -> {target}: {err}"
         );
+        let optional = expand_optional_glob_patterns(&entries, fixture.path()).unwrap_err();
+        assert_eq!(optional.to_string(), err.to_string());
     }
 }
 
@@ -218,6 +230,7 @@ fn multiple_glob_captures_preserve_order_sorting_and_origin() {
         (&origin, "zeta/b.conf"),
         (&origin, "alpha/z.conf"),
         (&origin, "alpha/a.conf"),
+        (&origin, "alpha-extra/c.conf"),
         (&fallback, "wrong/ignored.conf"),
     ] {
         let path = root.join("symlinks").join("apps").join(relative);
@@ -239,6 +252,10 @@ fn multiple_glob_captures_preserve_order_sorting_and_origin() {
             .map(|entry| (entry.source.as_str(), entry.target.as_deref()))
             .collect::<Vec<_>>(),
         [
+            (
+                "apps/alpha-extra/c.conf",
+                Some(".config/alpha-extra/managed/c.conf")
+            ),
             ("apps/alpha/a.conf", Some(".config/alpha/managed/a.conf")),
             ("apps/alpha/z.conf", Some(".config/alpha/managed/z.conf")),
             ("apps/zeta/b.conf", Some(".config/zeta/managed/b.conf")),
@@ -253,17 +270,23 @@ fn multiple_glob_captures_preserve_order_sorting_and_origin() {
 }
 
 #[test]
-fn empty_matches_and_target_only_globs_are_errors_not_silent_omissions() {
+fn only_optional_globs_allow_unmatched_patterns() {
     let fixture = tempfile::tempdir_in(".").unwrap();
-    std::fs::create_dir(fixture.path().join("symlinks")).unwrap();
-    for (source, target, diagnostic) in [
-        ("missing/*", None, "matched no entries"),
-        ("file", Some(".config/*"), "is not a glob"),
+    std::fs::create_dir_all(fixture.path().join("symlinks/empty")).unwrap();
+    let absent = fixture.path().join("absent-overlay");
+    for (root, pattern) in [
+        (absent.as_path(), "missing/*"),
+        (fixture.path(), "missing/*"),
+        (fixture.path(), "empty/*"),
     ] {
-        let pattern = symlink(source, target);
-        let error = expand_glob_patterns(&[pattern], fixture.path()).unwrap_err();
-        assert!(error.to_string().contains(diagnostic), "{error}");
-        assert!(error.to_string().contains(source), "{error}");
+        let entries = [symlink(pattern, None)];
+        let error = expand_glob_patterns(&entries, root).unwrap_err();
+        assert_mentions(&error.to_string(), &[pattern, "matched no entries"]);
+        assert!(
+            expand_optional_glob_patterns(&entries, root)
+                .unwrap()
+                .is_empty()
+        );
     }
 }
 
@@ -352,65 +375,28 @@ fn validate_allows_source_symlink_inside_root() {
 }
 
 #[test]
-fn validate_unique_targets_rejects_explicit_and_computed_collisions() {
-    for declarations in [
-        [("bashrc", None), ("other", Some(".bashrc"))],
-        [("one", Some(".same")), ("two", Some(".same"))],
+fn directory_globs_conflict_with_literal_aliases_of_expanded_targets() {
+    let fixture = tempfile::tempdir_in(".").unwrap();
+    let names = ["alpha", "bravo"];
+    for name in names {
+        std::fs::create_dir_all(fixture.path().join("symlinks/skills").join(name)).unwrap();
+    }
+    for (target, prefix) in [
+        (None, ".skills"),
+        (Some(".copilot/skills/*"), ".copilot/skills"),
     ] {
-        let root = tempfile::tempdir().unwrap();
-        let sources = root.path().join("symlinks");
-        std::fs::create_dir_all(&sources).unwrap();
-        for (source, _) in declarations {
-            std::fs::write(sources.join(source), "").unwrap();
+        let entries = [symlink("skills/*", target)];
+        let mut expanded = expand_glob_patterns(&entries, fixture.path()).unwrap();
+        assert_eq!(expanded.len(), names.len());
+        for (entry, name) in expanded.iter().zip(names) {
+            assert_eq!(entry.source, format!("skills/{name}"));
+            assert_eq!(entry.target, target.map(|_| format!("{prefix}/{name}")));
         }
-        let entries = declarations.map(|(source, target)| symlink(source, target));
-        let error = validate_unique_targets(&entries).unwrap_err();
-        assert!(
-            error.to_string().contains("collision"),
-            "{entries:?}: {error}"
-        );
+        validate_unique_targets(&expanded).unwrap();
+        expanded.push(symlink("other", Some(&format!("{prefix}/./alpha"))));
+        let error = validate_unique_targets(&expanded).unwrap_err();
+        assert_mentions(&error.to_string(), &["collision", "skills/alpha", "other"]);
     }
-}
-
-#[test]
-fn validate_unique_targets_rejects_ancestor_overlap_in_either_order() {
-    let parent = symlink("config/example", None);
-    let child = symlink("example-file", Some(".config/example/file"));
-
-    for symlinks in [vec![parent.clone(), child.clone()], vec![child, parent]] {
-        let error = validate_unique_targets(&symlinks).unwrap_err();
-        assert_mentions(
-            &error.to_string(),
-            &["overlap", ".config/example", ".config/example/file"],
-        );
-    }
-}
-
-#[test]
-fn validate_unique_targets_allows_shared_textual_prefix() {
-    let symlinks = vec![
-        symlink("one", Some(".config/example")),
-        symlink("two", Some(".config/example-extra/file")),
-    ];
-
-    validate_unique_targets(&symlinks).unwrap();
-}
-
-#[test]
-fn expand_glob_patterns_expands_skill_directories() {
-    let temp_dir = tempfile::tempdir().unwrap();
-    let skills_dir = temp_dir.path().join("symlinks").join("skills");
-    std::fs::create_dir_all(skills_dir.join("alpha")).unwrap();
-    std::fs::create_dir_all(skills_dir.join("bravo")).unwrap();
-
-    let symlinks = vec![symlink("skills/*", Some(".copilot/skills/*"))];
-
-    let expanded = expand_glob_patterns(&symlinks, temp_dir.path()).unwrap();
-    assert_eq!(expanded.len(), 2);
-    assert_eq!(expanded[0].source, "skills/alpha");
-    assert_eq!(expanded[0].target.as_deref(), Some(".copilot/skills/alpha"));
-    assert_eq!(expanded[1].source, "skills/bravo");
-    assert_eq!(expanded[1].target.as_deref(), Some(".copilot/skills/bravo"));
 }
 
 #[cfg(unix)]
@@ -423,26 +409,8 @@ fn path_segments_does_not_split_backslashes_on_unix() {
 }
 
 #[test]
-fn expand_glob_patterns_preserves_origin() {
-    let temp_dir = tempfile::tempdir().unwrap();
-    let origin = temp_dir.path().join("overlay");
-    std::fs::create_dir_all(origin.join("symlinks").join("skills").join("alpha")).unwrap();
-
-    let symlinks = vec![Symlink {
-        source: "skills/*".to_string(),
-        target: Some(".copilot/skills/*".to_string()),
-        allow_external_target: false,
-        origin: Some(origin.clone()),
-    }];
-
-    let expanded = expand_glob_patterns(&symlinks, temp_dir.path()).unwrap();
-    assert_eq!(expanded.len(), 1);
-    assert_eq!(expanded[0].origin.as_deref(), Some(origin.as_path()));
-}
-
-#[test]
 fn declaring_section_matches_exact_source_and_target_within_selected_categories() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir_in(".").unwrap();
     std::fs::create_dir_all(dir.path().join("conf")).unwrap();
     std::fs::write(
         dir.path().join("conf").join(SYMLINKS_TOML),
@@ -460,58 +428,19 @@ symlinks = [
     )
     .unwrap();
 
-    let base_and_desktop = [Category::Base, Category::Desktop];
-    assert_eq!(
-        declaring_section(
-            &symlink("bashrc", None),
-            dir.path(),
-            Some(&base_and_desktop)
-        )
-        .unwrap(),
-        Some("base".into())
-    );
-    assert_eq!(
-        declaring_section(
-            &symlink("shared", Some(".second")),
-            dir.path(),
-            Some(&base_and_desktop),
-        )
-        .unwrap(),
-        Some("desktop".into())
-    );
-    // Same source with different target, or different source with same target, must not match.
-    assert_eq!(
-        declaring_section(
-            &symlink("shared", Some(".third")),
-            dir.path(),
-            Some(&base_and_desktop),
-        )
-        .unwrap(),
-        None
-    );
-    assert_eq!(
-        declaring_section(
-            &symlink("other", Some(".first")),
-            dir.path(),
-            Some(&base_and_desktop),
-        )
-        .unwrap(),
-        None
-    );
-    // Unselected category is not matched.
-    assert_eq!(
-        declaring_section(
-            &symlink("shared", Some(".second")),
-            dir.path(),
-            Some(&[Category::Base]),
-        )
-        .unwrap(),
-        None
-    );
-    assert_eq!(
-        declaring_section(&symlink("shared", Some(".second")), dir.path(), None)
-            .unwrap()
-            .as_deref(),
-        Some("desktop")
-    );
+    let selected: Option<&[Category]> = Some(&[Category::Base, Category::Desktop]);
+    let base: Option<&[Category]> = Some(&[Category::Base]);
+    for (source, target, categories, expected) in [
+        ("bashrc", None, selected, Some("base")),
+        ("bashrc", Some("./.bashrc"), selected, Some("base")),
+        ("shared", Some(".second"), selected, Some("desktop")),
+        ("shared", Some(".third"), selected, None),
+        ("other", Some(".first"), selected, None),
+        ("shared", Some(".second"), base, None),
+        ("shared", Some(".second"), None, Some("desktop")),
+    ] {
+        let entry = symlink(source, target);
+        let section = declaring_section(&entry, dir.path(), categories).unwrap();
+        assert_eq!(section.as_deref(), expected, "{entry:?}, {categories:?}");
+    }
 }

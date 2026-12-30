@@ -33,8 +33,14 @@ pub struct SystemdUnit {
     pub graphical: bool,
 }
 
+impl SystemdUnit {
+    pub(crate) fn identity(&self) -> (UnitScope, String) {
+        (self.scope.clone(), self.name.clone())
+    }
+}
+
 /// Scope in which a systemd unit is managed.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub enum UnitScope {
     /// Manage the unit for the current user.
     #[default]

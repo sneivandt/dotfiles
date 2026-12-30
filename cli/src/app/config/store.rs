@@ -16,7 +16,7 @@ use crate::infra::ConfigHandle;
 use std::path::Path;
 
 macro_rules! define_config_store {
-    ($($field:ident: $ty:ty, doc: $doc:literal,
+    ($($field:ident $(, $vis:vis $validation:ident)?: $ty:ty, doc: $doc:literal,
        [$($file:path)?] => $singular:literal, $plural:literal;)+) => {
         /// Shared immutable configuration split into per-domain handles.
         ///

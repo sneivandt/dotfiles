@@ -5,24 +5,6 @@ use crate::infra::config::category_matcher::Category;
 use crate::infra::platform::{Os, Platform};
 
 #[test]
-fn conflicting_registry_entries_are_reported_by_validate_off_windows() {
-    let conflicting = "[a]\npath = \"HKCU:\\\\Console\"\n[a.values]\nFontSize = 14\n\
-                       [b]\npath = \"hkcu:\\\\console\"\n[b.values]\nfontsize = 20\n";
-    let (dir, profile, platform) = setup_load(linux(), &[("registry.toml", conflicting)]);
-    let config = Config::load(dir.path(), &profile, platform, None)
-        .expect("inactive Windows registry conflicts must not fail active Linux load");
-    assert!(config.registry.is_empty());
-
-    let diagnostics = config.validate(platform);
-    assert!(
-        diagnostics
-            .iter()
-            .any(|diag| diag.code.to_string() == "registry.conflicting-values"),
-        "Config::validate on Linux must report registry conflicts: {diagnostics:?}"
-    );
-}
-
-#[test]
 fn section_inventory_reports_every_user_configured_slice() {
     let config = crate::test_helpers::empty_config(PathBuf::from("/repo"));
     let labels: Vec<&str> = config
@@ -268,14 +250,35 @@ fn load_checks_only_active_desired_state_for_conflicts() {
             (
                 "registry.toml",
                 "[first]\npath = 'HKCU:\\Console'\n[first.values]\nFontSize = 14\n\
-                 [second]\npath = 'HKCU:\\Console'\n[second.values]\nFontSize = 15\n",
+                 [second]\npath = 'hkcu:\\console'\n[second.values]\nfontsize = 15\n",
             ),
         ],
     );
-    let config = Config::load(dir.path(), &profile, platform, None)
+    let overlay = tempfile::tempdir().unwrap();
+    write_overlay_config(
+        &overlay,
+        "registry.toml",
+        "[first]\npath = 'HKCU:\\Console'\n[first.values]\nFontSize = 20\n\
+         [second]\npath = 'HKCU:\\Console'\n[second.values]\nFontSize = 21\n",
+    );
+    let config = Config::load(dir.path(), &profile, platform, Some(overlay.path()))
         .expect("inactive profile and platform declarations must not conflict");
     assert_eq!(config.git_settings.len(), 1);
     assert!(config.registry.is_empty());
+    let conflicts: Vec<_> = config
+        .validate(platform)
+        .into_iter()
+        .filter(|d| d.code.to_string() == "registry.conflicting-values")
+        .collect();
+    assert_eq!(conflicts.len(), 2, "validate each source independently");
+    for (conflict, root) in conflicts.iter().zip([dir.path(), overlay.path()]) {
+        let path = root
+            .join("conf")
+            .join("registry.toml")
+            .display()
+            .to_string();
+        assert_eq!(conflict.message.matches(&path).count(), 2, "{conflict:?}");
+    }
     let mut desktop = profile.clone();
     desktop.active_categories.push(Category::Desktop);
     for (active_profile, active_platform, code) in [
@@ -525,20 +528,30 @@ fn load_system_file_override_replaces_fragment_and_strategy_from_overlay() {
     write_overlay_config(
         &overlay,
         "system-files.toml",
-        "[base]\nfiles = [{ target = '/etc/./example.conf', source = 'work.conf', merge = 'ini' }]\n",
+        "[base]\nfiles = [\
+         { source = 'z.conf', merge = 'ini' },\
+         { target = '/etc/./example.conf', source = 'work.conf', merge = 'ini' },\
+         { source = 'a.conf', merge = 'ini' }]\n",
     );
     let config = Config::load(main.path(), &profile, platform, Some(overlay.path())).unwrap();
-    assert_eq!(config.system_files.len(), 2);
-    assert_eq!(config.system_files[0].origin.as_deref(), Some(main.path()));
+    assert_eq!(
+        config
+            .system_files
+            .iter()
+            .map(system_files::SystemFile::source_path)
+            .collect::<Vec<_>>(),
+        [
+            main.path().join("system/keep.conf"),
+            overlay.path().join("system/work.conf"),
+            overlay.path().join("system/z.conf"),
+            overlay.path().join("system/a.conf"),
+        ]
+    );
     assert_eq!(
         config.system_files[1].merge,
         system_files::MergeStrategy::Ini
     );
-    assert_eq!(
-        config.system_files[1].source_path(),
-        overlay.path().join("system/work.conf")
-    );
-    assert_eq!(config.validation_system_files.len(), 3);
+    assert_eq!(config.validation_system_files.len(), 5);
 }
 
 #[cfg(unix)]
@@ -1049,7 +1062,8 @@ fn load_preserves_main_and_overlay_parse_error_context() {
     std::fs::remove_file(syntax_path).unwrap();
     for (root, prefix) in [(dir.path(), ""), (overlay.path(), "overlay ")] {
         let path = root.join("conf").join("packages.toml");
-        std::fs::write(&path, "[base]\npackages = 42\n").unwrap();
+        let content = "[base]\npackages = 42\n";
+        std::fs::write(&path, content).unwrap();
         let error = Config::load(dir.path(), &profile, platform, Some(overlay.path())).unwrap_err();
         assert_eq!(
             error.to_string(),
@@ -1058,6 +1072,8 @@ fn load_preserves_main_and_overlay_parse_error_context() {
         let sources = format!("{error:#}");
         assert!(sources.contains("Failed to parse TOML config"));
         assert!(sources.contains("invalid type: integer"));
+        let parser_error = error.downcast_ref::<toml::de::Error>().unwrap();
+        assert_eq!(content.get(parser_error.span().unwrap()), Some("42"));
         std::fs::write(path, "").unwrap();
     }
 }

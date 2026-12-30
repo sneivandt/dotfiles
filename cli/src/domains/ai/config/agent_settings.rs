@@ -18,7 +18,7 @@ crate::infra::config::diagnostic_codes! {
 }
 
 /// An agent harness with a supported user settings document.
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, Hash, PartialEq)]
 pub enum AgentHarness {
     /// GitHub Copilot CLI.
     Copilot,

@@ -4,41 +4,42 @@ mod merge;
 mod preflight;
 pub(crate) mod profiles;
 
+// A second field retains the unfiltered declarations for validation.
 // Loading order and source handling stay explicit in Config::load.
 macro_rules! config_section_inventory {
     ($apply:ident) => {
         $apply! {
-            packages: Vec<crate::domains::packages::config::packages::Package>,
+            packages, validation_packages: Vec<crate::domains::packages::config::packages::Package>,
                 doc: "Packages to install via system package managers.",
                 [packages::PACKAGES_TOML] => "package", "packages";
-            symlinks: Vec<crate::domains::files::config::symlinks::Symlink>,
+            symlinks, pub validation_symlinks: Vec<crate::domains::files::config::symlinks::Symlink>,
                 doc: "Symlinks to create in the user's home directory.",
                 [symlinks::SYMLINKS_TOML] => "symlink", "symlinks";
             registry: Vec<crate::domains::system::config::registry::RegistryEntry>,
                 doc: "Windows registry entries to configure.",
                 [registry::REGISTRY_TOML] => "registry entry", "registry entries";
-            units: Vec<crate::domains::system::config::systemd_units::SystemdUnit>,
+            units, validation_units: Vec<crate::domains::system::config::systemd_units::SystemdUnit>,
                 doc: "Systemd user units to enable.",
                 [systemd_units::SYSTEMD_UNITS_TOML] => "systemd unit", "systemd units";
-            system_files: Vec<crate::domains::system::config::system_files::SystemFile>,
+            system_files, pub validation_system_files: Vec<crate::domains::system::config::system_files::SystemFile>,
                 doc: "Privileged files to merge below `/etc`.",
                 [system_files::SYSTEM_FILES_TOML] => "system file", "system files";
-            chmod: Vec<crate::domains::files::config::chmod::ChmodEntry>,
+            chmod, pub validation_chmod: Vec<crate::domains::files::config::chmod::ChmodEntry>,
                 doc: "File permissions to apply (chmod).",
                 [chmod::CHMOD_TOML] => "chmod entry", "chmod entries";
-            vscode_extensions: Vec<String>,
+            vscode_extensions, validation_vscode_extensions: Vec<String>,
                 doc: "VS Code extensions to install.",
                 [vscode_extensions::VSCODE_EXTENSIONS_TOML] => "vscode extension", "vscode extensions";
-            git_settings: Vec<crate::domains::git::config::git_config::GitSetting>,
+            git_settings, validation_git_settings: Vec<crate::domains::git::config::git_config::GitSetting>,
                 doc: "Git configuration settings to apply globally.",
                 [git_config::GIT_CONFIG_TOML] => "git setting", "git settings";
-            agent_settings: Vec<crate::domains::ai::config::agent_settings::AgentSetting>,
+            agent_settings, validation_agent_settings: Vec<crate::domains::ai::config::agent_settings::AgentSetting>,
                 doc: "User settings to converge for supported agent harnesses.",
                 [agent_settings::AGENT_SETTINGS_TOML] => "agent setting", "agent settings";
             login_shells: Vec<crate::domains::shell::config::LoginShell>,
                 doc: "Login shell for the current account, if managed.",
                 [shell::SHELL_TOML] => "login shell", "login shells";
-            scripts: Vec<crate::domains::overlay::config::scripts::ScriptEntry>,
+            scripts, validation_scripts: Vec<crate::domains::overlay::config::scripts::ScriptEntry>,
                 doc: "Custom scripts from the overlay repository.",
                 [] => "overlay script", "overlay scripts";
         }
@@ -159,11 +160,30 @@ impl<'a> SectionLoader<'a> {
         };
         let main = prepare(main, &self.main)?;
         let overlay = prepare(overlay, self.overlay.as_ref().unwrap_or(&self.main))?;
+        if overlay.is_empty() {
+            return Ok(main);
+        }
+        if main.is_empty() {
+            return Ok(overlay);
+        }
         Ok(T::merge(main, overlay, self.platform))
     }
 
     fn symlinks(&self) -> Result<(Vec<symlinks::Symlink>, Vec<symlinks::Symlink>)> {
         self.collect_views(symlinks::SYMLINKS_TOML, symlinks::decode)
+    }
+
+    fn registry(&self) -> Result<(Vec<registry::RegistryEntry>, RegistryValidation)> {
+        let (main, overlay) =
+            self.collect(|source| source.load(registry::REGISTRY_TOML, registry::decode))?;
+        if self.platform.has_registry() {
+            Ok((
+                self.merge(registry::REGISTRY_TOML, main, overlay)?,
+                RegistryValidation::default(),
+            ))
+        } else {
+            Ok((Vec::new(), (main, overlay)))
+        }
     }
 
     /// Decode once and derive active and validation views with identical origins.
@@ -221,7 +241,7 @@ impl SectionCount {
 }
 
 macro_rules! define_config {
-    ($($field:ident: $ty:ty, doc: $doc:literal,
+    ($($field:ident $(, $vis:vis $validation:ident)?: $ty:ty, doc: $doc:literal,
        [$($file:path)?] => $singular:literal, $plural:literal;)+) => {
         pub(crate) const REQUIRED_CONFIG_FILES: &[&str] = &[$($($file,)?)+];
 
@@ -234,25 +254,17 @@ macro_rules! define_config {
             pub overlay: Option<PathBuf>,
             /// The resolved profile, used to reload configuration after repository updates.
             pub profile: profiles::Profile,
-            /// Main and overlay symlink definitions before category filtering.
-            /// Used by repository validation to inspect every declared source.
-            pub validation_symlinks: Vec<symlinks::Symlink>,
-            /// Main and overlay system-file definitions before category filtering.
-            pub validation_system_files: Vec<system_files::SystemFile>,
-            /// Main and overlay chmod definitions before category filtering.
-            pub validation_chmod: Vec<chmod::ChmodEntry>,
             /// Registry declarations retained per source (main, overlay) for
             /// diagnostics on non-Windows hosts without failing active loads.
-            validation_registry: (Vec<registry::RegistryEntry>, Vec<registry::RegistryEntry>),
-            /// Main and overlay declarations retained before category filtering
-            /// and overlay overrides so semantic diagnostics cover every section.
-            validation_packages: Vec<packages::Package>,
-            validation_units: Vec<systemd_units::SystemdUnit>,
-            validation_vscode_extensions: Vec<String>,
-            validation_git_settings: Vec<git_config::GitSetting>,
-            validation_agent_settings: Vec<agent_settings::AgentSetting>,
-            validation_scripts: Vec<scripts::ScriptEntry>,
-            $(#[doc = $doc] pub $field: $ty,)+
+            validation_registry: RegistryValidation,
+            $(
+                #[doc = $doc]
+                pub $field: $ty,
+                $(
+                    #[doc = concat!("All `", stringify!($field), "` before category filtering and overlay overrides.")]
+                    $vis $validation: $ty,
+                )?
+            )+
         }
 
         impl Config {
@@ -273,17 +285,8 @@ macro_rules! define_config {
                     root,
                     overlay: None,
                     profile,
-                    validation_symlinks: Vec::new(),
-                    validation_system_files: Vec::new(),
-                    validation_chmod: Vec::new(),
                     validation_registry: (Vec::new(), Vec::new()),
-                    validation_packages: Vec::new(),
-                    validation_units: Vec::new(),
-                    validation_vscode_extensions: Vec::new(),
-                    validation_git_settings: Vec::new(),
-                    validation_agent_settings: Vec::new(),
-                    validation_scripts: Vec::new(),
-                    $($field: Vec::new(),)+
+                    $($field: Vec::new(), $($validation: Vec::new(),)?)+
                 }
             }
         }
@@ -326,7 +329,7 @@ impl Config {
         // retain inactive categories and their source roots.
         let (symlinks, validation_symlinks) = sections.symlinks()?;
         let (chmod, validation_chmod) = sections.collect_views(chmod::CHMOD_TOML, chmod::decode)?;
-        let (registry, validation_registry) = Self::load_registry(&sections, platform)?;
+        let (registry, validation_registry) = sections.registry()?;
         let (packages, validation_packages) =
             sections.collect_views(packages::PACKAGES_TOML, packages::decode)?;
         let (units, validation_units) =
@@ -382,22 +385,6 @@ impl Config {
         };
         config.validate_loaded()?;
         Ok(config)
-    }
-
-    fn load_registry(
-        sections: &SectionLoader<'_>,
-        platform: Platform,
-    ) -> Result<(Vec<registry::RegistryEntry>, RegistryValidation)> {
-        let (main_registry, overlay_registry) =
-            sections.collect(|source| source.load(registry::REGISTRY_TOML, registry::decode))?;
-        if platform.has_registry() {
-            Ok((
-                sections.merge(registry::REGISTRY_TOML, main_registry, overlay_registry)?,
-                (Vec::new(), Vec::new()),
-            ))
-        } else {
-            Ok((Vec::new(), (main_registry, overlay_registry)))
-        }
     }
 
     fn validate_loaded(&self) -> Result<()> {

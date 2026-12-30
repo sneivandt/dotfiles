@@ -1,6 +1,9 @@
 //! Resource-aware main/overlay precedence without changing within-source semantics.
 
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::hash::Hash;
+use std::path::{Path, PathBuf};
 
 use crate::infra::platform::{Os, Platform};
 use anyhow::{Context as _, Result};
@@ -9,45 +12,53 @@ use super::{agent_settings, chmod, error, git_config, packages, registry, symlin
 use super::{shell, system_files, systemd_units};
 
 pub(super) trait OverlayEntry: Sized {
+    type Target: Eq + Hash;
+
     fn set_origin(_entries: &mut [Self], _root: &Path) {}
 
-    fn same_target(&self, other: &Self, platform: Platform) -> bool;
+    fn target_key(&self, platform: Platform) -> Self::Target;
 
     fn prepare(entries: Vec<Self>, _root: &Path) -> Result<Vec<Self>> {
         Ok(entries)
     }
 
     fn merge(mut main: Vec<Self>, overlay: Vec<Self>, platform: Platform) -> Vec<Self> {
-        main.retain(|entry| {
-            !overlay
-                .iter()
-                .any(|replacement| entry.same_target(replacement, platform))
-        });
+        // Only index identities: preserve declaration order and duplicates
+        // within each source, and normalize each target just once.
+        let replaced: HashSet<_> = overlay
+            .iter()
+            .map(|entry| entry.target_key(platform))
+            .collect();
+        main.retain(|entry| !replaced.contains(&entry.target_key(platform)));
         main.extend(overlay);
         main
     }
 }
 
 impl OverlayEntry for packages::Package {
-    fn same_target(&self, other: &Self, platform: Platform) -> bool {
+    type Target = String;
+
+    fn target_key(&self, platform: Platform) -> Self::Target {
         if platform.os == Os::Windows {
-            self.name.eq_ignore_ascii_case(&other.name)
+            self.name.to_ascii_lowercase()
         } else {
-            self.name == other.name
+            self.name.clone()
         }
     }
 }
 
 impl OverlayEntry for String {
-    fn same_target(&self, other: &Self, _platform: Platform) -> bool {
-        self.eq_ignore_ascii_case(other)
+    type Target = Self;
+
+    fn target_key(&self, _platform: Platform) -> Self::Target {
+        self.to_ascii_lowercase()
     }
 }
 
 impl OverlayEntry for shell::LoginShell {
-    fn same_target(&self, _other: &Self, _platform: Platform) -> bool {
-        true
-    }
+    type Target = ();
+
+    fn target_key(&self, _platform: Platform) {}
 
     fn prepare(mut entries: Vec<Self>, _root: &Path) -> Result<Vec<Self>> {
         entries.dedup();
@@ -60,27 +71,33 @@ impl OverlayEntry for shell::LoginShell {
 }
 
 impl OverlayEntry for systemd_units::SystemdUnit {
-    fn same_target(&self, other: &Self, _platform: Platform) -> bool {
-        self.name == other.name && self.scope == other.scope
+    type Target = (systemd_units::UnitScope, String);
+
+    fn target_key(&self, _platform: Platform) -> Self::Target {
+        self.identity()
     }
 
     fn prepare(mut entries: Vec<Self>, _root: &Path) -> Result<Vec<Self>> {
         error::reject_conflicts(systemd_units::validate_conflicts(&entries))?;
-        let mut seen = std::collections::HashSet::new();
-        entries.retain(|unit| seen.insert(format!("{:?}:{}", unit.scope, unit.name)));
+        let mut seen = HashSet::new();
+        entries.retain(|unit| seen.insert(unit.identity()));
         Ok(entries)
     }
 }
 
 impl OverlayEntry for chmod::ChmodEntry {
-    fn same_target(&self, other: &Self, _platform: Platform) -> bool {
-        chmod::target_path(&self.path) == chmod::target_path(&other.path)
+    type Target = PathBuf;
+
+    fn target_key(&self, _platform: Platform) -> Self::Target {
+        chmod::target_path(&self.path)
     }
 }
 
 impl OverlayEntry for git_config::GitSetting {
-    fn same_target(&self, other: &Self, _platform: Platform) -> bool {
-        git_config::target_key(&self.key) == git_config::target_key(&other.key)
+    type Target = String;
+
+    fn target_key(&self, _platform: Platform) -> Self::Target {
+        git_config::target_key(&self.key)
     }
 
     fn prepare(entries: Vec<Self>, _root: &Path) -> Result<Vec<Self>> {
@@ -90,8 +107,10 @@ impl OverlayEntry for git_config::GitSetting {
 }
 
 impl OverlayEntry for registry::RegistryEntry {
-    fn same_target(&self, other: &Self, _platform: Platform) -> bool {
-        registry::target_key(self) == registry::target_key(other)
+    type Target = (String, String);
+
+    fn target_key(&self, _platform: Platform) -> Self::Target {
+        registry::target_identity(&self.key_path, &self.value_name)
     }
 
     fn prepare(entries: Vec<Self>, _root: &Path) -> Result<Vec<Self>> {
@@ -101,8 +120,10 @@ impl OverlayEntry for registry::RegistryEntry {
 }
 
 impl OverlayEntry for agent_settings::AgentSetting {
-    fn same_target(&self, other: &Self, _platform: Platform) -> bool {
-        self.target == other.target && self.segments == other.segments
+    type Target = (agent_settings::AgentHarness, Vec<String>);
+
+    fn target_key(&self, _platform: Platform) -> Self::Target {
+        (self.target, self.segments.clone())
     }
 
     fn prepare(entries: Vec<Self>, _root: &Path) -> Result<Vec<Self>> {
@@ -112,12 +133,14 @@ impl OverlayEntry for agent_settings::AgentSetting {
 }
 
 impl OverlayEntry for symlinks::Symlink {
+    type Target = Vec<OsString>;
+
     fn set_origin(entries: &mut [Self], root: &Path) {
         symlinks::set_origin(entries, root);
     }
 
-    fn same_target(&self, other: &Self, _platform: Platform) -> bool {
-        symlinks::target_identity(self) == symlinks::target_identity(other)
+    fn target_key(&self, _platform: Platform) -> Self::Target {
+        symlinks::target_identity(self)
     }
 
     fn prepare(entries: Vec<Self>, root: &Path) -> Result<Vec<Self>> {
@@ -129,12 +152,14 @@ impl OverlayEntry for symlinks::Symlink {
 }
 
 impl OverlayEntry for system_files::SystemFile {
+    type Target = PathBuf;
+
     fn set_origin(entries: &mut [Self], root: &Path) {
         system_files::set_origin(entries, root);
     }
 
-    fn same_target(&self, other: &Self, _platform: Platform) -> bool {
-        self.target == other.target
+    fn target_key(&self, _platform: Platform) -> Self::Target {
+        self.target.clone()
     }
 
     fn prepare(entries: Vec<Self>, _root: &Path) -> Result<Vec<Self>> {
@@ -145,16 +170,19 @@ impl OverlayEntry for system_files::SystemFile {
     fn merge(mut main: Vec<Self>, overlay: Vec<Self>, platform: Platform) -> Vec<Self> {
         // A later system file may activate an earlier one. Keep a replaced
         // prerequisite in its main declaration's position.
+        let mut slots: HashMap<_, _> = main
+            .iter_mut()
+            .map(|entry| (entry.target_key(platform), entry))
+            .collect();
+        let mut additions = Vec::new();
         for replacement in overlay {
-            if let Some(slot) = main
-                .iter_mut()
-                .find(|e| e.same_target(&replacement, platform))
-            {
+            if let Some(slot) = slots.remove(&replacement.target) {
                 *slot = replacement;
             } else {
-                main.push(replacement);
+                additions.push(replacement);
             }
         }
+        main.extend(additions);
         main
     }
 }

@@ -88,6 +88,12 @@ tries `chromium-dev` before `chromium`. The
 [editor script](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/scripts/choose-editor.sh)
 looks for `code-insiders`, then `code`, then `gvim`.
 
+The [Copilot launcher](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/scripts/launch-github.sh)
+prefers Wayland and falls back to X11 if GTK can't open the Wayland display.
+It honors an explicit `GDK_BACKEND`. If the window opens but renders incorrectly,
+quit Copilot from the tray and run `GDK_BACKEND=x11 ~/.config/hypr/scripts/launch-github.sh`.
+Quit again and press Super + G to return to the session default.
+
 ChatGPT uses native Wayland through `~/.config/chatgpt-flags.conf`. The packaged
 launcher reads this file whether you open ChatGPT from the app menu, with
 Super + C, or by running `chatgpt`. Fully quit the app before testing changes.

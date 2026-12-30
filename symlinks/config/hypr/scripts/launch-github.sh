@@ -15,13 +15,13 @@ if [ ! -x "$app" ]; then
   exit 1
 fi
 
-export GDK_BACKEND=x11
+export GDK_BACKEND="${GDK_BACKEND:-wayland,x11}"
 export GTK_CSD=0
 
 launch_app()
 {
   if command -v uwsm >/dev/null 2>&1 && uwsm check is-active >/dev/null 2>&1; then
-    exec uwsm app -t service -a github -- env GDK_BACKEND=x11 GTK_CSD=0 "$app" "$@"
+    exec uwsm app -t service -a github -- env "GDK_BACKEND=$GDK_BACKEND" GTK_CSD=0 "$app" "$@"
   fi
   exec "$app" "$@"
 }

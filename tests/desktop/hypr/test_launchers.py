@@ -61,7 +61,11 @@ uwsm() {
     fi
     return 99
 }
-exec() { printf '%s\0' "$@"; exit 0; }
+exec() {
+    printf '%s' "$GDK_BACKEND" > "$HOME/backend"
+    printf '%s\0' "$@"
+    exit 0
+}
 hyprctl() {
     printf 'Unexpected compositor action\n' >&2
     return 99
@@ -117,7 +121,7 @@ class GitHubLauncherTests(ScriptFixture):
         "github",
         "--",
         "env",
-        "GDK_BACKEND=x11",
+        "GDK_BACKEND=wayland,x11",
         "GTK_CSD=0",
     )
 
@@ -127,6 +131,7 @@ class GitHubLauncherTests(ScriptFixture):
             GITHUB_MOCKS,
             *args,
             env={
+                "GDK_BACKEND": "",
                 "MISSING_APP": "0",
                 "MISSING_TOOL": "",
                 "UWSM_ACTIVE_STATUS": "0",
@@ -208,6 +213,14 @@ class GitHubLauncherTests(ScriptFixture):
             [*self.UWSM_PREFIX, "/usr/bin/github", "ghapp://mywork"],
         )
 
+    def test_explicit_x11_override_reaches_uwsm_and_direct_launches(self):
+        result = self.launch(REGISTRY='{"type":"as","data":[]}', GDK_BACKEND="x11")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("GDK_BACKEND=x11", result.stdout.split("\0"))
+        result = self.launch("ghapp://mywork", GDK_BACKEND="x11")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.work / "backend").read_text(), "x11")
+
     def test_logging_failure_does_not_prevent_cold_start(self):
         result = self.launch(MISSING_TOOL="jq", LOGGER_STATUS="1")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -232,6 +245,7 @@ class GitHubLauncherTests(ScriptFixture):
         result = self.launch(*args)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.split("\0")[:-1], ["/usr/bin/github", *args])
+        self.assertEqual((self.work / "backend").read_text(), "wayland,x11")
         self.assertEqual(self.calls(), "")
 
     def test_service_only_registration_uses_default_path(self):

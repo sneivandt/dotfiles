@@ -22,7 +22,8 @@ GIB = 1024**3
 MIN_CACHE_FREE = 10 * GIB
 
 
-def documentation_commands(selection, docs_checked, meta, *, windows=False):
+def check_commands(selection, stages, docs_checked, meta, *, windows=False):
+    """Run selected stages after documentation, then any standalone drift test."""
     commands = []
     checks = [] if docs_checked else ["links"]
     # A native docs receipt covers links and the site, not Linux Rust contracts.
@@ -35,6 +36,13 @@ def documentation_commands(selection, docs_checked, meta, *, windows=False):
     if checks:
         command = [sys.executable, "-B", ".github/workflows/scripts/check_docs.py", *checks]
         commands.append(("documentation checks", ".", command))
+    if stages:
+        label = "native Windows checks" if windows else "core checks"
+        python = sys.executable if windows else "python3"
+        commands.append((label, ".", [python, "-B", "tests/check.py", "--strict", *stages]))
+    if selection["run_config_drift"] and not selection["run_rust_checks"]:
+        label = "native configuration drift" if windows else "configuration drift"
+        commands.append((label, "cli", list(meta.CONFIG_DRIFT_ARGS)))
     return commands
 
 
@@ -73,16 +81,7 @@ def plan(selection, docs_checked=False, windows_checked=False, linter_stages=Non
     if apps & {"vim", "nvim"}:
         stages.append("vim-config")
 
-    commands = documentation_commands(selection, docs_checked, meta)
-    commands.append(
-        (
-            "core checks",
-            ".",
-            ["python3", "-B", "tests/check.py", "--strict", *stages],
-        )
-    )
-    if selection["run_config_drift"] and not selection["run_rust_checks"]:
-        commands.append(("configuration drift", "cli", list(meta.CONFIG_DRIFT_ARGS)))
+    commands = check_commands(selection, stages, docs_checked, meta)
     if selection["run_rust_checks"] and not windows_checked:
         commands.append(
             (
@@ -113,7 +112,6 @@ def windows_plan(selection, docs_checked=False, meta=None):
     """Run native fixtures, leaving platform-independent stages to Linux."""
     if meta is None:
         import ci_metadata as meta
-    commands = documentation_commands(selection, docs_checked, meta, windows=True)
     stages = []
     if selection["run_rust_checks"]:
         stages.extend(["clippy", "test"])
@@ -125,23 +123,7 @@ def windows_plan(selection, docs_checked=False, meta=None):
         stages.append("wrapper")
     if selection["run_prompt"]:
         stages.append("prompt")
-    if stages:
-        commands.append(
-            (
-                "native Windows checks",
-                ".",
-                [
-                    sys.executable,
-                    "-B",
-                    "tests/check.py",
-                    "--strict",
-                    *stages,
-                ],
-            )
-        )
-    if selection["run_config_drift"] and not selection["run_rust_checks"]:
-        commands.append(("native configuration drift", "cli", list(meta.CONFIG_DRIFT_ARGS)))
-    return commands
+    return check_commands(selection, stages, docs_checked, meta, windows=True)
 
 
 def git(root, *args):
@@ -205,26 +187,16 @@ def comparison_base(root, explicit, head):
         result = subprocess.check_output(command, cwd=root, text=True)
         return json.loads(result)["workflow_runs"]
 
+    def is_ancestor(candidate):
+        command = ["git", "-C", str(root), "merge-base", "--is-ancestor", candidate, head]
+        return subprocess.run(command, check=False).returncode == 0
+
     preceding = runs("-f", "head_sha=" + tip, "-F", "per_page=1")
-    if (
-        preceding
-        and preceding[0]["conclusion"] == "success"
-        and subprocess.run(
-            ["git", "-C", str(root), "merge-base", "--is-ancestor", tip, head], check=False
-        ).returncode
-        == 0
-    ):
+    if preceding and preceding[0]["conclusion"] == "success" and is_ancestor(tip):
         return tip, False
     for run in runs("-f", "status=success", "-F", "per_page=100"):
         candidate = run["head_sha"]
-        if (
-            candidate != head
-            and subprocess.run(
-                ["git", "-C", str(root), "merge-base", "--is-ancestor", candidate, head],
-                check=False,
-            ).returncode
-            == 0
-        ):
+        if candidate != head and is_ancestor(candidate):
             return candidate, True
     raise RuntimeError(
         "No successful CI ancestor found; pass --base with the original verified baseline"
@@ -234,37 +206,23 @@ def comparison_base(root, explicit, head):
 def committed_policy(root, head):
     """Load selection rules from the commit being validated, never local edits."""
 
-    def _try_read_blob(candidate):
-        try:
-            return git(root, "show", head + ":" + candidate)
-        except subprocess.CalledProcessError:
-            return None
-
-    def _read_first(candidates):
-        for candidate in candidates:
-            source = _try_read_blob(candidate)
-            if source is not None:
-                return candidate, source
+    def read_script(filename):
+        for directory in (".github/workflows/scripts", ".github/workflows/scripts/linux"):
+            path = f"{directory}/{filename}"
+            try:
+                return path, git(root, "show", head + ":" + path)
+            except subprocess.CalledProcessError:
+                continue
         return None, None
 
-    policy_path, policy_source = _read_first(
-        (
-            ".github/workflows/scripts/classify-ci-changes.py",
-            ".github/workflows/scripts/linux/classify-ci-changes.py",
-        )
-    )
+    policy_path, policy_source = read_script("classify-ci-changes.py")
     if policy_path is None or policy_source is None:
         raise RuntimeError(f"Could not read classify-ci-changes.py from {head}")
     sentinel = object()
     previous = {}
     try:
         for name in ("ci_metadata", "release_inputs"):
-            path, source = _read_first(
-                (
-                    f".github/workflows/scripts/{name}.py",
-                    f".github/workflows/scripts/linux/{name}.py",
-                )
-            )
+            path, source = read_script(f"{name}.py")
             previous[name] = sys.modules.pop(name, sentinel)
             if source is not None:
                 module = types.ModuleType(name)

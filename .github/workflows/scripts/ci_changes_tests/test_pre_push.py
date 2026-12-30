@@ -22,6 +22,13 @@ from ci_changes_tests.helpers import (
     classify,
 )
 
+# CLI arguments, environment overrides, and expected exit status for skipped checks.
+SKIP_CASES = (
+    ((), {}, 0),
+    (("--strict",), {}, 1),
+    ((), {"DOTFILES_CHECK_STRICT": "1"}, 1),
+)
+
 
 def copy_check_runner(root: Path) -> None:
     for relative in ("tests/check.py", SCRIPTS_PREFIX + "ci_metadata.py"):
@@ -127,32 +134,6 @@ class PrePushPlanTests(unittest.TestCase):
                 self.assertTrue(selected["run_desktop_qml"])
                 self.assertFalse(selected["run_release"])
 
-    @unittest.skipUnless(sys.platform == "linux", "requires POSIX fixture executables")
-    def test_missing_tools_fail_strict_checker(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            (root / "cli").mkdir()
-            copy_check_runner(root)
-            (root / "python3").symlink_to(sys.executable)
-            for stage in ("shell", "desktop-hypr", "vim-config"):
-                for strict, expected in ((False, 0), (True, 1)):
-                    with self.subTest(stage=stage, strict=strict):
-                        result = subprocess.run(
-                            [
-                                sys.executable,
-                                "-B",
-                                str(root / "tests/check.py"),
-                                *(["--strict"] if strict else []),
-                                stage,
-                            ],
-                            env={"PATH": str(root)},
-                            text=True,
-                            capture_output=True,
-                        )
-                        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
-                        self.assertIn("SKIP", result.stdout)
-                        self.assertNotIn("All requested checks passed", result.stdout)
-
     def test_runner_strict_mode_fails_on_inner_unittest_skips(self):
         with tempfile.TemporaryDirectory() as temporary:
             tests_dir = Path(temporary)
@@ -164,28 +145,17 @@ class PrePushPlanTests(unittest.TestCase):
                 encoding="utf-8",
             )
             runner = str(REPO_ROOT / "tests/runner.py")
-            relaxed = subprocess.run(
-                [sys.executable, "-B", runner, str(tests_dir)],
-                env={k: v for k, v in os.environ.items() if k != "DOTFILES_CHECK_STRICT"},
-                text=True,
-                capture_output=True,
-            )
-            self.assertEqual(relaxed.returncode, 0, relaxed.stdout + relaxed.stderr)
-            strict_flag = subprocess.run(
-                [sys.executable, "-B", runner, "--strict", str(tests_dir)],
-                text=True,
-                capture_output=True,
-            )
-            self.assertEqual(strict_flag.returncode, 1)
-            self.assertIn("skipped in strict mode", strict_flag.stderr)
-            strict_env = subprocess.run(
-                [sys.executable, "-B", runner, str(tests_dir)],
-                env={**os.environ, "DOTFILES_CHECK_STRICT": "1"},
-                text=True,
-                capture_output=True,
-            )
-            self.assertEqual(strict_env.returncode, 1)
-            self.assertIn("skipped in strict mode", strict_env.stderr)
+            env = {k: v for k, v in os.environ.items() if k != "DOTFILES_CHECK_STRICT"}
+            for args, overrides, expected in SKIP_CASES:
+                with self.subTest(args=args, overrides=overrides):
+                    result = subprocess.run(
+                        [sys.executable, "-B", runner, *args, str(tests_dir)],
+                        env=env | overrides,
+                        text=True,
+                        capture_output=True,
+                    )
+                    self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                    self.assertEqual("skipped in strict mode" in result.stderr, expected == 1)
 
     def test_qmllint_stage_is_included_in_linux_lint_group(self):
         self.assertIn("qmllint", meta.LINUX_DEFAULT_STAGES)
@@ -483,116 +453,73 @@ class PrePushCoordinatorTests(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 self.assertIsNone(parse(invalid))
 
-    def test_windows_runs_native_before_linux_and_never_continues_after_failure(self):
+    def run_coordinator(self, platform, path, *, failure, recovery=False, unavailable=False):
         worker = ["fixture-wsl", "--head", "head-sha"]
-        for failure in (False, True):
-            events = []
+        events = []
 
-            def execute(*args, events=events, failure=failure):
-                events.append("native")
-                if failure:
-                    raise subprocess.CalledProcessError(17, ["fixture-native"])
+        def execute(*args):
+            events.append("native")
+            if failure:
+                raise subprocess.CalledProcessError(17, ["fixture-native"])
 
-            def run(command, events=events, **kwargs):
-                if command == worker:
-                    events.append("linux")
+        def run(command, **kwargs):
+            if command == worker:
+                events.append("linux")
 
-            replacements = {
-                "git": lambda root, *args: (
-                    str(REPO_ROOT) if "--show-toplevel" in args else "head-sha"
-                ),
-                "comparison_base": lambda *args: ("base-sha", True),
-                "committed_policy": lambda *args: {
-                    "changed_paths": lambda *args: ["cli/src/main.rs"],
-                    "classify": classify,
-                },
-                "execute": execute,
-                "wsl_command": Mock(return_value=worker),
-            }
-            # main reads only the committed Cargo rust-version after selection.
-            real_git = replacements["git"]
-            replacements["git"] = lambda root, *args, real_git=real_git: (
-                '[package]\nrust-version = "1.91"\n' if args[0] == "show" else real_git(root, *args)
-            )
-            with (
-                patch.dict(PRE_PUSH["main"].__globals__, replacements),
-                patch.object(sys, "platform", "win32"),
-                patch.object(
-                    sys,
-                    "argv",
-                    ["pre-push.py"],
-                ),
-                patch("subprocess.run", side_effect=run),
-                contextlib.redirect_stdout(io.StringIO()),
-            ):
-                if failure:
-                    with self.assertRaises(subprocess.CalledProcessError):
-                        PRE_PUSH["main"]()
-                else:
+        replacements = {
+            "git": lambda root, *args: str(REPO_ROOT) if "--show-toplevel" in args else "head-sha",
+            "comparison_base": lambda *args: ("base-sha", recovery),
+            "committed_policy": lambda *args: {
+                "changed_paths": lambda *args: [path],
+                "classify": classify,
+            },
+            "execute": Mock(side_effect=execute),
+            "wsl_command": Mock(return_value=worker),
+        }
+        argv = ["pre-push.py"]
+        if unavailable:
+            argv.extend(["--npm-tls-unavailable", "head-sha"])
+        with (
+            patch.dict(PRE_PUSH["main"].__globals__, replacements),
+            patch.object(sys, "platform", platform),
+            patch.object(sys, "argv", argv),
+            patch("subprocess.run", side_effect=run),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            if failure:
+                with self.assertRaises(subprocess.CalledProcessError):
                     PRE_PUSH["main"]()
-            self.assertEqual(events, ["native"] if failure else ["native", "linux"])
+            else:
+                PRE_PUSH["main"]()
+        if platform == "win32":
             replacements["wsl_command"].assert_called_once_with(
-                "base-sha", "head-sha", True, npm_tls_unavailable=False
+                "base-sha", "head-sha", recovery, npm_tls_unavailable=unavailable
             )
+        else:
+            replacements["wsl_command"].assert_not_called()
+        expected = ["native", "linux"] if platform == "win32" and not failure else ["native"]
+        self.assertEqual(events, expected)
+        return replacements["execute"].call_args.args[2], output.getvalue()
+
+    def test_windows_runs_native_before_linux_and_never_continues_after_failure(self):
+        for failure in (False, True):
+            with self.subTest(failure=failure):
+                self.run_coordinator("win32", "cli/src/main.rs", failure=failure, recovery=True)
 
     def test_tls_receipt_defers_only_docs_and_never_hides_other_failures(self):
         for platform in ("win32", "linux"):
             for failure in (False, True):
                 with self.subTest(platform=platform, failure=failure):
-                    execute = Mock(
-                        side_effect=subprocess.CalledProcessError(17, ["fixture-check"])
-                        if failure
-                        else None
+                    commands, output = self.run_coordinator(
+                        platform, "conf/symlinks.toml", failure=failure, unavailable=True
                     )
-                    worker = ["fixture-wsl"]
-                    replacements = {
-                        "git": lambda root, *args: (
-                            '[package]\nrust-version = "1.91"\n'
-                            if args[0] == "show"
-                            else "head-sha"
-                        ),
-                        "comparison_base": lambda *args: ("base-sha", False),
-                        "committed_policy": lambda *args: {
-                            "changed_paths": lambda *args: ["conf/symlinks.toml"],
-                            "classify": classify,
-                        },
-                        "execute": execute,
-                        "wsl_command": Mock(return_value=worker),
-                    }
-                    output = io.StringIO()
-                    with (
-                        patch.dict(PRE_PUSH["main"].__globals__, replacements),
-                        patch.object(sys, "platform", platform),
-                        patch.object(
-                            sys,
-                            "argv",
-                            ["pre-push.py", "--npm-tls-unavailable", "head-sha"],
-                        ),
-                        patch("subprocess.run") as run,
-                        contextlib.redirect_stdout(output),
-                    ):
-                        if failure:
-                            with self.assertRaises(subprocess.CalledProcessError):
-                                PRE_PUSH["main"]()
-                        else:
-                            PRE_PUSH["main"]()
-                    commands = execute.call_args.args[2]
-                    self.assertTrue(commands)
                     self.assertFalse(any("documentation" in label for label, _, _ in commands))
-                    self.assertNotIn("docs", [arg for _, _, command in commands for arg in command])
-                    self.assertIn("config", [arg for _, _, command in commands for arg in command])
-                    self.assertIn("UNAVAILABLE documentation for head-sha", output.getvalue())
-                    self.assertNotIn("Selected local checks passed", output.getvalue())
-                    self.assertEqual("Local checks completed" in output.getvalue(), not failure)
-                    worker_calls = [call for call in run.call_args_list if call.args[0] == worker]
-                    self.assertEqual(len(worker_calls), int(platform == "win32" and not failure))
-                    if platform == "win32":
-                        replacements["wsl_command"].assert_called_once_with(
-                            "base-sha",
-                            "head-sha",
-                            False,
-                            npm_tls_unavailable=True,
-                        )
+                    args = [arg for _, _, command in commands for arg in command]
+                    self.assertNotIn("docs", args)
+                    self.assertIn("config", args)
+                    self.assertIn("UNAVAILABLE documentation for head-sha", output)
+                    self.assertNotIn("Selected local checks passed", output)
+                    self.assertEqual("Local checks completed" in output, not failure)
 
     def test_success_and_tls_unavailability_receipts_are_mutually_exclusive(self):
         with (
@@ -691,30 +618,7 @@ class LocalCheckTests(unittest.TestCase):
                 runner.assert_not_called()
 
     def test_tool_failures_are_not_optional_tool_skips(self):
-        stages = (
-            "fmt",
-            "clippy",
-            "test",
-            "rustdoc",
-            "config",
-            "docs",
-            "ci",
-            "shell",
-            "powershell",
-            "python",
-            "lua",
-            "audit",
-            "deny",
-            "msrv",
-            "qml",
-            "hook-inputs",
-            "hooks",
-            "wrapper",
-            "desktop-hypr",
-            "desktop-python",
-            "shell-config",
-            "vim-config",
-        )
+        stages = meta.LINUX_DEFAULT_STAGES + meta.LINUX_OPTIONAL_STAGES
         with tempfile.TemporaryDirectory(prefix="dotfiles-check-status-") as temporary:
             root = Path(temporary)
             scripts = root / SCRIPTS_PREFIX
@@ -789,6 +693,7 @@ class LocalCheckTests(unittest.TestCase):
                 "ruff",
                 "luacheck",
                 "actionlint",
+                "qmllint6",
                 "qmltestrunner",
                 "bash",
                 "zsh",
@@ -820,7 +725,7 @@ class LocalCheckTests(unittest.TestCase):
             for status in (0, 1, 2, 17):
                 with self.subTest(status=status):
                     result = subprocess.run(
-                        [sys.executable, "-B", str(root / "tests/check.py"), *stages],
+                        [sys.executable, "-B", str(root / "tests/check.py"), "--all"],
                         env=env | {"CHECK_STATUS": str(status)},
                         capture_output=True,
                         text=True,
@@ -851,31 +756,26 @@ class LocalCheckTests(unittest.TestCase):
             empty_path = root / "empty-bin"
             empty_path.mkdir()
             env = os.environ | {"PATH": str(empty_path), "DOTFILES_CHECK_STRICT": "0"}
-            for strict, inherited in ((False, False), (True, False), (False, True)):
-                with self.subTest(strict=strict, inherited=inherited):
-                    result = subprocess.run(
-                        [
-                            sys.executable,
-                            "-B",
-                            str(root / "tests/check.py"),
-                            *(["--strict"] if strict else []),
-                            "fmt",
-                        ],
-                        env=env | {"DOTFILES_CHECK_STRICT": "1" if inherited else "0"},
-                        capture_output=True,
-                        text=True,
-                        timeout=120,
-                    )
-                    self.assertEqual(
-                        result.returncode,
-                        int(strict or inherited),
-                        result.stdout + result.stderr,
-                    )
-                    self.assertIn("SKIP fmt", result.stdout)
-                    self.assertNotIn("All requested checks passed", result.stdout)
-                    if not (strict or inherited):
-                        self.assertIn(
-                            "Checks completed with skips; coverage is incomplete.", result.stdout
+            stages = ["fmt"]
+            if sys.platform == "linux":
+                stages.extend(["shell", "desktop-hypr", "vim-config"])
+            command = [sys.executable, "-B", str(root / "tests/check.py")]
+            for stage in stages:
+                for args, overrides, expected in SKIP_CASES:
+                    with self.subTest(stage=stage, args=args, overrides=overrides):
+                        result = subprocess.run(
+                            [*command, *args, stage],
+                            env=env | overrides,
+                            capture_output=True,
+                            text=True,
+                            timeout=120,
+                        )
+                        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                        self.assertIn(f"SKIP {stage}", result.stdout)
+                        self.assertNotIn("All requested checks passed", result.stdout)
+                        self.assertEqual(
+                            "Checks completed with skips; coverage is incomplete." in result.stdout,
+                            expected == 0,
                         )
 
     def test_stage_groups_and_windows_native_stages(self):
@@ -904,22 +804,14 @@ class LocalCheckTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 self.assertEqual(runner.stage_docs(), "skip")
-                self.assertEqual(runner.stage_python(), "skip")
-
-            captured_runner = []
-
-            def fake_run_cmd(argv, *, cwd=None, env=None):
-                captured_runner.append((argv, cwd))
-                return "pass"
+                self.assertEqual(runner.stage_map()["python"](), "skip")
 
             with (
                 patch.object(runner, "have", return_value=True),
-                patch.object(runner, "run_cmd", side_effect=fake_run_cmd),
+                patch.object(runner, "run_cmd", return_value="pass") as run,
             ):
-                self.assertEqual(runner.stage_python(), "pass")
-            self.assertEqual(len(captured_runner), 1)
-            self.assertEqual(
-                captured_runner[0][0],
+                self.assertEqual(runner.stage_map()["python"](), "pass")
+            run.assert_called_once_with(
                 [
                     sys.executable,
                     "-B",
@@ -928,26 +820,20 @@ class LocalCheckTests(unittest.TestCase):
                     str(REPO_ROOT),
                     "python",
                 ],
+                cwd=REPO_ROOT,
             )
 
-        captured_lint = []
-
-        def fake_lint_run(argv, *, cwd):
-            captured_lint.append((argv, cwd))
-            return 0
-
-        with patch.object(lint_module, "_run", side_effect=fake_lint_run):
+        with patch.object(lint_module, "_run", return_value=0) as run:
             self.assertEqual(lint_module.check_python(REPO_ROOT), 0)
-        self.assertEqual(len(captured_lint), 2)
-        check_argv, check_cwd = captured_lint[0]
-        fmt_argv, fmt_cwd = captured_lint[1]
+        check, fmt = run.call_args_list
+        check_argv, fmt_argv = check.args[0], fmt.args[0]
         config = str(REPO_ROOT / ".github/linters/ruff.toml")
         self.assertEqual(check_argv[:4], ["ruff", "check", "--config", config])
         self.assertEqual(check_argv[4], "--")
         self.assertIn(str(REPO_ROOT), check_argv[5:])
         self.assertIn(str(REPO_ROOT / "symlinks/local/bin/code-insiders"), check_argv[5:])
-        self.assertEqual(check_cwd, REPO_ROOT)
+        self.assertEqual(check.kwargs["cwd"], REPO_ROOT)
         self.assertEqual(fmt_argv[:5], ["ruff", "format", "--check", "--config", config])
         self.assertEqual(fmt_argv[5], "--")
         self.assertEqual(fmt_argv[6:], check_argv[5:])
-        self.assertEqual(fmt_cwd, REPO_ROOT)
+        self.assertEqual(fmt.kwargs["cwd"], REPO_ROOT)

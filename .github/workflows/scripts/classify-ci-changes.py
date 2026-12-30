@@ -20,12 +20,6 @@ LINTERS = _META.LINTERS
 LINTER_STAGES = _META.LINTER_STAGES
 LINTER_CONFIG_FILES = _META.LINTER_CONFIG_FILES
 EXTENSIONLESS_PYTHON_SCRIPTS = _META.EXTENSIONLESS_PYTHON_SCRIPTS
-python_script = _META.python_script
-shell_script = _META.shell_script
-zsh_script = _META.zsh_script
-powershell_script = _META.powershell_script
-lua_script = _META.lua_script
-structured_file = _META.structured_file
 
 
 @dataclass(frozen=True)
@@ -38,7 +32,6 @@ class PathRule:
     flags: tuple[str, ...] = ()
     apps: tuple[str, ...] = ()
     linters: tuple[str, ...] = ()
-    profiles: tuple[str, ...] = ()
     rust: bool = False
 
     def matches(self, path: str) -> bool:
@@ -67,7 +60,6 @@ APM_EXACT_INPUTS = frozenset(
     }
 )
 APM_WINDOWS_PREFIX_INPUTS = ("symlinks/apm/", "cli/src/domains/ai/apm/")
-APM_PREFIX_INPUTS = (*APM_WINDOWS_PREFIX_INPUTS, "packages/apm/")
 
 FULL_CI_EXACT = frozenset(
     {
@@ -99,12 +91,8 @@ NOOP_EXACT = frozenset(
         # Publishing builds are selected independently of CI builds.
         *_RELEASE.PUBLISHING_INPUTS,
         # Docs runners are covered by site, contract, or always-on link checks.
-        SCRIPTS + "check_docs.py",
+        *SITE_EXACT_INPUTS,
         SCRIPTS + "check-doc-links.py",
-        SCRIPTS + "check-doc-site.py",
-        SCRIPTS + "doc_site_parser.py",
-        SCRIPTS + "doc_site_structure.py",
-        SCRIPTS + "docs-publication-base.py",
         # Known repository/editor metadata does not ship in the binary.
         ".github/CODEOWNERS",
         ".github/dependabot.yml",
@@ -123,6 +111,10 @@ ALL_LINTER_CONFIG_FILES = frozenset().union(*LINTER_CONFIG_FILES.values())
 
 # First-match classification rules for targeted test/script/config inputs.
 DISPATCH_RULES: tuple[PathRule, ...] = (
+    PathRule(
+        prefixes=("tests/desktop/quickshell/qml/fixtures/",),
+        flags=("desktop_qml", "desktop_python"),
+    ),
     PathRule(
         exact=frozenset(
             {
@@ -266,15 +258,13 @@ SYMLINK_RULES: tuple[PathRule, ...] = (
     PathRule(
         exact=frozenset({"symlinks/bashrc", "symlinks/bash_profile"}),
         prefixes=("symlinks/config/bash/", "symlinks/config/shell/"),
-        apps=("bash",),
+        apps=("bash", "zsh"),
     ),
     PathRule(
         exact=frozenset(
             {
                 "symlinks/zshrc",
                 "symlinks/zprofile",
-                "symlinks/bashrc",
-                "symlinks/bash_profile",
                 "symlinks/ssh/config",
                 "symlinks/config/pacman/makepkg.conf",
                 "symlinks/config/wgetrc",
@@ -292,8 +282,6 @@ SYMLINK_RULES: tuple[PathRule, ...] = (
         ),
         prefixes=(
             "symlinks/config/zsh/",
-            "symlinks/config/bash/",
-            "symlinks/config/shell/",
             "symlinks/local/share/applications/",
             "symlinks/config/autostart/",
         ),
@@ -404,38 +392,24 @@ def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
         enable("rust_checks", "rust_fmt", "build_linux", "build_windows")
 
     def apply_rule(rule: PathRule) -> None:
-        if rule.flags:
-            enable(*rule.flags)
-        if rule.apps:
-            apps.update(rule.apps)
-        if rule.linters:
-            linters.update(rule.linters)
-        if rule.profiles:
-            profiles(*rule.profiles)
+        enable(*rule.flags)
+        apps.update(rule.apps)
+        linters.update(rule.linters)
         if rule.rust:
             rust()
 
     for path in paths:
         if site_input(path):
             enable("docs_site")
-        if shell_script(path):
-            linters.add("shell")
-        if zsh_script(path):
-            linters.add("zsh")
-        if powershell_script(path):
-            linters.add("powershell")
-        if python_script(path) or path in LINTER_CONFIG_FILES["python"]:
-            linters.add("python")
-        if lua_script(path) or path in LINTER_CONFIG_FILES["lua"]:
-            linters.add("lua")
-        if structured_file(path) or path in LINTER_CONFIG_FILES["structured"]:
-            linters.add("structured")
+        for name in LINTERS:
+            if _META.LINTER_MATCHERS[name](path) or path in LINTER_CONFIG_FILES.get(name, ()):
+                linters.add(name)
         if documentation(path):
             continue
-        if path.startswith(APM_PREFIX_INPUTS) or path in APM_EXACT_INPUTS:
-            enable("apm")
         if path.startswith(APM_WINDOWS_PREFIX_INPUTS) or path in APM_EXACT_INPUTS:
-            enable("apm_windows")
+            enable("apm", "apm_windows")
+        elif path.startswith("packages/apm/"):
+            enable("apm")
 
         if path in FULL_CI_EXACT:
             full = True
@@ -482,8 +456,6 @@ def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
             for rule in SYMLINK_RULES:
                 if rule.matches(path):
                     apply_rule(rule)
-        elif path.startswith(".github/workflows/") and not path.startswith(SCRIPTS):
-            full = True
         else:
             # Unrecognized inputs may introduce a new build or test dependency.
             full = True
@@ -502,14 +474,7 @@ def classify(paths: list[str], *, full: bool = False) -> dict[str, object]:
     flags["run_lint"] = bool(linters)
     flags["run_desktop_scripts"] = flags["run_lock"] or flags["run_desktop_python"]
     for platform in ("linux", "windows"):
-        if any(
-            flags["run_" + name + "_" + platform]
-            for name in (
-                "profile",
-                "roundtrip",
-                "wrapper",
-            )
-        ):
+        if any(flags[f"run_{name}_{platform}"] for name in ("profile", "roundtrip", "wrapper")):
             enable("build_" + platform)
     if flags["run_apm"]:
         enable("validate_config")

@@ -277,6 +277,10 @@ class ClassificationTests(unittest.TestCase):
                 {"desktop_scripts", "desktop_python", "lint"},
             ),
             ("tests/desktop/quickshell/qml/mocks/Quickshell/Io/qmldir", {"desktop_qml"}),
+            (
+                "tests/desktop/quickshell/qml/fixtures/Network.js",
+                {"desktop_scripts", "desktop_python", "desktop_qml"},
+            ),
             ("tests/vim/test_vim_config.py", {"app_tests", "build_linux", "lint"}),
             (
                 "tests/integration/test-arch-acceptance.sh",

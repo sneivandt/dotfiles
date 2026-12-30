@@ -112,16 +112,8 @@ class Runner:
             return "FAIL"
         return "pass" if result.returncode == 0 else "FAIL"
 
-    def run_sequence(
-        self,
-        commands: list[tuple[list[str], Path | None]],
-        *,
-        env: dict[str, str] | None = None,
-    ) -> str:
-        for argv, cwd in commands:
-            if self.run_cmd(argv, cwd=cwd, env=env) != "pass":
-                return "FAIL"
-        return "pass"
+    def run_python(self, script: Path, *args: str, cwd: Path | None = None) -> str:
+        return self.run_cmd([sys.executable, "-B", str(script), *args], cwd=cwd or self.repo_root)
 
     def check_pinned_toolchain(self) -> bool:
         toolchain_file = self.cli_root / "rust-toolchain.toml"
@@ -168,14 +160,15 @@ class Runner:
         return True
 
     def cargo_stage(self, args: list[str], *, env: dict[str, str] | None = None) -> str:
-        if not self.have("cargo"):
-            self.console.note("cargo not installed; skipping")
+        if not self.require_tools(("cargo",)):
             return "skip"
         if not self.check_pinned_toolchain():
             return "FAIL"
         return self.run_cmd(["cargo", *args], cwd=self.cli_root, env=env)
 
-    def cargo_subcommand_available(self, name: str) -> bool:
+    def optional_cargo_stage(self, name: str, *args: str) -> str:
+        if not self.require_tools(("cargo",)):
+            return "skip"
         try:
             result = subprocess.run(
                 ["cargo", name, "--version"],
@@ -184,38 +177,33 @@ class Runner:
                 stderr=subprocess.DEVNULL,
                 check=False,
             )
+            available = result.returncode == 0
         except OSError:
-            return False
-        return result.returncode == 0
+            available = False
+        if not available:
+            self.console.note(f"cargo-{name} not installed; skipping (cargo install cargo-{name})")
+            return "skip"
+        return self.run_cmd(["cargo", name, *args], cwd=self.cli_root)
 
-    def stage_fmt(self) -> str:
-        return self.cargo_stage(["fmt", "--check", "--manifest-path", str(self.manifest)])
-
-    def stage_clippy(self) -> str:
-        return self.cargo_stage(
-            [
-                "clippy",
-                "--locked",
-                "--profile",
-                CARGO_PROFILE,
-                "--manifest-path",
-                str(self.manifest),
-                "--all-targets",
-                "--",
-                "-D",
-                "warnings",
-            ]
-        )
-
-    def stage_test(self, test_filter: str | None = None, test_target: str | None = None) -> str:
-        args = [
-            "test",
+    def cargo_args(self, command: str, *args: str) -> list[str]:
+        return [
+            command,
             "--locked",
             "--profile",
             CARGO_PROFILE,
             "--manifest-path",
             str(self.manifest),
+            *args,
         ]
+
+    def stage_fmt(self) -> str:
+        return self.cargo_stage(["fmt", "--check", "--manifest-path", str(self.manifest)])
+
+    def stage_clippy(self) -> str:
+        return self.cargo_stage(self.cargo_args("clippy", "--all-targets", "--", "-D", "warnings"))
+
+    def stage_test(self, test_filter: str | None = None, test_target: str | None = None) -> str:
+        args = self.cargo_args("test")
         if test_filter is None:
             return self.cargo_stage(args)
         if not self.check_pinned_toolchain():
@@ -247,28 +235,14 @@ class Runner:
     def stage_rustdoc(self) -> str:
         env = os.environ | {"RUSTDOCFLAGS": "-D warnings"}
         return self.cargo_stage(
-            [
-                "doc",
-                "--locked",
-                "--profile",
-                CARGO_PROFILE,
-                "--manifest-path",
-                str(self.manifest),
-                "--no-deps",
-                "--document-private-items",
-            ],
+            self.cargo_args("doc", "--no-deps", "--document-private-items"),
             env=env,
         )
 
     def stage_config(self) -> str:
         return self.cargo_stage(
-            [
+            self.cargo_args(
                 "run",
-                "--locked",
-                "--profile",
-                CARGO_PROFILE,
-                "--manifest-path",
-                str(self.manifest),
                 "--",
                 "check",
                 "--root",
@@ -277,89 +251,45 @@ class Runner:
                 "desktop",
                 "--only",
                 "diagnostics,symlink-sources,config-files",
-            ]
+            )
         )
 
     def stage_docs(self) -> str:
         if sys.platform == "win32":
-            if not self.have("npm.cmd"):
-                self.console.note("npm.cmd not installed; skipping")
+            if not self.require_tools(("npm.cmd",)):
                 return "skip"
             if not self.have("cargo"):
                 self.console.note("cargo not installed; running links and site checks only")
-                return self.run_cmd(
-                    [sys.executable, "-B", str(self.repo_root / "docs/check.py")],
-                    cwd=self.repo_root,
-                )
+                return self.run_python(self.repo_root / "docs/check.py")
         if self.have("cargo") and not self.check_pinned_toolchain():
             return "FAIL"
-        return self.run_cmd(
-            [
-                sys.executable,
-                "-B",
-                str(self.scripts_dir / "check_docs.py"),
-                "--root",
-                str(self.repo_root),
-                "links",
-                "contracts",
-                "site",
-            ],
-            cwd=self.repo_root,
+        return self.run_python(
+            self.scripts_dir / "check_docs.py",
+            "--root",
+            str(self.repo_root),
+            "links",
+            "contracts",
+            "site",
         )
 
     def stage_ci(self) -> str:
+        if self.run_python(self.scripts_dir / "check-ci-contract.py", cwd=self.cli_root) != "pass":
+            return "FAIL"
         if sys.platform == "win32":
-            ci_tests = self.scripts_dir / "ci_changes_tests"
-            status = self.run_sequence(
-                [
-                    (
-                        [sys.executable, "-B", str(self.scripts_dir / "check-ci-contract.py")],
-                        self.cli_root,
-                    ),
-                    (
-                        [
-                            sys.executable,
-                            "-B",
-                            "-m",
-                            "unittest",
-                            "discover",
-                            "-s",
-                            str(ci_tests),
-                            "-p",
-                            "test_classification.py",
-                        ],
-                        self.scripts_dir,
-                    ),
-                    (
-                        [
-                            sys.executable,
-                            "-B",
-                            "-m",
-                            "unittest",
-                            "discover",
-                            "-s",
-                            str(ci_tests),
-                            "-p",
-                            "test_gate.py",
-                        ],
-                        self.scripts_dir,
-                    ),
-                ]
-            )
-        else:
-            status = self.run_sequence(
-                [
-                    (
-                        [sys.executable, "-B", str(self.scripts_dir / "check-ci-contract.py")],
-                        self.cli_root,
-                    ),
-                    (
-                        [sys.executable, "-B", str(self.scripts_dir / "test_ci_changes.py")],
-                        self.cli_root,
-                    ),
-                ]
-            )
-        if status != "pass":
+            discover = [
+                sys.executable,
+                "-B",
+                "-m",
+                "unittest",
+                "discover",
+                "-s",
+                str(self.scripts_dir / "ci_changes_tests"),
+                "-p",
+            ]
+            for pattern in ("test_classification.py", "test_gate.py"):
+                if self.run_cmd([*discover, pattern], cwd=self.scripts_dir) != "pass":
+                    return "FAIL"
+        elif self.run_python(self.scripts_dir / "test_ci_changes.py", cwd=self.cli_root) != "pass":
             return "FAIL"
         if not self.have("actionlint"):
             self.console.note("actionlint not installed; workflow lint skipped")
@@ -367,44 +297,17 @@ class Runner:
         if sys.platform != "win32" and not self.have("shellcheck"):
             self.console.note("shellcheck not installed; workflow lint skipped")
             return "skip"
-        return self.run_cmd(
-            [
-                sys.executable,
-                "-B",
-                str(self.scripts_dir / "check_lint.py"),
-                "--root",
-                str(self.repo_root),
-                "workflows",
-            ],
-            cwd=self.repo_root,
+        return self._run_lint("workflows")
+
+    def _run_lint(self, check_name: str, *required_tools: str) -> str:
+        if not self.require_tools(required_tools):
+            return "skip"
+        return self.run_python(
+            self.scripts_dir / "check_lint.py", "--root", str(self.repo_root), check_name
         )
-
-    def _run_lint(self, check_name: str, *, required_tools: tuple[str, ...] = ()) -> str:
-        for tool in required_tools:
-            if not self.have(tool):
-                self.console.note(f"{tool} not installed; skipping")
-                return "skip"
-        return self.run_cmd(
-            [
-                sys.executable,
-                "-B",
-                str(self.scripts_dir / "check_lint.py"),
-                "--root",
-                str(self.repo_root),
-                check_name,
-            ],
-            cwd=self.repo_root,
-        )
-
-    def stage_shell(self) -> str:
-        return self._run_lint("shell", required_tools=("shellcheck", "sh"))
-
-    def stage_zsh(self) -> str:
-        return self._run_lint("zsh", required_tools=("zsh",))
 
     def stage_powershell(self) -> str:
-        if not self.have("pwsh"):
-            self.console.note("pwsh not installed; skipping")
+        if not self.require_tools(("pwsh",)):
             return "skip"
         if sys.platform == "win32":
             probe = subprocess.run(
@@ -426,43 +329,18 @@ class Runner:
                 return "skip"
         return self._run_lint("powershell")
 
-    def stage_python(self) -> str:
-        return self._run_lint("python", required_tools=("ruff",))
-
-    def stage_lua(self) -> str:
-        return self._run_lint("lua", required_tools=("luacheck",))
-
     def stage_qmllint(self) -> str:
         if not _META.has_qt6_qmllint():
             self.console.note("Qt 6 qmllint not installed; skipping")
             return "skip"
         return self._run_lint("qml")
 
-    def stage_structured(self) -> str:
-        return self._run_lint("structured")
-
     def stage_audit(self) -> str:
-        if not self.have("cargo"):
-            self.console.note("cargo not installed; skipping")
-            return "skip"
-        if not self.cargo_subcommand_available("audit"):
-            self.console.note("cargo-audit not installed; skipping (cargo install cargo-audit)")
-            return "skip"
-        return self.run_cmd(
-            ["cargo", "audit", "--file", str(self.cli_root / "Cargo.lock")],
-            cwd=self.cli_root,
-        )
+        return self.optional_cargo_stage("audit", "--file", str(self.cli_root / "Cargo.lock"))
 
     def stage_deny(self) -> str:
-        if not self.have("cargo"):
-            self.console.note("cargo not installed; skipping")
-            return "skip"
-        if not self.cargo_subcommand_available("deny"):
-            self.console.note("cargo-deny not installed; skipping (cargo install cargo-deny)")
-            return "skip"
-        return self.run_cmd(
-            ["cargo", "deny", "--manifest-path", str(self.manifest), "check", "all"],
-            cwd=self.cli_root,
+        return self.optional_cargo_stage(
+            "deny", "--manifest-path", str(self.manifest), "check", "all"
         )
 
     def stage_qml(self) -> str:
@@ -484,8 +362,7 @@ class Runner:
         )
 
     def stage_msrv(self) -> str:
-        if not self.have("rustup"):
-            self.console.note("rustup not installed; skipping")
+        if not self.require_tools(("rustup",)):
             return "skip"
         try:
             with self.manifest.open("rb") as stream:
@@ -516,19 +393,7 @@ class Runner:
             )
             return "skip"
         return self.run_cmd(
-            [
-                "rustup",
-                "run",
-                msrv,
-                "cargo",
-                "check",
-                "--locked",
-                "--profile",
-                CARGO_PROFILE,
-                "--manifest-path",
-                str(self.manifest),
-                "--all-targets",
-            ],
+            ["rustup", "run", msrv, "cargo", *self.cargo_args("check", "--all-targets")],
             cwd=self.cli_root,
             env=env,
         )
@@ -536,68 +401,37 @@ class Runner:
     def stage_hooks(self) -> str:
         if not self.require_tools(("sh", "git")):
             return "skip"
-        return self.run_sequence(
-            [
-                (
-                    [sys.executable, "-B", str(self.repo_root / "tests/hooks/test_git_hooks.py")],
-                    self.repo_root,
-                ),
-                (
-                    [sys.executable, "-B", str(self.repo_root / "tests/hooks/test_maintenance.py")],
-                    self.repo_root,
-                ),
-            ]
-        )
+        if self.run_python(self.repo_root / "tests/hooks/test_git_hooks.py") != "pass":
+            return "FAIL"
+        return self.run_python(self.repo_root / "tests/hooks/test_maintenance.py")
 
     def stage_hook_inputs(self) -> str:
         if not self.require_tools(("sh", "git")):
             return "skip"
+        return self.run_python(self.repo_root / "tests/hooks/test_hook_inputs.py")
+
+    def stage_wrapper(self) -> str:
+        if sys.platform == "win32" and not self.require_tools(("pwsh",)):
+            return "skip"
+        wrapper = self.repo_root / "tests/wrapper"
+        if self.run_python(wrapper / "test_parity.py") != "pass":
+            return "FAIL"
+        if sys.platform != "win32":
+            return self.run_python(wrapper / "test_shell_wrapper_linux.py", "--isolated")
         return self.run_cmd(
-            [sys.executable, "-B", str(self.repo_root / "tests/hooks/test_hook_inputs.py")],
+            [
+                "pwsh",
+                "-NoProfile",
+                "-Command",
+                ". ./tests/wrapper/Test-ShellWrapper.ps1; "
+                "if (-not (Test-IsolatedWrapperPath)) { exit 1 }; "
+                "if (-not (Test-CargoArtifactPath)) { exit 1 }",
+            ],
             cwd=self.repo_root,
         )
 
-    def stage_wrapper(self) -> str:
-        if sys.platform == "win32" and not self.have("pwsh"):
-            self.console.note("pwsh not installed; skipping")
-            return "skip"
-        commands: list[tuple[list[str], Path | None]] = [
-            (
-                [sys.executable, "-B", str(self.repo_root / "tests/wrapper/test_parity.py")],
-                self.repo_root,
-            ),
-        ]
-        if sys.platform == "win32":
-            commands.append(
-                (
-                    [
-                        "pwsh",
-                        "-NoProfile",
-                        "-Command",
-                        ". ./tests/wrapper/Test-ShellWrapper.ps1; "
-                        "if (-not (Test-IsolatedWrapperPath)) { exit 1 }; "
-                        "if (-not (Test-CargoArtifactPath)) { exit 1 }",
-                    ],
-                    self.repo_root,
-                )
-            )
-        else:
-            commands.append(
-                (
-                    [
-                        sys.executable,
-                        "-B",
-                        str(self.repo_root / "tests/wrapper/test_shell_wrapper_linux.py"),
-                        "--isolated",
-                    ],
-                    self.repo_root,
-                )
-            )
-        return self.run_sequence(commands)
-
     def stage_prompt(self) -> str:
-        if not self.have("pwsh"):
-            self.console.note("pwsh not installed; skipping")
+        if not self.require_tools(("pwsh",)):
             return "skip"
         return self.run_cmd(
             ["pwsh", "-NoProfile", "-File", str(self.repo_root / "tests/shell/Test-Prompt.ps1")],
@@ -610,41 +444,21 @@ class Runner:
             alternatives=(("bat", "batcat"),),
         ):
             return "skip"
-        return self.run_cmd(
-            [sys.executable, "-B", str(self.repo_root / "tests/shell/test_shell_config.py")],
-            cwd=self.repo_root,
-        )
+        return self.run_python(self.repo_root / "tests/shell/test_shell_config.py")
 
     def stage_vim_config(self) -> str:
         if not self.require_tools(("vim", "nvim")):
             return "skip"
-        return self.run_cmd(
-            [sys.executable, "-B", str(self.repo_root / "tests/vim/test_vim_config.py")],
-            cwd=self.repo_root,
-        )
+        return self.run_python(self.repo_root / "tests/vim/test_vim_config.py")
 
     def stage_desktop_hypr(self) -> str:
         if not self.require_tools(("bash", "jq", "gio"), alternatives=(("lua", "lua5.4"),)):
             return "skip"
-        return self.run_cmd(
-            [
-                sys.executable,
-                "-B",
-                str(self.repo_root / "tests/runner.py"),
-                "tests/desktop/hypr",
-            ],
-            cwd=self.repo_root,
-        )
+        return self.run_python(self.repo_root / "tests/runner.py", "tests/desktop/hypr")
 
     def stage_desktop_python(self) -> str:
-        return self.run_cmd(
-            [
-                sys.executable,
-                "-B",
-                str(self.repo_root / "tests/runner.py"),
-                "tests/desktop/quickshell/python",
-            ],
-            cwd=self.repo_root,
+        return self.run_python(
+            self.repo_root / "tests/runner.py", "tests/desktop/quickshell/python"
         )
 
     def stage_map(self) -> dict[str, Callable[[], str]]:
@@ -656,13 +470,13 @@ class Runner:
             "config": self.stage_config,
             "docs": self.stage_docs,
             "ci": self.stage_ci,
-            "shell": self.stage_shell,
-            "zsh": self.stage_zsh,
+            "shell": partial(self._run_lint, "shell", "shellcheck", "sh"),
+            "zsh": partial(self._run_lint, "zsh", "zsh"),
             "powershell": self.stage_powershell,
-            "python": self.stage_python,
-            "lua": self.stage_lua,
+            "python": partial(self._run_lint, "python", "ruff"),
+            "lua": partial(self._run_lint, "lua", "luacheck"),
             "qmllint": self.stage_qmllint,
-            "structured": self.stage_structured,
+            "structured": partial(self._run_lint, "structured"),
             "audit": self.stage_audit,
             "deny": self.stage_deny,
             "msrv": self.stage_msrv,
@@ -699,19 +513,13 @@ def usage(default_stages: tuple[str, ...], optional_stages: tuple[str, ...]) -> 
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = list(sys.argv[1:] if argv is None else argv)
+    args = sys.argv[1:] if argv is None else argv
     default_stages, optional_stages = _META.platform_check_stages()
     groups = _META.platform_check_groups()
     known = default_stages + optional_stages
     console = Console()
-    strict = os.environ.get("DOTFILES_CHECK_STRICT") == "1"
-
-    filtered: list[str] = []
-    for arg in args:
-        if arg == "--strict":
-            strict = True
-        else:
-            filtered.append(arg)
+    strict = "--strict" in args or os.environ.get("DOTFILES_CHECK_STRICT") == "1"
+    filtered = [arg for arg in args if arg != "--strict"]
 
     if filtered and filtered[0] in {"-h", "--help"}:
         print(usage(default_stages, optional_stages), end="")

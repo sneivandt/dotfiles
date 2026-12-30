@@ -177,7 +177,7 @@ function Resolve-ExecutablePath
     try
     {
         $info = [System.IO.FileInfo]::new($Path)
-        if ($info.Exists -and ($info | Get-Member -Name 'ResolveLinkTarget' -MemberType Method))
+        if ($info.Exists -and $null -ne $info.PSObject.Methods['ResolveLinkTarget'])
         {
             $target = $info.ResolveLinkTarget($true)
             if ($null -ne $target)

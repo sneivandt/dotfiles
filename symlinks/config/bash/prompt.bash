@@ -18,6 +18,7 @@ fi
 __bash_git_prompt()
 {
   local branch sha result
+  _BASH_PROMPT_GIT=""
   # Redirect the group so Bash can exec Git directly in the substitution.
   { branch=$(git symbolic-ref --quiet --short HEAD); } 2>/dev/null || {
     result=$?
@@ -30,15 +31,17 @@ __bash_git_prompt()
     fi
   }
   if [ -n "$branch" ]; then
-    printf " %s" "$branch"
+    _BASH_PROMPT_GIT=" $branch"
   fi
 }
 
 _BASH_PROMPT_SIGIL_COLOR=""
+_BASH_PROMPT_GIT=""
 
 __bash_prompt_precmd()
 {
   local status=$?
+  __bash_git_prompt || :
   if [ "$status" -ne 0 ] || [ "${EUID:-0}" -eq 0 ]; then
     _BASH_PROMPT_SIGIL_COLOR=$'\e[0;31m'
   else
@@ -80,8 +83,8 @@ PS1+="\\[\\e[0;36m\\]$_BASH_PROMPT_SHELL"
 # working dir
 PS1+="\\[\\e[0;33m\\]\\w\\[\\e[0m\\]"
 
-# git prompt info (function call for dynamic content)
-PS1+="\$(__bash_git_prompt)"
+# Expand the value from PROMPT_COMMAND without another subshell.
+PS1+="\${_BASH_PROMPT_GIT}"
 
 # prompt
 PS1+="\\n\\[\${_BASH_PROMPT_SIGIL_COLOR}\\]\\$ \\[\\e[0m\\]"

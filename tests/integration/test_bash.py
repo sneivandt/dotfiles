@@ -109,7 +109,7 @@ class BashTests(unittest.TestCase):
                     "bash",
                     "-i",
                     "-c",
-                    'printf "BRANCH=<%s>\\n" "$(__bash_git_prompt)"\nprintf "PS1=%s\\n" "$PS1"\n',
+                    '__bash_prompt_precmd; printf "PROMPT=%s\\n" "${PS1@P}"\n',
                 ],
                 cwd=repo,
                 env=env,
@@ -119,8 +119,7 @@ class BashTests(unittest.TestCase):
                 timeout=20,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("BRANCH=< main>", result.stdout)
-            self.assertIn("$(__bash_git_prompt)", result.stdout)
+            self.assertIn(" main\n", result.stdout)
 
 
 SELECTORS = {

@@ -219,17 +219,17 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
                 calls.unlink(missing_ok=True)
                 result = self.run_shell(
                     '. "$ROOT/symlinks/config/bash/prompt.bash"\n'
-                    'git() { printf "%s\\n" "$*" >> "$PROMPT_GIT_CALLS"; '
+                    '_BASH_PROMPT_GIT=" stale"\n'
+                    'git() { printf "%s:%s\\n" "$BASH_SUBSHELL" "$*" >> "$PROMPT_GIT_CALLS"; '
                     'printf "git diagnostic\\n" >&2; '
                     f"printf %s {output}; return {status}; }}\n"
-                    "__bash_git_prompt\n",
+                    '__bash_prompt_precmd; printf %s "$_BASH_PROMPT_GIT"\n',
                     shell="bash",
-                    expected=status,
                 )
                 self.assertEqual(result.stdout, expected)
                 self.assertEqual(result.stderr, "")
                 self.assertEqual(
-                    calls.read_text().splitlines(), ["symbolic-ref --quiet --short HEAD"]
+                    calls.read_text().splitlines(), ["1:symbolic-ref --quiet --short HEAD"]
                 )
 
     def test_zsh_prompt_renders_current_branch_in_one_lookup(self):
@@ -246,7 +246,7 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
                 print -r -- "$ZSH_SUBSHELL:$*" >> "$HOME/lookups"
                 command git "$@"
             }
-            render() { false || print -Pr -- "${PROMPT}%?"; }
+            render() { _zsh_prompt_precmd; false || print -Pr -- "${PROMPT}%?"; }
             render
             command git switch -qc 'topic%F{red}-$HOME'
             render
@@ -254,6 +254,7 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
             render
             unfunction git
             PATH="$HOME/no-tools"
+            _zsh_prompt_precmd
             print -Pr -- "${PROMPT}%?"
         """)
         raw = result.stdout.splitlines()
@@ -266,24 +267,24 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
         ):
             self.assertTrue(line.endswith("~/repo" + branch), line)
         self.assertEqual(result.stderr, "")
-        # Only the branch segment and its Git lookup need command substitution.
+        # Only Git itself needs command substitution.
         calls = (self.home / "lookups").read_text().splitlines()
         self.assertEqual(len(calls), 3)
         for call in calls:
             depth, arguments = call.split(":", 1)
-            self.assertLessEqual(int(depth), 2)
+            self.assertEqual(int(depth), 1)
             self.assertEqual(arguments, "symbolic-ref --quiet --short HEAD")
 
     def test_prompts_show_branch_before_first_commit(self):
-        for shell, script, function, expected in (
-            ("bash", "bash/prompt.bash", "__bash_git_prompt", " project-start"),
-            ("zsh", "zsh/prompt.zsh", "git_prompt_info", " %F{white}project-start%f"),
+        for shell, script, hook, expected in (
+            ("bash", "bash/prompt.bash", "__bash_prompt_precmd", " project-start"),
+            ("zsh", "zsh/prompt.zsh", "_zsh_prompt_precmd", " %F{white}project-start%f"),
         ):
             with self.subTest(shell=shell):
                 result = self.run_shell(
                     f'cd "$HOME" && git init -q --template= -b project-start {shell}-repo\n'
                     f'cd {shell}-repo && . "$ROOT/symlinks/config/{script}"\n'
-                    f"{function}\n",
+                    f'{hook}; printf %s "$_{shell.upper()}_PROMPT_GIT"\n',
                     shell=shell,
                 )
                 self.assertEqual(result.stdout, expected)
@@ -301,9 +302,11 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
             sha=$(git rev-parse --short HEAD)
             git checkout -q --detach HEAD
             source "$ROOT/symlinks/config/zsh/prompt.zsh"
-            print -r -- "ZSH_SHA=$(git_prompt_info)"
+            _zsh_prompt_precmd
+            print -r -- "ZSH_SHA=$_ZSH_PROMPT_GIT"
             git tag v1.2.3
-            print -r -- "ZSH_TAG=$(git_prompt_info)"
+            _zsh_prompt_precmd
+            print -r -- "ZSH_TAG=$_ZSH_PROMPT_GIT"
             print -r -- "EXPECT_SHA=$sha"
         """)
         lines = dict(line.split("=", 1) for line in result.stdout.splitlines())
@@ -315,9 +318,11 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
             set -e
             cd "$HOME/repo"
             source "$ROOT/symlinks/config/bash/prompt.bash"
-            printf 'BASH_TAG=%s\n' "$(__bash_git_prompt)"
+            __bash_prompt_precmd
+            printf 'BASH_TAG=%s\n' "$_BASH_PROMPT_GIT"
             git tag -d v1.2.3 >/dev/null
-            printf 'BASH_SHA=%s\n' "$(__bash_git_prompt)"
+            __bash_prompt_precmd
+            printf 'BASH_SHA=%s\n' "$_BASH_PROMPT_GIT"
             rc=0
             false || __bash_prompt_precmd || rc=$?
             printf 'FAIL_RC=%s\n' "$rc"

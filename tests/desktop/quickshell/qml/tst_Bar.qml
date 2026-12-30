@@ -6,6 +6,7 @@ import Quickshell.Services.Mpris
 import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
 import "../../../../symlinks/config/quickshell/bar" as BarModule
+import "../../../../symlinks/config/quickshell/components" as Components
 import "../../../../symlinks/config/quickshell/lib/Theme.js" as Theme
 
 Item {
@@ -311,6 +312,30 @@ Item {
             bar.width = Math.round(baseOverhead + 20);
             compare(mediaGroup.visible, false);
             compare(clockButton.text, "09:05");
+        }
+
+        function test_open_media_tooltip_wraps_only_long_tracks() {
+            const player = createTemporaryObject(playerStubComponent, parent);
+            Mpris.players.values = [player];
+            const ctx = createBar(1920, 1080);
+            const media = findChild(ctx.bar.contentItem, "barMediaBlock");
+            const tip = media.data.find(item => item instanceof Components.ShellToolTip);
+            tip.delay = 0;
+            mouseMove(media, media.width / 2, media.height / 2);
+            tryCompare(tip, "opened", true);
+
+            player.trackTitle = "W".repeat(120);
+            wait(0);
+            verify(tip.opened);
+            verify(tip.width <= 460);
+            verify(tip.contentItem.lineCount > 2);
+            verify(tip.contentItem.paintedWidth <= tip.availableWidth);
+
+            player.trackTitle = "Dayvan Cowboy";
+            wait(0);
+            verify(tip.opened);
+            compare(tip.contentItem.lineCount, 2);
+            tip.close();
         }
 
         function test_fullscreen_and_destruction_dismiss_anchored_open_menu() {

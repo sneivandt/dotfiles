@@ -8,7 +8,8 @@ ToolTip {
     delay: 500
     timeout: 5000
     padding: 8
-    width: Math.min(implicitWidth, 460)
+    // Window resizes truncate fractional pixels, which can wrap the last word.
+    width: Math.min(Math.ceil(implicitWidth), 460)
     font.family: Theme.font
     font.pixelSize: Theme.textSmall
     contentItem: Text {

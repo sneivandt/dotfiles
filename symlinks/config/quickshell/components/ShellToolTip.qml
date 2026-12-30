@@ -8,8 +8,8 @@ ToolTip {
     delay: 500
     timeout: 5000
     padding: 8
-    // Window resizes truncate fractional pixels, which can wrap the last word.
-    width: Math.min(Math.ceil(implicitWidth), 460)
+    // Qt 6.10 resizes open popup windows directly from the implicit width, truncating fractions.
+    implicitWidth: Math.min(Math.ceil(implicitContentWidth + leftPadding + rightPadding), 460)
     font.family: Theme.font
     font.pixelSize: Theme.textSmall
     contentItem: Text {

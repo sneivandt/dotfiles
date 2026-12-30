@@ -23,15 +23,3 @@
 <p align="center">
   <img src="docs/public/assets/terminal-screenshot.svg" width="760" alt="Animated terminal session: running dot upgrades the CLI, syncs the Git checkout, reloads configuration, links files, refreshes shell completions, and installs missing packages">
 </p>
-
-## What's inside
-
-| Area | Included |
-|---|---|
-| Shells and terminals | [Zsh, Bash, and PowerShell prompts](https://dotfiles.stuartneivandt.com/shells#prompts), plus tmux, Alacritty, and Windows Terminal |
-| Editors | [Shared Vim and Neovim configuration](https://dotfiles.stuartneivandt.com/vim-and-neovim), plus VS Code settings, keybindings, and extensions |
-| Arch desktop | [Hyprland desktop](https://dotfiles.stuartneivandt.com/arch-desktop), a custom [Quickshell bar and menus](https://dotfiles.stuartneivandt.com/arch-desktop#bar-and-menus), fuzzel, mako notifications, and screen locking |
-| Coding agents | Copilot and Codex preferences, plus [skills and plugins](https://dotfiles.stuartneivandt.com/ai-agents#what-is-in-this-setup) managed through Agent Package Manager |
-| Packages | Arch packages through pacman, AUR packages through paru, [custom Arch recipes](https://dotfiles.stuartneivandt.com/package-management#custom-arch-packages), and Windows packages through winget |
-| Git | Shared Git settings, [aliases](https://dotfiles.stuartneivandt.com/git-config#shared-git-aliases), delta diffs, and lazygit |
-| System settings | Arch [systemd services](conf/systemd-units.toml) and [`/etc` config merges](conf/system-files.toml), plus [Windows registry preferences](https://dotfiles.stuartneivandt.com/windows-and-wsl#registry-settings) for File Explorer, the taskbar, and the console |

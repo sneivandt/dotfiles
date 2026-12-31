@@ -63,8 +63,8 @@ __bash_prompt_has_precmd()
 
 # Run first in PROMPT_COMMAND so $? is captured before history hooks.
 if ! __bash_prompt_has_precmd; then
-  if [[ ${PROMPT_COMMAND+x} == x && ${PROMPT_COMMAND@a} == *a* ]]; then
-    PROMPT_COMMAND=(__bash_prompt_precmd ${PROMPT_COMMAND[@]+"${PROMPT_COMMAND[@]}"})
+  if [[ ${PROMPT_COMMAND[*]@a} == *a* ]]; then
+    PROMPT_COMMAND=(__bash_prompt_precmd "${PROMPT_COMMAND[@]}")
   elif [ -n "${PROMPT_COMMAND:-}" ]; then
     PROMPT_COMMAND="__bash_prompt_precmd;${PROMPT_COMMAND}"
   else

@@ -12,6 +12,18 @@ from shell_config_tests.base import ROOT, ShellConfigTestCase
 
 
 class CompletionAndToolsTests(ShellConfigTestCase):
+    def test_path_alias_prints_backslashes_literally(self):
+        self.env["PATH"] = r"/tools\new:/tools\custom:/usr/bin:/bin"
+        self.write(self.home / "invoke", "path\n")
+        for shell in ("bash", "zsh"):
+            with self.subTest(shell=shell):
+                result = self.run_shell(
+                    'source "$ROOT/symlinks/config/shell/aliases.sh"\nsource "$HOME/invoke"\n',
+                    shell=shell,
+                    interactive=True,
+                )
+                self.assertEqual(result.stdout.splitlines(), self.env["PATH"].split(":"))
+
     def test_dotfiles_alias_forwards_to_dot(self):
         self.write(
             self.home / ".local/bin/dot", '#!/bin/sh\nprintf "%s\\n" "$@"\n', executable=True

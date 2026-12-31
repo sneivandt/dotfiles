@@ -28,7 +28,7 @@ alias ll="ls -l"
 
 alias md="mkdir -p"
 
-alias path='echo "$PATH" | tr -s ":" "\n"'
+alias path='printf "%s\n" "$PATH" | tr -s ":" "\n"'
 
 alias pwsh="pwsh -nologo"
 

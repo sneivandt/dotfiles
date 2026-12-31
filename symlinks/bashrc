@@ -37,10 +37,8 @@ shopt -s globstar
 
 # Save each completed command without replacing history from other shells.
 __bash_history_append() { history -a; }
-if [[ ${PROMPT_COMMAND+x} == x && ${PROMPT_COMMAND@a} == *a* ]]; then
-  PROMPT_COMMAND=(${PROMPT_COMMAND[@]+"${PROMPT_COMMAND[@]}"} __bash_history_append)
-elif [ -n "${PROMPT_COMMAND:-}" ]; then
-  PROMPT_COMMAND=("$PROMPT_COMMAND" __bash_history_append)
+if [[ -n ${PROMPT_COMMAND[*]-} ]]; then
+  PROMPT_COMMAND=("${PROMPT_COMMAND[@]}" __bash_history_append)
 else
   PROMPT_COMMAND=(__bash_history_append)
 fi

@@ -405,6 +405,24 @@ class SshPromptAndSystemTests(ShellConfigTestCase):
         self.assertEqual(values["ARRAY_PC"], "__bash_prompt_precmd existing_hook")
         self.assertEqual(values["DOWNSTREAM_RC"], "42")
 
+    def test_bash_keeps_prompt_hooks_after_the_first_entry_is_removed(self):
+        for startup, expected in (
+            ("config/bash/prompt.bash", ["__bash_prompt_precmd", "first arg", "second"]),
+            ("bashrc", ["first arg", "second", "__bash_history_append"]),
+        ):
+            with self.subTest(startup=startup):
+                result = self.run_shell(
+                    "set -u\n"
+                    'PATH="$HOME/empty-bin"\n'
+                    "PROMPT_COMMAND=(removed 'first arg' second)\n"
+                    "unset 'PROMPT_COMMAND[0]'\n"
+                    f'source "$ROOT/symlinks/{startup}"\n'
+                    'printf "%s\\n" "${PROMPT_COMMAND[@]}"\n',
+                    shell="bash",
+                    interactive=True,
+                )
+                self.assertEqual(result.stdout.splitlines(), expected)
+
     def test_sudo_widget_preserves_command_and_adjusts_cursor(self):
         for buffer in ("echo fixture", "sudo echo fixture"):
             for cursor in (0, 2, 5, 8, len(buffer)):

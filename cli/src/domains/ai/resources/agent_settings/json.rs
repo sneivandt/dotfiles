@@ -1,47 +1,13 @@
 //! Edit only objects on the managed path. Unmanaged values must not make a
 //! round trip through `serde_json::Number`, which can approximate them as f64.
 
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use anyhow::{Context as _, Result};
-use serde::de::IgnoredAny;
-use serde_json::{Deserializer, Map, Value};
+use anyhow::Result;
+use serde_json::{Map, Value};
 
 use super::{AgentSettingResource, toml_value_to_json};
-
-/// Read immediate members of a validated object. Let the JSON parser find
-/// each value's end (including escaped strings and nested containers).
-fn members(object: &str) -> Result<BTreeMap<String, &str>> {
-    let mut fields = BTreeMap::new();
-    let mut rest = object
-        .strip_prefix('{')
-        .context("expected JSON object")?
-        .trim_start();
-    while !rest.starts_with('}') {
-        let mut keys = Deserializer::from_str(rest).into_iter::<String>();
-        let key = keys.next().context("missing JSON member name")??;
-        rest = rest
-            .split_at(keys.byte_offset())
-            .1
-            .trim_start()
-            .strip_prefix(':')
-            .context("missing JSON member separator")?
-            .trim_start();
-        let mut values = Deserializer::from_str(rest).into_iter::<IgnoredAny>();
-        let _value = values.next().context("missing JSON member value")??;
-        let (raw, tail) = rest.split_at(values.byte_offset());
-        anyhow::ensure!(
-            fields.insert(key, raw).is_none(),
-            "duplicate JSON member in settings object; resolve the duplicate before updating"
-        );
-        let Some(next) = tail.trim_start().strip_prefix(',') else {
-            break;
-        };
-        rest = next.trim_start();
-    }
-    Ok(fields)
-}
+use crate::infra::config::json::members;
 
 fn edit(contents: &str, setting: &AgentSettingResource) -> Result<Option<String>> {
     let desired = toml_value_to_json(&setting.desired_value);

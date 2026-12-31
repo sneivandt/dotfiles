@@ -80,8 +80,12 @@ be a parent of another, even across repositories.
 Unrelated settings stay intact. TOML merges preserve comments and formatting around
 existing keys, though managed values and newly added keys may reformat. JSON
 fragments and destinations must contain a top-level object without duplicate keys;
-merged JSON is written pretty-printed with unmanaged keys preserved. TOML, JSON,
-and INI fragments are validated even when the destination does not exist yet.
+merged JSON is pretty-printed without rounding large IDs or precise decimals.
+For managed numbers, the exact spelling in the fragment wins, so `1.0` can
+replace `1.00`.
+
+TOML, JSON, and INI fragments are validated even when the destination does not
+exist yet.
 INI fragments cannot assign conflicting values to the same key in one section
 (identical repeated assignments are permitted). Keys and section names must be
 non-empty, section headers need matching non-nested brackets, and bare flags such as

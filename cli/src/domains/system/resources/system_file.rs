@@ -20,9 +20,7 @@ use merge_ini::contains_ini;
 use merge_ini::ini_line_key;
 use merge_ini::ini_settings;
 use merge_ini::merge_ini;
-use merge_json::contains_json;
-use merge_json::merge_json;
-use merge_json::parse_json;
+use merge_json::{plan_json, validate_json};
 use merge_pam::merge_pam;
 #[cfg(test)]
 use merge_pam::pam_rule_identity;
@@ -130,10 +128,14 @@ impl ObservedFile {
         let present = original.is_some();
         let desired = match merge {
             MergeStrategy::Toml if present && contains_toml(current, fragment)? => return Ok(None),
-            MergeStrategy::Json if present && contains_json(current, fragment)? => return Ok(None),
             MergeStrategy::Ini if present && contains_ini(current, fragment)? => return Ok(None),
             MergeStrategy::Toml => merge_toml(current, fragment)?,
-            MergeStrategy::Json => merge_json(current, fragment)?,
+            MergeStrategy::Json => {
+                let Some(desired) = plan_json(present.then_some(current), fragment)? else {
+                    return Ok(None);
+                };
+                desired
+            }
             MergeStrategy::Ini => merge_ini(current, fragment)?,
             MergeStrategy::Pam => {
                 let desired = merge_pam(current, fragment)?;
@@ -614,7 +616,7 @@ fn permission_denied(error: &anyhow::Error) -> bool {
 pub(crate) fn validate_fragment(merge: MergeStrategy, fragment: &str) -> anyhow::Result<()> {
     match merge {
         MergeStrategy::Toml => parse_toml(fragment).map(drop),
-        MergeStrategy::Json => parse_json(fragment, false).map(drop),
+        MergeStrategy::Json => validate_json(fragment),
         MergeStrategy::Ini => ini_settings(fragment, true).map(drop),
         MergeStrategy::Pam => validate_pam_rules(fragment),
         MergeStrategy::CreateOnly => Ok(()),

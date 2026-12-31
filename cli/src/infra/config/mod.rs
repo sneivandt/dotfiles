@@ -8,6 +8,7 @@ pub(crate) mod category_matcher;
 pub(crate) mod diagnostics;
 pub(crate) mod git_state;
 mod handle;
+pub(crate) mod json;
 pub(crate) mod section_macro;
 pub(crate) mod string_or_table;
 pub(crate) mod toml_loader;

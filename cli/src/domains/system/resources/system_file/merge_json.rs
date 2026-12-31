@@ -1,156 +1,134 @@
-use std::fmt;
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
-use anyhow::{Context as _, bail};
-use serde::de::{DeserializeSeed, Error as _, MapAccess, SeqAccess, Visitor};
-use serde_json::{Map, Number, Value};
+use anyhow::{Context as _, Result, ensure};
 
-struct UniqueJsonValue;
+use crate::infra::config::json::{members, take_value};
 
-impl<'de> DeserializeSeed<'de> for UniqueJsonValue {
-    type Value = Value;
+#[derive(PartialEq, Eq)]
+enum Json {
+    Object(BTreeMap<String, Self>),
+    Array(Vec<Self>),
+    Literal(String),
+}
 
-    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        struct ValueVisitor;
+impl Json {
+    fn parse_object(content: &str) -> Result<Self> {
+        // Validate syntax, string escapes and nesting depth before walking the
+        // original tokens. The parsed numbers may already have lost precision.
+        ensure!(
+            serde_json::from_str::<serde_json::Value>(content)
+                .context("parsing JSON system file")?
+                .is_object(),
+            "JSON system file must contain a top-level object"
+        );
+        Self::from_validated(content.trim())
+    }
 
-        impl<'de> Visitor<'de> for ValueVisitor {
-            type Value = Value;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("any valid JSON value without duplicate object keys")
+    fn from_validated(raw: &str) -> Result<Self> {
+        if raw.starts_with('{') {
+            let fields = members(raw)?
+                .into_iter()
+                .map(|(key, value)| Ok((key, Self::from_validated(value)?)))
+                .collect::<Result<_>>()?;
+            return Ok(Self::Object(fields));
+        }
+        if let Some(array) = raw.strip_prefix('[') {
+            let mut rest = array.trim_start();
+            let mut items = Vec::new();
+            while !rest.starts_with(']') {
+                let (item, tail) = take_value(rest)?;
+                items.push(Self::from_validated(item)?);
+                rest = tail;
             }
+            return Ok(Self::Array(items));
+        }
+        // Equivalent escapes must compare equal, including inside owned arrays.
+        let literal = if raw.starts_with('"') {
+            serde_json::to_string(&serde_json::from_str::<String>(raw)?)?
+        } else {
+            raw.to_owned()
+        };
+        Ok(Self::Literal(literal))
+    }
 
-            fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
-                Ok(Value::Bool(value))
-            }
-
-            fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
-                Ok(Value::Number(value.into()))
-            }
-
-            fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
-                Ok(Value::Number(value.into()))
-            }
-
-            fn visit_f64<E>(self, value: f64) -> Result<Value, E>
-            where
-                E: serde::de::Error,
-            {
-                Number::from_f64(value)
-                    .map(Value::Number)
-                    .ok_or_else(|| E::custom("non-finite JSON number"))
-            }
-
-            fn visit_str<E>(self, value: &str) -> Result<Value, E> {
-                Ok(Value::String(value.to_owned()))
-            }
-
-            fn visit_unit<E>(self) -> Result<Value, E> {
-                Ok(Value::Null)
-            }
-
-            fn visit_seq<A>(self, mut seq: A) -> Result<Value, A::Error>
-            where
-                A: SeqAccess<'de>,
-            {
-                let mut items = Vec::new();
-                while let Some(item) = seq.next_element_seed(UniqueJsonValue)? {
-                    items.push(item);
-                }
-                Ok(Value::Array(items))
-            }
-
-            fn visit_map<A>(self, mut map: A) -> Result<Value, A::Error>
-            where
-                A: MapAccess<'de>,
-            {
-                let mut object = Map::new();
-                while let Some(key) = map.next_key::<String>()? {
-                    let value = map.next_value_seed(UniqueJsonValue)?;
-                    if object.insert(key.clone(), value).is_some() {
-                        return Err(A::Error::custom(format!("duplicate JSON key '{key}'")));
+    /// Merge objects recursively, replacing arrays and scalars as a whole.
+    fn merge(&mut self, desired: Self) -> bool {
+        match (self, desired) {
+            (Self::Object(current), Self::Object(fields)) => {
+                let mut changed = false;
+                for (key, value) in fields {
+                    if let Some(existing) = current.get_mut(&key) {
+                        changed |= existing.merge(value);
+                    } else {
+                        current.insert(key, value);
+                        changed = true;
                     }
                 }
-                Ok(Value::Object(object))
+                changed
             }
-        }
-
-        deserializer.deserialize_any(ValueVisitor)
-    }
-}
-
-pub(super) fn parse_json(content: &str, allow_empty: bool) -> anyhow::Result<Map<String, Value>> {
-    if allow_empty && content.trim().is_empty() {
-        return Ok(Map::new());
-    }
-    let mut deserializer = serde_json::Deserializer::from_str(content);
-    let value = UniqueJsonValue
-        .deserialize(&mut deserializer)
-        .context("parsing JSON system file")?;
-    deserializer.end().context("parsing JSON system file")?;
-    if let Value::Object(object) = value {
-        Ok(object)
-    } else {
-        bail!("JSON system file must contain a top-level object")
-    }
-}
-
-fn merge_object(current: &mut Map<String, Value>, desired: &Map<String, Value>) {
-    for (key, desired_value) in desired {
-        match (current.get_mut(key), desired_value) {
-            (Some(Value::Object(current_child)), Value::Object(desired_child)) => {
-                merge_object(current_child, desired_child);
-            }
-            _ => {
-                current.insert(key.clone(), desired_value.clone());
+            (current, value) if *current == value => false,
+            (current, value) => {
+                *current = value;
+                true
             }
         }
     }
-}
 
-fn json_object_matches(current: &Map<String, Value>, desired: &Map<String, Value>) -> bool {
-    desired.iter().all(|(key, desired_value)| {
-        current
-            .get(key)
-            .is_some_and(|value| match (value, desired_value) {
-                (Value::Object(current_object), Value::Object(desired_object)) => {
-                    json_object_matches(current_object, desired_object)
+    fn render(&self, out: &mut String, indent: usize) -> Result<()> {
+        match self {
+            Self::Literal(raw) => out.push_str(raw),
+            Self::Array(items) => {
+                out.push('[');
+                for (index, item) in items.iter().enumerate() {
+                    write_separator(out, index, indent + 2)?;
+                    item.render(out, indent + 2)?;
                 }
-                // Equality checks entire arrays, including any objects inside them.
-                _ => value == desired_value,
-            })
-    })
-}
-
-pub(super) fn contains_json(current: &str, fragment: &str) -> anyhow::Result<bool> {
-    Ok(json_object_matches(
-        &parse_json(current, true)?,
-        &parse_json(fragment, false)?,
-    ))
-}
-
-pub(super) fn merge_json(current: &str, fragment: &str) -> anyhow::Result<String> {
-    let mut current = parse_json(current, true)?;
-    let desired = parse_json(fragment, false)?;
-    merge_object(&mut current, &desired);
-    let mut rendered = serde_json::to_string_pretty(&Value::Object(current))
-        .context("rendering JSON system file")?;
-    rendered.push('\n');
-    Ok(rendered)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unsupported_serde_values_report_the_expected_json_type() {
-        use serde::de::value::{BytesDeserializer, Error};
-
-        let input = BytesDeserializer::<Error>::new(b"not JSON bytes");
-        let error = UniqueJsonValue.deserialize(input).unwrap_err();
-        assert!(error.to_string().contains("expected any valid JSON value"));
+                if !items.is_empty() {
+                    write!(out, "\n{:indent$}", "")?;
+                }
+                out.push(']');
+            }
+            Self::Object(fields) => {
+                out.push('{');
+                for (index, (key, value)) in fields.iter().enumerate() {
+                    write_separator(out, index, indent + 2)?;
+                    write!(out, "{}: ", serde_json::to_string(key)?)?;
+                    value.render(out, indent + 2)?;
+                }
+                if !fields.is_empty() {
+                    write!(out, "\n{:indent$}", "")?;
+                }
+                out.push('}');
+            }
+        }
+        Ok(())
     }
+}
+
+fn write_separator(out: &mut String, index: usize, indent: usize) -> Result<()> {
+    if index != 0 {
+        out.push(',');
+    }
+    write!(out, "\n{:indent$}", "")?;
+    Ok(())
+}
+
+pub(super) fn validate_json(fragment: &str) -> Result<()> {
+    Json::parse_object(fragment).map(drop)
+}
+
+pub(super) fn plan_json(current: Option<&str>, fragment: &str) -> Result<Option<String>> {
+    let mut document = match current {
+        Some(text) if !text.trim().is_empty() => Json::parse_object(text)?,
+        _ => Json::Object(BTreeMap::new()),
+    };
+    let changed = document.merge(Json::parse_object(fragment)?);
+    if !changed && current.is_some() {
+        return Ok(None);
+    }
+    let mut rendered = String::new();
+    document.render(&mut rendered, 0)?;
+    rendered.push('\n');
+    Ok(Some(rendered))
 }

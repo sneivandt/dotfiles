@@ -32,58 +32,33 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-resolve_qmllint() {
-  if [ -n "${QT_ROOT_DIR:-}" ] && [ -x "$QT_ROOT_DIR/bin/qmllint" ]; then
-    printf '%s\n' "$QT_ROOT_DIR/bin/qmllint"
+resolve_qt_tool() {
+  if [ -n "${QT_ROOT_DIR:-}" ] && [ -x "$QT_ROOT_DIR/bin/$1" ]; then
+    printf '%s\n' "$QT_ROOT_DIR/bin/$1"
     return 0
   fi
-  if [ -x /usr/lib/qt6/bin/qmllint ]; then
-    printf '%s\n' /usr/lib/qt6/bin/qmllint
+  if [ -x "/usr/lib/qt6/bin/$1" ]; then
+    printf '%s\n' "/usr/lib/qt6/bin/$1"
     return 0
   fi
-  if command -v qmllint6 >/dev/null 2>&1; then
-    command -v qmllint6
+  if command -v "${1}6" >/dev/null 2>&1; then
+    command -v "${1}6"
     return 0
   fi
-  if command -v qmllint >/dev/null 2>&1; then
-    candidate=$(command -v qmllint)
-    # Reject Qt 5 qmllint (e.g. /usr/bin/qmllint on Arch when qt5-declarative is installed).
-    if "$candidate" --help 2>&1 | grep -q -- --ignore-settings; then
-      printf '%s\n' "$candidate"
-      return 0
-    fi
+  candidate=$(command -v "$1") || return 1
+  # Reject Qt 5 qmllint (e.g. /usr/bin/qmllint on Arch when qt5-declarative is installed).
+  if [ "$1" = qmllint ]; then
+    "$candidate" --help 2>&1 | grep -q -- --ignore-settings || return 1
   fi
-  return 1
+  printf '%s\n' "$candidate"
 }
 
-resolve_qmltestrunner() {
-  if [ -n "${QT_ROOT_DIR:-}" ] && [ -x "$QT_ROOT_DIR/bin/qmltestrunner" ]; then
-    printf '%s\n' "$QT_ROOT_DIR/bin/qmltestrunner"
-    return 0
-  fi
-  if [ -x /usr/lib/qt6/bin/qmltestrunner ]; then
-    printf '%s\n' /usr/lib/qt6/bin/qmltestrunner
-    return 0
-  fi
-  if command -v qmltestrunner6 >/dev/null 2>&1; then
-    command -v qmltestrunner6
-    return 0
-  fi
-  if command -v qmltestrunner >/dev/null 2>&1; then
-    command -v qmltestrunner
-    return 0
-  fi
-  return 1
-}
-
-linter=$(resolve_qmllint || true)
+linter=$(resolve_qt_tool qmllint || true)
 
 run_qmllint() {
   mode=$1
   shift
-  if [ "$#" -eq 0 ]; then
-    return 0
-  fi
+  file_count=$#
   if "$linter" --help 2>&1 | grep -q -- --only-explicit-categories; then
     if [ "$mode" = production ]; then
       set -- --read-only-property=error "$@"
@@ -163,10 +138,16 @@ run_qmllint() {
       --with=warning \
       "$@"
   fi
-  "$linter" \
+  set -- "$linter" \
     -I "$REPO_ROOT/tests/desktop/quickshell/qml/mocks" \
     -I "$REPO_ROOT/symlinks/config/quickshell" \
     "$@"
+  if [ "$file_count" -eq 0 ]; then
+    find "$REPO_ROOT/symlinks/config/quickshell" -type f \( -name '*.qml' -o -name '*.js' \) \
+      -exec "$@" {} +
+  else
+    "$@"
+  fi
 }
 
 if [ -z "$linter" ]; then
@@ -178,56 +159,37 @@ if [ -z "$linter" ]; then
   exit 1
 fi
 
-if [ -n "${QT_QMLLINT_INTERNAL_MODE:-}" ]; then
-  run_qmllint "$QT_QMLLINT_INTERNAL_MODE" "$@"
-  exit 0
-fi
-
-if [ "$#" -gt 0 ]; then
-  # Separate explicit file arguments into production vs test inputs without
-  # word-splitting filenames.
-  prod_tmp=$(mktemp)
-  test_tmp=$(mktemp)
-  trap 'rm -f "$prod_tmp" "$test_tmp"' EXIT HUP INT TERM
+lint_selected() {
+  mode=$1
+  shift
+  # The loop visits the original arguments; retain matching paths at the tail.
   for raw_path do
+    shift
     case "$raw_path" in
       /*) file_path="$raw_path" ;;
       ./*) file_path="$REPO_ROOT/${raw_path#./}" ;;
       *) file_path="$REPO_ROOT/$raw_path" ;;
     esac
     case "$file_path" in
-      "$REPO_ROOT/tests/desktop/quickshell/qml/"*)
-        printf '%s\0' "$file_path" >> "$test_tmp"
-        ;;
-      *)
-        printf '%s\0' "$file_path" >> "$prod_tmp"
-        ;;
+      "$REPO_ROOT/tests/desktop/quickshell/qml/"*) kind="test" ;;
+      *) kind="production" ;;
     esac
+    if [ "$kind" = "$mode" ]; then
+      set -- "$@" "$file_path"
+    fi
   done
-  if [ -s "$prod_tmp" ]; then
-    xargs -0 sh -eu -c '
-      script=$1
-      root=$2
-      shift 2
-      QT_QMLLINT_INTERNAL_MODE=production exec sh "$script" --lint-only --root "$root" -- "$@"
-    ' sh "$0" "$REPO_ROOT" < "$prod_tmp"
+  if [ "$#" -gt 0 ]; then
+    run_qmllint "$mode" "$@"
   fi
-  if [ -s "$test_tmp" ]; then
-    xargs -0 sh -eu -c '
-      script=$1
-      root=$2
-      shift 2
-      QT_QMLLINT_INTERNAL_MODE=test exec sh "$script" --lint-only --root "$root" -- "$@"
-    ' sh "$0" "$REPO_ROOT" < "$test_tmp"
-  fi
+}
+
+if [ "$#" -gt 0 ]; then
+  lint_selected production "$@"
+  lint_selected test "$@"
   exit 0
 fi
 
-set --
-for file in $(find "$REPO_ROOT/symlinks/config/quickshell" -type f \( -name '*.qml' -o -name '*.js' \) | LC_ALL=C sort); do
-  set -- "$@" "$file"
-done
-run_qmllint production "$@"
+run_qmllint production
 run_qmllint test \
   "$REPO_ROOT"/tests/desktop/quickshell/qml/tst_*.qml
 
@@ -235,7 +197,7 @@ if [ "$LINT_ONLY" -eq 1 ]; then
   exit 0
 fi
 
-runner=$(resolve_qmltestrunner || true)
+runner=$(resolve_qt_tool qmltestrunner || true)
 if [ -z "$runner" ]; then
   echo "ERROR: qmltestrunner not found" >&2
   exit 1

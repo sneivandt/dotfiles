@@ -1,4 +1,4 @@
-"""Regressions for shared shellcheck.sh and psscriptanalyzer.ps1 discovery and failures."""
+"""Regressions for shared linter discovery and failures."""
 
 from __future__ import annotations
 
@@ -33,6 +33,46 @@ def _recorded(log: Path) -> list[str]:
 
 
 class SharedLinterScriptTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "POSIX sh discovery test runs on Unix")
+    def test_qml_discovery_preserves_paths_and_propagates_failures(self) -> None:
+        script = SCRIPTS_DIR.parents[2] / "tests/desktop/quickshell/test-desktop-qml.sh"
+        with tempfile.TemporaryDirectory(prefix="qml checkout ") as directory:
+            root = Path(directory)
+            source = root / "symlinks/config/quickshell"
+            tests = root / "tests/desktop/quickshell/qml"
+            linter = root / "bin/qmllint"
+            for folder in (source, tests, linter.parent):
+                folder.mkdir(parents=True)
+            files = [source / "A [menu].qml", source / "data\nfile.js", tests / "tst_Menu.qml"]
+            for path in files:
+                path.touch()
+            linter.write_text(
+                '#!/bin/sh\nif [ "$1" = --help ]; then echo --only-explicit-categories; exit; fi\n'
+                'for arg do case "$arg" in *.qml|*.js) printf "%s\\0" "$arg" ;; esac; done\n'
+                'exit "$LINT_EXIT"\n',
+                encoding="utf-8",
+            )
+            linter.chmod(0o755)
+
+            def lint(*paths: Path, code: int = 0) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    ["sh", script, "--lint-only", "--root", root, "--", *paths],
+                    env={**os.environ, "QT_ROOT_DIR": str(root), "LINT_EXIT": str(code)},
+                    capture_output=True,
+                    text=True,
+                )
+
+            for selection in ([], files, files[:1], files[-1:]):
+                with self.subTest(selection=selection):
+                    result = lint(*selection)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertCountEqual(
+                        result.stdout.split("\0")[:-1], map(str, selection or files)
+                    )
+            self.assertNotEqual(lint(code=1).returncode, 0)
+            source.rename(root / "missing")
+            self.assertNotEqual(lint().returncode, 0)
+
     @unittest.skipIf(sys.platform == "win32", "POSIX sh discovery test runs on Unix")
     def test_shared_shell_discovery_and_failures(self) -> None:
         with tempfile.TemporaryDirectory(prefix="dotfiles-shellcheck-") as tmp_str:

@@ -541,7 +541,11 @@ class VimConfigTests(unittest.TestCase):
                 fake_bin.mkdir()
                 if with_rg:
                     fake_rg = fake_bin / "rg"
-                    fake_rg.write_text("#!/bin/sh\nprintf 'sample.txt:1:5:hello target\\n'\n")
+                    fake_rg.write_text(
+                        "#!/bin/sh\n"
+                        "printf '%s\\n' \"$@\" > rg-args\n"
+                        "printf 'sample.txt:1:5:hello --help text\\n'\n"
+                    )
                     fake_rg.chmod(0o755)
                 home = root / "home"
                 home.mkdir()
@@ -560,8 +564,7 @@ class VimConfigTests(unittest.TestCase):
                     checks = [
                         "execute 'source ' . fnameescape($DOTFILES_VIM_CONFIG)",
                         "if &grepprg !~# '^rg --vimgrep' | cquit | endif",
-                        "if maparg(',g', 'n') !~# '^:silent grep!' | cquit | endif",
-                        "silent grep! 'target'",
+                        r'call feedkeys(",g--help text\<CR>", "xt")',
                         "if len(getqflist()) != 1 || getqflist()[0].lnum != 1 "
                         "|| getqflist()[0].col != 5 | cquit | endif",
                     ]
@@ -580,6 +583,9 @@ class VimConfigTests(unittest.TestCase):
                     timeout=30,
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                if with_rg:
+                    arguments = (root / "rg-args").read_text().splitlines()
+                    self.assertEqual(arguments[-2:], ["--", "--help text"])
 
     def test_vim_grep_configuration(self):
         self.check_grep_configuration("vim")

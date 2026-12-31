@@ -31,7 +31,8 @@ leader key. This setup uses comma for `<leader>`, so `,w` toggles wrapping, `,k`
 toggles spell checking, and `,v` opens the startup file named by `$MYVIMRC`
 (`init.vim` in Neovim). In Insert mode, Ctrl-V pastes
 without reindenting the text. With ripgrep installed, `,g` searches hidden files
-but skips `.git` directories even in nested repositories.
+but skips `.git` directories even in nested repositories. You can search
+for a flag like `--help` without ripgrep treating it as an option.
 
 Neovim adds Ctrl-P (file search), `,/` (ripgrep search), Ctrl-E (file tree),
 `,b` (buffers), and `,t` (terminal). Inside a Neovim terminal, Escape leaves

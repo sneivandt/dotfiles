@@ -197,7 +197,7 @@ nnoremap <leader>r :%s/\<<c-r><c-w>\>/<c-r><c-w>/g<left><left>
 if executable('rg')
   set grepprg=rg\ --vimgrep\ --smart-case\ --hidden\ --glob\ '!.git'
   set grepformat=%f:%l:%c:%m,%f:%l:%m
-  nnoremap <leader>g :silent grep! '' <bar> cw<left><left><left><left><left><left>
+  nnoremap <leader>g :silent grep! -- '' <bar> cw<left><left><left><left><left><left>
 else
   nnoremap <leader>g :vimgrep //j ** <bar> cw<left><left><left><left><left><left><left><left><left><left>
 endif

@@ -36,10 +36,12 @@ later tasks run, keeping the active run locks intact. Updating two repositories 
 transaction: a later failure does not undo an earlier success, so if the main checkout
 advances and the overlay merge fails, the task reports one applied update and one failure.
 
-If a branch turns out to be ahead or diverged after fetch, independent tasks can still
-run from the original configuration **only if** the branches, commits, and tracked
-files in all selected checkouts still match their pre-fetch state. Otherwise
-the update stops so you can inspect the change before retrying.
+If a fetch fails or reveals that a branch is ahead or diverged, independent
+tasks can still run from the original configuration **only if** the branches,
+commits, and tracked files in all selected checkouts still match their
+pre-fetch state. If dotfiles can't confirm that, the update stops so you can
+inspect the checkouts before retrying. A fetch failure still fails the command
+even if later tasks succeed.
 
 Dry-run may query remote refs with `git ls-remote` but doesn't fetch or merge.
 If the upstream commit is not present locally, preview cannot verify a

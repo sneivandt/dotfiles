@@ -40,10 +40,9 @@ prevents concurrent tasks from changing the same state. Neither replaces
 graph dependencies.
 
 For example, an occupied home path can block one link while other links
-in the same task succeed. The task reports the partial result. A task
-that requires Symlinks to succeed, such as File permissions, can't proceed.
-A task that only waits for Symlinks, such as Systemd units, still inspects
-its own inputs.
+in the same task succeed. The task reports the partial result. If Symlinks
+fails, a selected File permissions task is blocked. The Systemd units task
+has an ordering-only wait on Symlinks, so it can still inspect its own inputs.
 
 ## Repository layout
 
@@ -182,10 +181,18 @@ drops all pre-sync tasks, reloads configuration in place into a fresh
 remaining tasks in the same process and run log.
 
 Because the reload stays in process, the active run locks remain held
-throughout without a lock handoff, and the reloaded catalog filters tasks
-before stripping the completed repository sync. Failures or cancellations abort
-before reloading, and a no-op sync keeps the existing snapshot. Filtering out
-repository work skips the split and runs a single graph.
+throughout without a lock handoff. The coordinator matches explicit selectors
+against the rebuilt catalog, expands dependencies again if requested, and
+removes the completed repository task. An explicitly requested selector that
+disappears stops the run unless it was also excluded.
+
+If Git sync doesn't advance either checkout and the checkout snapshot is
+still valid, the remaining tasks use the original configuration. This can
+happen even after a fetch failure. The scheduler still uses the first phase's
+outcomes, and a genuine failure still fails the command. Cancellation or a
+sync that requires recovery stops the run at the boundary. A failed
+configuration reload also stops the run, but does not undo the sync.
+Filtering out repository work skips the split and runs a single graph.
 
 This reload boundary is built into the coordinator rather than exposed as a
 selectable task. See
@@ -251,12 +258,19 @@ can use them even after a repository reload.
 
 ### Dependencies and assessment
 
-Execution order comes strictly from dependency edges, never from catalog order:
+Within a phase, dependency edges constrain execution order, not catalog order.
+The distinction matters when both tasks are selected:
 
 - **Blocking (`requires`):** predecessor failure or unmet work blocks the
   dependent task.
 - **Ordering-only (`after`):** waits for the predecessor to finish, then runs
   and inspects its own state even if the predecessor failed.
+
+An omitted prerequisite is not an unmet one. Selection doesn't automatically
+include predecessors, and the scheduler treats an omitted required task as
+satisfied if it has no recorded outcome from an earlier phase. See
+[Task selection](../reference/task-selection.md#selection-order) for the
+warning and expansion rules.
 
 The graph rejects duplicate task IDs and cycles. Each phase runs through one
 validated pipeline in
@@ -461,9 +475,11 @@ owner-only unless the caller applies a different mode explicitly.
 
 ### Exit status and run logs
 
-The scheduler's `ExecutionSummary` (**not** logger counters) determines command
-success. Genuine failures exit `1` and take precedence over interruption;
-interruption alone exits `130`, and neither rolls back completed changes.
+The scheduler's `ExecutionSummary` (**not** logger counters) determines the
+task-based result. A configuration reload error or pending merge recovery
+can also fail the command outside task accounting. Task failures exit `1`
+and take precedence over interruption; interruption alone exits `130`.
+Neither rolls back completed changes.
 
 Logging records task identity, actions, commands, results, and timings. Normal
 output surfaces changes and attention-worthy rows; `--verbose` adds unchanged

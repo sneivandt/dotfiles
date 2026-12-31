@@ -296,6 +296,10 @@ Use `--no-git-sync` when you want to apply an unmarked checkout without
 syncing (it doesn't discard edits or disable other network tasks). Seeing
 "Repository synced · reloading configuration" is normal: dotfiles reloads the
 updated configuration and rebuilds the remaining task graph in the same run.
+If an error follows that notice, the sync has already happened. Fix invalid
+declarations and run `dot check`, or use `dot list --all` to find the current
+selectors if the sync removed a task you explicitly requested. Preview the
+remaining work with `--no-git-sync` before retrying it.
 
 ### Elevation is unavailable
 

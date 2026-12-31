@@ -240,15 +240,22 @@ function! FoldText() " {{{
   let suffix = (v:foldend - v:foldstart + 1) . ' '
   let available = max([0, windowwidth - strdisplaywidth(suffix)])
   let line = ''
-  let header = substitute(getline(v:foldstart), '\t', repeat(' ', &tabstop), 'g')
+  let used = 0
+  " Bound the split to the visible prefix without separating combining marks.
+  let header = getline(v:foldstart)
+  let limit = byteidx(header, available)
+  if limit >= 0
+    let header = strpart(header, 0, limit)
+  endif
   for character in split(header, '\zs')
-    if strdisplaywidth(line . character) > available
+    let width = strdisplaywidth(character, used)
+    if used + width > available
       break
     endif
-    let line .= character
+    let line .= character ==# "\t" ? repeat(' ', width) : character
+    let used += width
   endfor
-  let fillcharcount = max([0, available - strdisplaywidth(line)])
-  return line . repeat(' ', fillcharcount) . suffix
+  return line . repeat(' ', available - used) . suffix
 endfunction " }}}
 
 " }}}

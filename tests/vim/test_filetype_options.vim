@@ -92,7 +92,10 @@ call assert_equal(split(@a, "\n"), getline(1, '$'), 'Pasting preserves Python in
 " Fold labels count all lines and fit display columns rather than UTF-8 bytes.
 set encoding=utf-8
 enew
-setlocal foldmethod=marker foldlevel=0
+setlocal foldmethod=marker foldlevel=0 tabstop=4
+call setline(1, ["a\tb\t界\tx {{{", 'body', '}}}'])
+normal! zM
+call assert_match('^a   b   界  x', foldtextresult(1), 'Tabs advance to the next display stop')
 for header in [repeat('界', 100), repeat("e\u0301", 100), "\t" . repeat('wide 界 ', 40)]
   call setline(1, [header . ' {{{', 'body', '}}}'])
   normal! zM
@@ -100,6 +103,10 @@ for header in [repeat('界', 100), repeat("e\u0301", 100), "\t" . repeat('wide �
   call assert_match('3 $', label, 'The fold includes both boundary lines')
   call assert_equal(winwidth(0) - getwininfo(win_getid())[0].textoff,
         \ strdisplaywidth(label), 'Unicode fold labels fill the text area')
+  if header =~# '^e'
+    let visible = strdisplaywidth(label) - 2
+    call assert_equal(repeat("e\u0301", visible) . '3 ', label, 'Keep every visible accent')
+  endif
 endfor
 vsplit
 vertical resize 12

@@ -557,7 +557,7 @@ fn explain_supports_json_permissions_inactive_symlinks_and_system_files() {
         )
         .with_config_file(
             "chmod.toml",
-            "[base]\npermissions=[{mode='600', path='.secret'}]\n",
+            "[base]\npermissions=[{mode='600', path='secret'}]\n",
         )
         .with_config_file(
             "system-files.toml",

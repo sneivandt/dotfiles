@@ -53,7 +53,7 @@ Up and Rm lines for any reason the action is blocked.
 | Up/Rm scope | For a nested path, the action applies to the directory link |
 | Resolved target / Target blocked | Verified destination for an active home link, or why it couldn't be resolved |
 | Merge strategy | How the [system file](system-files.md#configuration) will be updated |
-| Permissions | Declared home file mode, if any |
+| Permissions | Explicit [file permission rules](file-permissions.md#configuration) for the link target. For example, `ssh/config` in `chmod.toml` matches `dot why .ssh/config`. |
 | Up | Current state, proposed action, inactive selection, or reason the update is blocked |
 | Rm | Whether removal would copy the source, leave the target alone, or be blocked |
 

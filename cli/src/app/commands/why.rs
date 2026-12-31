@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::app::cli::{WhyFormat, WhyOpts};
 use crate::app::config::Config;
-use crate::domains::files::config::{chmod::ChmodEntry, symlinks as config};
+use crate::domains::files::config::{chmod, symlinks as config};
 use crate::domains::files::resources::symlink::SymlinkResource;
 use crate::domains::files::symlinks;
 use crate::domains::system::config::system_files;
@@ -324,14 +324,14 @@ fn explain_system_file(
 }
 
 fn matching_chmod_modes(
-    entries: &[ChmodEntry],
+    entries: &[chmod::ChmodEntry],
     home: &Path,
     target_identity: &[OsString],
     resolved_identity: Option<&[OsString]>,
 ) -> Vec<String> {
     let mut modes = Vec::new();
     for entry in entries {
-        let entry_id = config::path_identity(&home.join(&entry.path));
+        let entry_id = config::path_identity(&home.join(chmod::target_path(&entry.path)));
         if (entry_id == target_identity
             || resolved_identity.is_some_and(|resolved| entry_id == resolved))
             && !modes.contains(&entry.mode)
@@ -534,18 +534,21 @@ mod tests {
     fn permissions_match_either_path_and_only_show_each_mode_once() {
         let home = Path::new("home");
         let entries = [
-            ("alias", "600"),
-            ("resolved", "600"),
+            ("./alias", "600"),
+            (".resolved", "600"),
             ("resolved", "640"),
             ("unrelated", "644"),
         ]
-        .map(|(path, mode)| ChmodEntry::new(mode, path));
-        let target = config::path_identity(&home.join("alias"));
-        let resolved = config::path_identity(&home.join("resolved"));
+        .map(|(path, mode)| chmod::ChmodEntry::new(mode, path));
+        let target = config::path_identity(&home.join(".alias"));
+        let resolved = config::path_identity(&home.join(".resolved"));
+        assert_eq!(matching_chmod_modes(&entries, home, &target, None), ["600"]);
         assert_eq!(
             matching_chmod_modes(&entries, home, &target, Some(&resolved)),
             ["600", "640"]
         );
+        let ordinary = config::path_identity(&home.join("alias"));
+        assert!(matching_chmod_modes(&entries, home, &ordinary, None).is_empty());
     }
 
     #[test]

@@ -102,6 +102,10 @@ dot log --id "$run_id" --task symlinks -v
 - **Raw:** copies stored records verbatim. A task filter preserves the
   original bytes and line endings of matching records.
 
+If a task started but hasn't logged a result or any other visible activity,
+the default view suggests `--verbose` to see its diagnostics. A task filter
+that matches no records returns an error.
+
 Default and verbose views escape NUL bytes as `\0` and keep unrecognized
 lines visible. Raw output can't recover anything the logger didn't save.
 It normally omits successful command stdout and marks oversized output

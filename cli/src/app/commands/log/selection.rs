@@ -153,7 +153,7 @@ pub(super) fn write_selected_log(
     }
     let index = index_log(reader, task, raw)?;
     reader.rewind().context("rewinding dotfiles log")?;
-    let mut wrote_line = false;
+    let mut matched = false;
     let mut last_section = None;
     let mut shown_plans = HashSet::new();
     let mut buffer = Vec::new();
@@ -166,9 +166,9 @@ pub(super) fn write_selected_log(
         if !index.matches_task(line) {
             continue;
         }
+        matched = true;
         if raw {
             out.write_all(&buffer).context("writing log output")?;
-            wrote_line = true;
             continue;
         }
         let stored = StoredRecord::from_line(line);
@@ -208,9 +208,7 @@ pub(super) fn write_selected_log(
                 message,
                 verbose.then_some(line),
                 style,
-            )?;
-            wrote_line = true;
-            Ok(())
+            )
         };
         if let Some(stored) = stored {
             if let Some((event, message)) = render_record(stored.record, verbose, style) {
@@ -228,22 +226,28 @@ pub(super) fn write_selected_log(
         } else if !verbose && line.starts_with("# Dotfiles ") {
             write_section_break(out, &mut last_section, LogSection::Header)?;
             write_human_line(out, &style.paint(TextStyle::Dim, line))?;
-            wrote_line = true;
         } else {
             // Include unrecognized lines and record schemas in human views too.
             if !verbose {
                 write_section_break(out, &mut last_section, LogSection::Body)?;
             }
             write_human_line(out, line)?;
-            wrote_line = true;
         }
     }
-    if let Some(requested) = task
-        && !wrote_line
-    {
-        anyhow::bail!(
-            "No records match task '{requested}' in this run (omit --task to see all tasks, or run `dot list` to see task names)"
-        );
+    if let Some(requested) = task {
+        if !matched {
+            anyhow::bail!(
+                "No records match task '{requested}' in this run (omit --task to see all tasks, or run `dot list` to see task names)"
+            );
+        }
+        if !raw && !verbose && last_section.is_none() {
+            write_human_line(
+                out,
+                &format!(
+                    "Only diagnostics match task '{requested}' in this run. Use --verbose to see them."
+                ),
+            )?;
+        }
     }
     Ok(())
 }

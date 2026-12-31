@@ -28,6 +28,39 @@ fn metadata_skips_payload_shapes_and_incomplete_facts_do_not_hide_legacy_lines()
 }
 
 #[test]
+fn matching_diagnostics_without_a_visible_result_suggest_verbose_output() {
+    let content = record(
+        "task-a",
+        Record::TaskStart {
+            selector: "example".into(),
+            name: "Example".into(),
+        },
+    ) + "00:00:00.001 [task-a] [debug] waiting for input\n\
+         00:00:00.002 [task-b] [info] unrelated\n";
+    let selected = |verbose| {
+        let mut output = Vec::new();
+        write_selected_contents(&content, verbose, false, Some("example"), &mut output).unwrap();
+        String::from_utf8(output).unwrap()
+    };
+    let hint = selected(false);
+    assert!(
+        hint.contains("example") && hint.contains("--verbose"),
+        "{hint}"
+    );
+    assert!(
+        !hint.contains("waiting for input") && !hint.contains("unrelated"),
+        "{hint}"
+    );
+
+    let verbose = selected(true);
+    assert!(verbose.contains("waiting for input"), "{verbose}");
+    assert!(
+        !verbose.contains("--verbose") && !verbose.contains("unrelated"),
+        "{verbose}"
+    );
+}
+
+#[test]
 fn human_log_escapes_nuls_without_changing_raw_output_or_task_selection() {
     let task_key = "Pause\0new.sh";
     let content = record(

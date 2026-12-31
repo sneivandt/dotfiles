@@ -104,7 +104,7 @@ fn inventory_failures_are_not_reported_as_an_empty_package_set() {
             let mut mock = MockExecutor::new();
             mock.expect_execute().once().returning(move |spec| {
                 let program = if manager == PackageManager::Winget {
-                    mock_inventory(&spec, &[]);
+                    mock_inventory(spec, &[]);
                     "winget"
                 } else {
                     assert_eq!(spec.arguments(), ["-Q"]);
@@ -149,7 +149,7 @@ fn inventory_failures_are_not_reported_as_an_empty_package_set() {
 fn get_installed_winget_parses_id_tokens() {
     let mut mock = MockExecutor::new();
     mock.expect_execute().once().returning(|spec| {
-        mock_inventory(&spec, &["Git.Git", "Microsoft.PowerShell"]);
+        mock_inventory(spec, &["Git.Git", "Microsoft.PowerShell"]);
         Ok(ExecResult::success(""))
     });
     let installed = PackageManager::Winget.query_installed(&mock).unwrap();

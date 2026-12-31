@@ -221,7 +221,7 @@ fn native_batch_timeout_preserves_observed_progress_and_retries_only_missing_pac
     let mut mock = MockExecutor::new();
     let mut inventory = "";
     mock.expect_execute().times(6).returning(move |spec| {
-        if is_native_inventory(&spec) {
+        if is_native_inventory(spec) {
             return Ok(ExecResult::success(inventory));
         }
         assert_eq!(spec.program(), "/usr/bin/paru");
@@ -396,7 +396,7 @@ fn failed_post_install_inventory_does_not_guess_item_outcomes() {
                 assert!(!spec.is_checked());
                 return Ok(ExecResult::success("paru 1"));
             }
-            if is_native_inventory(&spec) {
+            if is_native_inventory(spec) {
                 if std::mem::take(&mut fail_next_query) {
                     return Err(ExecError::non_zero(
                         "pacman -Q",
@@ -477,7 +477,7 @@ fn failed_timeout_recheck_preserves_the_timeout_or_new_cancellation() {
             calls += 1;
             match calls {
                 1 => {
-                    assert!(is_native_inventory(&spec));
+                    assert!(is_native_inventory(spec));
                     Ok(ExecResult::success(""))
                 }
                 2 => {
@@ -489,7 +489,7 @@ fn failed_timeout_recheck_preserves_the_timeout_or_new_cancellation() {
                     })
                 }
                 _ => {
-                    assert!(is_native_inventory(&spec));
+                    assert!(is_native_inventory(spec));
                     let result = ExecResult::failure("", "fixture recheck failure", None);
                     if cancelled {
                         Err(ExecError::Cancelled {

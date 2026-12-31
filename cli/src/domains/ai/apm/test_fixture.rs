@@ -147,7 +147,7 @@ impl<'a> ApmRun<'a> {
             .once()
             .in_sequence(&mut self.seq)
             .return_once(move |spec| {
-                assert_apm_command(&spec);
+                assert_apm_command(spec);
                 assert_eq!(spec.working_dir(), Some(home.as_path()));
                 assert_eq!(spec.arguments(), args);
                 respond(&home)

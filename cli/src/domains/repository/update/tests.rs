@@ -312,7 +312,7 @@ impl GitScript {
                     .all(|(key, _)| key != "GIT_CONFIG_NOSYSTEM"),
                 "{spec:?}"
             );
-            self.0.execute(spec)
+            self.0.replay(spec)
         });
         make_update_context(root, overlay, mock)
     }
@@ -442,7 +442,7 @@ fn apply_repository_updates_handles_first_merge_failure_and_inspect_errors() {
     mock_cancel.expect_execute().returning(move |spec| {
         if spec.arguments() == merge_args(MAIN_NEW) {
             seen_merge_c.store(true, std::sync::atomic::Ordering::SeqCst);
-            return script_cancel.0.execute(spec);
+            return script_cancel.0.replay(spec);
         }
         if seen_merge_c.load(std::sync::atomic::Ordering::SeqCst)
             && spec.arguments() == HEAD_SNAPSHOT
@@ -450,7 +450,7 @@ fn apply_repository_updates_handles_first_merge_failure_and_inspect_errors() {
             cancel_in_exec.cancel();
             return Err(git_non_zero("rev-parse cancelled"));
         }
-        script_cancel.0.execute(spec)
+        script_cancel.0.replay(spec)
     });
     let ctx_cancel = make_update_context(&main3, None, mock_cancel).with_cancellation(cancel_token);
     let (res_cancel, _) = run_update(&ctx_cancel);

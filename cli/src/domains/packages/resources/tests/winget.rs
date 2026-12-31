@@ -40,7 +40,7 @@ fn try_install_with_results(
             .once()
             .in_sequence(&mut sequence)
             .return_once(move |spec| {
-                assert_install_command(&spec, index == 0);
+                assert_install_command(spec, index == 0);
                 Ok(result)
             });
     }
@@ -99,7 +99,7 @@ fn winget_inventory_ignores_localized_console_output_and_cleans_export() {
     let captured = std::sync::Arc::clone(&output_path);
     let mut mock = MockExecutor::new();
     mock.expect_execute().once().returning(move |spec| {
-        mock_inventory(&spec, &["Git.Git"]);
+        mock_inventory(spec, &["Git.Git"]);
         *captured.lock().unwrap() = Some(std::path::PathBuf::from(&spec.arguments()[2]));
         Ok(ExecResult::success("Имя  ИД  Версия\nЭкспорт завершён"))
     });
@@ -285,7 +285,7 @@ fn winget_distinguishes_a_pending_reboot_from_completed_installation() {
     ] {
         let mut mock = MockExecutor::new();
         mock.expect_execute().once().return_once(move |spec| {
-            assert_install_command(&spec, true);
+            assert_install_command(spec, true);
             Ok(result)
         });
         let report = PackageManager::Winget
@@ -341,7 +341,7 @@ fn winget_install_preserves_transport_errors_without_retrying() {
                     .once()
                     .in_sequence(&mut sequence)
                     .returning(|spec| {
-                        assert_install_command(&spec, true);
+                        assert_install_command(spec, true);
                         Ok(ExecResult::failure(
                             "",
                             "",
@@ -353,7 +353,7 @@ fn winget_install_preserves_transport_errors_without_retrying() {
                 .once()
                 .in_sequence(&mut sequence)
                 .return_once(move |spec| {
-                    assert_install_command(&spec, !retry);
+                    assert_install_command(spec, !retry);
                     Err(error)
                 });
             let observed = install("Git.Git", &mock).unwrap_err();

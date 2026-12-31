@@ -14,9 +14,8 @@ use super::{CommandSpec, ExecError, ExecResult, Executor};
 
 /// Ordering constraint shared across mock expectations.
 ///
-/// Expectations registered with [`Expectation::in_sequence`] or
-/// [`StrExpectation::in_sequence`] become eligible only after all earlier steps
-/// added to the same sequence have satisfied their expected call counts.
+/// Expectations registered with [`Expectation::in_sequence`] become eligible
+/// only after all earlier steps have satisfied their expected call counts.
 #[derive(Debug, Default)]
 pub(crate) struct Sequence {
     steps: Vec<Arc<AtomicBool>>,
@@ -50,10 +49,8 @@ impl SequenceSlot {
 }
 
 type ArgMatcher<T> = Box<dyn Fn(&T) -> bool + Send>;
-type OwnedReturning<Arg, Ret> = Box<dyn FnMut(Arg) -> Ret + Send>;
-type OwnedReturnOnce<Arg, Ret> = Box<dyn FnOnce(Arg) -> Ret + Send>;
-type StrReturning<Ret> = Box<dyn FnMut(&str) -> Ret + Send>;
-type StrReturnOnce<Ret> = Box<dyn FnOnce(&str) -> Ret + Send>;
+type Returning<Arg, Ret> = Box<dyn FnMut(&Arg) -> Ret + Send>;
+type ReturnOnce<Arg, Ret> = Box<dyn FnOnce(&Arg) -> Ret + Send>;
 
 /// Equality matcher for mock expectation arguments.
 #[derive(Debug)]
@@ -92,16 +89,10 @@ impl<T: PartialEq + Send + 'static> IntoMatcher<T> for Eq<T> {
     }
 }
 
-enum OwnedAction<Arg, Ret> {
+enum Action<Arg: ?Sized, Ret> {
     None,
-    Returning(OwnedReturning<Arg, Ret>),
-    ReturnOnce(Option<OwnedReturnOnce<Arg, Ret>>),
-}
-
-enum StrAction<Ret> {
-    None,
-    Returning(StrReturning<Ret>),
-    ReturnOnce(Option<StrReturnOnce<Ret>>),
+    Returning(Returning<Arg, Ret>),
+    ReturnOnce(Option<ReturnOnce<Arg, Ret>>),
 }
 
 struct ExpectationCore {
@@ -162,19 +153,21 @@ impl ExpectationCore {
     }
 }
 
-/// Expectation for a mocked method taking an owned argument `Arg`.
-pub(crate) struct Expectation<Arg, Ret> {
+/// Matchers and callbacks borrow the argument, including for owned commands.
+pub(crate) struct Expectation<Arg: ?Sized, Ret> {
     core: ExpectationCore,
     matcher: Option<ArgMatcher<Arg>>,
-    action: OwnedAction<Arg, Ret>,
+    action: Action<Arg, Ret>,
 }
 
-impl<Arg, Ret> Expectation<Arg, Ret> {
+pub(crate) type StrExpectation<Ret> = Expectation<str, Ret>;
+
+impl<Arg: ?Sized, Ret> Expectation<Arg, Ret> {
     fn new() -> Self {
         Self {
             core: ExpectationCore::new(),
             matcher: None,
-            action: OwnedAction::None,
+            action: Action::None,
         }
     }
 
@@ -218,89 +211,18 @@ impl<Arg, Ret> Expectation<Arg, Ret> {
     /// Compute the return value on each matching call.
     pub(crate) fn returning<F>(&mut self, func: F) -> &mut Self
     where
-        F: FnMut(Arg) -> Ret + Send + 'static,
+        F: FnMut(&Arg) -> Ret + Send + 'static,
     {
-        self.action = OwnedAction::Returning(Box::new(func));
+        self.action = Action::Returning(Box::new(func));
         self
     }
 
     /// Compute the return value once on a matching call.
     pub(crate) fn return_once<F>(&mut self, func: F) -> &mut Self
     where
-        F: FnOnce(Arg) -> Ret + Send + 'static,
+        F: FnOnce(&Arg) -> Ret + Send + 'static,
     {
-        self.action = OwnedAction::ReturnOnce(Some(Box::new(func)));
-        self
-    }
-
-    fn matches(&self, arg: &Arg) -> bool {
-        self.matcher.as_ref().is_none_or(|predicate| predicate(arg))
-    }
-}
-
-/// Expectation for a mocked method taking `&str`.
-pub(crate) struct StrExpectation<Ret> {
-    core: ExpectationCore,
-    matcher: Option<ArgMatcher<str>>,
-    action: StrAction<Ret>,
-}
-
-impl<Ret> StrExpectation<Ret> {
-    fn new() -> Self {
-        Self {
-            core: ExpectationCore::new(),
-            matcher: None,
-            action: StrAction::None,
-        }
-    }
-
-    /// Require an exact number of calls.
-    pub(crate) fn times(&mut self, count: usize) -> &mut Self {
-        self.core.set_times(count);
-        self
-    }
-
-    /// Require exactly one call.
-    pub(crate) fn once(&mut self) -> &mut Self {
-        self.times(1)
-    }
-
-    /// Constrain the `&str` argument with a matcher such as [`eq`].
-    pub(crate) fn with<M: IntoMatcher<str>>(&mut self, matcher: M) -> &mut Self {
-        self.matcher = Some(matcher.into_matcher());
-        self
-    }
-
-    /// Constrain the `&str` argument with a predicate closure.
-    pub(crate) fn withf<F>(&mut self, predicate: F) -> &mut Self
-    where
-        F: Fn(&str) -> bool + Send + 'static,
-    {
-        self.matcher = Some(Box::new(predicate));
-        self
-    }
-
-    /// Bind this expectation to `sequence`.
-    pub(crate) fn in_sequence(&mut self, sequence: &mut Sequence) -> &mut Self {
-        self.core.in_sequence(sequence);
-        self
-    }
-
-    /// Compute the return value on each matching call.
-    pub(crate) fn returning<F>(&mut self, func: F) -> &mut Self
-    where
-        F: FnMut(&str) -> Ret + Send + 'static,
-    {
-        self.action = StrAction::Returning(Box::new(func));
-        self
-    }
-
-    /// Compute the return value once on a matching call.
-    pub(crate) fn return_once<F>(&mut self, func: F) -> &mut Self
-    where
-        F: FnOnce(&str) -> Ret + Send + 'static,
-    {
-        self.action = StrAction::ReturnOnce(Some(Box::new(func)));
+        self.action = Action::ReturnOnce(Some(Box::new(func)));
         self
     }
 
@@ -312,18 +234,20 @@ impl<Ret> StrExpectation<Ret> {
         self.returning(move |_| value.clone())
     }
 
-    fn matches(&self, arg: &str) -> bool {
+    fn matches(&self, arg: &Arg) -> bool {
         self.matcher.as_ref().is_none_or(|predicate| predicate(arg))
     }
 }
 
-/// Collection of expectations for one owned-argument method.
-pub(crate) struct OwnedMethod<Arg, Ret> {
+/// Collection of expectations for one mocked method.
+pub(crate) struct Method<Arg: ?Sized, Ret> {
     name: &'static str,
     expectations: Mutex<Vec<Expectation<Arg, Ret>>>,
 }
 
-impl<Arg, Ret> OwnedMethod<Arg, Ret> {
+pub(crate) type StrMethod<Ret> = Method<str, Ret>;
+
+impl<Arg: ?Sized, Ret> Method<Arg, Ret> {
     pub(crate) const fn new(name: &'static str) -> Self {
         Self {
             name,
@@ -337,79 +261,10 @@ impl<Arg, Ret> OwnedMethod<Arg, Ret> {
         expectations.last_mut().unwrap()
     }
 
-    pub(crate) fn call(&self, arg: Arg) -> Ret
+    pub(crate) fn call(&self, arg: &Arg) -> Ret
     where
         Arg: fmt::Debug,
     {
-        let mut expectations = self.expectations.lock().unwrap();
-        for expectation in expectations.iter_mut() {
-            if !expectation.matches(&arg) {
-                continue;
-            }
-            assert!(
-                expectation.core.expected_calls != Some(0),
-                "unexpected call to {}({arg:?}): expected 0 times",
-                self.name
-            );
-            if !expectation.core.has_remaining() || !expectation.core.is_sequence_ready() {
-                continue;
-            }
-            expectation.core.record_call();
-            return match &mut expectation.action {
-                OwnedAction::Returning(func) => func(arg),
-                OwnedAction::ReturnOnce(slot) => {
-                    let func = slot.take().unwrap_or_else(|| {
-                        panic!("return_once action already consumed for {}", self.name)
-                    });
-                    drop(expectations);
-                    func(arg)
-                }
-                OwnedAction::None => {
-                    panic!("no return action configured for {}({arg:?})", self.name)
-                }
-            };
-        }
-        panic!(
-            "no matching mock expectation for {}({arg:?}) ({} registered)",
-            self.name,
-            expectations.len()
-        );
-    }
-}
-
-impl<Arg, Ret> Drop for OwnedMethod<Arg, Ret> {
-    fn drop(&mut self) {
-        if std::thread::panicking() {
-            return;
-        }
-        let expectations = self.expectations.get_mut().unwrap();
-        for (index, expectation) in expectations.iter().enumerate() {
-            expectation.core.verify(self.name, index);
-        }
-    }
-}
-
-/// Collection of expectations for one `&str`-argument method.
-pub(crate) struct StrMethod<Ret> {
-    name: &'static str,
-    expectations: Mutex<Vec<StrExpectation<Ret>>>,
-}
-
-impl<Ret> StrMethod<Ret> {
-    pub(crate) const fn new(name: &'static str) -> Self {
-        Self {
-            name,
-            expectations: Mutex::new(Vec::new()),
-        }
-    }
-
-    pub(crate) fn expect(&mut self) -> &mut StrExpectation<Ret> {
-        let expectations = self.expectations.get_mut().unwrap();
-        expectations.push(StrExpectation::new());
-        expectations.last_mut().unwrap()
-    }
-
-    pub(crate) fn call(&self, arg: &str) -> Ret {
         let mut expectations = self.expectations.lock().unwrap();
         for expectation in expectations.iter_mut() {
             if !expectation.matches(arg) {
@@ -425,15 +280,15 @@ impl<Ret> StrMethod<Ret> {
             }
             expectation.core.record_call();
             return match &mut expectation.action {
-                StrAction::Returning(func) => func(arg),
-                StrAction::ReturnOnce(slot) => {
+                Action::Returning(func) => func(arg),
+                Action::ReturnOnce(slot) => {
                     let func = slot.take().unwrap_or_else(|| {
                         panic!("return_once action already consumed for {}", self.name)
                     });
                     drop(expectations);
                     func(arg)
                 }
-                StrAction::None => {
+                Action::None => {
                     panic!("no return action configured for {}({arg:?})", self.name)
                 }
             };
@@ -446,7 +301,7 @@ impl<Ret> StrMethod<Ret> {
     }
 }
 
-impl<Ret> Drop for StrMethod<Ret> {
+impl<Arg: ?Sized, Ret> Drop for Method<Arg, Ret> {
     fn drop(&mut self) {
         if std::thread::panicking() {
             return;
@@ -460,7 +315,7 @@ impl<Ret> Drop for StrMethod<Ret> {
 
 /// Configurable test double for [`Executor`].
 pub(crate) struct MockExecutor {
-    execute: OwnedMethod<CommandSpec, std::result::Result<ExecResult, ExecError>>,
+    execute: Method<CommandSpec, std::result::Result<ExecResult, ExecError>>,
     which: StrMethod<bool>,
     which_path: StrMethod<Result<PathBuf>>,
 }
@@ -482,7 +337,7 @@ impl MockExecutor {
     #[must_use]
     pub(crate) const fn new() -> Self {
         Self {
-            execute: OwnedMethod::new("Executor::execute"),
+            execute: Method::new("Executor::execute"),
             which: StrMethod::new("Executor::which"),
             which_path: StrMethod::new("Executor::which_path"),
         }
@@ -508,7 +363,7 @@ impl MockExecutor {
 
 impl Executor for MockExecutor {
     fn execute(&self, spec: CommandSpec) -> std::result::Result<ExecResult, ExecError> {
-        self.execute.call(spec)
+        self.execute.call(&spec)
     }
 
     fn which(&self, program: &str) -> bool {
@@ -523,6 +378,22 @@ impl Executor for MockExecutor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_shot_callback_releases_the_method_before_running() {
+        let method = Arc::new_cyclic(|weak: &std::sync::Weak<StrMethod<bool>>| {
+            let mut method = StrMethod::new("lookup");
+            let weak = weak.clone();
+            method.expect().once().return_once(move |_| {
+                let lookup = weak.upgrade().unwrap();
+                assert!(lookup.expectations.try_lock().is_ok());
+                lookup.call("nested")
+            });
+            method.expect().with(eq("nested")).once().return_const(true);
+            method
+        });
+        assert!(method.call("outer"));
+    }
 
     #[test]
     fn sequence_enforces_cross_method_ordering_and_saturation() {

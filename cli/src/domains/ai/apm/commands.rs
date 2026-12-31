@@ -329,7 +329,7 @@ mod tests {
                 if !enabled {
                     let home = dir.path().to_path_buf();
                     mock.expect_execute().once().returning(move |spec| {
-                        assert_apm_command(&spec);
+                        assert_apm_command(spec);
                         assert_eq!(spec.arguments(), ["experimental", "enable", target]);
                         assert_eq!(spec.working_dir(), Some(home.as_path()));
                         Ok(ExecResult::success("enabled"))
@@ -355,7 +355,7 @@ mod tests {
             let dir = tempfile::tempdir_in(".").unwrap();
             let mut mock = MockExecutor::new();
             mock.expect_execute().once().returning(move |spec| {
-                assert_apm_command(&spec);
+                assert_apm_command(spec);
                 assert_eq!(spec.arguments(), ["experimental", "enable", target]);
                 Err(ExecError::non_zero(
                     "apm",

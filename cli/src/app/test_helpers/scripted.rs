@@ -89,10 +89,9 @@ impl ScriptedExecutor {
             .push_back(Step { expect, result });
         self
     }
-}
 
-impl Executor for ScriptedExecutor {
-    fn execute(&self, spec: CommandSpec) -> std::result::Result<ExecResult, ExecError> {
+    /// Consume the next step directly from a mock callback.
+    pub(crate) fn replay(&self, spec: &CommandSpec) -> std::result::Result<ExecResult, ExecError> {
         let mut steps = self
             .steps
             .lock()
@@ -112,6 +111,12 @@ impl Executor for ScriptedExecutor {
             assert_eq!(spec.is_checked(), expect.is_checked(), "{spec:?}");
         }
         step.result
+    }
+}
+
+impl Executor for ScriptedExecutor {
+    fn execute(&self, spec: CommandSpec) -> std::result::Result<ExecResult, ExecError> {
+        self.replay(&spec)
     }
 
     fn which(&self, program: &str) -> bool {

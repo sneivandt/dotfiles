@@ -20,7 +20,7 @@ fn cancelled_winget_task_preserves_completed_and_initially_current_counts() {
         .once()
         .in_sequence(&mut sequence)
         .returning(|spec| {
-            crate::domains::packages::resources::mock_inventory(&spec, &["Existing.App"]);
+            crate::domains::packages::resources::mock_inventory(spec, &["Existing.App"]);
             Ok(ExecResult::success(""))
         });
     mock.expect_execute()
@@ -88,10 +88,7 @@ fn winget_install_matches_ascii_case_and_installs_only_missing_configured_ids() 
             .once()
             .in_sequence(&mut sequence)
             .returning(|spec| {
-                crate::domains::packages::resources::mock_inventory(
-                    &spec,
-                    &["Git.Git", "Äpp.Tool"],
-                );
+                crate::domains::packages::resources::mock_inventory(spec, &["Git.Git", "Äpp.Tool"]);
                 Ok(ExecResult::success(""))
             });
         mock.expect_execute()
@@ -144,7 +141,7 @@ fn winget_discovery_parse_failure_never_attempts_installation() {
                     && spec.is_checked()
             })
             .returning(|spec| {
-                crate::domains::packages::resources::mock_inventory(&spec, &[]);
+                crate::domains::packages::resources::mock_inventory(spec, &[]);
                 std::fs::write(&spec.arguments()[2], r#"{"Sources":[{}]}"#).unwrap();
                 Ok(ExecResult::success(""))
             });

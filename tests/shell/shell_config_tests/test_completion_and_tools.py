@@ -1,11 +1,16 @@
 """Completion cache, fzf/ff, clipboard, git ignore, and tmux tests."""
 
+import fcntl
 import json
 import os
 from pathlib import Path
+import pty
+import select
 import shlex
 import shutil
+import struct
 import subprocess
+import termios
 import time
 
 from shell_config_tests.base import ROOT, ShellConfigTestCase
@@ -697,55 +702,61 @@ class CompletionAndToolsTests(ShellConfigTestCase):
             "-f",
             str(ROOT / "symlinks/config/tmux/tmux.conf"),
         ]
-        try:
-            subprocess.run(
-                [*command, "new-session", "-d", "-s", "alpha", "-n", "editor", "sleep 60"],
-                env=self.env,
-                check=True,
-                capture_output=True,
-                timeout=10,
-            )
-            passthrough = subprocess.run(
-                [*command, "show-options", "-gv", "allow-passthrough"],
+        self.env["FZF_DEFAULT_OPTS"] = "--filter=needle"
+
+        def tmux(*args):
+            return subprocess.run(
+                [*command, *args],
                 env=self.env,
                 check=True,
                 text=True,
                 capture_output=True,
                 timeout=10,
             ).stdout.strip()
-            self.assertEqual(passthrough, "on")
 
-            status_left = subprocess.run(
-                [*command, "show-options", "-gv", "status-left"],
-                env=self.env,
-                check=True,
-                text=True,
-                capture_output=True,
-                timeout=10,
-            ).stdout
+        try:
+            tmux("new-session", "-d", "-s", "alpha", "-n", "editor", "sleep 60")
+            self.assertEqual(tmux("show-options", "-gv", "allow-passthrough"), "on")
+            status_left = tmux("show-options", "-gv", "status-left")
             self.assertIn("#{?client_prefix,#e0af68,#7aa2f7}", status_left)
 
-            win_current = subprocess.run(
-                [*command, "show-options", "-gwv", "window-status-current-format"],
-                env=self.env,
-                check=True,
-                text=True,
-                capture_output=True,
-                timeout=10,
-            ).stdout
+            win_current = tmux("show-options", "-gwv", "window-status-current-format")
             self.assertIn("window_zoomed_flag", win_current)
             self.assertIn("[Z]", win_current)
 
-            prefix_f = subprocess.run(
-                [*command, "list-keys", "-T", "prefix", "f"],
-                env=self.env,
-                check=True,
-                text=True,
-                capture_output=True,
-                timeout=10,
-            ).stdout
+            prefix_f = tmux("list-keys", "-T", "prefix", "f")
             self.assertIn("display-popup", prefix_f)
             self.assertIn("choose-tree -Zw", prefix_f)
+
+            tmux("new-session", "-d", "-s", "space set", "-n", "other", "sleep 60")
+            tmux("new-window", "-d", "-t", "space set:", "-n", "needle window", "sleep 60")
+            master, slave = pty.openpty()
+            self.addCleanup(os.close, master)
+            self.addCleanup(os.close, slave)
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+
+            def wait_for_window(expected):
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    if tmux("list-clients", "-F", "#{session_name}:#{window_name}") == expected:
+                        return
+                    if select.select([master], [], [], 0.05)[0]:
+                        os.read(master, 65536)
+                self.fail(f"tmux client did not reach {expected}")
+
+            with subprocess.Popen(
+                [*command, "attach-session", "-t", "alpha"],
+                env=self.env,
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+            ) as client:
+                try:
+                    wait_for_window("alpha:editor")
+                    os.write(master, b"\x02f")
+                    wait_for_window("space set:needle window")
+                finally:
+                    client.terminate()
         finally:
             subprocess.run(
                 [*command, "kill-server"],

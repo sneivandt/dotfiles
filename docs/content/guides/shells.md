@@ -94,7 +94,9 @@ to see the change. Restore the original value to undo it.
 Both Linux profiles use [tmux.conf](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/tmux/tmux.conf)
 in any terminal. Press Ctrl+B, release it, then press `v` to split the pane
 side by side or `s` to stack panes. Ctrl+H/J/K/L moves between panes or,
-inside Vim and Neovim, between editor splits. Opening another window
+inside Vim and Neovim, between editor splits. Press Ctrl+B, then `f` to
+search windows across sessions by name or working directory with fzf.
+Without fzf, the same shortcut opens the tmux session tree. Opening another window
 doesn't reload shortcuts. To load reviewed edits in **all sessions on the
 same server**, run `tmux source-file ~/.config/tmux/tmux.conf` inside tmux.
 

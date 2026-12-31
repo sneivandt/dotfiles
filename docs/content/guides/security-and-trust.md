@@ -176,8 +176,8 @@ or downstream copies. Coordinate any history cleanup afterward.
 
 ## Dependency and CI controls
 
-A green [CI run](../development/ci-and-releases.md) confirms that the checks
-selected for that commit passed. Coverage uploads are informational, and
+A green [CI run](../development/ci-and-releases.md) confirms that the required
+checks selected for that commit passed. Coverage jobs are informational, and
 [mutation testing](../development/ci-and-releases.md#on-demand-mutation-testing)
 runs on demand without blocking releases. The dependency workflow
 runs weekly or on demand; configure Dependabot and alerts separately.

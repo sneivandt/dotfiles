@@ -15,8 +15,11 @@ release without the documentation itself triggering a new version.
 
 1. Find the [CI run](https://github.com/sneivandt/dotfiles/actions/workflows/ci.yml)
    for the exact pushed SHA. Confirm the event and branch, not just the commit title.
-2. Check `ci-success`. If it fails, compare the first failed or unexpectedly
-   skipped job with the [path classifier](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/scripts/classify-ci-changes.py).
+2. Check **All CI Checks Passed** (job ID `ci-success`). If it fails, read
+   the **CI: Classify changes** log for classification errors and the list
+   of selected checks, then open the failed job or use the
+   [path classifier](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/scripts/classify-ci-changes.py)
+   to investigate an unexpected skip.
 3. For a successful push to `main`, check [documentation publishing](#documentation-publishing)
    and [release selection](#release-selection) separately. A green CI run
    doesn't tell you whether either artifact went live.
@@ -37,14 +40,15 @@ flowchart TB
 ```
 
 Each workflow can publish or skip independently. Only successful
-**push** runs on `main` in this repository can publish. Pull request
-runs never publish either output.
+**push** runs on `main` in this repository can publish. Pull request and
+manual CI runs never publish either output.
 
-Every run checks Markdown links, link and metadata fixtures, skill metadata,
-the commit range for sensitive data, workflow syntax with actionlint and
-ShellCheck, workflow contracts, and classifier tests. Site builds, browser
-suites, Rust builds, and integration jobs run only when their inputs change. The
-`ci-success` gate always runs at the end and verifies that every selected
+Every run selects Markdown links, link and metadata fixtures, skill metadata,
+workflow syntax with actionlint and ShellCheck, workflow contracts, and
+classifier tests. The sensitive-data scan needs a commit range; manual
+dispatch doesn't supply one. Site builds, browser suites, Rust builds, and
+integration jobs are conditional. The `ci-success` gate always runs at the
+end and verifies that every selected
 gating job succeeded and every unselected job was skipped, failing on missing
 outputs, cancellations, unexpected skips, or classifier errors.
 
@@ -53,16 +57,18 @@ without waiting for the tests. Windows Clippy runs in parallel with the Windows
 build so integration jobs can use the binary as soon as the build passes.
 Both checks still gate publication.
 
-Coverage uploads are informational. Mutation testing runs in a separate
-workflow. Share the SHA and run URL together so readers can distinguish
-the result from a later push.
+Coverage jobs are informational and don't gate publication. Mutation testing
+runs in a separate workflow. Share the SHA and run URL together so readers
+can distinguish the result from a later push.
 
 ## Change-aware scheduling
 
 The classifier chooses jobs by changed input, platform, linter, and
 application. A push diffs against the previous tip only when that tip's push CI
-succeeded; if the prior run failed, was cancelled, or can't be verified, CI
-falls back to full coverage so earlier changes don't slip through untested.
+succeeded. Otherwise CI selects full coverage and compares from a successful
+ancestor, or from the empty tree if it finds none, so pending changes aren't
+lost from the range. If GitHub can't return the list of successful runs for
+that fallback, classification fails instead of guessing.
 
 | Changed input | Typical additional coverage |
 |---|---|
@@ -83,9 +89,9 @@ falls back to full coverage so earlier changes don't slip through untested.
 | CI workflow/shared orchestration, manual dispatch, or unknown inputs | Conservative full CI |
 | Release workflow/selection | Publication eligibility without unrelated CI compilation |
 
-Deletions and both sides of renames count. Invalid Git ranges fail loudly, a
-valid empty diff runs always-on checks, and unavailable ranges fall back to
-full CI (though full CI alone doesn't trigger a release).
+Deletions and both sides of renames count. An invalid range passed to the
+classifier fails. With a valid empty diff, no path-based jobs are selected
+unless full CI was requested or the Pages baseline calls for a site build.
 
 Cargo jobs run with `--locked --profile ci`, and downstream integration jobs
 reuse the uploaded binaries from that run rather than downloading an older
@@ -124,8 +130,6 @@ Read the results with these limits in mind:
 - Profile previews skip VS Code. Profile checks omit external APM validation.
 - Windows has no full Git hook suite. The application integration job skips
   packages, VS Code, and APM. A separate Windows job covers APM.
-
-Coverage uploads are informational only.
 
 ## On-demand mutation testing
 
@@ -168,10 +172,11 @@ Windows verification. For local runs before pushing, see
 ## Scheduled dependency checks
 
 [dependency-security.yml](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/dependency-security.yml)
-runs `cargo audit`, `cargo deny check all`, and a docs `npm audit` weekly and
-on manual dispatch. The Rust policy check still runs if the advisory check
-finds a problem. The docs job also checks dependencies before building the site;
-advisories at any severity fail the run.
+runs `cargo audit`, `cargo deny check all`, and a lockfile-only docs `npm audit`
+weekly and on manual dispatch. The Rust policy check still runs if the advisory
+check finds a problem. The scheduled workflow doesn't build the site; the
+separate CI site job audits after installing dependencies and before building.
+npm advisories at any severity fail the audit.
 
 This workflow doesn't gate `ci-success` or trigger releases. Enable Actions
 failure notifications and Dependabot alerts separately, and watch that GitHub
@@ -179,20 +184,26 @@ hasn't disabled the schedule on an inactive repo.
 
 ## Documentation publishing
 
-Selected docs jobs gate `ci-success`, including on docs-only commits. After a
-passing push CI run on `main`, **Publish documentation** deploys that exact
-run's artifact whenever a site build ran and its commit is still current.
-Code-only pushes skip site builds and deploys once the latest docs are live,
-while failed or superseded deploys remain eligible on later pushes. See
+On a push, CI compares site inputs with the last successful Pages deployment
+as well as the CI comparison base. A later push, even one that only changes
+code, can rebuild unpublished site changes. If CI can't verify a Pages baseline,
+it selects a site build.
+
+After passing push CI on `main`, **Publish documentation** uses that exact run's
+`docs-site` artifact. If **Docs: Content and site** was skipped, there is
+nothing to deploy. If the build is superseded on `main`, follow the current
+commit's CI instead of retrying the older deployment. For a failed deployment
+of the current commit, see the retry steps in
 [Configure publishing](https://github.com/sneivandt/dotfiles/blob/main/docs/README.md#configure-publishing)
-for site setup and troubleshooting.
+in the site maintenance guide.
 
 ## Release selection
 
 [release.yml](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/release.yml)
 triggers after passing same-repository push CI on `main`. Its read-only
-selection job compares that exact tested SHA against the latest published,
-non-draft, non-prerelease GitHub release.
+selection job compares the net changes at that exact tested SHA against the
+latest published, non-draft, non-prerelease GitHub release. Binary changes
+reverted before publication don't count.
 
 The [release policy](https://github.com/sneivandt/dotfiles/blob/main/.github/workflows/scripts/release_inputs.py)
 selects publication for binary and publishing-pipeline changes, including
@@ -204,10 +215,10 @@ Changes to CI scheduling rules in `classify-ci-changes.py` or `ci_metadata.py`
 still run full CI. On their own they leave the published binaries in place,
 as do docs, ordinary config, wrappers, standalone tests, and lint configs.
 
-**Because the baseline is the last published release rather than the previous
-push**, a docs-only push can still finish an earlier binary release whose
-publish step failed. Older or already-released commits skip; API errors,
-missing tags, or diverged release history fail loudly.
+Commits at or behind the published tag skip. API errors, missing tags, or
+diverged release history fail selection; check the **Check CI succeeded**
+job in the **Release** workflow rather than treating a skipped build as
+an intentional no-release decision.
 
 When selected, the workflow:
 

@@ -103,6 +103,20 @@ same server**, run `tmux source-file ~/.config/tmux/tmux.conf` inside tmux.
 On Hyprland, tmux leaves the clock to the desktop bar. SSH and text console
 clients keep the clock, even when attached to the same server.
 
+### Copy from tmux to the desktop
+
+Press Ctrl+B, then `[` to enter copy mode. Move to the start of the text,
+press `v`, extend the selection with the arrow keys, then press `y`.
+Paste into a text editor outside tmux to check that the selection reached
+the desktop. Ctrl+B followed by `]` only tests the tmux paste buffer.
+
+If you're borrowing the bindings, put
+[clipboard.sh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/clipboard.sh)
+at `~/.config/shell/clipboard.sh` too. The helper needs `wl-copy` on Wayland
+or `xclip` on X11. The managed Bash and Zsh aliases `pbcopy` and `pbpaste`
+use the same helper, including its
+[Windows fallback under WSL](windows-and-wsl.md#copy-and-paste-with-windows-apps).
+
 ## Environment and paging
 
 The managed Bash login profile first loads `~/.bash_login`. If that file is

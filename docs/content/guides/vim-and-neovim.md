@@ -29,8 +29,7 @@ or adapt them to your layout. Restart the editor after changing startup files.
 For a single shortcut, copy its mapping from `vimrc` and keep your own
 leader key. This setup uses comma for `<leader>`, so `,w` toggles wrapping, `,k`
 toggles spell checking, and `,v` opens the startup file named by `$MYVIMRC`
-(`init.vim` in Neovim). In Insert mode, Ctrl-V pastes
-without reindenting the text. With ripgrep installed, `,g` searches hidden files
+(`init.vim` in Neovim). With ripgrep installed, `,g` searches hidden files
 but skips `.git` directories even in nested repositories. You can search
 for a flag like `--help` without ripgrep treating it as an option.
 
@@ -39,6 +38,18 @@ Neovim adds Ctrl-P (file search), `,/` (ripgrep search), Ctrl-E (file tree),
 input mode and Alt+Escape
 jumps back to the previous window. Check the source files for the complete list
 of remapped navigation and search keys.
+
+## Copy and paste with other applications
+
+Ordinary yanks stay in the editor. To copy to the system clipboard, select
+text in Visual mode and press Ctrl-C. Press Ctrl-V in Insert mode to paste
+without reindenting, or on the command line to paste into a command.
+In Normal mode, Ctrl-V still starts a rectangular selection.
+
+These mappings use the `+` register. If copying works inside the editor but
+not in other applications, check `:echo has('clipboard')` in Vim (look for
+`1`) or run `:checkhealth vim.provider` in Neovim to check for a clipboard
+tool.
 
 ## Trace a shortcut
 

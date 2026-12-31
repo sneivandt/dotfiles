@@ -82,7 +82,9 @@ case "$1 $2" in
     esac
     [ "$CASE" != remote-error ] || exit 128
     printf 'ref: refs/heads/trunk\tHEAD\n' ;;
-  'branch --show-current') echo current ;;
+  'branch --show-current')
+    [ "$CASE" != current-error ] || exit 128
+    echo current ;;
   'worktree list')
     echo 'branch refs/heads/held'
     [ "$CASE" != worktree-error ] || exit 128 ;;
@@ -129,7 +131,7 @@ fn installed_hooks_require_complete_policy_and_branch_discovery() {
             command.arg("0").status().unwrap().success()
         }
     };
-    for case in ["worktree-error", "refs-error", "healthy"] {
+    for case in ["current-error", "worktree-error", "refs-error", "healthy"] {
         assert_eq!(run("post-merge", case, None), case == "healthy", "{case}");
         if case == "healthy" {
             assert_eq!(

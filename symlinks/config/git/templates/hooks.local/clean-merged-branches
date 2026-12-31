@@ -33,7 +33,8 @@ if [ "$strict" -eq 0 ]; then
   fi
 fi
 
-current_branch=$(git branch --show-current 2>/dev/null || true)
+# Detached HEAD succeeds with empty output; a failed read must stop cleanup.
+current_branch=$(git branch --show-current)
 worktrees=$(git worktree list --porcelain)
 
 is_worktree_branch() {
@@ -51,7 +52,7 @@ branch refs/heads/$1
 }
 
 # Full refs keep branch names stable when tags have the same names.
-# Finish both reads successfully before deleting anything. A pipe into the
+# Finish all reads successfully before deleting anything. A pipe into the
 # loop would act on partial output and hide a failed Git process.
 refs=$(git for-each-ref --format='%(refname)' --merged="$merged_ref" refs/heads/)
 status=0

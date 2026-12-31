@@ -54,6 +54,9 @@ the [hooks in this checkout](../reference/git-hooks.md).
 into the default branch of `origin`, not necessarily your current branch.
 The [cleanup script](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/clean-merged-branches)
 protects branches checked out in worktrees and never deletes remote branches.
+If Git fails to report the current branch, worktrees, or merged refs, cleanup
+stops before deleting any branches. A detached HEAD is not a read failure.
+
 Review the [push hook](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/git/templates/hooks.local/pre-push)
 too: it exempts GitHub repositories whose owner matches `github.user` or
 the fallback `github.username`. That's a local name check, not a permission check.

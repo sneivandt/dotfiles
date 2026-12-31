@@ -107,10 +107,13 @@ dot -n -o permissions
 ```
 
 Check recursive directory entries and any explicit executable descendants.
-If a destination resolves outside the allowed roots, inspect the link chain
-before considering the external-target opt-in. After [applying the reviewed
-change](task-reference.md#preview-and-apply), verify the affected files' modes;
-any missing target still needs its content created separately.
+If a missing path should be a managed link, [look up its destination](path-lookup.md)
+and review the Symlinks task before retrying. A permissions-only run cannot
+install the link. For an unmanaged path, create or restore the intended
+file separately. If a destination resolves outside the allowed roots,
+inspect the link chain before considering the external-target opt-in.
+Preview again after resolving any issues, then verify the affected modes
+after [applying the reviewed change](task-reference.md#preview-and-apply).
 
 ## Removal
 

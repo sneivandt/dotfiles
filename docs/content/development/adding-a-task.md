@@ -34,10 +34,11 @@ one result, use an [operation](architecture.md#operations). The task decides
 whether the work applies and what privileges it needs. The application
 catalog decides which tasks must run first.
 
-In the File permissions example, each declared path is an independent resource.
-The task runs on Unix-capable platforms after Symlinks, the resource owns
-mode inspection and updates, and removal is unsupported because original file
-modes are not recorded.
+In the File permissions example, each declared path gets its own resource,
+but a parent directory can affect whether a descendant is reachable. The
+task applies on platforms that support Unix permissions, and the resource
+owns mode inspection and updates. Removal is unsupported because original
+file modes are not recorded.
 
 ### Follow one declaration through the task
 
@@ -107,10 +108,11 @@ From `cli/`, inspect the task's update graph without changing any permissions:
 cargo run --locked --profile ci -- graph up --root .. -p desktop -o permissions --with-deps
 ```
 
-You'll see File permissions, Symlinks, and any tasks they depend on.
-The graph reads configuration but doesn't check the
-current modes of those files. Verify permission changes with an isolated
-Unix test fixture.
+Look for `permissions [requested]` with `requires <- symlinks`, and for
+`symlinks [dependency]`. These labels confirm the wiring, not whether the
+permission rule is active or the file exists. Use [task discovery](../reference/task-discovery.md)
+to check applicability and an isolated Unix test fixture to verify mode
+changes.
 
 ## Add configuration only where needed
 
@@ -240,16 +242,20 @@ domain into its implementation. Catalog order doesn't control execution:
 | Runs after | `.after::<T>()` / `.after_ids(...)` | The task should wait, then inspect its own state even if the predecessor failed |
 | Conditional ordering wait | `.waive_ordering_when(deps, req)` | Readiness evidence can safely waive selected ordering-only waits early |
 
-For example, File permissions requires Symlinks to succeed. The Systemd
-units task only waits for packages and links. If the package readiness
-checks pass, the engine can waive the package wait but not the link wait. Reflect these
-differences in tests and task references. The removal graph is independent
-and doesn't inherit update dependencies.
+For example, File permissions requires Symlinks to succeed when both tasks
+are selected. [Systemd units](../reference/systemd-units.md#what-it-does)
+uses ordering-only waits instead, including a launcher wait when the
+first-login user service is enabled. Package readiness can waive the package
+waits, not the link or launcher waits. The removal graph is independent and
+doesn't inherit update dependencies.
 
-Test task selection with and without `--with-deps`, skipped predecessors,
-inapplicable tasks, and command membership using the existing
-[catalog tests](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs)
-and [task execution tests](https://github.com/sneivandt/dotfiles/blob/main/cli/tests/integration/task_execution.rs).
+Use the [catalog tests](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/catalog.rs)
+for configuration-dependent edges and the
+[discovery tests](https://github.com/sneivandt/dotfiles/blob/main/cli/src/app/commands/tests/list.rs)
+for command membership, applicability, and selection with and without
+`--with-deps`. Separately test how failed or unmet predecessors affect
+execution. An explicitly excluded prerequisite is not the same as one that
+ran and reported unmet work.
 
 ## Finish the reader-facing contract
 

@@ -112,10 +112,12 @@ the desktop. Ctrl+B followed by `]` only tests the tmux paste buffer.
 
 If you're borrowing the bindings, put
 [clipboard.sh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/shell/clipboard.sh)
-at `~/.config/shell/clipboard.sh` too. The helper needs `wl-copy` on Wayland
-or `xclip` on X11. The managed Bash and Zsh aliases `pbcopy` and `pbpaste`
-use the same helper, including its
-[Windows fallback under WSL](windows-and-wsl.md#copy-and-paste-with-windows-apps).
+at `~/.config/shell/clipboard.sh` too. If the tmux buffer works but desktop
+paste doesn't, check that the environment used by the binding has
+`WAYLAND_DISPLAY` and can find `wl-copy`, or has `DISPLAY` and can find
+`xclip`. The helper can also use the
+[Windows clipboard under WSL](windows-and-wsl.md#copy-and-paste-with-windows-apps).
+The managed Bash and Zsh aliases `pbcopy` and `pbpaste` use the same helper.
 
 ## Environment and paging
 

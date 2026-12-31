@@ -42,7 +42,9 @@ dot graph up -o git-hooks --with-deps -s repo --format json
 
 The graph prints one block per task in dependency order, including
 internal tasks you can't select directly. Filters label excluded tasks
-instead of hiding them.
+instead of hiding them. A selected task still appears in the graph if the
+platform or active declarations make it inapplicable. Use the ordinary list
+to see which public tasks pass those checks.
 
 | Selection | Meaning |
 |---|---|

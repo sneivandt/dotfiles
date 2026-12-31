@@ -252,11 +252,12 @@ the machine may still suspend**. Waking turns the displays back on; it does
 not unlock a successfully locked session. If locking is unreliable, use
 Super + End and confirm the lock screen appears before suspending.
 
-Hyprlock uses a dark, pre-blurred image, not a capture of open windows.
-Start typing to reveal the password field. The battery percentage appears
-only while discharging. To change the artwork independently of the desktop,
-set the background path in
+Hyprlock uses a solid background with animations off to avoid crashes when
+displays wake. To change the shade without changing the desktop wallpaper,
+edit the background color in
 [hyprlock.conf](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/hyprlock.conf).
+The new color appears the next time you lock the screen. Start typing to
+reveal the password field. The battery percentage appears only while discharging.
 
 ## Where to customize
 

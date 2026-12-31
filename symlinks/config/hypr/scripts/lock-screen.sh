@@ -17,6 +17,7 @@ if ! command -v systemd-run >/dev/null 2>&1 || [ ! -x /usr/bin/hyprlock ]; then
   exit 1
 fi
 
+# systemd reverses ordering on shutdown. Keep the locker up while desktop services stop.
 exec systemd-run \
   --user \
   --quiet \
@@ -24,7 +25,7 @@ exec systemd-run \
   --unit=hyprlock \
   --property=Type=exec \
   --property=PartOf=graphical-session.target \
-  --property=After=graphical-session.target \
+  --property=Before=graphical-session.target \
   --property=Slice=session.slice \
   --property=NoNewPrivileges=no \
   --property=Restart=on-abnormal \

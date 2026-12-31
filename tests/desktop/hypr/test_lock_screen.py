@@ -75,6 +75,17 @@ class LockBatteryTests(ScriptFixture):
         self.assertEqual(result.stdout, "")
 
 
+class HyprlockConfigTests(unittest.TestCase):
+    def test_display_wake_does_not_require_images_or_animations(self):
+        config = (SCRIPT.parent.parent / "hyprlock.conf").read_text(encoding="utf-8")
+        backgrounds = re.findall(r"(?ms)^background \{\n(.*?)^\}", config)
+        self.assertTrue(backgrounds)
+        for background in backgrounds:
+            self.assertRegex(background, r"(?m)^\s*color\s*=\s*\S+")
+            self.assertNotRegex(background, r"(?m)^\s*path\s*=")
+        self.assertRegex(config, r"(?m)^animations \{\s*enabled\s*=\s*false\s*\}")
+
+
 class HypridleConfigTests(unittest.TestCase):
     def test_suspend_waits_for_lock_notification_with_wrapper(self):
         config = (SCRIPT.parent.parent / "hypridle.conf").read_text(encoding="utf-8")
@@ -127,7 +138,7 @@ class LockScreenTests(unittest.TestCase):
                 "--unit=hyprlock",
                 "--property=Type=exec",
                 "--property=PartOf=graphical-session.target",
-                "--property=After=graphical-session.target",
+                "--property=Before=graphical-session.target",
                 "--property=Slice=session.slice",
                 "--property=NoNewPrivileges=no",
                 "--property=Restart=on-abnormal",

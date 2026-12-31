@@ -24,7 +24,14 @@ esac
 
 # Feedback is optional; an OSD or notification failure must not undo an audio action.
 state=$(wpctl get-volume "$node") || exit 0
-percent=$(printf '%s\n' "$state" | awk '{ printf "%.0f", $2 * 100 }')
+percent=$(printf '%s\n' "$state" | awk '
+  NR != 1 || $1 != "Volume:" || $2 !~ /^[0-9]+([.][0-9]+)?$/ { exit 1 }
+  NF != 2 && !(NF == 3 && $3 == "[MUTED]") { exit 1 }
+  { printf "%.0f", $2 * 100 }
+') || {
+  printf 'Cannot display volume: unexpected wpctl output.\n' >&2
+  exit 0
+}
 case "$state" in
   *'[MUTED]'*)
     muted=true

@@ -88,6 +88,15 @@ class VolumeTests(ScriptFixture):
         )
         self.assertFalse((self.work / "notification").exists())
 
+    def test_invalid_readback_suppresses_volume_feedback(self):
+        for state in ("Volume: unavailable", "Volume: 0.55\nVolume: 0.25", "Volume: 0.5?"):
+            with self.subTest(state=state):
+                result = self.volume("up", HAVE_QUICKSHELL="1", VOLUME_STATE=state)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("wpctl", result.stderr)
+                self.assertFalse((self.work / "osd").exists())
+                self.assertFalse((self.work / "notification").exists())
+
     def test_feedback_is_optional(self):
         for env in ({"NO_NOTIFY": "1"}, {"NOTIFY_STATUS": "1"}):
             with self.subTest(env=env):

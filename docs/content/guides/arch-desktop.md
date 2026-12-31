@@ -157,7 +157,9 @@ keys control the same player as the bar. They fall back to `playerctl` when
 Quickshell IPC is unavailable. Dedicated hardware media keys also work on the
 lock screen. The `Super + F*` fallbacks do not. Volume and brightness changes
 appear in Quickshell's bottom-center OSD when the shell is running, falling back
-to Mako progress notifications otherwise.
+to Mako progress notifications otherwise. If the device doesn't report a valid
+level after a change, the shortcut skips the notification rather than showing
+an incorrect percentage.
 
 [brightness.sh](https://github.com/sneivandt/dotfiles/blob/main/symlinks/config/hypr/scripts/brightness.sh)
 adjusts display backlights (never keyboard LEDs), keeps brightness above zero,

@@ -92,6 +92,20 @@ class BrightnessTests(ScriptFixture):
                 result = self.brightness("up", **env)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_invalid_readback_suppresses_brightness_feedback(self):
+        for env in (
+            {"BRIGHTNESS_CUR": "unknown"},
+            {"BRIGHTNESS_MAX": "invalid"},
+            {"BRIGHTNESS_MAX": "0"},
+            {"BRIGHTNESS_CUR": "1001"},
+        ):
+            with self.subTest(env=env):
+                result = self.brightness("up", HAVE_QUICKSHELL="1", **env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("brightnessctl", result.stderr)
+                self.assertFalse((self.work / "osd").exists())
+                self.assertFalse((self.work / "notification").exists())
+
     def test_quickshell_osd_suppresses_duplicate_notification_and_falls_back(self):
         result = self.brightness("up", HAVE_QUICKSHELL="1")
         self.assertEqual(result.returncode, 0, result.stderr)

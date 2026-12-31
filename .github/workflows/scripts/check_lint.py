@@ -145,7 +145,11 @@ def check_python(
         if status != 0:
             return status
         return _run(["ruff", "format", "--check", *config_args, "--", *targets], cwd=root)
-    targets = meta.ruff_inputs(root)
+    try:
+        targets = meta.ruff_inputs(root)
+    except OSError as error:
+        print(f"ERROR: cannot discover Ruff inputs: {error}", file=sys.stderr)
+        return 1
     config = str(root / ".github/linters/ruff.toml")
     status = _run(["ruff", "check", "--config", config, "--", *targets], cwd=root)
     fmt_status = _run(["ruff", "format", "--check", "--config", config, "--", *targets], cwd=root)

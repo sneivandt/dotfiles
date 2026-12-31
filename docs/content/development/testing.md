@@ -263,7 +263,7 @@ overwriting it.
 | Check | Required tools |
 |---|---|
 | Local APM package validation (`dot check`) | `apm` |
-| ShellCheck (`shell` stage) | `shellcheck` and POSIX `sh` |
+| ShellCheck (`shell` stage) | `shellcheck`, POSIX `sh`, and Python 3 on PATH (`python3` or `python`) for whole-tree discovery |
 | PSScriptAnalyzer (`powershell` stage) | PowerShell 7 (`pwsh`) and the PSScriptAnalyzer module |
 | Python (`python` stage) | `ruff` |
 | Lua (`lua` stage) | `luacheck` |

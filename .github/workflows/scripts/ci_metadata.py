@@ -1,10 +1,12 @@
 """Shared CI workflow metadata consumed by classification, contract, and pre-push scripts."""
 
+from collections.abc import Iterator
 import importlib.util
 import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -329,6 +331,7 @@ LINTER_CONFIG_FILES = {
 }
 
 _PYTHON_SHEBANG_RE = re.compile(r"^python([0-9]+(\.[0-9]+)*)?$")
+_SHELL_INTERPRETERS = frozenset({"sh", "bash", "dash", "ksh"})
 _SHEBANG_SCAN_DIRS = ("symlinks", "hooks", "tests", ".github")
 
 
@@ -543,39 +546,65 @@ def has_qt6_qmllint() -> bool:
     return "--ignore-settings" in (probe.stdout + probe.stderr)
 
 
-def is_python_shebang(path: Path) -> bool:
-    """Return whether a file starts with a Python interpreter shebang."""
-    try:
-        with path.open("rb") as stream:
-            first_line = stream.readline(256)
-    except OSError:
-        return False
+def _shebang_interpreter(path: Path) -> str:
+    with path.open("rb") as stream:
+        first_line = stream.readline(256)
     if not first_line.startswith(b"#!"):
-        return False
+        return ""
     words = first_line[2:].decode("latin-1").split()
     if not words:
-        return False
+        return ""
     name = words[0].rsplit("/", 1)[-1]
-    if name == "env":
+    if name.removesuffix(".exe") == "env":
         name = next((word for word in words[1:] if not word.startswith("-")), "")
-    return bool(_PYTHON_SHEBANG_RE.match(name))
+    return name.removesuffix(".exe")
+
+
+def _script_files(root: Path) -> Iterator[Path]:
+    # Unlike rglob, propagate directory read errors instead of omitting a subtree.
+    pending = [path for path in root.iterdir() if path.name in _SHEBANG_SCAN_DIRS]
+    while pending:
+        for path in pending.pop().iterdir():
+            mode = path.stat().st_mode
+            if stat.S_ISDIR(mode):
+                if not path.is_symlink():
+                    pending.append(path)
+                continue
+            if not stat.S_ISREG(mode) or not os.access(path, os.R_OK):
+                raise OSError(f"Cannot read linter input: {path}")
+            yield path
+
+
+def shell_inputs(root: Path) -> list[str]:
+    """Include named shell fragments as well as scripts identified by shebang."""
+    inputs = []
+    wrapper = root / "dotfiles.sh"
+    if os.path.lexists(wrapper):
+        inputs.append(str(wrapper))
+    for path in _script_files(root):
+        if path.suffix == ".zsh":
+            continue
+        if shell_script(path.relative_to(root).as_posix()) or (
+            _shebang_interpreter(path) in _SHELL_INTERPRETERS
+        ):
+            inputs.append(str(path))
+
+    # Never descend into generated recipe pins, downloads, or build trees.
+    for pattern in ("packages/*/PKGBUILD", "packages/*/*.install"):
+        inputs.extend(str(path) for path in root.glob(pattern) if path.is_file())
+    return sorted(inputs)
 
 
 def ruff_inputs(root: Path) -> list[str]:
     """Return Ruff target paths: the repository root plus extensionless Python scripts."""
-    inputs = [str(root)]
-    for dirname in _SHEBANG_SCAN_DIRS:
-        base = root / dirname
-        if not base.is_dir():
-            continue
-        for candidate in sorted(base.rglob("*")):
-            if candidate.is_symlink() or not candidate.is_file():
-                continue
-            if candidate.suffix in {".py", ".pyi"}:
-                continue
-            if is_python_shebang(candidate):
-                inputs.append(str(candidate))
-    return inputs
+    scripts = (
+        str(path)
+        for path in _script_files(root)
+        if not path.is_symlink()
+        and path.suffix not in {".py", ".pyi"}
+        and _PYTHON_SHEBANG_RE.fullmatch(_shebang_interpreter(path))
+    )
+    return [str(root), *sorted(scripts)]
 
 
 def zsh_inputs(root: Path) -> list[str]:
@@ -672,15 +701,19 @@ def _cli(argv: list[str]) -> int:
         if matched:
             sys.stdout.buffer.write(b"\0".join(matched) + b"\0")
         return 0
-    if len(argv) == 2 and argv[0] == "ruff-inputs":
-        targets = ruff_inputs(Path(argv[1]))
-        sys.stdout.buffer.write(
-            b"\0".join(item.encode("utf-8", errors="surrogateescape") for item in targets) + b"\0"
-        )
+    if len(argv) == 2 and argv[0] in {"ruff-inputs", "shell-inputs"}:
+        discover = ruff_inputs if argv[0] == "ruff-inputs" else shell_inputs
+        try:
+            targets = discover(Path(argv[1]))
+        except OSError as error:
+            print(f"Cannot discover {argv[0]}: {error}", file=sys.stderr)
+            return 1
+        for target in targets:
+            sys.stdout.buffer.write(os.fsencode(target) + b"\0")
         return 0
     print(
         "Usage: ci_metadata.py "
-        "<classify-staged|filter-linter|has-linter|has-guard <category>|ruff-inputs <dir>>",
+        "<classify-staged|filter-linter|has-linter|has-guard <category>|ruff-inputs <dir>|shell-inputs <dir>>",
         file=sys.stderr,
     )
     return 2

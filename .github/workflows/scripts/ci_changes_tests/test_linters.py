@@ -82,6 +82,7 @@ class SharedLinterScriptTests(unittest.TestCase):
                 root,
                 (
                     ("plain.sh", "echo hi", True),
+                    ("library.bash", "# shellcheck shell=bash\n", True),
                     ("space name.sh", "echo hi", True),
                     ("glob[name].sh", "echo hi", True),
                     ("sh", "#!/bin/sh -e\n", True),
@@ -90,6 +91,7 @@ class SharedLinterScriptTests(unittest.TestCase):
                     ("env", "#!/usr/bin/env -S dash -e\n", True),
                     ("exe", "#!/usr/bin/env.exe bash.exe\n", True),
                     ("tabs", "#!\t/usr/bin/env\tbash\n", True),
+                    ("crlf", "#!/usr/bin/env bash\r\n", True),
                     ("no newline", "#!/bin/bash", True),
                     ("skip.zsh", "#!/bin/bash\n", False),
                     ("zsh", "#!/usr/bin/env zsh\n", False),
@@ -160,6 +162,14 @@ class SharedLinterScriptTests(unittest.TestCase):
 
             (root / "hooks" / "broken").symlink_to("missing")
             self.assertNotEqual(run_root("0").returncode, 0, "broken inputs must fail discovery")
+            ruff = subprocess.run(
+                [sys.executable, "-B", SCRIPTS_DIR / "check_lint.py", "--root", root, "python"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(ruff.returncode, 0)
+            self.assertIn("cannot discover Ruff inputs", ruff.stderr)
+            self.assertIn("broken", ruff.stderr)
 
             shutil.rmtree(root / "hooks")
             (root / "hooks").write_text("not a directory", encoding="utf-8")
@@ -172,6 +182,8 @@ class SharedLinterScriptTests(unittest.TestCase):
                 0,
                 "empty discovery must not invoke the tool",
             )
+            root.rmdir()
+            self.assertNotEqual(run_root("0").returncode, 0, "a missing root is not an empty tree")
 
     def test_shared_powershell_discovery_and_failures(self) -> None:
         if shutil.which("pwsh") is None:

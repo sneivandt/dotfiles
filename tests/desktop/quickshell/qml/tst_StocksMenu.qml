@@ -91,6 +91,11 @@ Item {
 
             menu.error = "Quote feed unreachable";
             compare(menu.statusText, "Quote feed unreachable\nQuotes unavailable for AAPL, GOOG.");
+
+            menu.quotes = [];
+            compare(menu.statusText, "Quote feed unreachable\nQuotes unavailable for AAPL, GOOG.");
+            menu.error = "";
+            compare(menu.statusText, "Quotes unavailable for AAPL, GOOG.");
         }
 
         function test_sparklines_align_across_different_price_widths() {

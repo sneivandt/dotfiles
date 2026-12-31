@@ -143,8 +143,8 @@ def parse_quote(payload, symbol, fallback_name, prefix, now):
         "history": history,
         "historyStart": history_start,
         "yearChange": round(year_change, 4),
-        "yearLow": low if number(low) else min(history),
-        "yearHigh": high if number(high) else max(history),
+        "yearLow": low if number(low) else min(price, *history),
+        "yearHigh": high if number(high) else max(price, *history),
     }
 
 

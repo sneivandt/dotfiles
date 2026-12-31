@@ -79,6 +79,16 @@ class QuoteTests(unittest.TestCase):
         self.assertEqual(quote["yearLow"], 10)
         self.assertEqual(quote["yearHigh"], 10)
 
+    def test_fallback_range_includes_prices_beyond_the_weekly_closes(self):
+        payload = copy.deepcopy(PAYLOAD)
+        meta = payload["chart"]["result"][0]["meta"]
+        del meta["fiftyTwoWeekLow"], meta["fiftyTwoWeekHigh"]
+        for price, low, high in ((75, 75, 110), (115, 80, 115)):
+            with self.subTest(price=price):
+                meta["regularMarketPrice"] = price
+                quote = self.parse(payload)
+                self.assertEqual((quote["yearLow"], quote["yearHigh"]), (low, high))
+
     def test_null_or_empty_chart_history_falls_back_to_price(self):
         cases = [
             ("null indicators", {"indicators": None}, [110], 5000),

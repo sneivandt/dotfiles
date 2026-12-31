@@ -23,8 +23,6 @@ ShellPopup {
     readonly property string statusText: {
         if (loading)
             return hasQuotes ? "Refreshing quotes..." : "Loading quotes...";
-        if (!hasQuotes)
-            return error || "No quote data available";
         const status = [];
         if (error.length > 0)
             status.push(error);
@@ -32,6 +30,8 @@ ShellPopup {
             status.push(updated > 0 ? "Quotes may be out of date." : "Quote update time is unavailable.");
         if (missingSymbols.length > 0)
             status.push("Quotes unavailable for " + missingSymbols.join(", ") + ".");
+        if (!hasQuotes && status.length === 0)
+            return "No quote data available";
         return status.join("\n");
     }
 

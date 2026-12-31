@@ -185,10 +185,10 @@ typeset -gaU hosts
 
 () {
   # Track readable inputs so removal invalidates the cache as well as edits.
-  local inputs='# Inputs v2 '
+  local inputs='# Inputs v3 '
   local newer=false
   local loaded_cache=false
-  local source_file line field tmp_hosts_cache
+  local source_file line field candidate tmp_hosts_cache
   local -a cached_lines known_hosts etc_hosts ssh_config
 
   for source_file in /etc/hosts /etc/ssh/ssh_known_hosts ~/.ssh/known_hosts ~/.ssh/config; do
@@ -217,9 +217,16 @@ typeset -gaU hosts
     for source_file in /etc/ssh/ssh_known_hosts ~/.ssh/known_hosts; do
       [[ -r "$source_file" ]] || continue
       for line in "${(@f)$(<"$source_file")}"; do
+        line=${line##[[:blank:]]#}
+        if [[ $line == '@cert-authority'[[:blank:]]* ]]; then
+          line=${line##@cert-authority[[:blank:]]##}
+        fi
         field=${line%%[[:blank:]]*}
-        [[ -z $field || $field == [\|\#]* ]] && continue
-        known_hosts+=("${(@s:,:)field}")
+        [[ -z $field || $field == [\|\#@]* ]] && continue
+        for candidate in "${(@s:,:)field}"; do
+          [[ $candidate == '!'* || $candidate == *[\*\?]* ]] && continue
+          known_hosts+=("$candidate")
+        done
       done
     done
     [ -r /etc/hosts ] && : ${(A)etc_hosts:=${(s: :)${(ps:\t:)${${(f)~~"$(</etc/hosts)"}%%\#*}##[:blank:]#[^[:blank:]]#}}} || etc_hosts=()

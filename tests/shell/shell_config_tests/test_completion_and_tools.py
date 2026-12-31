@@ -152,8 +152,10 @@ class CompletionAndToolsTests(ShellConfigTestCase):
             (
                 "known_hosts",
                 "new-known-host,another-known-host\tssh-ed25519 fixture\n"
+                "@cert-authority\t  ca-host,*.example.test,!excluded ssh-ed25519 fixture\n"
+                "@revoked retired-host ssh-ed25519 fixture\n"
                 "|1|salt|hash ssh-ed25519 fixture\n",
-                ["new-known-host", "another-known-host"],
+                ["new-known-host", "another-known-host", "ca-host"],
             ),
         ):
             with self.subTest(source=source):
@@ -175,7 +177,15 @@ class CompletionAndToolsTests(ShellConfigTestCase):
                 candidates = result.stdout.splitlines()
                 for hostname in hostnames:
                     self.assertIn(hostname, candidates)
-                self.assertNotIn("|1|salt|hash", candidates)
+                for invalid in (
+                    "|1|salt|hash",
+                    "@cert-authority",
+                    "@revoked",
+                    "retired-host",
+                    "*.example.test",
+                    "!excluded",
+                ):
+                    self.assertNotIn(invalid, candidates)
                 updated = cache.stat().st_mtime_ns
                 self.run_shell(script)
                 self.assertEqual(
@@ -199,7 +209,7 @@ class CompletionAndToolsTests(ShellConfigTestCase):
         )
         self.run_shell(script)
         header = cache.read_text(encoding="utf-8").splitlines()[0]
-        self.assertTrue(header.startswith("# Inputs v2 "), header)
+        self.assertTrue(header.startswith("# Inputs v3 "), header)
         payload = f'$(touch "{marker}")'
         cache.write_text(
             f"{header}\nsafe.example\n{payload}\ntypeset -g INJECTED=1\n", encoding="utf-8"
